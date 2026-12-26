@@ -162,7 +162,7 @@ Covers `cad.union` / `cad.subtract` / `cad.intersect` / `cad.cut` / `cad.fuse` /
 ### 4.7 Selectors and topology references
 
 - Face selector strings: `>X`, `<X`, `>Y`, `<Y`, `>Z`, `<Z`; `+X/-X/+Y/-Y/+Z/-Z` are equivalent aliases; indexed suffixes such as `>Z[-2]` are supported; the six CadQuery named views `front/back/left/right/top/bottom` map to the corresponding axis selectors (`cadquery-selectors/face.ts`).
-- Many face-accepting ops (`shell.openFaces`, `draft.faces`, edges of `fillet`/`chamfer`, etc.) accept selector strings, string arrays, and `FaceTopoRef`/`EdgeTopoRef` arrays; the mesh chain allows 1-based ordinals in specific positions (each op's validation is authoritative).
+- Many face-accepting ops (`shell.openFaces`, `draft.faces`, edges of `fillet`/`chamfer`, etc.) accept selector strings, string arrays, and `FaceTopoRef`/`EdgeTopoRef` arrays on BREP shapes. Selectors and topology references are BREP-only: `cad_mesh` shapes have no topology support at all and reject topology/selector inputs; any legacy mesh-chain ordinal wording is deprecated residue and not a supported contract.
 - Topology reference V1→V2 data compatibility (`topology/naming/migrate.ts`): legacy `role` prefixes (such as `box:top` / `cylinder:lateral` / `extrude:face_3`) are stripped on read to `top` / `lateral` / `face_3`; `origin` is kept as-is; migration is idempotent. Bare hash arrays in legacy `RoleEntry` tables are also read and normalized as `{ hashes }`.
 
 ### 4.8 Assembly / group

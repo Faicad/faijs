@@ -5,8 +5,8 @@
  * 格式由 file 后缀白名单自判（不依赖宿主 format 参数），产物经 fromBrep() 构造器创建。
  *
  * cad 面只认 BREP 可承载的源（STEP/BREP/SVG/DXF）。STL / 3MF 这类三角网格源是
- * 网格面的资产面，走 `@faicad/faijs-mesh` 的 `cad_mesh.load`——那里有 weld/unify
- * 与近似拓扑的完整管线，cad.load 不代劳。
+ * 网格面的资产面，走 `@faicad/faijs-mesh` 的 `cad_mesh.load`；mesh 完全不支持拓扑，
+ * 只有 BREP 面支持拓扑——`cad_mesh.load` 不构建任何拓扑。
  *
  * @platform occt — 本文件 import `occt-kernel/occtKernel`（XCAF / `importBrepToMesh`
  * 平台面）。本 op 无 `kernel` 声明（运行时按引擎能力静态分派，见下方注释）。
@@ -41,10 +41,10 @@ import {
  *
  * 按 params.file（资产名）从宿主资产库解析 buffer。
  *
- * 静态分派：
- * - CAD 源 + kernel + 非 mesh 模式 → BREP 路径（loadBrep 异常 = 未预期错误，冒泡上报）
- * - 非 CAD 源 / 无 kernel / mesh 模式 → mesh 路径
- * - brep 模式且将走 mesh 路径 → 调用前抛 BrepUnsupportedError（不静默回退）
+ * 静态分派（现行契约：`cad` 只支持 BREP，不支持 mesh，不存在 mesh 模式）：
+ * - STEP/BREP 等 BREP 可承载源 → BREP 路径（loadBrep 异常 = 未预期错误，冒泡上报）
+ * - STL/3MF 网格源 → 直接报错并指向 `cad_mesh.load`；mesh 不支持拓扑，只有 BREP 支持拓扑
+ * - 无 BREP kernel → 调用前抛 BrepUnsupportedError（不静默回退）
  */
 /**
  * 加载几何资产。`file` 指定资产名（用户上传文件名，不含路径、含后缀），内容经宿主资产解析器按名解析，**引用而非拷贝**。
@@ -265,24 +265,12 @@ const HANDLE_EMPTY_INDICES = new Uint32Array(0)
 const loadCache = new Map<string, { parts: LoadBrepAssemblyPart[]; assembly?: ImportAssemblyNode }>()
 
 /**
- * mesh 路径产物构造：装了网格后端则产出**网格实体 + 近似拓扑**，否则退回裸网格。
- *
- * 两条分支的边界（方案 2026-10-01 §3.3）：
- * - **未装配网格后端**（`kernel.meshSolid` 缺失）→ `solid(shape)`。这是宿主的装配
- *   事实（如小程序构建不装 brepkit），不是静默降级：该 part 本来就没有网格内核可用。
- * - **装配了但规范化失败**（开放/非流形/自交网格）→ **抛错**，绝不退化成"无拓扑的
- *   裸网格"——那会让所有下游 mesh op 失去选择能力，属于"报错好于掩盖"。
- *
- * 显示 mesh 用**网格实体的三角化**而不是原始 STL 顶点数组：规则 1（拓扑 faceRuns
- * 所索引的三角形必须就是用户看到的三角形）。用原始 STL 数组 + 实体重新三角化会让
- * 两者三角形数/序错位，faceRuns 直接失效。
- *
- * @param shape - the parsed mesh payload (base-unit coordinates).
- * @param file - the source file name (error messages).
- * @returns the constructed shape (mesh solid when a backend is assembled).
+ * 历史说明：旧版双链时代曾在此构造 mesh 路径产物（网格实体 + 近似拓扑）；
+ * 该路径已退役。现行契约：`cad` 只支持 BREP，mesh 在独立的 `cad_mesh` 命名空间，
+ * 且 mesh 完全不支持拓扑，只有 BREP 面支持拓扑（mesh 的 `faceRanges` 只是显示分组）。
  */
 /** 文件加载白名单（P8 §4.2/§4.3，与 3d_editor config/file-formats 的 CAD 模型扩展名对齐）：
- * mesh 路径 stl/3mf；BREP 路径 step/stp/stpz/brep。
+ * 白名单保留 stl/3mf 仅用于给出「改走 cad_mesh.load」的明确报错；BREP 路径支持 step/stp/stpz/brep。
  * iges/igs 刻意不在白名单——occt-wasm 未链接 TKDEIGES（brep-chain CAD_FORMATS 注释），
  * 走 BREP 路径必然失败；报「不支持的扩展名」比报内核错误更清晰。宿主 iges 现状路径保留。
  * 返回归一化格式：stp/stpz → 'step'，其余原样；白名单未命中返回 undefined。

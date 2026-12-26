@@ -1,8 +1,10 @@
 /**
  * api primitives — 基本体创建库函数（box/sphere/cylinder/cone/wedge）
  *
- *
  * 实现在唯一 BREP 链上运行，产物经 fromBrep() 构造器创建。
+ *
+ * 分面澄清：`cad` 命名空间只支持 BREP，不支持 mesh（不存在旧版 BREP/mesh 可切换的双链路）；
+ * mesh 在独立的 `cad_mesh` 命名空间，且 mesh 完全不支持拓扑，只有 BREP 面支持拓扑。
  */
 
 import type { Shape } from '../shape/types'
@@ -339,6 +341,10 @@ function primitiveBrep(op: string, params: Record<string, unknown>): Shape {  co
 /**
  * 三角化基本体，把同一份三角化结果挂到 shape 的内部 {@link BREP_TESS} 槽，
  * 并按 `faceGroups` 直接透传 faceRanges（**不做任何重排**）。
+ *
+ * @deprecated 旧 BREP/mesh 共用 `cad` 命名空间且可切换时代的遗留实现，计划删除；
+ * 不要新增调用方或在此扩展能力。当前 `cad` 只支持 BREP，mesh 在独立的 `cad_mesh`
+ * 命名空间；mesh 完全不支持拓扑，只有 BREP 面支持拓扑。
  *
  * faceGroups 三元组 = [triStart, triCount, faceHash]，前两元是索引单位
  * （brep-ops.ts 注释）→ 三角形单位 = 索引/3。faceRanges 与拓扑面表

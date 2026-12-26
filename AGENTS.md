@@ -12,7 +12,7 @@ Faicad CAD 执行引擎：faijs 语言 parser + BREP 几何链 + CadRuntime。**
 
 **子路径**：`@faicad/faijs/sketch`、`@faicad/faijs/sketch/node`、`@faicad/faijs/extra`、`@faicad/faijs/extra/browser`、`@faicad/faijs/extra/editor-ops`（全部公开发布）。
 
-**分面**：`cad` = 只做 BREP 的面，`cad_mesh` = 只做网格的面，两者互不认识。网格实现在 `packages/mesh`（`@faicad/faijs-mesh`），该包**单向依赖** `@faicad/faijs`，core 零网格依赖。`cad_mesh` 不是内置绑定：宿主必须把 `createMeshNamespace()` 塞进 `HostPorts.meshNamespace`（`@faicad/faijs-mesh/node` 的 `createNodeMeshPorts()`、`/browser` 的 `createBrowserMeshPorts()` 直接给），否则脚本里 `cad_mesh` 是未知标识符。两面之间只有两条跨界 op：`cad.fromMesh`（网格 → BREP，有损）与 `cad_mesh.fromBrep`（BREP → 网格）。`defineOp` 只收 `brep` 实现槽，`defineOp({ mesh, brep })` 不合法。
+**分面**：`cad` = 只做 BREP 的面，`cad_mesh` = 只做网格的面，两者互不认识。`cad` 命名空间只支持 BREP，不支持 mesh（没有旧版 BREP/mesh 可切换的双链路；旧双链遗留代码如 `brepPrimitiveMesh` 已标记 `@deprecated` 待删）。拓扑只在 BREP 面存在：只有 BREP 形状支持拓扑（faces/edges/vertices、TopoRef、拓扑表）；mesh 完全不支持拓扑，`faceRanges` 只是显示三角分组，不是拓扑。网格实现在 `packages/mesh`（`@faicad/faijs-mesh`），该包**单向依赖** `@faicad/faijs`，core 零网格依赖。`cad_mesh` 不是内置绑定：宿主必须把 `createMeshNamespace()` 塞进 `HostPorts.meshNamespace`（`@faicad/faijs-mesh/node` 的 `createNodeMeshPorts()`、`/browser` 的 `createBrowserMeshPorts()` 直接给），否则脚本里 `cad_mesh` 是未知标识符。两面之间只有两条跨界 op：`cad.fromMesh`（网格 → BREP，有损）与 `cad_mesh.fromBrep`（BREP → 网格）。`defineOp` 只收 `brep` 实现槽，`defineOp({ mesh, brep })` 不合法。
 
 **装配单点化**：`createRuntime(ports)` 是**唯一 cad 装配点**——内置完整 cad 面（平台 + sketch + extra），`cad` 是**唯一保留绑定名**，宿主不得注册或覆盖。宿主仍可注册第三方库（`registerLib('<other>', ns)` 或 `createRuntime(ports, { myLib: ns })`）。planegcs 求解器经 `setSketchSolverInitFn` 注入（对齐 occt/brepkit 的 `setXxxWasmInitFn` 模式）。
 

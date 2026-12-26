@@ -7,16 +7,18 @@
  * 守卫；调用方 op 若经本文件触达 occt-only 能力，须在 defineOp 声明 kernel
  * （extrudeBrep 的 section 仅 occt 路径可达，brepkit 下由调用方引擎声明拦截）。
  *
- * See docs/api-contract.md §8 (dual-path geometry contract: BREP / Mesh).
+ * See docs/api-contract.md §8 (BREP-only `cad` geometry contract; mesh lives in
+ * the separate `cad_mesh` namespace).
  *
- * 与 mesh 路径（transform.ts / boolean/ / drill.ts / split.ts / extrude.ts）对照：
- * - mesh 路径：消费 Shape（三角网格），走 manifold-3d（mesh-CSG）
- * - BREP 路径：消费 BrepHandle（OCCT 实体句柄），走 OCCT 精确布尔/变换
+ * 分面澄清：`cad` 命名空间只支持 BREP，不支持 mesh；不存在旧版 BREP/mesh 可切换的
+ * 双链路。mesh 在独立的 `cad_mesh` 命名空间，且 mesh 完全不支持拓扑，只有 BREP 面
+ * 支持拓扑。下方旧注释中提到的 “mesh 路径” 均为已淘汰的双链时代遗留对照，不是现行能力。
+ * - 本文件路径：消费 BrepHandle（OCCT 实体句柄），走 OCCT 精确布尔/变换
  *
  * 所有函数都是纯函数（可 import occtWasmKernel，不读 store）。
  * 输入输出均为 OCCT BrepHandle，调用方负责句柄生命周期。
  *
- * 坐标系：Z-up、毫米，与 mesh 路径一致。
+ * 坐标系：Z-up、毫米。
  */
 
 import { Vec3 as Vec3C, Mat4, Euler, Quat } from '../math3d'

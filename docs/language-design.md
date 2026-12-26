@@ -28,6 +28,8 @@ English | [中文](language-design.zh.md)
 >
 > **Current rule (authoritative definition in §2.1 and [`docs/api-contract.md`](api-contract.md) §5)**: R10 lands as — only `if`/`else` survives (at the top level and inside function bodies); `for` / `for-in` / `for-of` / `while` / `do-while` / `switch` / `try` / `throw` / `labeled` / `break` / `continue` are rejected at every AST position (top level, function body, arrow block body) with `E_CONTROL_FLOW`, independent of the security policy tier.
 
+**Current namespace and topology boundary** (authoritative detail in [`docs/api-contract.md`](api-contract.md) §7–§8 and §11): the `cad` namespace supports BREP only, not mesh — there is no BREP/mesh switch inside `cad`. Mesh modelling lives in the separate `cad_mesh` namespace. Topology is BREP-only: mesh has no topology support at all, and only BREP shapes carry topology.
+
 
 ### 1.2 Hard constraints derived from them
 

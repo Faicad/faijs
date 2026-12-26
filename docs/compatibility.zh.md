@@ -162,7 +162,7 @@
 ### 4.7 选择器与拓扑引用
 
 - 面选择器字符串：`>X`、`<X`、`>Y`、`<Y`、`>Z`、`<Z`；`+X/-X/+Y/-Y/+Z/-Z` 是等价别名；带索引后缀如 `>Z[-2]`；六个 CadQuery 命名视图 `front/back/left/right/top/bottom` 映射到对应轴选择器（`cadquery-selectors/face.ts`）。
-- 大量接收面的 op（`shell.openFaces`、`draft.faces`、`fillet`/`chamfer` 的边等）同时接受选择器字符串、字符串数组、`FaceTopoRef`/`EdgeTopoRef` 数组；网格链在特定位置允许 1 起序号（具体以各 op 校验为准）。
+- 大量接收面的 op（`shell.openFaces`、`draft.faces`、`fillet`/`chamfer` 的边等）在 BREP 形状上同时接受选择器字符串、字符串数组、`FaceTopoRef`/`EdgeTopoRef` 数组。选择器与拓扑引用只支持 BREP：`cad_mesh` 形状完全不支持拓扑，并拒绝拓扑/选择器输入；任何旧 mesh 链序号的措辞都是已废弃遗留，不是受支持的契约。
 - 拓扑引用 V1→V2 数据兼容（`topology/naming/migrate.ts`）：旧 `role` 前缀（如 `box:top` / `cylinder:lateral` / `extrude:face_3`）读取时去前缀成为 `top` / `lateral` / `face_3`；`origin` 原样保留；迁移幂等。旧表 `RoleEntry` 里裸 hash 数组也按 `{ hashes }` 读入并归一。
 
 ### 4.8 装配 / 组合

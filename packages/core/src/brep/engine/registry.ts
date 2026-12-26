@@ -1,6 +1,9 @@
 /**
  * engine/registry — BREP / mesh 双槽位注册表（§6.2，R8 构建时切换）
  *
+ * 分面澄清：`cad` 命名空间只支持 BREP，不支持 mesh；不存在 `cad` 内的 mesh 执行模式。
+ * 槽位 2（mesh 引擎）只服务独立的 `cad_mesh` 命名空间，`cad` op 执行从不读取它；
+ * mesh 完全不支持拓扑，只有 BREP 形状支持拓扑。
  *
  * 首个注册者为默认，但两张表、两套 getter——
  * 这是 R2（双槽位正交：mesh 引擎与 BREP 引擎独立注册、单独切换）的直接落地。
@@ -29,8 +32,8 @@ export type BrepEngineProvider = () => Promise<BrepEngine>
 /**
  * mesh 引擎实例（槽位 2）——与 BREP 槽完全独立（R2）。
  *
- * mesh 引擎只承载裸网格后端；网格文件导入（含近似拓扑）已随 `@faicad/faijs-mesh`
- * 迁出，不再由注册表提供网格实体后端。
+ * mesh 引擎只服务独立的 `cad_mesh` 命名空间（裸网格后端）；网格文件导入已随
+ * `@faicad/faijs-mesh` 迁出。mesh 完全不支持拓扑，只有 BREP 面支持拓扑。
  */
 export interface MeshEngine {
   readonly id: string
@@ -87,7 +90,8 @@ export function isMeshEngineRegistered(id: string): boolean {
 }
 
 /**
- * Whether a default BREP engine is registered (none → mesh mode, i.e. no BREP engine at all).
+ * Whether a default BREP engine is registered. Absence means no BREP engine is
+ * assembled (so `cad` cannot execute); it is not a mesh execution mode.
  * @returns true when a default BREP engine is registered.
  */
 export function hasBrepEngine(): boolean {
@@ -136,7 +140,7 @@ export async function getBrepEngine(id: string): Promise<BrepEngine> {
  * {@link getActiveBrepEngineId}, which answers the same question with the id only.
  *
  * @returns a Promise resolving to the active BREP engine instance.
- * @throws when no BREP engine is registered (mesh mode / host not assembled).
+ * @throws when no BREP engine is registered (host not assembled; `cad` has no mesh fallback).
  */
 export async function getActiveBrepEngine(): Promise<BrepEngine> {
   if (state.defaultBrepId === null) {

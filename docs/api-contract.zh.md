@@ -377,7 +377,7 @@ const vol = kernel.getVolume(solid)
 createRuntime(ports: HostPorts, libs?: Record<string, LibNamespace>, options?: CadRuntimeOptions): CadRuntime
 ```
 
-执行面**只有 BREP 一条链**：没有执行模式，也没有第二个实现槽。所有 `cad` op 都跑在唯一的 BREP 链上；op 在当前引擎上跑不了就报错（`BrepUnsupportedError` → `failedAt`），不会自动切换路径。网格建模是独立的另一面——`cad_mesh` 命名空间（`@faicad/faijs-mesh`，§8.1）；`options` 装的是执行后端 / 安全策略等配置，不是模式。
+执行面**只有 BREP 一条链**：没有执行模式，也没有第二个实现槽。`cad` 只支持 BREP，不支持 mesh——`cad` 内不存在 BREP/mesh 切换。所有 `cad` op 都跑在唯一的 BREP 链上；op 在当前引擎上跑不了就报错（`BrepUnsupportedError` → `failedAt`），不会自动切换路径。网格建模是独立的另一面——`cad_mesh` 命名空间（`@faicad/faijs-mesh`，§8.1）；`options` 装的是执行后端 / 安全策略等配置，不是模式。拓扑同样只在 BREP 面存在：mesh 完全不支持拓扑（没有 face/edge/vertex 拓扑、没有 `TopoRef`、没有拓扑表或假拓扑）；只有 `cad` 产出的 BREP 形状携带拓扑。
 
 **cad 默认命名空间内置引擎**：`createRuntime`（core 入口）自注册 `cad` 为默认命名空间（`registerLib('cad', createApiNamespace(), { default: true })`）。这与 K5 不冲突——cad 经 `defineOp` 注册为均匀库数据，与第三方库走完全相同的 `registerLib` 路径，引擎并未对其特判。第三方库一律经 `runtime.registerLib(binding, ns)` 注册，库作者无需依赖任何门面包。
 
@@ -575,7 +575,7 @@ compat op（原 brepjs 投影的第一方 `brep-operations` 重实现）经共�
 
 ## 8. 几何契约（BREP 单链）
 
-`cad` 面只有一条执行链——BREP（OCCT / brepkit）。每个 `cad` op 只声明一个实现，即它的 `brep` 槽（`defineOp({ brep })`，§10.3）；没有第二个槽、没有执行模式、没有运行时回退（R-7）。网格建模是独立的命名空间（`cad_mesh`，`@faicad/faijs-mesh`），有自己的 op，从不经 `defineOp` 声明；两面之间只在 `cad.fromMesh` 与 `cad_mesh.fromBrep` 处交汇。
+`cad` 面只有一条执行链——BREP（OCCT / brepkit）。每个 `cad` op 只声明一个实现，即它的 `brep` 槽（`defineOp({ brep })`，§10.3）；没有第二个槽、没有执行模式、没有运行时回退（R-7）。网格形状不属于 `cad` 面：网格建模只属于独立的 `cad_mesh` 命名空间（`@faicad/faijs-mesh`），其 op 从不经 `defineOp` 声明；两面之间只在 `cad.fromMesh` 与 `cad_mesh.fromBrep` 处交汇。拓扑只在 BREP 面存在：`cad_mesh` 完全不支持拓扑；mesh 形状上的 `faceRanges` 只是显示三角分组，不是拓扑。
 
 ### 8.1 实现槽与引擎校验（静态判定，禁止运行时回退）
 
@@ -833,8 +833,8 @@ planegcs 草图求解器经 `setSketchSolverInitFn(fn)` 注入（对齐 `setOcct
 
 - `ExecuteOptions.topology`：`'auto'`（默认）为**在 BREP 链上的终端**自动构建 BREP 真拓扑；`'brep'` 为所有在链上的输出构建（含非终端）；`'off'` 不自动构建。
 - **BREP 真拓扑**由引擎在收尾时构建，复用身份槽的三角化缓存，保证拓扑 mesh = 显示 mesh，随 `ExecutionResult.topology` 携带。
-- **假拓扑**（primitive 参数拼凑 / STL·3MF 特征检测）：宿主在加载／创建时刻构建，经 `runtime.setTopology` 注入，引擎透传；**假拓扑不重新生成**。
-- 宿主重建 SelectorRuntime 用 `buildSelectorRuntimeMaps`（从 `topology` 的 `SelectorRuntimeData` 构建）。
+- **拓扑只在 BREP 面存在。** 只有 `cad` 产出的 BREP 形状携带拓扑（faces/edges/vertices、`TopoRef`、`RoleTable`、选择器、拓扑表）。`cad_mesh` 完全不支持拓扑：mesh 形状没有拓扑表行、绝不携带 `role`/`origin`，并且拒绝拓扑引用/选择器（`E_TOPO_MESH_UNSUPPORTED` / `E_SHAPE_TYPE_NO_BREP`）。旧 `'primitive'`/`'mesh'` 拓扑来源值（包括经 `runtime.setTopology` 注入的 mesh 拓扑）是旧单 `cad` 双链时代遗留、已废弃，不是受支持的 mesh 拓扑面。mesh 形状上的 `faceRanges` 只是显示三角分组，不是拓扑。
+- 宿主重建 SelectorRuntime 用 `buildSelectorRuntimeMaps`（从 BREP `topology` 的 `SelectorRuntimeData` 构建）。
 
 ### 11.1 TopoRef 命名层（跨历史身份）
 
@@ -844,8 +844,8 @@ planegcs 草图求解器经 `setSketchSolverInitFn(fn)` 注入（对齐 `setOcct
 - **`RoleTable` 只是执行内状态**（Shape 身份槽 + runtime 持久 `roleTableCache`，与 `faceEvolutionCache` 同生命周期）；绝不序列化。hash 是会话内活句柄；跨会话整体重建，`TopoRef` 的稳定性来自 role/hint 数据。
 - **解析显式三态**：成功 `exact` / `geometric-fallback`；失败抛 `TopoRefError`（`E_TOPO_DELETED` / `E_TOPO_AMBIGUOUS` / `E_TOPO_NOT_FOUND`）——绝不静默拿序号硬取。
 - **接缝边永不是候选**（`api/selectors-to-refs.ts`）：邻面不足两张的边是单张面的参数空间接缝，不是两张面之间的真边。选择器展开时跳过它；若某个选择器只匹配到这类边，报 `E_SELECTOR_EMPTY`，文案点明 `seam`、解释"只有一张邻面 → 曲面接缝边"，并给下一步（收窄选择器，或用 `edgeRef(序号)` 直接点名）。`E_TOPO_NOT_FOUND` 从此只表示"根本没有这一行拓扑"，两种错误不再混在一起。
-- **来源能力分级**：BREP part 带沿演化传播的语义+位置 role；primitive 假拓扑用与 BREP 同一套命名器按固定面序给语义 role；mesh 链（3MF）part 只给 hint（`role=''`），恒走几何解析。**STL 不在 mesh 链上**：自 v0.35.6 起 `load` 把 STL 分派到 BREP 路径（brepkit `importStl` / occt `reconstructSolidFromMesh`，双引擎一致），使编辑器特征（圆角/倒角/钻孔）对导入 STL 可用——STL 导入的 Shape 因此带 BREP 身份，与其它 BREP part 一样参与拓扑命名。
-- **链切换降级**：part 在链中途从 BREP 降级 mesh 时，已累积的 `{origin, role}` 与 hint 作为纯数据保留，解析回落到面 hint 快照（几何兜底）——引用层面的降级，不是引擎路径运行时回退。
+- **来源能力分级**：只有 BREP 形状参与拓扑命名与 role 传播；role 是沿 BREP 演化传播的语义+位置身份。当前契约不存在 primitive 假拓扑或 mesh 链拓扑来源；旧 `'primitive'`/`'mesh'` 拓扑来源值只是旧双链时代遗留、已废弃。
+- **mesh 没有拓扑身份。** `cad_mesh` 形状只是网格数据：引用 mesh 形状的面/边会抛 `E_TOPO_MESH_UNSUPPORTED`；mesh 几何绝不产生 `role`/`origin`/`TopoRef`。三角网格文件（STL/3MF）经 `cad_mesh.load` 加载且不携带拓扑；`cad.load` 只接受 BREP 可承载源（STEP/BREP 等）。
 - **身份坐标 = `(StmtId, RoleName)`**（Phase 1.6/1.7）：`origin` 是产出语句的 StmtId（不是 PartName）；`role` 是结构化 RoleName，序列化为规范串（`top` / `wall:3` / `replica[2]/wall:3` / `splinter(top)#1` / `gen:fillet:0` / `imported:5`）。`.faijs` 里的线形态是字符串对 `{origin, role}`；display（PartName）仅用于 UI，不参与身份、不参与解析。
 
 ### 11.2 面身份与面编号（单一真源）
@@ -861,7 +861,7 @@ planegcs 草图求解器经 `setSketchSolverInitFn(fn)` 注入（对齐 `setOcct
 - **I6 — 破坏即抛错。** 任何被违反的不变量都抛 `E_TOPO_FACE_MESH_MISMATCH`；禁止静默钳制 / 降级（面向宿主的 `buildFaceIdsForPart` 是守门者）。
 - **I7 — 宿主只消费。** faijs 保证 I1–I6；宿主（web / weapp）只做「查 → 用」，不维护第二套映射。一旦不一致，宿主必须快速失败，而非重算。
 - **第三方生成顺序不是契约。**  vendored/移植几何生成器的三角形顺序，只是某条链自身 `faceRanges` 的实现细节；任何实现都不得把第三方库的三角形顺序当作 API 契约来引用。
-- **无 role 层的 mesh 链。** 交给没有 role 层的链的 `FaceTopoRef`，按几何（法向 / 质心 / 面积）解析，或以明确错误（`no-hint` / `not-found`）失败；绝不会因缺失 `hint` 而崩溃式解析一个无 hint 的 ref。
+- **非 BREP 形状没有拓扑。** 把 `FaceTopoRef`/`EdgeTopoRef` 交给 mesh 形状会显式失败（`E_TOPO_MESH_UNSUPPORTED` / `E_SHAPE_TYPE_NO_BREP`）；不存在按几何兜底解析，也没有可解析的 mesh 拓扑表行。
 
 ---
 

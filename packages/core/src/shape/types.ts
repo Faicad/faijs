@@ -1,5 +1,10 @@
 /**
- * mesh 类型定义 — 纯数据几何 API 的类型契约
+ * Shape 类型定义 — cad（BREP）与 cad_mesh（网格）共享的纯数据几何载荷
+ *
+ * 分面澄清：`cad` 命名空间只支持 BREP，不支持 mesh；mesh 在独立的 `cad_mesh`
+ * 命名空间，且 mesh 完全不支持拓扑（没有 face/edge/vertex 拓扑、没有 TopoRef/拓扑表），
+ * 只有 BREP 面支持拓扑。下文提到的“双链路”仅指共享载荷字段的历史叫法，不是 `cad`
+ * 内可切换的执行路径。
  *
  * 设计原则（§5.1）：
  * - 全部纯数据：输入输出是 ManifoldMeshData 或 JSON 值，不碰 THREE 场景、不读 store
@@ -113,13 +118,17 @@ export const BREP_LAZY_TESS = Symbol('faijs.brepLazyTess')
 export const AUTHORED_LEAF = Symbol('faijs.authoredLeaf')
 
 /**
- * A mesh shape — the core data type of the mesh API.
+ * A Shape — the shared payload for `cad` BREP shapes and `cad_mesh` mesh shapes.
+ *
+ * Topology exists only on BREP shapes in `cad`; `cad_mesh` shapes carry no
+ * topology at all (no faces/edges/vertices, no TopoRef, no topology tables).
+ * `faceRanges` on a mesh shape is a display triangle grouping, not topology.
  *
  * Shape is defined directly in mesh/types.ts rather than re-exported from
  * ops/types.ts; ops/types.ts imports it from here, removing the type cycle.
  *
  * 外观（PBR）：`appearance` 为可选数据字段（设计文档 2026-10-05 v2 §4.2），
- * 双链路产物自解释、可序列化；外观设置是 Shape **方法**（非 op，见
+ * 共享载荷自解释、可序列化；外观设置是 Shape **方法**（非 op，见
  * `api/appearance.ts` 的 `ShapeAppearanceMethods` / `attachAppearanceMethods`），
  * 方法只挂载在产物构造点（solid/curve）返回的实例上，基础 Shape 保持纯数据
  * 契约——因此本接口**不** extends 方法接口，`isMeshShape` 鸭子判定不受影响。

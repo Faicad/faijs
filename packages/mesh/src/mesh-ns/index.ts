@@ -2,8 +2,10 @@
  * `cad_mesh` 命名空间 — 网格面的脚本面（方案 2026-12-15-api-split-brep-mesh §6.8）。
  *
  * 与 `cad` 的分工（方案 §6.1 不变量 2）：
- * - `cad` 只吃吐 BREP `Shape`（必有句柄）；
- * - `cad_mesh` 只吃吐 `MeshShape`；
+ * - `cad` 只吃吐 BREP `Shape`（必有句柄）；`cad` 只支持 BREP，不支持 mesh；
+ * - `cad_mesh` 只吃吐 `MeshShape`，且 mesh 完全不支持拓扑（没有 face/edge/vertex
+ *   拓扑、没有 TopoRef/拓扑表；`faceRanges` 只是显示三角分组，不是拓扑）；
+ * - 拓扑只在 BREP 面存在；只有 `cad` 的 BREP 形状参与拓扑身份与解析；
  * - 跨界只有两条边：`cad.fromMesh`（网格 → 实体）与 `cad_mesh.fromBrep`（实体 → 网格）。
  *
  * 本文件是**唯一**装配点：`createRuntime` 内置注册为保留绑定 `cad_mesh`。op 名是

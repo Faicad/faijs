@@ -28,6 +28,8 @@
 >
 > **现行规则（权威定义见 §2.1 与 [`docs/api-contract.zh.md`](api-contract.zh.md) §5）**：R10 落地为——仅 `if`／`else` 保留（顶层与函数体均可），`for`／`for-in`／`for-of`／`while`／`do-while`／`switch`／`try`／`throw`／`labeled`／`break`／`continue` 在任意 AST 位置（顶层、函数体、箭头块体）一律拒绝，报 `E_CONTROL_FLOW`，与 security policy 档位无关。
 
+**当前命名空间与拓扑边界**（权威细节见 [`docs/api-contract.zh.md`](api-contract.zh.md) §7–§8 与 §11）：`cad` 命名空间只支持 BREP，不支持 mesh——`cad` 内不存在 BREP/mesh 切换；mesh 建模在独立的 `cad_mesh` 命名空间。拓扑只在 BREP 面存在：mesh 完全不支持拓扑，只有 BREP 形状携带拓扑。
+
 
 ### 1.2 由原话推出的硬约束
 

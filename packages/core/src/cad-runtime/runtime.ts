@@ -7,7 +7,9 @@
  * 职责：
  * - 执行 .faijs 源码文本，产出 ExecutionResult（纯计算，不碰 store/DOM）
  * - 管理 statementCache 作为实例成员
- * - 执行模式感知（auto / brep / mesh）
+ * - `cad` 只支持 BREP，不支持 mesh；mesh 在独立的 `cad_mesh` 命名空间。
+ *   拓扑只在 BREP 面存在（只有 BREP 形状支持拓扑）；mesh 完全不支持拓扑。
+ *   下文旧注释中的 auto/brep/mesh 执行模式是旧双链时代遗留措辞，不是现行能力。
  *
  * 不做的事（留给 browser host）：
  * - undo 快照
@@ -177,9 +179,11 @@ export interface CheckResult {
 
 /**
  * 拓扑来源类型 — 静态判定，不混用。
- * - `brep`：BREP 真拓扑（stepRuntimes），由 OCCT solid 构建
- * - `primitive`：primitive 假拓扑（primitiveRuntimes），创建时刻快照
- * - `mesh`：mesh 假拓扑（meshRuntimes），加载时刻快照
+ * 当前契约：拓扑只在 BREP 面存在，只有 `cad` 的 BREP 形状支持拓扑；mesh（`cad_mesh`）
+ * 完全不支持拓扑，没有 face/edge/vertex 拓扑表、没有 TopoRef。
+ * - `brep`：现行唯一支持的 BREP 真拓扑（stepRuntimes），由 BREP solid 构建
+ * - `primitive`：旧双链时代遗留值（primitive 假拓扑），已废弃/待删除，不是 mesh 拓扑能力
+ * - `mesh`：旧双链时代遗留值（mesh 假拓扑），已废弃/待删除；mesh 不支持拓扑
  */
 export type TopologySource = 'brep' | 'primitive' | 'mesh'
 
@@ -777,15 +781,14 @@ function fallbackHintForCode(code: string | undefined, callee: string): string {
  *
  * It executes a .faijs source text and produces an ExecutionResult
  * (pure computation that touches neither the scene store nor the DOM), manages
- * the statementCache as an instance member, resolves shape references
- * internally, and is execution-mode aware (auto/brep/mesh). Hosts own undoing,
- * scene mutation, script-store writes, group/assembly rebuilding, and event
- * dispatch.
+ * the statementCache as an instance member, and resolves shape references
+ * internally. `cad` is BREP-only (mesh is the separate `cad_mesh` namespace);
+ * topology exists only on BREP shapes. Hosts own undoing, scene mutation,
+ * script-store writes, group/assembly rebuilding, and event dispatch.
  */
 export class CadRuntime {
   /** The host-injected environment capabilities. */
   readonly ports: HostPorts
-  /** The execution mode (auto/brep/mesh). */
   /** direct 是唯一执行路径。保留属性以兼容外部读取。 */
   readonly executorMode = 'direct' as const
 
@@ -3436,14 +3439,15 @@ export class CadRuntime {
   // ── 公开：拓扑数据缓存 ──
 
   /**
-   * Write an entry into the topology data cache. Hosts call this after a
-   * successful BREP execution (building source='brep' topology via
-   * buildSolidTopologyRuntime), on file load (source='mesh' via
-   * buildSelectorRuntime), and on primitive creation (source='primitive' via the
-   * primitive topology builder). The topology returned by execute()'s
-   * ExecutionResult includes these cached entries.
+   * Write an entry into the topology data cache.
+   *
+   * Topology is BREP-only: only BREP shapes produced by `cad` support topology;
+   * `cad_mesh` shapes have no topology support at all. The `'primitive'` and
+   * `'mesh'` sources are deprecated legacy values from the retired dual-chain
+   * era and are not a supported mesh-topology surface — do not add new producers.
+   * The topology returned by execute()'s ExecutionResult includes these cached entries.
    * @param partName - the part name to store under.
-   * @param source - the topology source (brep/primitive/mesh).
+   * @param source - the topology source (currently `brep`; `primitive`/`mesh` are deprecated legacy values).
    * @param data - the serialized topology data.
    */
   setTopology(partName: PartName, source: TopologySource, data: SelectorRuntimeData): void {

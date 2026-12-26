@@ -377,7 +377,7 @@ const vol = kernel.getVolume(solid)
 createRuntime(ports: HostPorts, libs?: Record<string, LibNamespace>, options?: CadRuntimeOptions): CadRuntime
 ```
 
-Execution is **BREP-only**: there is no execution mode and no second implementation slot. Every `cad` op runs on the single BREP chain; an op that cannot run on the current engine raises (`BrepUnsupportedError` → `failedAt`) and nothing switches paths automatically. Mesh modelling is a separate face — the `cad_mesh` namespace (`@faicad/faijs-mesh`, §8.1); `options` carries execution backend / security settings, not a mode.
+Execution is **BREP-only**: there is no execution mode and no second implementation slot. `cad` supports only BREP, not mesh — there is no BREP/mesh switch inside `cad`. Every `cad` op runs on the single BREP chain; an op that cannot run on the current engine raises (`BrepUnsupportedError` → `failedAt`) and nothing switches paths automatically. Mesh modelling is a separate face — the `cad_mesh` namespace (`@faicad/faijs-mesh`, §8.1); `options` carries execution backend / security settings, not a mode. Topology is BREP-only as well: mesh has no topology support at all (no face/edge/vertex topology, no `TopoRef`, no topology rows or fake topology); only BREP shapes produced by `cad` carry topology.
 
 **`cad` is built-in**: `createRuntime` itself assembles and injects the `cad` namespace via `registerLib('cad', createApiNamespace(), { default: true })` — the host does **not** register `cad`. The `cad` binding name (and `cad_mesh`) is reserved (`E_CAD_RESERVED`); hosts cannot register or override it. Third-party libraries are always registered through `runtime.registerLib(binding, ns)` or passed via the `libs` argument to `createRuntime`.
 
@@ -574,7 +574,7 @@ Both read the same `kernel` map the execution-time engine check enforces, so the
 
 ## 8. Geometry Contract (BREP chain, single path)
 
-The `cad` face has one execution chain — BREP (OCCT / brepkit). Every `cad` op declares exactly one implementation, its `brep` slot (`defineOp({ brep })`, §10.3); there is no second slot, no execution mode, and no runtime fallback (R-7). Mesh modelling is a separate namespace (`cad_mesh`, `@faicad/faijs-mesh`) with its own ops that never reach `defineOp`; the two faces meet only at `cad.fromMesh` and `cad_mesh.fromBrep`.
+The `cad` face has one execution chain — BREP (OCCT / brepkit). Every `cad` op declares exactly one implementation, its `brep` slot (`defineOp({ brep })`, §10.3); there is no second slot, no execution mode, and no runtime fallback (R-7). Mesh shapes are not part of the `cad` face: mesh modelling belongs exclusively to the separate `cad_mesh` namespace (`@faicad/faijs-mesh`), whose ops never reach `defineOp`; the two faces meet only at `cad.fromMesh` and `cad_mesh.fromBrep`. Topology exists only on the BREP face: `cad_mesh` has no topology support; `faceRanges` on a mesh shape is a display triangle grouping, not topology.
 
 ### 8.1 Implementation slot and engine check (static determination, no runtime fallback)
 
@@ -832,8 +832,8 @@ Contour winding does **not** steer the cut: measured 2026-12-14, a `pocket` driv
 
 - `ExecuteOptions.topology`: `'auto'` (default) builds BREP true topology for **terminals that are on the BREP chain**; `'brep'` builds it for all on-chain outputs (non-terminals included); `'off'` disables automatic construction.
 - **BREP true topology** is built by the engine at wrap-up, reusing the tessellation cache in the identity slot so that topology mesh equals display mesh; it is carried on `ExecutionResult.topology`.
-- **Fake topology** (primitive parameter assembly / STL·3MF feature detection) is built by the host at load/creation time and injected via `runtime.setTopology`; the engine passes it through. **Fake topology is never regenerated.**
-- The host rebuilds SelectorRuntime with `buildSelectorRuntimeMaps` (from the `SelectorRuntimeData` of `topology`).
+- **Topology is BREP-only.** Only BREP shapes produced by `cad` carry topology (faces/edges/vertices, `TopoRef`, `RoleTable`, selectors, topology tables). `cad_mesh` completely lacks topology support: mesh shapes have no topology rows, never carry `role`/`origin`, and reject topology references/selectors (`E_TOPO_MESH_UNSUPPORTED` / `E_SHAPE_TYPE_NO_BREP`). Legacy `'primitive'`/`'mesh'` topology source values (including mesh topology injection via `runtime.setTopology`) are deprecated residue of the retired single-`cad` dual-chain design, not a supported mesh-topology surface. `faceRanges` on mesh shapes is display triangle grouping only, not topology.
+- The host rebuilds SelectorRuntime with `buildSelectorRuntimeMaps` (from the `SelectorRuntimeData` of BREP `topology`).
 
 ### 11.1 TopoRef naming layer (cross-history identity)
 
@@ -843,8 +843,8 @@ Contour winding does **not** steer the cut: measured 2026-12-14, a `pocket` driv
 - **`RoleTable` is execution-time state only** (Shape identity slot + runtime `roleTableCache`, same lifecycle as `faceEvolutionCache`), never serialized; hashes are session-live handles, the table rebuilds across sessions.
 - **Three-state resolution**: `exact` / `geometric-fallback`; failures throw `TopoRefError` (`E_TOPO_DELETED` / `E_TOPO_AMBIGUOUS` / `E_TOPO_NOT_FOUND`).
 - **Seam edges are never candidates** (`api/selectors-to-refs.ts`): an edge with fewer than two adjacent faces is a parameter-space seam of a single face, not a real edge between two faces. It is skipped while a selector expands, and if a selector matched nothing but such edges, the call fails with `E_SELECTOR_EMPTY` — the message says so (`seam`), explains that one adjacent face means a seam, and gives the next step (narrow the selector, or address the edge by `edgeRef(ordinal)`). `E_TOPO_NOT_FOUND` now means "no such topology row at all", which keeps the two failures distinguishable: a wrong ordinal is not the same mistake as asking for a seam.
-- **Source tiers**: BREP carries semantic+positional roles propagated through evolution; primitive fake topology gets the same semantic namer over its fixed face order.
-- **Mesh does not participate in topology identity** (D6): a mesh-chain Shape (3MF) is a data payload only; referencing a face/edge of a mesh Shape throws `E_TOPO_MESH_UNSUPPORTED`. No `role`/`origin` is ever produced for mesh-chain geometry. **STL is not on the mesh path**: since v0.35.6 `load` dispatches STL to the BREP path on both engines (brepkit `importStl` / occt `reconstructSolidFromMesh`) so editor features (fillet/chamfer/drill) work on imported STL; an STL-imported Shape therefore carries BREP identity and participates in topology naming like any BREP part.
+- **Source tiers**: only BREP shapes participate in topology naming and roles; roles are semantic+positional and propagate through BREP evolution. There is no primitive-fake-topology or mesh-chain topology source in the current contract; the legacy `'primitive'`/`'mesh'` topology source values are deprecated residue from the old dual-chain era.
+- **Mesh has no topology identity.** `cad_mesh` shapes are mesh data only: referencing a face/edge of a mesh shape throws `E_TOPO_MESH_UNSUPPORTED`; no `role`/`origin`/`TopoRef` is ever produced for mesh geometry. Mesh files (STL/3MF) load through `cad_mesh.load` and carry no topology; `cad.load` accepts only BREP-capable sources (STEP/BREP, etc.).
 - **Identity coordinate is `(StmtId, RoleName)`** (Phase 1.6/1.7): `origin` is the producing statement's `StmtId` (not a `PartName`), `role` is a structured `RoleName` serialized to a canonical string (`top` / `wall:3` / `replica[2]/wall:3` / `splinter(top)#1` / `gen:fillet:0` / `imported:5`). The wire form in `.faijs` is the string pair `{origin, role}`; `display` (a `PartName`) is UI-only and never participates in identity or resolution.
 
 ### 11.2 Face identity and face numbering (single source)
@@ -860,7 +860,7 @@ Cross-kernel / cross-execution identity of a face is **only** `FaceTopoRef{origi
 - **I6 — break it and it throws.** Any violated invariant throws `E_TOPO_FACE_MESH_MISMATCH`; silent clamping / degradation is forbidden (the host-facing `buildFaceIdsForPart` is the guard).
 - **I7 — the host only consumes.** faijs guarantees I1–I6; the host (web / weapp) only does "look up → use" and maintains no second mapping. On inconsistency the host must fail fast, not recompute.
 - **No third-party generation order is a contract.** The triangle order of a vendored/ported geometry generator is an implementation detail of one chain's own `faceRanges`; no implementation may cite a third-party library's triangle order as an API contract.
-- **Mesh chain without a role layer.** A `FaceTopoRef` handed to a chain with no role layer is resolved by geometry (normal / center / area) or fails with a clear error (`no-hint` / `not-found`); a hint-less ref is never resolved by crashing on a missing `hint`.
+- **Non-BREP shapes have no topology.** A `FaceTopoRef`/`EdgeTopoRef` handed to a mesh shape fails explicitly (`E_TOPO_MESH_UNSUPPORTED` / `E_SHAPE_TYPE_NO_BREP`); there is no geometric fallback and no mesh topology row to resolve.
 
 ---
 

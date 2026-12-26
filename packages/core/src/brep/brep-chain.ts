@@ -59,22 +59,27 @@ export function isCadFormat(
 // ─── BREP 链状态 ───
 
 /**
- * BREP 链状态：在语句重放过程中跟踪 OCCT 实体句柄。
+ * BREP 链状态：在语句重放过程中跟踪 BREP 实体句柄。
+ *
+ * 分面澄清：`cad` 命名空间只支持 BREP，不支持 mesh；mesh 在独立的 `cad_mesh`
+ * 命名空间，且 mesh 完全不支持拓扑（只有 BREP 面支持拓扑）。不存在旧版
+ * `cad` 内 BREP/mesh 可切换的执行路径。
  *
  * BREP 状态是「逐 part」的：
- * - solidCache 中存在该 part 的句柄 → 该 part 仍为 BREP
- * - solidCache 中不存在该 part 的句柄 → 该 part 已降级为 mesh
+ * - solidCache 中存在该 part 的句柄 → 该 part 是 BREP
+ * - solidCache 中不存在该 part 的句柄 → 该 part 不在 BREP 链上（旧双链时代的
+ *   mesh-only/off-chain 遗留结果；`cad_mesh` 形状不进入本链，也不携带拓扑）
  *
  * 不再有全局 brepActive / breakReason 字段。
- * 一个 part 失去 BREP 状态，当且仅当：
- *   - 它被 knurl/sdf（mesh-only op）产生（不写 solidCache），或
+ * 一个 part 不在 BREP 链上，当且仅当：
+ *   - 它是未返回 BREP 实体的遗留 op 产物（不写 solidCache），或
  *   - 它的上游输入中至少有一个没有 BREP 实体。
  * 兄弟 part 之间互不污染。
  */
 export interface BrepChainState {
-  /** BREP 实体句柄缓存（PartName → BrepHandle）。存在即该 part 仍为 BREP；缺失即已降级为 mesh。 */
+  /** BREP 实体句柄缓存（PartName → BrepHandle）。存在即该 part 是 BREP；缺失即不在 BREP 链上。 */
   solidCache: Map<PartName, BrepHandle>
-  /** BREP 引擎实例（mesh 模式为 null —— 等价于「无 BREP 能力」）。 */
+  /** BREP 引擎实例；null 表示宿主尚未装配 BREP 引擎（不是 mesh 模式）。 */
   kernel: BrepEngineApi | null
   /**
    * P5-2: 面演化映射缓存（statementId → FaceEvolution）。
