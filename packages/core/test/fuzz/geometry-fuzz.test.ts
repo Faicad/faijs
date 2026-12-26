@@ -23,10 +23,13 @@ describe('P2-6 geometry parameter fuzz (sandboxed child)', () => {
     const nightly = process.env.FAIJS_FUZZ_NIGHTLY === '1'
     const runs = Number(process.env.FAIJS_FUZZ_RUNS ?? (nightly ? 5000 : 500))
     const seed = Number(process.env.FAIJS_FUZZ_SEED ?? 20261226)
+    // PR 500 cases finish in ~35s; nightly 5,000 needs a proportionally larger
+    // watchdog so it is not killed at the PR budget.
+    const watchdogMs = runs >= 2000 ? 900_000 : 180_000
     const run = spawnSync(process.execPath, [tsxCli, child], {
       cwd: repoRoot,
       encoding: 'utf8',
-      timeout: 180_000,
+      timeout: watchdogMs,
       windowsHide: true,
       env: { ...process.env, FAIJS_FUZZ_RUNS: String(runs), FAIJS_FUZZ_SEED: String(seed) },
     })
@@ -38,5 +41,5 @@ describe('P2-6 geometry parameter fuzz (sandboxed child)', () => {
     expect(parsed.ok, `fuzz failed (seed=${parsed.seed}): ${parsed.error ?? run.stdout}`).toBe(true)
     expect(parsed.runs).toBe(runs)
     expect(parsed.cases).toBe(runs)
-  }, 200_000)
+  }, 920_000)
 })
