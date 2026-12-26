@@ -15,7 +15,7 @@
  *
  * 本包是**中立库**：库级 `package.json` 的 `faijs.lib` 声明 `platform: []`——除下列
  * 例外，其余零件在 occt 与 brepkit 上都可建。引擎约束唯一的事实来源是**函数对象上的
- * `fn.engines`**（声明在各自的定义处），调用方可用 `runtime.describeLib(binding)` /
+ * `fn.kernel`**（声明在各自的定义处），调用方可用 `runtime.describeLib(binding)` /
  * `runtime.libsUnder(engineId)` 反问：
  *
  * | 函数 | 为什么必须 occt |

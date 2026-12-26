@@ -949,7 +949,7 @@ export const sweep = defineOp({
   name: 'sweep',
   // 三引擎：occt 全策略；smlib 四策略全开（空间 G0 折角的斜接由执行器自补）；brepkit 仅 single。
   // 能力差异在本文件 STRATEGIES_BY_ENGINE 判定，并在扫掠前拒绝不支持的组合。
-  engines: ['occt', 'brepkit', 'smlib'],
+  kernel: 'common',
   brep(section: Shape, spine: Shape, opts?: SweepOptions) {
     return sweepBrep(section, spine, opts)
   },

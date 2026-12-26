@@ -1053,7 +1053,7 @@ const s = cad.screw({ system: 'metric', specIdx: 6, thread: 'coarse', length: 20
 
 ### 3.41 `sketchOnFace` ✅
 
-`cad.sketchOnFace`: place 2D contours on a **planar** face of a solid and construct a Shape. Engine-neutral (no `engines` declaration): works on the OCCT BREP engine and the brepkit BREP engine. **产物与消费**：缺省产物是 `face`，`as:'wire'` 是 `wire`；`on` 实体是只读宿主，**不被消费** （面是 2D 产物，R6）。产物同样永不被消费，喂进体积型语句后按 R7 隐式隐藏 （`hiddenSource: 'implicit'`）。
+`cad.sketchOnFace`: place 2D contours on a **planar** face of a solid and construct a Shape. Engine-neutral (no `kernel` restriction): works on the OCCT BREP engine and the brepkit BREP engine. **产物与消费**：缺省产物是 `face`，`as:'wire'` 是 `wire`；`on` 实体是只读宿主，**不被消费** （面是 2D 产物，R6）。产物同样永不被消费，喂进体积型语句后按 R7 隐式隐藏 （`hiddenSource: 'implicit'`）。
 
 ```js
 // loop = 一个闭合 2D 轮廓：{ segments: [{ kind: 'line', x1, y1, x2, y2 }, ...] }
@@ -1101,7 +1101,7 @@ plane: { origin: [0, 0, 90], normal: [0, 1, 0], xAxis: [1, 0, 0] },
 
 ### 3.43 `sketchOnSurface` ✅
 
-`cad.sketchOnSurface`: place 2D contours on a face of a solid via UV-conform placement and construct a Shape. Curved/UV-conform variant of `cad.sketchOnFace` (which is now planar-only and engine-neutral). This op maps the contour into the face's `(u,v)` domain and snaps it to the surface, a step that needs the OCCT BREP platform, hence `engines: ['occt']`. **产物与消费**：缺省产物是 `face`，`as:'wire'` 是 `wire`；`on` 实体是只读宿主，**不被消费**。 UV 贴合产物是 2D，永不被消费（R6），喂进体积型语句后按 R7 隐式隐藏。
+`cad.sketchOnSurface`: place 2D contours on a face of a solid via UV-conform placement and construct a Shape. Curved/UV-conform variant of `cad.sketchOnFace` (which is now planar-only and engine-neutral). This op maps the contour into the face's `(u,v)` domain and snaps it to the surface, a step that needs the OCCT BREP platform, hence `kernel: 'occt'`. **产物与消费**：缺省产物是 `face`，`as:'wire'` 是 `wire`；`on` 实体是只读宿主，**不被消费**。 UV 贴合产物是 2D，永不被消费（R6），喂进体积型语句后按 R7 隐式隐藏。
 
 ```js
 // loop = 一个闭合 2D 轮廓：{ segments: [{ kind: 'line', x1, y1, x2, y2 }, ...] }
@@ -1263,7 +1263,7 @@ thread(options: ThreadOptions): Shape
 
 > 自动派生自 `api/surface/arg-spec.ts`（module `operations`）——生成 op 无手写 JSDoc 契约。
 >
-> **平台限定**：仅 `occt` 引擎（缺能力时执行前静态报错，不回退）。
+> **平台限定**：kernel = `occt`（缺能力时执行前静态报错，不回退）。
 >
 > 实现：`brep-operations/threadFns.ts#threadBrepOp`。
 
@@ -1431,7 +1431,7 @@ locate(shape: Shape, placement: unknown): Shape
 
 > 自动派生自 `api/surface/arg-spec.ts`（module `topology`）——生成 op 无手写 JSDoc 契约。
 >
-> **平台限定**：仅 `occt` 引擎（缺能力时执行前静态报错，不回退）。
+> **平台限定**：kernel = `occt`（缺能力时执行前静态报错，不回退）。
 >
 > 实现：`brep-operations/topologyFns.ts#locateBrep`。
 
@@ -1453,7 +1453,7 @@ offset(shape: Shape, distance: number | { distance: number, tolerance?: number, 
 
 > 自动派生自 `api/surface/arg-spec.ts`（module `topology`）——生成 op 无手写 JSDoc 契约。
 >
-> **平台限定**：仅 `occt` 引擎（缺能力时执行前静态报错，不回退）。
+> **平台限定**：kernel = `occt`（缺能力时执行前静态报错，不回退）。
 >
 > 实现：`brep-operations/topologyFns.ts#offsetBrep`。
 
@@ -1665,7 +1665,7 @@ complexExtrude(wire: Shape, center: Vec3, normal: Vec3, profile?: ExtrusionProfi
 
 > 自动派生自 `api/surface/arg-spec.ts`（module `operations`）——生成 op 无手写 JSDoc 契约。
 >
-> **平台限定**：仅 `occt` 引擎（缺能力时执行前静态报错，不回退）。
+> **平台限定**：kernel = `occt`（缺能力时执行前静态报错，不回退）。
 >
 > 实现：`brep-operations/sweepFns.ts#complexExtrudeBrep`。
 
@@ -1719,7 +1719,7 @@ const d2 = cad.draft(part0, { faces: "|Z", angleRad: DEGREE(3) })
 
 **异步**。Shape 拔模后的几何。
 
-> **occt-only**（`engines: ['occt']`；实证收窄，非平台依赖——见文件头实证： brepkit 破坏对称性且部分 ordinal 静默无操作）。`neutral` 是任意位置与法向的中性平面 `{ point, normal? }`：`normal` 缺省取归一化后的 `pull`，省略 `neutral` 等价于过原点的 XY 平面。多面拔模在一次内核调用中完成（早先结果的面会被内核拒绝）。仅 BREP 可用 （mesh 输入执行前报错）。
+> **occt-only**（`kernel: 'occt'`；实证收窄，非平台依赖——见文件头实证： brepkit 破坏对称性且部分 ordinal 静默无操作）。`neutral` 是任意位置与法向的中性平面 `{ point, normal? }`：`normal` 缺省取归一化后的 `pull`，省略 `neutral` 等价于过原点的 XY 平面。多面拔模在一次内核调用中完成（早先结果的面会被内核拒绝）。仅 BREP 可用 （mesh 输入执行前报错）。
 
 ### 5.10 `drill` ✅
 
@@ -2236,7 +2236,7 @@ roof(wire: Shape, options?: RoofOptions): Shape
 
 > 自动派生自 `api/surface/arg-spec.ts`（module `operations`）——生成 op 无手写 JSDoc 契约。
 >
-> **平台限定**：仅 `occt` 引擎（缺能力时执行前静态报错，不回退）。
+> **平台限定**：kernel = `occt`（缺能力时执行前静态报错，不回退）。
 >
 > 实现：`brep-operations/roofFns.ts#roofBrep`。
 
@@ -2414,7 +2414,7 @@ twistExtrude(wire: Shape, angleRad: number, center: Vec3, normal: Vec3): Shape
 
 > 自动派生自 `api/surface/arg-spec.ts`（module `operations`）——生成 op 无手写 JSDoc 契约。
 >
-> **平台限定**：仅 `occt` 引擎（缺能力时执行前静态报错，不回退）。
+> **平台限定**：kernel = `occt`（缺能力时执行前静态报错，不回退）。
 >
 > 实现：`brep-operations/sweepFns.ts#twistExtrudeBrep`。
 >
@@ -2456,7 +2456,7 @@ autoHeal(shape: Shape, options?: AutoHealOptions): { shape: Shape, report }
 
 > 自动派生自 `api/surface/arg-spec.ts`（module `topology`）——生成 op 无手写 JSDoc 契约。
 >
-> **平台限定**：仅 `occt` 引擎（缺能力时执行前静态报错，不回退）。
+> **平台限定**：kernel = `occt`（缺能力时执行前静态报错，不回退）。
 >
 > 实现：`brep-operations/healingFns.ts#autoHealBrep`。
 
@@ -2493,7 +2493,7 @@ fixSelfIntersection(shape: Shape): Shape
 
 > 自动派生自 `api/surface/arg-spec.ts`（module `topology`）——生成 op 无手写 JSDoc 契约。
 >
-> **平台限定**：仅 `occt` 引擎（缺能力时执行前静态报错，不回退）。
+> **平台限定**：kernel = `occt`（缺能力时执行前静态报错，不回退）。
 >
 > 实现：`brep-operations/healingFns.ts#fixSelfIntersectionBrep`。
 
@@ -2532,7 +2532,7 @@ heal(shape: Shape, options?: { tolerance?: number }): Shape
 
 > 自动派生自 `api/surface/arg-spec.ts`（module `topology`）——生成 op 无手写 JSDoc 契约。
 >
-> **平台限定**：仅 `occt` 引擎（缺能力时执行前静态报错，不回退）。
+> **平台限定**：kernel = `occt`（缺能力时执行前静态报错，不回退）。
 >
 > 实现：`brep-operations/healingFns.ts#healBrep`。
 
@@ -2584,7 +2584,7 @@ const flipped = cad.reverseShape(sh)
 
 **异步**。Shape 朝向反转后的几何。
 
-> **occt-only**（`engines: ['occt']`，实证收窄）：brepkit 实测在 op 级抛 `invalid solid handle: index N is out of bounds`（非输入侧失败）， 故由静态门在执行前拒绝而非等到运行时。产物 `getVolume` 返回**有向**体积 （朝向反转 ⇒ 符号翻转）。仅 BREP 可用。
+> **occt-only**（`kernel: 'occt'`，实证收窄）：brepkit 实测在 op 级抛 `invalid solid handle: index N is out of bounds`（非输入侧失败）， 故由静态门在执行前拒绝而非等到运行时。产物 `getVolume` 返回**有向**体积 （朝向反转 ⇒ 符号翻转）。仅 BREP 可用。
 
 ### 6.9 `sew` ✅
 
@@ -2636,7 +2636,7 @@ simplify(shape: Shape): Shape
 
 > 自动派生自 `api/surface/arg-spec.ts`（module `topology`）——生成 op 无手写 JSDoc 契约。
 >
-> **平台限定**：仅 `occt` 引擎（缺能力时执行前静态报错，不回退）。
+> **平台限定**：kernel = `occt`（缺能力时执行前静态报错，不回退）。
 >
 > 实现：`brep-operations/healingFns.ts#simplifyBrep`。
 
@@ -2726,7 +2726,7 @@ childShapes(shape: Shape, cumOri?: boolean, cumLoc?: boolean): Shape[]
 
 > 自动派生自 `api/surface/arg-spec.ts`（module `topology`）——生成 op 无手写 JSDoc 契约。
 >
-> **平台限定**：仅 `occt` 引擎（缺能力时执行前静态报错，不回退）。
+> **平台限定**：kernel = `occt`（缺能力时执行前静态报错，不回退）。
 >
 > 实现：`brep-operations/childFns.ts#childShapesBrep`。
 
@@ -3245,7 +3245,7 @@ occt 独占诊断（绕轴惯性矩/主轴，中立面没有）→ inspect* 命�
 
 > 自动派生自 `api/surface/arg-spec.ts`（module `measurement`）——生成 op 无手写 JSDoc 契约。
 >
-> **平台限定**：仅 `occt` 引擎（缺能力时执行前静态报错，不回退）。
+> **平台限定**：kernel = `occt`（缺能力时执行前静态报错，不回退）。
 >
 > 实现：`measurement/measureFns.js#measureVolumeProps`。
 

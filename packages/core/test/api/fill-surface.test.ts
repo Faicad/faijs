@@ -11,7 +11,7 @@
  * 4. options pass-through (all numeric controls + anisotropy + interior points);
  * 5. negative paths: empty boundary, wrong shape kind, G1 without supportFace,
  *    supportFace + G0, non-face supportFace, bad options;
- * 6. platform identity: brepkit rejects before execution with E_BREP_UNSUPPORTED.
+ * 6. platform identity: smlib rejects before execution with E_BREP_UNSUPPORTED.
  *
  * Run: npx vitest run test/api/fill-surface.test.ts
  */
@@ -25,7 +25,7 @@ import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import type { Shape } from '../../src/shape/types'
 import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
-import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepkit'
+import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
 import { getBrepApi } from '../../src/brep/handle-bridge'
 import { getOcctKernel } from '../../src/occt-kernel/occtKernel'
 import { brepOf } from '../../src/shape'
@@ -224,9 +224,9 @@ describe('cad.fillSurface — negative paths', () => {
     }
   })
 
-  it('platform identity: brepkit engine refuses before execution with E_BREP_UNSUPPORTED', async () => {
+  it('platform identity: smlib engine refuses before execution with E_BREP_UNSUPPORTED', async () => {
     __resetEngineRegistriesForTests()
-    await registerBrepkitBrepEngine()
+    await registerSmlibBrepEngine()
     // cad.wire is engine-neutral → execution reaches fillSurface's engine gate.
     const r = await exec(
       'let w = cad.wire([[0,0,0],[10,0,0],[10,10,5],[0,10,0]], { closed: true })\nlet f = cad.fillSurface(w)\n',
@@ -235,6 +235,6 @@ describe('cad.fillSurface — negative paths', () => {
     const msg = JSON.stringify(r.failedAt)
     expect(msg).toMatch(/E_BREP_UNSUPPORTED/)
     expect(msg).toMatch(/fillSurface/)
-    expect(msg).toMatch(/current=brepkit/)
+    expect(msg).toMatch(/current=smlib/)
   })
 })

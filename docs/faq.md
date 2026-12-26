@@ -18,18 +18,18 @@ Background — the three op classes (see `AGENTS.md`):
 
 Why it exists: `defineOp` expects an implementation that returns a Shape product, while the brepjs-shaped library functions take kernel handles and return `Result`. `compatOp` is the single adapter for that shape of function. (`cad` is BREP-only; mesh operations live in the separate `cad_mesh` namespace — `defineOp` has no mesh slot.)
 
-Engine kernels: the mechanism itself is kernel-neutral. The adapter calls through `getBrepApi()` — the engine-neutral `BrepEngineApi` L1 contract — and registered engines are `occt` (the default), `brepkit`, and `brep_mock` (`BREP_ENGINE_IDS` in `brep/engine/types.ts`). Whether an op is restricted to one kernel is declared via `spec.engines` (a "platform op"); ops with no `engines` declaration run on any engine. The core compat ops currently declare `engines: ["occt"]` because their implementations call occt-only kernel methods — that is a fact of today's implementations, not a limit of `compatOp`. Dispatching such an op under another engine fails statically with `E_BREP_UNSUPPORTED` (no runtime fallback).
+Engine kernels: the mechanism itself is kernel-neutral. The adapter calls through `getBrepApi()` — the engine-neutral `BrepEngineApi` L1 contract — and registered engines are `occt` (the default), `brepkit`, and `brep_mock` (`BREP_ENGINE_IDS` in `brep/engine/types.ts`). Whether an op is restricted to one kernel is declared solely via `spec.kernel` (`'common' | 'occt' | 'smlib'`, optionally with `partial: true`; a "platform op" when not `'common'`). `'common'` runs on any engine; `'occt'` / `'smlib'` require that kernel, with the deprecated `brepkit` engine still accepted for `'occt'` via the legacy compatibility exception. The removed `engines` field is rejected at declaration time (and by `assertLibConforms` / library admission) with a migration error pointing at `kernel`. Dispatching an op under a non-matching kernel fails statically with `E_BREP_UNSUPPORTED` (no runtime fallback).
 
 It does only two things (everything else is owned by `defineOp`):
 
-1. **Spec pass-through**: `CompatSpec` directly extends `Omit<DualOpOptions, 'mesh' | 'brep'>`; `engines`/`outputs`/`slotMap`/`schema`/`naming` auto-sync — single source of truth, no self-invented fields.
+1. **Spec pass-through**: `CompatSpec` directly extends `Omit<DualOpOptions, 'mesh' | 'brep'>`; `kernel`/`partial`/`outputs`/`slotMap`/`schema`/`naming` auto-sync — single source of truth, no self-invented fields.
 2. **Adapter construction** (the two bridging steps `defineOp` cannot share):
    - **Call + unwrap**: the library function is called and the result goes through the shared `unwrapResult` — `err` becomes an `OpError` carrying the op name and `BrepError` code; async library functions are supported (awaited before unwrap).
    - **adoptOut (adoption)**: top-level kernel handles in the product (or fields named by `outputs`) are adopted into faijs `Shape` via `adoptEntity` (finalizer unregistered + `fromHandle`), passing through the caller's `segments` tessellation density.
 
-After that, `defineOp` owns the rest: the `engines` check against the current BREP engine, `DUAL_OP_META` mounting, `assertLibConforms` validation. A compatOp product is therefore structurally identical to a `defineOp` product.
+After that, `defineOp` owns the rest: the `kernel` check against the current BREP engine, `DUAL_OP_META` mounting, `assertLibConforms` validation. A compatOp product is therefore structurally identical to a `defineOp` product.
 
-Practical consequences for script developers: `cad.fuse(...)`, `cad.cut(...)`, `cad.extrude(...)` are compatOp-wrapped ops running on the BREP chain (the only chain of `cad`); under an engine not listed in their `engines` they fail statically with `E_BREP_UNSUPPORTED` (no runtime fallback). Library developers writing a third-party op use `defineOp` when they implement it against the BREP chain themselves and `compatOp` when they wrap a kernel-handle / `Result` function; mesh operations are declared in the separate `cad_mesh` namespace, not through `defineOp`. Functions registered via `registerLib` are lifted through `compatOp` automatically (`admitCompatLib`), so a bare library function cannot bypass the statement-level boundary contract.
+Practical consequences for script developers: `cad.fuse(...)`, `cad.cut(...)`, `cad.extrude(...)` are compatOp-wrapped ops running on the BREP chain (the only chain of `cad`); under an engine not allowed by their `kernel` they fail statically with `E_BREP_UNSUPPORTED` (no runtime fallback). Library developers writing a third-party op use `defineOp` when they implement it against the BREP chain themselves and `compatOp` when they wrap a kernel-handle / `Result` function; mesh operations are declared in the separate `cad_mesh` namespace, not through `defineOp`. Functions registered via `registerLib` are lifted through `compatOp` automatically (`admitCompatLib`), so a bare library function cannot bypass the statement-level boundary contract.
 
 ## Q2: What is the difference between a pure projection and an op?
 
@@ -39,7 +39,7 @@ In one sentence: **an op is an operation the execution engine dispatches and exe
 |---|---|---|
 | Essence | an operation object produced by `defineOp`/`compatOp`, carries `DUAL_OP_META` | a re-exported plain function/class, no op metadata |
 | Execution | executed by the faijs VM, statement-level dispatch | a plain synchronous function call |
-| Engine check | the `engines` whitelist is checked statically against the current BREP engine before execution; no runtime fallback | no engine check |
+| Engine check | the `kernel` tag is checked statically against the current BREP engine before execution; no runtime fallback | no engine check |
 | Result boundary | auto-unwrapped at statement boundary (`err` → `failedAt`) | no statement boundary; Result returned as-is to the caller |
 | Symbol table | listed in `symbol-table.generated.ts` as a legal `cad.<name>` op | not in the op symbol table; scripts (`.faijs`) generally cannot see it |
 | Examples | `box`, `union`, `fuse`, `extrude`, `fillet` | `Sketcher`/`Blueprint`/`draw` DSL, `ok`/`err`/`isErr`, `getFaces`/`getEdges` |

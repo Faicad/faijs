@@ -1,7 +1,7 @@
 /**
  * smlib-kernel/smlib-p0-rational-ellipse — P0 探针：smlib 能否承载「精确有理二次 NURBS」
  *
- * 背景：椭圆族（`cad.ellipseEdge` / `cad.ellipseArc`）当前 `engines: ['occt']`，因为
+ * 背景：椭圆族（`cad.ellipseEdge` / `cad.ellipseArc`）当前 `kernel: 'occt'`，因为
  * smlib 没有解析椭圆构造原语。备选方案：把椭圆弧写成**精确有理二次 NURBS**（圆的一段
  * 弧用权重 `(1, cos α, 1)`，椭圆取圆的仿射像 —— 权重在仿射变换下不变），经 L1
  * `makeBSplineEdge(poles, weights, knots, multiplicities, 2)` 落到引擎。

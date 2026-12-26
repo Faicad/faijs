@@ -6,10 +6,10 @@
  * - **库级 = 定位属性**：「这个库能不能在某个内核上成立」。判据不是它的函数调了
  *   哪些方法，而是它的语义基准（`conformsTo`）依赖什么——`faijs-freecad` 的几何
  *   结果必须与 FreeCAD 一致，而 FreeCAD 的几何由 occt 定义，所以它只能跑 occt。
- *   这条约束**任何 `fn.engines` 都写不出来**。
- * - **函数级 = 实现事实**（`fn.engines`）：「这个函数的实现调了哪个内核的东西」。
+ *   这条约束**任何 `fn.kernel` 都写不出来**。
+ * - **函数级 = 实现事实**（`fn.kernel`）：「这个函数的实现调了哪个内核的东西」。
  *
- * 有效引擎的判定链：`fn.engines ?? lib.platform ?? 中立`（缺省 = 中立 = 今日行为）。
+ * 有效内核的判定链：`fn.kernel ?? lib.platform 推导 ?? 'common'`
  * 该链在**装配期一次解析完**（`admit-compat-lib.ts`），所以分派侧
  * （`backend-dispatch.ts`）只读 op 元数据，不需要认识库级声明。
  *
@@ -145,28 +145,41 @@ export function assertLibDecl(
   return out
 }
 
+/** Kernel tag used by function-level library declarations. */
+export type LibKernel = 'common' | 'occt' | 'smlib'
+
 /**
- * 有效引擎判定链：`fn.engines ?? lib.platform ?? 中立`（§3.3 第 2 项）。
+ * 有效内核判定链：`fn.kernel ?? lib.platform 推导 ?? 'common'`。
  *
- * @param fnEngines - 函数自身的 `fn.engines` 声明（可选）。
+ * @param fnKernel - 函数自身的 `fn.kernel` 声明（可选）。
  * @param libPlatform - 库级 `platform` 声明（可选）。
- * @returns 有效引擎集合；`undefined` = 中立（所有引擎）。
+ * @returns 生效内核标签。
+ * @throws 当 `lib.platform` 无法映射到 kernel 且函数未显式声明 `fn.kernel`。
  */
-export function resolveFunctionEngines(
-  fnEngines: readonly BrepEngineId[] | undefined,
+export function resolveFunctionKernel(
+  fnKernel: LibKernel | undefined,
   libPlatform: readonly BrepEngineId[] | undefined,
-): readonly BrepEngineId[] | undefined {
-  if (fnEngines !== undefined && fnEngines.length > 0) return fnEngines
-  if (libPlatform !== undefined && libPlatform.length > 0) return libPlatform
-  return undefined
+): LibKernel {
+  if (fnKernel !== undefined) return fnKernel
+  if (libPlatform === undefined || libPlatform.length === 0) return 'common'
+  const hasOcct = libPlatform.includes('occt')
+  const hasSmlib = libPlatform.includes('smlib')
+  if (hasOcct && hasSmlib) return 'common'
+  if (hasOcct) return 'occt'
+  if (hasSmlib) return 'smlib'
+  throw new Error(
+    `[faijs] faijs.lib.platform = [${libPlatform.join('/')}] cannot be mapped to a kernel; declare fn.kernel = 'common' | 'occt' | 'smlib' explicitly`,
+  )
 }
 
 /** {@link CadRuntime.describeLib} 的逐函数视图。 */
 export interface LibFunctionView {
   /** 脚本面函数名。 */
   name: string
-  /** 有效引擎（已解析 `fn.engines ?? lib.platform`）；`undefined` = 中立。 */
-  engines?: readonly BrepEngineId[]
+  /** 有效内核（已解析 `fn.kernel ?? lib.platform`）；`undefined` = 通用。 */
+  kernel?: LibKernel
+  /** 是否仅部分支持 smlib（`partial: true`）。 */
+  partial?: boolean
   /** 产物名清单（`fn.outputs`）。 */
   outputs?: string[]
 }

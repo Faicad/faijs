@@ -8,7 +8,7 @@
  * L1 之外的能力——封盖 `healWire`、切齿/越界修剪 `split(工具实体)`、齿面蒙皮
  * `loft`（L1 的 loft 恒产实体，本处要壳/单张面）、齿面偏差 `projectPointOnFace`
  * （详见 `src/kernel/gears.ts` 的 `GearOcct`）。因此**全库 occt-only**，
- * 不是个别函数的例外；库内不存在任何 `fn.engines` 函数级声明。
+ * 不是个别函数的例外；库内不存在任何 `fn.kernel` 函数级声明。
  *
  * 内核经 `src/kernel/` 的双句柄 `GearKernel = { l1, occt }`（`gearKernel()`）取用：
  * 中立能力走 L1 面，平台能力走 occt 面，用错面是编译期错误。
@@ -335,11 +335,11 @@ export interface GearManifestEntry {
   /** faijs 面导出名（与模块导出一致）。 */
   name: string
   /**
-   * 函数级引擎例外（`fn.engines`）。**本库恒缺省**：齿轮用到的四件 L1 之外能力
+   * 函数级内核例外（`fn.kernel`）。**本库恒缺省**：齿轮用到的四件 L1 之外能力
    * （见 `kernel/gears.ts` 的 `GearOcct`）全都落在构建主路径上，约束因此是**库级**的
    * （下面的 `lib.platform`），不是函数级的（§3.3 第 1 项的判据）。
    */
-  engines?: readonly BrepEngineId[]
+  kernel?: 'common' | 'occt' | 'smlib'
   /** 逐件输出名（`fn.outputs`）；单体齿轮没有。 */
   outputs?: readonly string[]
 }
@@ -353,9 +353,9 @@ export interface GearLibManifest {
   functions: readonly GearManifestEntry[]
 }
 
-/** 带可选两级声明注解的函数（`fn.engines` / `fn.outputs`）。 */
+/** 带可选两级声明注解的函数（`fn.kernel` / `fn.outputs`）。 */
 type GearFn = ((...a: never[]) => unknown) & {
-  engines?: readonly BrepEngineId[]
+  kernel?: 'common' | 'occt' | 'smlib'
   outputs?: readonly string[]
 }
 
@@ -373,13 +373,13 @@ const GEAR_FUNCTIONS: Record<string, GearFn> = {
   planetaryGearset, herringbonePlanetaryGearset,
 }
 
-/** 本库清单：库级定位 + 逐函数清单（含各函数的 `fn.engines` / `fn.outputs`）。 */
+/** 本库清单：库级定位 + 逐函数清单（含各函数的 `fn.kernel` / `fn.outputs`）。 */
 export const libManifest: GearLibManifest = {
   packageName: '@faicad/faijs-gears',
   lib: { role: 'library', conformsTo: 'cadquery', platform: ['occt'] },
   functions: Object.entries(GEAR_FUNCTIONS).map(([name, fn]) => {
     const entry: GearManifestEntry = { name }
-    if (fn.engines !== undefined) entry.engines = fn.engines
+    if (fn.kernel !== undefined) entry.kernel = fn.kernel
     if (fn.outputs !== undefined) entry.outputs = fn.outputs
     return entry
   }),
@@ -396,7 +396,7 @@ function sameList(a: readonly string[] | undefined, b: readonly string[] | undef
  *
  * 检查三件事：
  *  1. 清单里每个函数都在 `ns` 里（登记了不存在的导出 → 报错）；
- *  2. 清单项的 `engines` / `outputs` 与该函数对象上的注解**逐位一致**（清单不得与实现漂移）；
+ *  2. 清单项的 `kernel` / `outputs` 与该函数对象上的注解**逐位一致**（清单不得与实现漂移）；
  *  3. `ns` 里任何**带注解**的函数都必须在清单里（新增导出忘了登记 → 报错）。
  *
  * @param ns 运行时命名空间（`import * as gear from '…/src/index'`）
@@ -410,10 +410,10 @@ export function checkLibManifest(ns: Record<string, unknown>): void {
       throw new Error(`[libManifest] '${entry.name}' 在清单里，但模块没有这个函数导出`)
     }
     const fn = value as GearFn
-    if (!sameList(fn.engines, entry.engines)) {
+    if (fn.kernel !== entry.kernel) {
       throw new Error(
-        `[libManifest] '${entry.name}': fn.engines=${JSON.stringify(fn.engines)} ` +
-          `与清单 ${JSON.stringify(entry.engines)} 不一致`,
+        `[libManifest] '${entry.name}': fn.kernel=${JSON.stringify(fn.kernel)} ` +
+          `与清单 ${JSON.stringify(entry.kernel)} 不一致`,
       )
     }
     if (!sameList(fn.outputs, entry.outputs)) {
@@ -426,7 +426,7 @@ export function checkLibManifest(ns: Record<string, unknown>): void {
   for (const [name, value] of Object.entries(ns)) {
     if (typeof value !== 'function') continue
     const fn = value as GearFn
-    if (fn.engines === undefined && fn.outputs === undefined) continue
+    if (fn.kernel === undefined && fn.outputs === undefined) continue
     if (!listed.has(name)) {
       throw new Error(`[libManifest] 模块导出 '${name}' 带两级声明注解，但不在清单里`)
     }

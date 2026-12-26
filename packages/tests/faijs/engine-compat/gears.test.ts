@@ -84,7 +84,7 @@ describe('gears: brepkit cannot build (genuine engine gap)', () => {
     const msg = (r as { error?: string }).error ?? ''
     // 当前值（正确）：执行前引擎身份拒绝，含引擎名，可定位——这正是平台库门禁该有的形态。
     expect(msg).toMatch(/E_BREP_UNSUPPORTED/)
-    expect(msg).toMatch(/requires engine occt/)
+    expect(msg).toMatch(/requires kernel occt/)
     expect(msg).toMatch(/current=brepkit/)
     // 不应再是旧口径的任何症状（缺原语 / L1 loft endPoint 守卫 / 已进内核的报错）。
     expect(msg).not.toMatch(/is not a function/)

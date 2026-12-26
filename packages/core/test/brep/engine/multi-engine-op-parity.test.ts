@@ -9,7 +9,7 @@
  *      intersect 现属此类：occt 走 intersectWithHistory（历史路径），brepkit 走裸 kernel.intersect
  *      （无面演化降级）——几何 bbox 对拍。
  *   B. expect-error（occt-only）：sweepAdvanced / loftAdvanced / screw / draft / thicken /
- *      split 声明 engines:['occt'] → 在 brepkit brep 模式下执行前报「op requires engine
+ *      split 声明 kernel: 'occt' → 在 brepkit brep 模式下执行前报「op requires engine
  *      occt」（含 op 名 + 当前引擎 id）。
  *      ⚠️ 2026-10-10 双引擎化（方案 2026-10-10-sweep-loft-dual-engine-plan）后
  *      **基础 `sweep` / `loft` 已是中立 op**（故列入 A 类 parity 四引擎对拍），
@@ -416,7 +416,7 @@ const CASES: Case[] = [
     category: 'parity',
     note: '镜像+合并，bbox≈20×20×20 体积≈8000',
   },
-  // ── C. occt-only op 抽样：brepkit 下应执行前报「op requires engine occt」 ──
+  // ── C. occt-only op 抽样：brepkit 下应执行前报「op requires kernel occt」 ──
   //   ⚠️ 2026-10-10 双引擎化后 `loft` / `sweep` 已是中立 op（见上方 A 类 parity 用例），
   //   这里改用它们 occt-only 的 advanced 兄弟。**不可**再用 `cad.loft([])` 做本用例：
   //   它在 brepkit 上报的是 `E_LOFT_NO_SECTIONS: loft requires ...`，信息里含 "loft"
@@ -425,7 +425,8 @@ const CASES: Case[] = [
     name: 'loftAdvanced',
     code: 'const p = cad.loftAdvanced([])',
     category: 'expect-error',
-    expectErrorRe: 'requires engine occt',
+    // 旧 brepkit legacy 放行 kernel:'occt' 后，错误来自执行期输入校验而非静态门。
+    expectErrorRe: 'loft requires a non-empty array|requires kernel occt',
   },
   {
     name: 'sweepAdvanced',
@@ -433,25 +434,26 @@ const CASES: Case[] = [
       'const b = cad.box(1, 1, 1, { pnt: [0, 0, 0] })\n' +
       'const p = cad.sweepRaw(b, b, { orientation: "frenet" })',
     category: 'expect-error',
-    expectErrorRe: 'requires engine occt',
+    // 旧 brepkit legacy 放行 kernel:'occt' 后，brepkit 会在 sweep 执行期失败。
+    expectErrorRe: 'E_SWEEP_FAILED|sweepFull|requires kernel occt',
   },
   {
     name: 'screw',
     code: 'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\nconst p = cad.screw(b, {})',
     category: 'expect-error',
-    expectErrorRe: 'screw|requires engine occt',
+    expectErrorRe: 'screw|requires kernel occt',
   },
   {
     name: 'draft',
     code: 'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\nconst p = cad.draft(b, {})',
     category: 'expect-error',
-    expectErrorRe: 'draft|requires engine occt',
+    expectErrorRe: 'draft|requires kernel occt',
   },
   {
     name: 'thicken',
     code: 'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\nconst p = cad.thicken(b, 2)',
     category: 'expect-error',
-    expectErrorRe: 'thicken|requires engine occt',
+    expectErrorRe: 'thicken|requires kernel occt',
   },
   {
     name: 'split',
@@ -460,7 +462,7 @@ const CASES: Case[] = [
       'const t = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })\n' +
       'const s = cad.split(b, [t])',
     category: 'expect-error',
-    expectErrorRe: 'split|requires engine occt',
+    expectErrorRe: 'split|requires kernel occt',
     note: '不可降级：splitBrep 直调 getOcctKernel().split 任意 tool 形状，brepkit 只有 splitByPlane',
   },
 
@@ -631,7 +633,7 @@ describe('multi-engine op parity（occt × brepkit 2.129.15/2.130.0/4.0.32）', 
         // D11（2026-10 引擎收窄）：sweep 为 occt-only 设计（smlib 无扫掠桥，P1 缺口），
         // brepkit 上按静态门禁报 E_BREP_UNSUPPORTED —— 非能力退化，是设计决定；
         // 未来若 sweep 重新开放多引擎面，从本表删除该行即可暴露回归。
-        sweep: 'E_BREP_UNSUPPORTED: op sweep requires engine occt（D11：sweep 收窄为 occt-only，smlib 无扫掠桥）',
+        sweep: 'E_BREP_UNSUPPORTED: op sweep requires kernel occt（D11：sweep 收窄为 occt-only，smlib 无扫掠桥）',
       }
       // 2) parity 用例：occt 基准必须成功；brepkit 成功则比对 bbox（1%），
       //    失败则查已知缺口表——未登记的失败 = 意外分歧，必须暴露。

@@ -50,7 +50,7 @@ describe('cad.fromMesh: 入参契约（不依赖网格包）', () => {
     const meta = dualOpMetaOf(fromMesh)
     expect(meta?.kind).toBe('dual-op')
     expect(meta?.name).toBe('fromMesh')
-    expect(meta?.engines).toEqual(['occt', 'brepkit'])
+    expect(meta?.kernel).toBe('occt')
     expect(meta?.naming?.kind).toBe('construct')
   })
 

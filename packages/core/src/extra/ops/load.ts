@@ -9,7 +9,7 @@
  * 与近似拓扑的完整管线，cad.load 不代劳。
  *
  * @platform occt — 本文件 import `occt-kernel/occtKernel`（XCAF / `importBrepToMesh`
- * 平台面）。本 op 无 `engines` 声明（运行时按引擎能力静态分派，见下方注释）。
+ * 平台面）。本 op 无 `kernel` 声明（运行时按引擎能力静态分派，见下方注释）。
  */
 
 import type { Shape } from '../../shape/types'

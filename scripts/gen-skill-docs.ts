@@ -13,7 +13,7 @@
  *      (@group/@param/@returns/@example/@async), scan shape interfaces
  *      (ShapeAppearanceMethods/ShapeMetaMethods), scan domain library
  *      index.ts exports.
- *   3. SCRIPT_FACE_OPS manifest for generated op engines.
+ *   3. SCRIPT_FACE_OPS manifest for generated op kernels.
  *
  * API:
  *   generateApiReference('brepkit' | 'occt')  → 纯 API 参考 markdown（BANNER + 各 op 文档）
@@ -103,9 +103,9 @@ function buildEngineBuckets(): Map<string, Bucket> {
   const ns = createApiNamespace()
   const plainOcct = scanPlainOcctNames()
 
-  const manifestEngines = new Map<string, readonly string[]>()
+  const manifestKernels = new Map<string, 'common' | 'occt' | 'smlib'>()
   for (const op of SCRIPT_FACE_OPS) {
-    if (op.engines?.length) manifestEngines.set(op.name, op.engines)
+    if (op.kernel) manifestKernels.set(op.name, op.kernel)
   }
 
   // Editor + sketch ops are common (engine-neutral) by default
@@ -121,25 +121,21 @@ function buildEngineBuckets(): Map<string, Bucket> {
     const deprecatedMeta = dualOpMetaOf(value)
     if (deprecatedMeta?.deprecated) continue
 
-    let engines: readonly string[] | undefined
+    let kernel: 'common' | 'occt' | 'smlib' | undefined
     const meta = dualOpMetaOf(value)
-    if (meta?.engines?.length) {
-      engines = meta.engines
+    if (meta?.kernel) {
+      kernel = meta.kernel
     } else if (!meta) {
-      engines = manifestEngines.get(name) ?? (plainOcct.has(name) ? ['occt'] : undefined)
+      kernel = manifestKernels.get(name) ?? (plainOcct.has(name) ? 'occt' : undefined)
     }
 
     // Editor/sketch ops: always common (they are engine-neutral or mesh-only)
-    if (editorSketchOps.has(name) && !engines) {
+    if (editorSketchOps.has(name) && (!kernel || kernel === 'common')) {
       buckets.set(name, 'common')
       continue
     }
 
-    const hasOcct = !!engines?.includes('occt')
-    const hasBrepkit = !!engines?.includes('brepkit')
-    if (hasOcct && hasBrepkit) buckets.set(name, 'common')
-    else if (hasOcct) buckets.set(name, 'occt-only')
-    else if (hasBrepkit) buckets.set(name, 'brepkit-only')
+    if (kernel === 'occt') buckets.set(name, 'occt-only')
     else buckets.set(name, 'common')
   }
   return buckets

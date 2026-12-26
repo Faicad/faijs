@@ -1,9 +1,9 @@
 /**
- * brepkit-fuse-op — 回归：脚本面 `fuse` op 不再被 engines:['occt'] 门禁挡在 brepkit 外
+ * brepkit-fuse-op — 回归：脚本面 `fuse` op 不再被 kernel: 'occt' 门禁挡在 brepkit 外
  *
  * 背景：faijs sheetmetal 折弯建模（authorPart/fold）每法兰经
  * `import { fuse } from '@faicad/faijs/api'` 调 L1 裸 fuse；arg-spec 曾以
- * "依赖 kernel.isNull / kernel.dispose（occt 平台面）" 为由声明 engines:['occt']，
+ * "依赖 kernel.isNull / kernel.dispose（occt 平台面）" 为由声明 kernel: 'occt'，
  * 2026-10-17 实证当前 fuseBrep（booleanFns.ts）仅经 getBrepApi().fuse，引擎无关，
  * 且 brepkit 内核 L1 有 fuse → 移除门禁（arg-spec.ts）。
  *

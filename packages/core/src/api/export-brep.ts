@@ -29,7 +29,7 @@ import type { Shape } from '../shape/types'
 import type { BrepHandle } from '../brep/engine/types'
 import { brepOf } from '../shape'
 import { getOcctKernel } from '../occt-kernel/occtKernel'
-import { assertEngineFor, hostGate } from './internal/l3-bridge'
+import { assertKernelFor, hostGate } from './internal/l3-bridge'
 import { faijsError } from './faijs-error'
 
 /** `cad.exportBrep` 选项。 */
@@ -61,7 +61,7 @@ function exportBrepNative(shape: Shape, options?: ExportBrepOptions): string | U
   // Fixed gate order: host gate before engine gate, and before `brepOf(shape)` —
   // on a non-node host the BREP slot is never read and no kernel is touched.
   if (hostGate('exportBrep', ['node']) === 'skip') return undefined
-  assertEngineFor('exportBrep', ['occt'])
+  assertKernelFor('exportBrep', 'occt')
   const { binary } = parseExportBrepOptions(options)
   const handle = brepOf(shape) as BrepHandle | undefined
   if (handle === undefined) {

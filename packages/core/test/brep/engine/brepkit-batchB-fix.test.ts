@@ -4,10 +4,10 @@
  * brepkit-batchB-fix — 回归测试：chamfer / convexHull 在 brepkit 引擎上可用（优雅降级）
  *
  * 背景（2026-09-26 B 批）：
- *   - chamfer 曾声明 `engines: ['occt']`（handwritten op，chamfer.ts），brepkit 执行前
- *     报 `requires engine occt`。brepkitKernel 有真实现 `kernel.chamfer` /
+ *   - chamfer 曾声明 `kernel: 'occt'`（handwritten op，chamfer.ts），brepkit 执行前
+ *     报 `requires kernel occt`。brepkitKernel 有真实现 `kernel.chamfer` /
  *     `kernel.chamferDistAngle`（brepkitKernel.ts:524-535），但无 `chamferWithHistory`。
- *   - convexHull 曾在 arg-spec 声明 `engines: ['occt']`（生成到 operations.ts），
+ *   - convexHull 曾在 arg-spec 声明 `kernel: 'occt'`（生成到 operations.ts），
  *     brepkit 执行前被平台门拦截。brepkitKernel.hullFromPoints 是真实现
  *     （→ kernel.convexHull，brepkitKernel.ts:477）。
  *
@@ -18,7 +18,7 @@
  *       occt（原生有 chamferWithHistory）→ chamferWithRoleTable 历史路径（面演化 + roleTable）；
  *       brepkit（原生没有）→ 裸 kernel.chamfer/chamferDistAngle，几何正确但**无面演化**
  *       （如实降级，不伪造恒等映射）。
- *   - convexHull（clone 模式）：arg-spec `engines:['occt']` → 中立 op（brepkitKernel
+ *   - convexHull（clone 模式）：arg-spec `kernel: 'occt'` → 中立 op（brepkitKernel
  *     原生提供 hullFromPoints，实现只用 L1 核心面，无需声明）。
  *
  * 本测试钉住：

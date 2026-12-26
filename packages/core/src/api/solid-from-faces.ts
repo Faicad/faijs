@@ -1,10 +1,10 @@
 /**
- * api solidFromFaces — 面集一次成型为实体（手写平台 op engines:['occt']）
+ * api solidFromFaces — 面集一次成型为实体（手写平台 op kernel: 'occt'）
  *
  * @platform occt — 本文件 import occt-kernel（`getOcctKernel().buildSolidFromFaces`）：
  * 该原生方法在 L1 契约 `brep/engine/primitives.ts` 里**没有对应成员**（L1 只有
- * `sewAndSolidify`），故 op 声明 `engines: ['occt']`（D11）。守卫 ① 要求平台
- * import 自证身份（本头注）；调用方 op 声明 `engines` 由守卫 ② 校验。
+ * `sewAndSolidify`），故 op 声明 `kernel: 'occt'`（D11）。守卫 ① 要求平台
+ * import 自证身份（本头注）；调用方 op 声明 `kernel` 由守卫 ② 校验。
  *
  * 与 `sewAndSolidify` / `sew` 的分工（方案 §4.5 去重表）：
  * - `sewAndSolidify(faces, {tolerance})` — **中立** op，走 L1 契约的
@@ -80,6 +80,6 @@ export const solidFromFaces = defineOp({
   brep(faces: Shape[], params?: SolidFromFacesParams) {
     return solidFromFacesBrep(faces, params)
   },
-  engines: ['occt'],
+  kernel: 'occt',
   naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } } as Provenance,
 })

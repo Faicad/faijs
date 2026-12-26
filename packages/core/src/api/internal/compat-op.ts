@@ -178,7 +178,7 @@ type MetaCarrier = { [DUAL_OP_META]?: DualOpMeta }
  * belongs to defineOp.
  *
  * @param fn   the brepjs-shaped function.
- * @param spec the static spec (name required; engines/outputs/slotMap/
+ * @param spec the static spec (name required; kernel/partial/outputs/slotMap/
  *  schema pass through and take effect).
  * @returns the compat op facade, carrying dual-op metadata.
  */
@@ -186,15 +186,15 @@ export function compatOp(
   fn: (...args: unknown[]) => unknown,
   spec: CompatSpec,
 ): ((...args: unknown[]) => Promise<Shape>) & MetaCarrier {
-  const { outputs, engines, schema, slotMap, naming } = spec
+  const { outputs, kernel, partial, schema, slotMap, naming } = spec
   // `outputs` flows through defineOp's own wrapping path: the adapter adopts
   // per declared field, then defineOp wraps — isShape passthrough, so no
   // double wrapping (§3.2).
   return defineOp({
     brep: buildAdapter(fn, spec),
     name: spec.name,
-    // D11 透传：平台 op（compat 实现调 occt-only 方法）在生成物里声明 engines。
-    engines,
+    kernel,
+    partial,
     outputs,
     schema,
     slotMap,

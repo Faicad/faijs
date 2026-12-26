@@ -1,11 +1,11 @@
 /**
- * api shape-type — 类型判定谓词族（平台 op engines:['occt']，普通函数形态）
+ * api shape-type — 类型判定谓词族（平台 op kernel: 'occt'，普通函数形态）
  *
  * @platform occt — 8 个布尔谓词（isEdge / isFace / isShell / isVertex / isWire /
  * isCompound / isCompSolid / isEqual）直调 occt 原生 `isEdge`/`isFace`/…（occt-wasm
  * 有）。这些原生方法**不在** L1 契约 `BrepEngineApi` 里（L1 只有 `isSolid` 与
  * `getSubShapes`/`subShapeHashes`，见 brep/engine/primitives.ts）——因此它们不能走
- * 中立路径，必须声明 `engines: ['occt']` 直调 occt（方案 §3.4.6 校正注）。
+ * 中立路径，必须声明 `kernel: 'occt'` 直调 occt（方案 §3.4.6 校正注）。
  *
  * 为什么不是 `defineOp`：本族返回**布尔**（非 Shape）。`defineOp` 的 brep 包装
  * （define-op.ts#wrapBrepOne）把返回值一律收养为 Shape，装不下布尔。数据型平台 op
@@ -30,7 +30,7 @@ import type { Shape } from '../../shape/types'
 import type { BrepHandle } from '../../brep/engine/types'
 import { brepOf } from '../../shape'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
-import { assertEngineFor } from '../internal/l3-bridge'
+import { assertKernelFor } from '../internal/l3-bridge'
 import { faijsError } from '../faijs-error'
 
 /** occt 原生类型判定方法名（与 OcctKernel 导出一一对应）。 */
@@ -53,7 +53,7 @@ function occtHandleOf(shape: Shape, op: string): BrepHandle {
  * @returns 该形状是否为对应拓扑类型。
  */
 function shapePredicate(method: OcctTypePredicate, shape: Shape): boolean {
-  assertEngineFor(method, ['occt'])
+  assertKernelFor(method, 'occt')
   const kernel = getOcctKernel() as unknown as Record<OcctTypePredicate, (h: unknown) => boolean>
   return kernel[method](occtHandleOf(shape, method))
 }
@@ -191,7 +191,7 @@ export function isCompSolid(shape: Shape): boolean {
  * const diff = cad.isEqual(part0, part1)   // 独立构造的相同几何 → false
  */
 export function isEqual(a: Shape, b: Shape): boolean {
-  assertEngineFor('isEqual', ['occt'])
+  assertKernelFor('isEqual', 'occt')
   const ka = occtHandleOf(a, 'isEqual')
   const kb = occtHandleOf(b, 'isEqual')
   const kernel = getOcctKernel() as unknown as { isEqual(h: unknown, h2: unknown): boolean }

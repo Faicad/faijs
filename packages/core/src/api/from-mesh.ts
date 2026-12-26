@@ -202,7 +202,7 @@ export const fromMesh = defineOp({
   name: 'fromMesh',
   brep: fromMeshImpl,
   // 网格重建依赖内核 importStl + 愈合：只有 brep 链能做，mesh 链没有句柄概念。
-  engines: ['occt', 'brepkit'],
+  kernel: 'occt',
 // 参数量纲（D8+）：网格载荷本身无量纲，选项里只有 `tol` 是长度。
   spec: {
     kind: 'object',

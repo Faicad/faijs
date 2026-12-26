@@ -1,7 +1,7 @@
 /**
  * api draft — 拔模：对选定面施加拔模斜度（手写**平台** op，Phase 5）
  *
- * `engines: ['occt']` —— 但**不是平台依赖**（实现只经 L1 契约面 `getOcctBrepApi()`，
+ * `kernel: 'occt'` —— 但**不是平台依赖**（实现只经 L1 契约面 `getOcctBrepApi()`，
  * 见下选面口径），而是**实证收窄**：brepkit 的 L1 `draft` 实测产出错误几何，
  * 必须让静态门在执行前拒绝（红线：BREP 链可用性执行前静态判定，不允许
  * 「门说能、内核说不能」；也不允许静默产出错几何）。
@@ -139,7 +139,7 @@ function draftBrep(input: Shape, params: DraftParams): Shape {
  * @async true
  * @qual ok
  * @name draft
- * @note **occt-only**（`engines: ['occt']`；实证收窄，非平台依赖——见文件头实证：
+ * @note **occt-only**（`kernel: 'occt'`；实证收窄，非平台依赖——见文件头实证：
  *       brepkit 破坏对称性且部分 ordinal 静默无操作）。`neutral` 是任意位置与法向的中性平面
  *       `{ point, normal? }`：`normal` 缺省取归一化后的 `pull`，省略 `neutral` 等价于过原点的
  *       XY 平面。多面拔模在一次内核调用中完成（早先结果的面会被内核拒绝）。仅 BREP 可用
@@ -159,7 +159,7 @@ function draftBrep(input: Shape, params: DraftParams): Shape {
 export const draft = defineOp({
   // 实证收窄（2026-09-24）：brepkit 的 L1 draft 产出错误几何（破坏对称性 / 静默无操作），
   // 声明 occt 白名单让静态门在执行前拒绝（引擎身份是 op 侧唯一的收窄轴）。
-  engines: ['occt'],
+  kernel: 'occt',
   brep(input: Shape, params: DraftParams) {
     return draftBrep(input, params)
   },

@@ -4,7 +4,7 @@
  *
  * 平台分层（narrowing plan Phase 5，D11）：本文件是**纯中立面**——不 import 任何平台
  * 模块，所有 op 只看 L1 核心面（`getBrepApi()`），故无 `@platform` 标注、也不声明
- * `engines`。面演化轨由 `hasNativeHistory` 在 mirrorBrep 内部按引擎事实静态分叉
+ * `kernel`。面演化轨由 `hasNativeHistory` 在 mirrorBrep 内部按引擎事实静态分叉
  * （详见文末「平台分层」段）。
  *
  * All 9 copy-like ops must NOT consume their input (same as `copy`): each brep
@@ -17,7 +17,7 @@
  *   also build `replica[*]/<inner>` role tables (same treatment as linearPattern,
  *   via the shared buildReplicaRoleTable helper).
  * - Single-copy ops (mirror / clone / transformCopy): thin overrides that keep
- *   the input and delegate to the generated compatOp (adopt/engines/naming
+ *   the input and delegate to the generated compatOp (adopt/kernel/naming
  *   preserved).
  *
  * The generated files stay untouched; overrides win via api-namespace spread
@@ -25,7 +25,7 @@
  *
  * 平台分层（narrowing plan Phase 5，D11）：
  * - mirrorJoin / mirror / circularPattern / gridPattern / rectangularPattern /
- *   clone：中立 op（实现只用 L1 核心面）→ 无 engines、无能力声明；
+ *   clone：中立 op（实现只用 L1 核心面）→ 无 kernel、无能力声明；
  *   面演化轨由 `hasNativeHistory` 在 mirrorBrep 内部按引擎事实静态分叉。
  */
 

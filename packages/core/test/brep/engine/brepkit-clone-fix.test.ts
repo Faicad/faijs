@@ -3,8 +3,8 @@
  *
  * brepkit-clone-fix — clone op 从 engines:[occt] 白名单降级为中立 op 后的回归。
  *
- * 背景：clone 原声明 `engines: ['occt']`，brepkit brep 模式执行前静态报
- * `requires engine occt`。cloneBrep 纯调 `kernel.copyShape`（brepkit 实现面 A 批已接线
+ * 背景：clone 原声明 `kernel: 'occt'`，brepkit brep 模式执行前静态报
+ * `requires kernel occt`。cloneBrep 纯调 `kernel.copyShape`（brepkit 实现面 A 批已接线
  * copyShape，调 kernel.copySolid），无 occt 特有 API，故移除引擎白名单；2026-10-08
  * 能力声明轴删除后它是纯中立 op（无任何收窄声明）。
  *

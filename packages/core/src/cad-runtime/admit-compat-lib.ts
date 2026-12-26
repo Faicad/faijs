@@ -9,11 +9,11 @@
  *
  * Multi-output annotation: the only contract name is `fn.outputs` (the
  * `outputs` defineOp option); the legacy name is deleted repo-wide.
- * Engine annotation: `fn.engines` (2026-10-14). A bare function's effective engine
- * set is `fn.engines ?? libPlatform ?? neutral` — resolved HERE, once, so the
- * dispatch layer keeps reading only op metadata. `libPlatform` comes from the
- * library-level `faijs.lib.platform` declaration (see `lib-decl.ts`): a library
- * whose platform is `['occt']` needs no per-function `fn.engines`.
+ * Engine annotation: `fn.kernel` (`'common' | 'occt' | 'smlib'`). A bare function's
+ * effective kernel is `fn.kernel ?? libPlatform 推导 ?? 'common'` — resolved
+ * HERE, once, so the dispatch layer keeps reading only op metadata. `libPlatform`
+ * comes from the library-level `faijs.lib.platform` declaration (see `lib-decl.ts`):
+ * a library whose platform is `['occt']` needs no per-function `fn.kernel`.
  *
  * Naming (2026-09-23): library authors no longer declare face naming
  * (`faijs.naming` / `fn.naming` / `namingFor` removed). A library is a black-box
@@ -30,12 +30,12 @@
 
 import { assertLibConforms, DUAL_OP_META } from '../define-op'
 import { compatOp } from '../api/internal/compat-op'
-import { resolveFunctionEngines } from './lib-decl'
+import { resolveFunctionKernel, type LibKernel } from './lib-decl'
 import type { BrepEngineId } from '../brep/engine/types'
 import type { Provenance } from '../topology/naming/lineage'
 
 type OutputsCarrier = { outputs?: string[] }
-type EngineCarrier = { engines?: readonly BrepEngineId[] }
+type KernelCarrier = { kernel?: LibKernel }
 
 /**
  * Default provenance for every bare library function (2026-09-23).
@@ -63,8 +63,8 @@ const BARE_LIFT_DEFAULT_NAMING: Provenance = {
  * (unmodeled); no naming declaration is read or required (2026-09-23).
  *
  * @param ns the library namespace object being registered.
- * @param libPlatform the library-level engine constraint (`faijs.lib.platform`).
- *   A function's own `fn.engines` wins over it; both absent = neutral (§3.3).
+ * @param libPlatform the library-level positioning constraint (`faijs.lib.platform`).
+ *   A function's own `fn.kernel` wins over it; both absent = `'common'`.
  * @returns the admitted namespace (bare functions replaced by compatOp facades).
  */
 export function admitCompatLib(
@@ -76,11 +76,16 @@ export function admitCompatLib(
   for (const [name, v] of Object.entries(ns)) {
     if (typeof v !== 'function') { out[name] = v; continue }
     if ((v as unknown as Record<string, unknown>)[DUAL_OP_META]) { out[name] = v; continue }
+    if ((v as { engines?: unknown }).engines !== undefined) {
+      throw new Error(
+        `[faijs] lib function '${name}' declares removed 'engines' field; use kernel: 'common' | 'occt' | 'smlib' instead`,
+      )
+    }
     out[name] = compatOp(v as (...a: unknown[]) => unknown, {
       name,
       outputs: (v as OutputsCarrier).outputs, // only fn.outputs; no other annotation name is recognized (§3.6)
-      // 有效引擎 = fn.engines ?? libPlatform ?? 中立（在此一次解析完，分派侧只读元数据）
-      engines: resolveFunctionEngines((v as EngineCarrier).engines, libPlatform),
+      // 有效内核 = fn.kernel ?? libPlatform 推导 ?? 'common'（在此一次解析完，分派侧只读元数据）
+      kernel: resolveFunctionKernel((v as KernelCarrier).kernel, libPlatform),
       naming: BARE_LIFT_DEFAULT_NAMING,
     })
   }

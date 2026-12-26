@@ -12,7 +12,7 @@
  * 产物经 `fromBrep` 收养。
  *
  * @platform occt — 本文件 import `occt-kernel/occtKernel`（`getOcctKernel()` 的
- * `loft` / `loftWithVertices` 平台面）；op 已声明 `engines: ['occt']`，非 occt 引擎
+ * `loft` / `loftWithVertices` 平台面）；op 已声明 `kernel: 'occt'`，非 occt 引擎
  * 执行前拒绝。文件级标注让守卫①（平台 import 自证身份）识别本文件。
  */
 
@@ -124,7 +124,7 @@ export const loftAdvanced = defineOp({
   brep(sections: Shape[], opts?: LoftAdvancedOptions) {
     return loftAdvancedBrep(sections, opts)
   },
-  engines: ['occt'],
+  kernel: 'occt',
   naming: { kind: 'unmodeled', reason: 'lofted-body face vocabulary not defined' } as Provenance,
 
   paramDims: {},

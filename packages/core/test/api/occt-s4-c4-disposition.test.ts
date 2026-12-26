@@ -12,12 +12,12 @@
  *   4. `chamferAsymmetric`   → `cad.chamfer(..., { type:'twoDistances', width1, width2 })`
  *
  * 📌 2026-10-10 双引擎化后术语更新（方案 2026-10-10-sweep-loft-dual-engine-plan）：
- * 上述 2/3 的脚本面符号是 **`cad.sweepAdvanced`**（`engines:['occt']`）；`cad.sweep`
+ * 上述 2/3 的脚本面符号是 **`cad.sweepAdvanced`**（`kernel: 'occt'`）；`cad.sweep`
  * 已收窄为**基础 op**（两内核交集、选项集为空），sweepFull 控制面不再挂在它上面。
  *
  * ⚠️ 为什么这四项**不能**落成 C2（op 直调）：`chamfer` / `subtract` 是**中立 op**
  * （brepkit 也要能跑），在它们的实现体里插 occt 原生调用会造出 **L3 违规**
- * （平台裸调但 op 未声明 `engines:['occt']`）——扫描器 `scan-occt-op-coverage.ts:383-395`
+ * （平台裸调但 op 未声明 `kernel: 'occt'`）——扫描器 `scan-occt-op-coverage.ts:383-395`
  * 的判定即此。故正确处置是 C3 + 等价证据，不是硬塞直调。
  *
  * 钉住的事实：

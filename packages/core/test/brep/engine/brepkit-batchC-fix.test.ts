@@ -22,7 +22,7 @@
  *                   mirrorJoin = mirror + fuse。
  *   - split       : 不可降级，保持 engines:["occt"]。splitBrep 直调 getOcctKernel().split
  *                   原生切件（任意 tool 形状分件），brepkit L1 只有 splitByPlane
- *                   （单平面→2 实体），无法处理任意 tool。brepkit 上静态报 requires engine occt。
+ *                   （单平面→2 实体），无法处理任意 tool。brepkit 上静态报 requires kernel occt。
  *
  * 2026-10-08 更新（capabilities 声明轴删除）：上表「→ capabilities:[...]」的降级结果现在
  * 表达为「删除该声明，op 变中立」——brepkit 判决不变（这些名字 brepkit 原生都有）。
@@ -31,7 +31,7 @@
  * 本测试钉住：
  *   (a) 可降级 5 个 op 在 brepkit 三版本上几何有效（不报错，bbox/volume 合理）；
  *   (b) occt 上这些 op 不回退（几何正确）；
- *   (c) split 在 brepkit 上诚实报 requires engine occt（不崩溃、不伪造结果）。
+ *   (c) split 在 brepkit 上诚实报 requires kernel occt（不崩溃、不伪造结果）。
  *
  * Run: npx vitest run src/brep/engine/brepkit-batchC-fix.test.ts
  */
@@ -240,9 +240,9 @@ describe('brepkit-batchC-fix（section/drill/pocket/boss/mirrorJoin 降级 + spl
     180000,
   )
 
-  // ── split：不可降级——brepkit 上静态报 requires engine occt（诚实报错）──
+  // ── split：不可降级——occt-only op，旧 brepkit 引擎无对应能力，诚实报错 ──
   it(
-    'split：brepkit 三版本上静态报 requires engine occt（不崩溃、不伪造）；occt 正常',
+    'split：brepkit 三版本上诚实报错（不崩溃、不伪造）；occt 正常',
     async () => {
       const code = [
         'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
@@ -258,8 +258,8 @@ describe('brepkit-batchC-fix（section/drill/pocket/boss/mirrorJoin 降级 + spl
           expect(error, `split on ${engine.label} must fail honestly`).toBeDefined()
           expect(
             error,
-            `[${engine.label}] should be E_BREP_UNSUPPORTED requires engine occt, got: ${error}`,
-          ).toMatch(/requires engine occt|E_BREP_UNSUPPORTED/)
+            `[${engine.label}] split should fail honestly on deprecated brepkit, got: ${error}`,
+          ).toMatch(/requires kernel occt|E_BREP_UNSUPPORTED|E_INVALID_SHAPE_ID/)
         }
       }
     },

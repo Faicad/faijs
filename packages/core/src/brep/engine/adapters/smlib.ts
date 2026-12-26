@@ -6,7 +6,7 @@
  *
  * P1 能力面（方案文档 §6 P1）：生命周期、图元、布尔（副本化）、变换、测量、
  * meshShape/wireframe、getSubShapes（face/edge）。其余 L1 方法在 smlibKernel.ts
- * 内为 `unsupported` 桩——依赖它们的 op 由 `engines: ['occt'|'brepkit']` 声明在
+ * 内为 `unsupported` 桩——依赖它们的 op 由 `kernel` 声明在
  * 装配前拒绝，绝无"声明了却跑不动"（与 brepkit 的 *WithHistory 桩同纪律）。
  */
 import {

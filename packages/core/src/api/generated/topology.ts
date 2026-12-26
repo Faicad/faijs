@@ -120,7 +120,7 @@ export const applyMatrix = defineOp({
  */
 export const locate = defineOp({
   brep: withResultRoles('locate', __own_locateBrep, 'identity'),
-  name: 'locate', naming: {"kind":"identity"}, engines: ["occt"], argNames: ["shape","placement"], paramDims: {},
+  name: 'locate', naming: {"kind":"identity"}, kernel: "occt", argNames: ["shape","placement"], paramDims: {},
 })
 
 /**
@@ -142,7 +142,7 @@ export const section = defineOp({
  */
 export const childShapes = defineOp({
   brep: withResultRoles('childShapes', __own_childShapesBrep, 'identity'),
-  name: 'childShapes', naming: {"kind":"identity"}, engines: ["occt"], argNames: ["shape","cumOri","cumLoc"], paramDims: {},
+  name: 'childShapes', naming: {"kind":"identity"}, kernel: "occt", argNames: ["shape","cumOri","cumLoc"], paramDims: {},
 })
 
 /**
@@ -153,7 +153,7 @@ export const childShapes = defineOp({
  */
 export const split = defineOp({
   brep: __own_splitBrep,
-  name: 'split', naming: {"kind":"subdivide"}, engines: ["occt"], argNames: ["shape","tools"], paramDims: {},
+  name: 'split', naming: {"kind":"subdivide"}, kernel: "occt", argNames: ["shape","tools"], paramDims: {},
 })
 
 /**
@@ -164,7 +164,7 @@ export const split = defineOp({
  */
 export const shell = defineOp({
   brep: withResultRoles('shell', __own_shellBrep, 'reconcile'),
-  name: 'shell', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, engines: ["occt"], argNames: ["shape","faces","thickness"], paramDims: {},
+  name: 'shell', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, kernel: "occt", argNames: ["shape","faces","thickness"], paramDims: {},
 })
 
 /**
@@ -175,7 +175,7 @@ export const shell = defineOp({
  */
 export const offset = defineOp({
   brep: withResultRoles('offset', __own_offsetBrep, 'reconcile'),
-  name: 'offset', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, engines: ["occt"], argNames: ["shape","distance","options"], paramDims: {},
+  name: 'offset', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, kernel: "occt", argNames: ["shape","distance","options"], paramDims: {},
 })
 
 /**
@@ -186,7 +186,7 @@ export const offset = defineOp({
  */
 export const heal = defineOp({
   brep: withResultRoles('heal', __own_healBrep, 'reconcile'),
-  name: 'heal', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, engines: ["occt"], argNames: ["shape","options"], paramDims: {},
+  name: 'heal', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, kernel: "occt", argNames: ["shape","options"], paramDims: {},
 })
 
 /**
@@ -197,7 +197,7 @@ export const heal = defineOp({
  */
 export const simplify = defineOp({
   brep: withResultRoles('simplify', __own_simplifyBrep, 'reconcile'),
-  name: 'simplify', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, engines: ["occt"], argNames: ["shape"], paramDims: {},
+  name: 'simplify', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, kernel: "occt", argNames: ["shape"], paramDims: {},
 })
 
 /**
@@ -236,7 +236,7 @@ export function isSameShape(a: Shape, b: Shape): boolean {
  */
 export const autoHeal = defineOp({
   brep: withResultRoles('autoHeal', __own_autoHealBrep, 'reconcile'),
-  name: 'autoHeal', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, engines: ["occt"], outputs: ["shape"], argNames: ["shape","options"], paramDims: {},
+  name: 'autoHeal', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, kernel: "occt", outputs: ["shape"], argNames: ["shape","options"], paramDims: {},
 })
 
 /**
@@ -269,5 +269,5 @@ export const healSolid = defineOp({
  */
 export const fixSelfIntersection = defineOp({
   brep: withResultRoles('fixSelfIntersection', __own_fixSelfIntersectionBrep, 'reconcile'),
-  name: 'fixSelfIntersection', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, engines: ["occt"], argNames: ["shape"], paramDims: {},
+  name: 'fixSelfIntersection', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, kernel: "occt", argNames: ["shape"], paramDims: {},
 })

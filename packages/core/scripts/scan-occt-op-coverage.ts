@@ -6,8 +6,8 @@
  * 判定分六类（§1 / §3）：
  *
  *   C1 契约可达 — 被 occt-kernel/ 用于实现 BrepEngineApi → 任何中立 op 都能用
- *   C2 平台可达 — 被声明『engines: ['occt']』或『kernel: 'occt'』的 op 实现链直调 → occt 下脚本可用
- *   L3 平台裸调 — 被 op 直调但 op 未声明 engines:['occt'] / kernel:'occt' → 违规（S2 要清零）
+ *   C2 平台可达 — 被声明『kernel: 'occt'』的 op 实现链直调 → occt 下脚本可用
+ *   L3 平台裸调 — 被 op 直调但 op 未声明 kernel:'occt' → 违规（S2 要清零）
  *   C3/C4/C5/C6 — 未达集里按 §3 的人类判定拆分，最后经 §3.7 穷尽性校验
  *
  * 符合 §7.2 的两处口径修正：
@@ -119,14 +119,21 @@ function contractOcctMethods(occtNames: Set<string>): { map: Map<string, Set<str
 // ───────────────────────────────────────────────────────────────────────────
 interface OpSpec {
   name: string
-  engines?: string[]
+  kernel?: 'common' | 'occt' | 'smlib'
   file: string
   exportId: string
   raw: string
 }
 
+/** 合并同名 op 的内核声明：任一实现声明 occt 即视作 occt 平台 op。 */
+function mergeKernel(a: OpSpec['kernel'], b: OpSpec['kernel']): OpSpec['kernel'] {
+  if (a === 'occt' || b === 'occt') return 'occt'
+  if (a === 'smlib' || b === 'smlib') return 'smlib'
+  return a ?? b
+}
+
 /** 文件里 `export const <id> = defineOp/compatOp({` 的顶层导出捕获。同名 op 跨文件（如
- *  手写 `api/xxx.ts` + `generated/*.ts` 双定义）按 name 合并：engines 取并集，且优先
+ *  手写 `api/xxx.ts` + `generated/*.ts` 双定义）按 name 合并：kernel 取强声明，且优先
  *  保留“带 brep 桥”的定义用于实现定位。 */
 function collectOps(): OpSpec[] {
   const map = new Map<string, OpSpec>()
@@ -167,21 +174,17 @@ function collectOps(): OpSpec[] {
         const raw = src.slice(open, stop >= 0 ? stop : i)
         const nm = /name\s*:\s*'([^']+)'/.exec(raw)?.[1]
         if (nm) {
-          const engRaw = /engines\s*:\s*\[([^\]]*)\]/.exec(raw)?.[1]
-          // 生成文件用双引号 `["occt"]`，手写文件用单引号 `['occt']`，两者都认。
-          const engines = engRaw ? [...engRaw.matchAll(/"([^"]+)"|'([^']+)'/g)].map((x) => x[1] ?? x[2]) : []
-          // 12-18 起平台 op 也可用 `kernel: 'occt'` 标签自证身份（defineOp 元数据）。
           const kernelTag = /kernel\s*:\s*['"]([^'"]+)['"]/.exec(raw)?.[1]
-          if (kernelTag === 'occt' && !engines.includes('occt')) engines.push('occt')
+          const kernel = kernelTag === 'occt' || kernelTag === 'smlib' || kernelTag === 'common' ? kernelTag : undefined
           const hasBridge = /\bbrep\s*:\s*/.test(raw)
           const prev = map.get(nm)
           if (!prev) {
-            map.set(nm, { name: nm, engines, file: p, exportId, raw })
+            map.set(nm, { name: nm, kernel, file: p, exportId, raw })
           } else {
-            // 合并 engines（任一声明则 op 视作平台 op）、优先带桥定义
-            const merged = new Set([...(prev.engines ?? []), ...engines])
-            if (hasBridge) map.set(nm, { ...prev, engines: [...merged], file: p, exportId, raw })
-            else map.set(nm, { ...prev, engines: [...merged] })
+            // 合并 kernel（强声明优先）、优先带桥定义
+            const merged = mergeKernel(prev.kernel, kernel)
+            if (hasBridge) map.set(nm, { ...prev, kernel: merged, file: p, exportId, raw })
+            else map.set(nm, { ...prev, kernel: merged })
           }
         }
       }
@@ -384,8 +387,8 @@ for (const op of ops) {
   opDirect.set(op.name, set)
 }
 
-// C2 / L3：直调该 op 的方法中，未被契约覆盖的，按「是否有任一 op 声明 engines:['occt']」
-// 归 C2，否则（该能力只被无 engines 声明的 op 触及）归 L3。同一方法被多个 op 触及但
+// C2 / L3：直调该 op 的方法中，未被契约覆盖的，按「是否有任一 op 声明 kernel: 'occt'」
+// 归 C2，否则（该能力只被非 occt 内核声明的 op 触及）归 L3。同一方法被多个 op 触及但
 // 只要有一个声明了 occt 就算 C2 —— 去重防重数（§3.7 交集为空的判定）。
 const c2Reach = new Set<string>()
 const l3Reach = new Set<string>()
@@ -393,7 +396,7 @@ const l3ByOp = new Map<string, string[]>()
 for (const op of ops) {
   const direct = opDirect.get(op.name) ?? new Set<string>()
   if (direct.size === 0) continue
-  const declared = op.engines?.includes('occt') ?? false
+  const declared = op.kernel === 'occt'
   for (const m of direct) {
     if (C1.has(m)) continue // 归契约类
     if (declared) c2Reach.add(m)
@@ -420,7 +423,7 @@ for (const op of ops) {
 const PLAN_C2_EXTRA = [
   'toBREP',
   'isEdge', 'isFace', 'isShell', 'isVertex', 'isWire', 'isCompound', 'isCompSolid', 'isEqual',
-  // S4 视图与导出族（平台 op engines:['occt']，普通函数形态，返回字符串/Uint8Array，
+  // S4 视图与导出族（平台 op kernel: 'occt'，普通函数形态，返回字符串/Uint8Array，
   // 不在 defineOp 全集口径内）：直调 occt 原生 toSVG/toMultiviewSVG/toPNG/toMultiviewPNG。
   'toSVG', 'toMultiviewSVG', 'toPNG', 'toMultiviewPNG',
   // S4 曲线草图族（方案 §3.4.1）：curveIsPeriodic 返回布尔，普通函数形态
@@ -507,8 +510,8 @@ say()
 say('| 级别 | 数量 | 含义 |')
 say('|---|---|---|')
 say(`| C1 契约可达 | ${C1.size} | 中立 op 可用 |`)
-say(`| C2 平台可达（已声明 engines） | ${C2.size} | occt 下脚本可用 |`)
-say(`| L3 平台裸调（未声明 engines） | ${L3.size} | 违规：S2 清零 |`)
+say(`| C2 平台可达（已声明 kernel: 'occt'） | ${C2.size} | occt 下脚本可用 |`)
+say(`| L3 平台裸调（未声明 kernel: 'occt'） | ${L3.size} | 违规：S2 清零 |`)
 say(`| C3 能力已覆盖 | ${C3.length} | 无动作（附对照） |`)
 say(`| C4 新增脚本 op | ${C4m.length} | 真实缺口 |`)
 say(`| C5 实现面接入 | ${C5m.length} | 落点 B |`)
@@ -517,7 +520,7 @@ say()
 for (const [name, methods] of l3ByOp) {
   const unPromoted = methods.filter((m) => L3.has(m) && !C2.has(m))
   if (unPromoted.length === 0) continue
-  say(`- \`${name}\` 直调 occt 但未声明 engines: ['occt']：${unPromoted.join(', ')}`)
+  say(`- \`${name}\` 直调 occt 但未声明 kernel: 'occt'：${unPromoted.join(', ')}`)
 }
 if (inReached.length > 0) {
   say()

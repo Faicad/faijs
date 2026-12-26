@@ -1,5 +1,5 @@
 /**
- * api curve-sketch — 曲线与草图构造族（S4，平台 op engines:['occt']）
+ * api curve-sketch — 曲线与草图构造族（S4，平台 op kernel: 'occt'）
  *
  * @platform occt — 本目录 import occt-kernel：各 op 直调 occt 原生曲线构造/精修方法
  * （`makeEdge` / `makeCircleArc` / `makeEllipseEdge` / `makeEllipseArc` /
@@ -7,7 +7,7 @@
  * `curveDegreeElevate` / `curveKnotInsert` / `curveKnotRemove` / `curveIsPeriodic`，
  * occt-wasm 原生有）。这些原生方法**不在** L1 契约 `BrepEngineApi` 里（L1 只有
  * `makeLineEdge` / `makeArcEdge` / `interpolatePoints` 等按几何构造的子集，见
- * brep/engine/primitives.ts）⇒ 全族平台 op：defineOp 声明 `engines: ['occt']`（D11）。
+ * brep/engine/primitives.ts）⇒ 全族平台 op：defineOp 声明 `kernel: 'occt'`（D11）。
  *
  * 方案落点：docs/plans/2026-10-07-occt-wasm-op-enablement-plan.md §3.4.1。
  * 与既有 op 的边界（§4.5 去重表）：`edge`（顶点对构造）≠ `makeLineEdge`（L1 点对构造，
@@ -23,7 +23,7 @@
  * （wire/edge 三角载荷为空，显示走 L1 `wireframe`）。
  *
  * `curveIsPeriodic` 返回布尔（非 Shape）⇒ 与 shape-type 族同口径：普通函数 +
- * `assertEngineFor('curveIsPeriodic', ['occt'])`（见 api/shape-type/index.ts 头注），
+ * `assertKernelFor('curveIsPeriodic', 'occt')`（见 api/shape-type/index.ts 头注），
  * 覆盖率扫描器经 PLAN_C2_EXTRA 计入。
  */
 
@@ -35,7 +35,7 @@ import { brepOf, fromBrepCurve } from '../../shape'
 import { defineOp } from '../../sdk'
 import type { Provenance } from '../../topology/naming/lineage'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
-import { assertEngineFor } from '../internal/l3-bridge'
+import { assertKernelFor } from '../internal/l3-bridge'
 import { FaijsError, faijsError } from '../faijs-error'
 
 type Vec3 = [number, number, number]
@@ -279,7 +279,7 @@ export const edge = defineOp({
   brep(v1: Shape | Vec3, v2: Shape | Vec3) {
     return edgeBrep(v1, v2)
   },
-  engines: ['occt', 'smlib'],
+  kernel: 'common',
   naming: { kind: 'unmodeled', reason: '1D edge has no face role vocabulary' } as Provenance,
 
   paramDims: {},
@@ -338,7 +338,7 @@ export const circleArc = defineOp({
   brep(center: Vec3, normal: Vec3, radius: number, startAngleDeg: number, endAngleDeg: number) {
     return circleArcBrep(center, normal, radius, startAngleDeg, endAngleDeg)
   },
-  engines: ['occt', 'smlib'],
+  kernel: 'common',
   naming: { kind: 'unmodeled', reason: '1D arc has no face role vocabulary' } as Provenance,
 })
 
@@ -395,7 +395,7 @@ export const ellipseEdge = defineOp({
   brep(center: Vec3, normal: Vec3, majorRadius: number, minorRadius: number) {
     return ellipseEdgeBrep(center, normal, majorRadius, minorRadius)
   },
-  engines: ['occt', 'smlib'],
+  kernel: 'common',
   naming: { kind: 'unmodeled', reason: '1D ellipse has no face role vocabulary' } as Provenance,
 })
 
@@ -461,7 +461,7 @@ export const ellipseArc = defineOp({
   brep(center: Vec3, normal: Vec3, majorRadius: number, minorRadius: number, startAngleDeg: number, endAngleDeg: number) {
     return ellipseArcBrep(center, normal, majorRadius, minorRadius, startAngleDeg, endAngleDeg)
   },
-  engines: ['occt', 'smlib'],
+  kernel: 'common',
   naming: { kind: 'unmodeled', reason: '1D ellipse arc has no face role vocabulary' } as Provenance,
 })
 
@@ -550,7 +550,7 @@ export const tangentArc = defineOp({
   brep(start: Vec3, tangent: Vec3, end: Vec3) {
     return tangentArcBrep(start, tangent, end)
   },
-  engines: ['occt', 'smlib'],
+  kernel: 'common',
   naming: { kind: 'unmodeled', reason: '1D arc has no face role vocabulary' } as Provenance,
 })
 
@@ -648,7 +648,7 @@ export const approximatePoints = defineOp({
   brep(points: Vec3[], tolerance?: number) {
     return approximatePointsBrep(points, tolerance)
   },
-  engines: ['occt'],
+  kernel: 'occt',
   deprecated: 'cad.approximatePoints is deprecated; use cad.approximateCurve(points, tolerance)',
   naming: { kind: 'unmodeled', reason: '1D approximated curve has no face role vocabulary' } as Provenance,
 })
@@ -765,7 +765,7 @@ export const interpolateWithTangents = defineOp({
   brep(points: Vec3[], startTangent: Vec3, endTangent: Vec3) {
     return interpolateWithTangentsBrep(points, startTangent, endTangent)
   },
-  engines: ['occt'],
+  kernel: 'occt',
   deprecated: 'cad.interpolateWithTangents is deprecated; use cad.interpolateCurve(points, { startTangent, endTangent })',
   naming: { kind: 'unmodeled', reason: '1D interpolated curve has no face role vocabulary' } as Provenance,
 })
@@ -941,7 +941,7 @@ export const curveDegreeElevate = defineOp({
   brep(curve: Shape, elevateBy: number) {
     return curveDegreeElevateBrep(curve, elevateBy)
   },
-  engines: ['occt'],
+  kernel: 'occt',
   naming: { kind: 'unmodeled', reason: '1D refined curve has no face role vocabulary' } as Provenance,
 
   paramDims: { elevateBy: 'plain' },
@@ -980,7 +980,7 @@ export const curveKnotInsert = defineOp({
   brep(curve: Shape, knot: number, times: number) {
     return curveKnotInsertBrep(curve, knot, times)
   },
-  engines: ['occt'],
+  kernel: 'occt',
   naming: { kind: 'unmodeled', reason: '1D refined curve has no face role vocabulary' } as Provenance,
 
   paramDims: { knot: 'plain', times: 'plain' },
@@ -1020,7 +1020,7 @@ export const curveKnotRemove = defineOp({
   brep(curve: Shape, knot: number, tolerance: number) {
     return curveKnotRemoveBrep(curve, knot, tolerance)
   },
-  engines: ['occt'],
+  kernel: 'occt',
   naming: { kind: 'unmodeled', reason: '1D refined curve has no face role vocabulary' } as Provenance,
 })
 
@@ -1044,7 +1044,7 @@ export const curveKnotRemove = defineOp({
  * const periodic = cad.curveIsPeriodic(c)
  */
 export function curveIsPeriodic(curve: Shape): boolean {
-  assertEngineFor('curveIsPeriodic', ['occt'])
+  assertKernelFor('curveIsPeriodic', 'occt')
   const h = curveHandleOf(curve, 'curveIsPeriodic')
   const kernel = getOcctKernel() as unknown as { curveIsPeriodic(h: unknown): boolean }
   return kernel.curveIsPeriodic(h)

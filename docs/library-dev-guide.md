@@ -91,7 +91,7 @@ export const intersect = defineOp({
 Note what is **absent**: no `keepHidden(...)` in the implementation. A boolean merges its operands, so it consumes them (§2.5) — declaring retention there would be the bug this example exists to prevent.
 
 - **`brep`**: the only implementation slot. `defineOp` declares ops for the BREP chain (`cad`); a declaration without a `brep` function throws at construction. Mesh operations are not declared through `defineOp` — they live in the separate `cad_mesh` namespace (`@faicad/faijs-mesh`).
-- **`kernel`** (not in the example above — `intersect` is `'common'`): required engine-scope declaration on every op. `'common'` means the implementation runs on both `occt` and `smlib`; `'occt'` / `'smlib'` means it is engine-exclusive (its implementation uses `occt.<method>` / `smlib.<method>` or a platform module). When the kernel is only **partially** supported, add `partial: true`: static precheck reports `partial`, while actual execution decides (no error = supported). `engines` is a deprecated legacy alias; new ops declare `kernel` (+ optional `partial`).
+- **`kernel`** (not in the example above — `intersect` is `'common'`): required engine-scope declaration on every op. `'common'` means the implementation runs on both `occt` and `smlib`; `'occt'` / `'smlib'` means it is engine-exclusive (its implementation uses `occt.<method>` / `smlib.<method>` or a platform module). When the kernel is only **partially** supported, add `partial: true`: static precheck reports `partial`, while actual execution decides (no error = supported). The legacy `engines` field has been removed: passing it is rejected at construction time with a migration error; declare `kernel` (+ optional `partial`) instead.
 - **`outputs`**: named multi-product fields (the only recognized multi-output contract name; array fields adopted element-by-element).
 - **`schema` / `slotMap`**: L3 metadata — parameter types for the UI panel, and the positional → object boxing table for brepjs-style calls.
 
@@ -215,11 +215,11 @@ export const buildThread = defineOp({
 })
 ```
 
-**The effective kernel is the op's `kernel` (`'common' | 'occt' | 'smlib'`), with optional `partial: true` for partially supported ops.** Execution decides partial support: no error means supported. `engines` / `brepkit` remain accepted only as deprecated compatibility surfaces.
+**The effective kernel is the op's `kernel` (`'common' | 'occt' | 'smlib'`), with optional `partial: true` for partially supported ops.** Execution decides partial support: no error means supported. The legacy `engines` field is rejected; `brepkit` remains accepted only as a deprecated engine id with the legacy `kernel: 'occt'` compatibility exception.
 
 Two consequences worth knowing before you declare:
 
-- The effective engine set is resolved at admission, which only exists on the **lifted** path, and a library-level `platform` is injected into bare functions only. So a declaration that cannot be honoured is refused at registration, never silently dropped: a legacy `engines` or non-empty `platform` declaration while the library is admitted `autoLift: false`, and a non-empty `platform` when the library also exports a `defineOp` op that carries no `engines` of its own. Declare `"faijs": { "autoLift": true }` in the library's `package.json` (or register with `autoLift: true`) so the declaration has somewhere to land.
+- The effective engine set is resolved at admission, which only exists on the **lifted** path, and a library-level `platform` is injected into bare functions only. So a declaration that cannot be honoured is refused at registration, never silently dropped: a removed `engines` field on any bare function (always rejected), a `fn.kernel` or non-empty `platform` declaration while the library is admitted `autoLift: false`, and a non-empty `platform` when the library also exports a `defineOp` op that carries no `kernel` of its own. Declare `"faijs": { "autoLift": true }` in the library's `package.json` (or register with `autoLift: true`) so the declaration has somewhere to land.
 - A declaration covers a whole function. Where the platform dependency forks on a parameter, declare the conservative value (the function is platform-bound) or split it into two functions — there is no per-call-site declaration.
 
 #### The Host's query surface
@@ -431,7 +431,7 @@ Rules (checked by `assertLibConforms` + the `check-platform-imports.mjs` CI guar
 2. **`partial: true` marks partial support** — no condition DSL: static precheck reports `partial`, actual execution decides (no error = supported).
 3. **No generic cad capabilities in engine namespaces** — `occt.<method>` / `smlib.<method>` contain only engine-exclusive APIs; generic capabilities belong to `cad` (abuse is rejected with `E_USE_CAD_OP`).
 4. **Engine mismatch fails at execution/precheck** — using both namespaces in one script, or calling an op under an unsupported engine, fails before touching the kernel (`E_ENGINE_MISMATCH` / `BrepUnsupportedError`). `brep_mock` is exempt (test stand-in).
-5. **Library `defineOp` ops obey the same rule** — declare `kernel` in `defineOp`; `engines` remains a deprecated legacy alias. `brepkit` remains accepted for backward compatibility but is deprecated.
+5. **Library `defineOp` ops obey the same rule** — declare `kernel` in `defineOp`; the legacy `engines` field is rejected at construction. `brepkit` remains accepted only via the deprecated `kernel: 'occt'` compatibility exception.
 
 ### 4.5 Library calls outside a statement position
 

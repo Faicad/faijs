@@ -1,11 +1,11 @@
 /**
- * api view-export — 视图与导出族（平台 op engines:['occt']，普通函数形态）
+ * api view-export — 视图与导出族（平台 op kernel: 'occt'，普通函数形态）
  *
  * @platform occt — 4 个光栅/矢量导出（`toSVG` / `toMultiviewSVG` / `toPNG` /
  * `toMultiviewPNG`）直调 occt-wasm 原生同名方法（occt-wasm 5.6.0 有，见
  * `dist/index.d.ts` 的 `OcctKernel`）。这些原生方法**不在** L1 契约
  * `BrepEngineApi` 里（L1 只有导入/导出 STEP/STL，无 HLR→SVG / 光栅输出），因此它们
- * 不能走中立路径，必须声明 `engines: ['occt']` 直调 occt（方案 §3.4.7 校正注——
+ * 不能走中立路径，必须声明 `kernel: 'occt'` 直调 occt（方案 §3.4.7 校正注——
  * 原 S3 初稿把 toSVG/toMultiviewSVG 标为「中立（扩 projectView/projectSheet）」，
  * 实测 L1 无对应成员，更正为 occt 平台 op）。
  *
@@ -32,7 +32,7 @@ import type { Shape } from '../../shape/types'
 import type { ShapeHandle, ViewName, SvgViewOptions, PngViewOptions, MultiviewSvgOptions, MultiviewPngOptions } from 'occt-wasm'
 import { brepOf } from '../../shape'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
-import { assertEngineFor } from '../internal/l3-bridge'
+import { assertKernelFor } from '../internal/l3-bridge'
 import { faijsError } from '../faijs-error'
 
 /** 借出形状的内核句柄；无 BREP 槽（mesh-only）报错。判空用 undefined 比较：句柄可为 0。 */
@@ -60,7 +60,7 @@ function occtHandleOf(shape: Shape, op: string): ShapeHandle {
  * const svg = cad.toSVG(box, 'iso')
  */
 export function toSVG(shape: Shape, view?: ViewName, options?: SvgViewOptions): string {
-  assertEngineFor('toSVG', ['occt'])
+  assertKernelFor('toSVG', 'occt')
   return getOcctKernel().toSVG(occtHandleOf(shape, 'toSVG'), view, options)
 }
 
@@ -80,7 +80,7 @@ export function toSVG(shape: Shape, view?: ViewName, options?: SvgViewOptions): 
  * const sheet = cad.toMultiviewSVG(box)
  */
 export function toMultiviewSVG(shape: Shape, options?: MultiviewSvgOptions): string {
-  assertEngineFor('toMultiviewSVG', ['occt'])
+  assertKernelFor('toMultiviewSVG', 'occt')
   return getOcctKernel().toMultiviewSVG(occtHandleOf(shape, 'toMultiviewSVG'), options)
 }
 
@@ -101,7 +101,7 @@ export function toMultiviewSVG(shape: Shape, options?: MultiviewSvgOptions): str
  * const png = cad.toPNG(box, 'iso')
  */
 export async function toPNG(shape: Shape, view?: ViewName, options?: PngViewOptions): Promise<Uint8Array> {
-  assertEngineFor('toPNG', ['occt'])
+  assertKernelFor('toPNG', 'occt')
   return getOcctKernel().toPNG(occtHandleOf(shape, 'toPNG'), view, options)
 }
 
@@ -121,6 +121,6 @@ export async function toPNG(shape: Shape, view?: ViewName, options?: PngViewOpti
  * const sheet = cad.toMultiviewPNG(box)
  */
 export async function toMultiviewPNG(shape: Shape, options?: MultiviewPngOptions): Promise<Uint8Array> {
-  assertEngineFor('toMultiviewPNG', ['occt'])
+  assertKernelFor('toMultiviewPNG', 'occt')
   return getOcctKernel().toMultiviewPNG(occtHandleOf(shape, 'toMultiviewPNG'), options)
 }

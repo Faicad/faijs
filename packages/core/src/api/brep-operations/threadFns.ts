@@ -4,7 +4,7 @@
  * @platform occt — 本文件 import occt-kernel：螺纹用 `loft`
  * （BRepOffsetAPI_ThruSections）构造，loft 是 occt-only（L1 无，engine-method-map
  * `loft` → occt-only）。守卫①要求平台 import 自证身份；调用方 op（screw）声明
- * `engines: ['occt']`（D11）。
+ * `kernel: 'occt'`（D11）。
  *
  * 适配自 brepjs `src/operations/threadFns.ts`。
  * 保留文件名和核心算法，适配本项目的 occt-wasm API。

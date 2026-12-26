@@ -3,7 +3,7 @@
  *
  * occt S4 曲线草图族（方案 §3.4.1）——长期测试，可重复跑。
  *
- * 覆盖 11 个新脚本符号（全部平台 op engines:['occt']；curveIsPeriodic 布尔返回走
+ * 覆盖 11 个新脚本符号（全部平台 op kernel: 'occt'；curveIsPeriodic 布尔返回走
  * 普通函数 + assertEngineFor，与 shape-type 族同口径）：
  *   edge / circleArc / ellipseEdge / ellipseArc / tangentArc /
  *   approximatePoints / interpolateWithTangents /

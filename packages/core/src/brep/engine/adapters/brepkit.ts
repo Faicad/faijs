@@ -34,7 +34,7 @@ export const BREPKIT_BREP_ENGINE_ID = 'brepkit'
  * 引擎能做什么由实现本身决定（`createBrepkitPrimitives` 的方法面），没有能力声明表：
  * 面演化三员（fuse/cut/fillet）在 `brep/engine/native-history.ts` 按引擎 id 记录，
  * 其余 `*WithHistory` 在 brepkit 内核里是 `unsupported(...)` 桩 —— 依赖它们的 op 走
- * 裸方法轨或由 `engines: ['occt']` 在装配前拒绝，绝无"声明了却跑不动"。
+ * 裸方法轨或由 `kernel: 'occt'` 在装配前拒绝，绝无"声明了却跑不动"。
  */
 export async function registerBrepkitBrepEngine(): Promise<void> {
   const primitives = await createBrepkitPrimitives()

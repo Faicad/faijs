@@ -11,7 +11,7 @@
  * `api/surface/engine-method-map.json`（status ∈ {aligned, dialect} 的条目）。
  *
  * - 移出 L1 的方法（occt-only 语义）不再有中立名，平台代码直接走原生面：
- *   `getOcctKernel()` / `getBrepKitKernel()`（D3），op 侧用 `engines: ['occt']` 声明（D11）。
+ *   `getOcctKernel()` / `getBrepKitKernel()`（D3），op 侧用 `kernel: 'occt'` 声明（D11）。
  * - 禁止任何 `as BrepEngineApi` 跨层断言（守卫见 §5 守卫清单）。
  * - 三个适配器的编译期断言 `_Assert*Api` 由此全部获得真校验力。
  */
@@ -403,7 +403,7 @@ export interface BrepEngineApi {
    *   显式失败（不镜像兜底 —— 静默换算法比报错更危险）。
    *
    * ⚠️ 这是**形参级**能力缺口，不是 op 级：右手在 brepkit 上可用，故调用方 op
-   * （`cad.helix`）不声明 `engines: ['occt']`（那会把右手一并拒掉）。缺口在实现体
+   * （`cad.helix`）不声明 `kernel: 'occt'`（那会把右手一并拒掉）。缺口在实现体
    * 内显式报错，与 `extrude` 拒绝非 face 输入同口径。
    */
   makeHelixWire(

@@ -18,7 +18,7 @@
  *   · makeHelixWire          → 采样弦高
  *   · makeHelixWire(leftHanded) → **形参级**缺口：occt 两侧都走原生入口
  *     （makeHelixWireHanded），brepkit 无带手性原语 → 显式拒绝（不镜像）。缺口在
- *     实现体内报错，不透传到 op 声明（右手在 brepkit 上仍可用 ⇒ 不能声明 engines:['occt']）。
+ *     实现体内报错，不透传到 op 声明（右手在 brepkit 上仍可用 ⇒ 不能声明 kernel: 'occt'）。
  *   · interpolatePointsWithTangents → 两端切向被丢弃
  *   · bsplineSurface         → brepkit 定阶 3/3（occt 由内核自定阶）
  *

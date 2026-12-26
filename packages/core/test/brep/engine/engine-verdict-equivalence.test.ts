@@ -8,7 +8,7 @@
  *   (a) 引擎门（`engines`）——HEAD 时已存在的部分，语义不变；
  *   (b) 能力门——`op.capabilities ⊆ engine.declared` 求交，缺失即拒。
  * 本文件把 (b) 的**基线**（HEAD 时的 op→能力 与 brepkit 声明面）冻结成常量，逐 op 计算
- * 旧判决，再与当前 `ARG_SPEC.engines` 推出的新判决做**集合相等**断言——取代人工核对。
+ * 旧判决，再与当前 `ARG_SPEC.kernel` 推出的新判决做**集合相等**断言——取代人工核对。
  *
  * 为什么基线必须冻结成字面量而不是「从代码里读」：声明轴已经删除，代码里不再有该数据；
  * 而「判决不变」这一命题只有对照删除前的数据才可证。常量表逐项注明了快照来源，任何
@@ -84,7 +84,7 @@ const HEAD_BREPKIT_DECLARED: readonly string[] = [
 ]
 
 /**
- * 快照：HEAD（删除前）arg-spec 中**已**声明 `engines:['occt']` 的 `kind:'brep-op'` 条目
+ * 快照：HEAD（删除前）arg-spec 中**已**声明 `kernel: 'occt'` 的 `kind:'brep-op'` 条目
  * （18 条）。这批在当时就由引擎门拒绝，本次不新增、不删除。
  */
 const HEAD_ENGINE_GATED_BREP_OPS: readonly string[] = [
@@ -148,10 +148,12 @@ function headCapabilityGateBlocksOnBrepkit(name: string): boolean {
   return caps.some((c) => !BREPKIT_DECLARED.has(c))
 }
 
-/** 新判决：声明了 engines 且不含 brepkit ⇒ 拒绝。 */
-function newGateBlocksOnBrepkit(e: (typeof BREP_OPS)[number]): boolean {
-  const engines = e.engines
-  return engines !== undefined && engines.length > 0 && !engines.includes('brepkit')
+/** 新判决（kernel 单轴）：非目标内核拒绝；brep_mock 豁免，legacy brepkit 对 occt 放行。 */
+function newGateBlocksOn(e: (typeof BREP_OPS)[number], engineId: string): boolean {
+  const kernel = e.kernel
+  if (engineId === 'brep_mock' || kernel === undefined || kernel === 'common') return false
+  if (engineId === 'brepkit') return kernel === 'smlib'
+  return engineId !== kernel
 }
 
 /** 旧判决（引擎门 ∪ 能力门）在 brepkit 上被拦的全部 op 名（含此后有意放宽者）。 */
@@ -187,38 +189,31 @@ describe('基线自洽：常量表覆盖全部 brep-op', () => {
   })
 })
 
-describe('R1 判决等价：brepkit 上的拒绝集合逐 op 相等', () => {
-  it('旧判决（引擎门 ∪ 能力门）== 新判决（engines 排除 brepkit）∪ 已知有意放宽', () => {
-    const oldBlocked = headBlockedOnBrepkit()
-    const newBlocked = BREP_OPS.filter(newGateBlocksOnBrepkit).map((e) => e.name)
-    const expected = [...oldBlocked].filter((n) => !INTENTIONALLY_UNGATED_BREP_OPS[n])
-    expect([...newBlocked].sort()).toEqual(expected.sort())
+describe('kernel 判决：brepkit legacy 全放行；smlib 收窄是旧判决的子集', () => {
+  it('brepkit：kernel occt 走 legacy 兼容例外，无 op 被静态拒绝', () => {
+    const newBlocked = BREP_OPS.filter((e) => newGateBlocksOn(e, 'brepkit')).map((e) => e.name)
+    expect(newBlocked).toEqual([])
   })
 
-  it('差集即已知偏离本身；被拦者恰为 {roof, locate} ∪ 既存 engines 条目', () => {
+  it('smlib：被拒集合 == 声明 kernel occt 的条目，且全部是旧判决已拦过的（无新增过度收窄）', () => {
+    const newBlocked = BREP_OPS.filter((e) => newGateBlocksOn(e, 'smlib')).map((e) => e.name)
+    const occtDeclared = BREP_OPS.filter((e) => e.kernel === 'occt').map((e) => e.name)
+    expect(newBlocked).toEqual(occtDeclared)
+    expect(newBlocked.length).toBeGreaterThan(0)
     const oldBlocked = new Set(headBlockedOnBrepkit())
-    const newBlocked = new Set(BREP_OPS.filter(newGateBlocksOnBrepkit).map((e) => e.name))
     // 新增拦截（过度收窄 → 对外行为变化）
-    expect([...newBlocked].filter((n) => !oldBlocked.has(n))).toEqual([])
-    // 丢失拦截（漏收窄 → 静态放行后死在运行时）。**每丢一条都必须在此登记**，
-    // 否则就是未经实证的静默放宽。
-    expect([...oldBlocked].filter((n) => !newBlocked.has(n)).sort()).toEqual(
-      Object.keys(INTENTIONALLY_UNGATED_BREP_OPS).sort(),
-    )
-    // 已知偏离里的每个名字，在 HEAD 判决里必须**确实**被拦——防抄错名字、
-    // 防条目过期（比如某 op 后来又被加回门禁，那条登记就成了假账）。
+    expect(newBlocked.filter((n) => !oldBlocked.has(n))).toEqual([])
+    // 旧判决里被拦、现在因历史 occt+smlib 双引擎映射为 common 而放宽的条目
+    const relaxed = [...oldBlocked].filter((n) => !newBlocked.includes(n))
+    expect(relaxed).toContain('extrude')
+    // 已登记的有意放宽不得出现在旧未拦集合之外
     expect(Object.keys(INTENTIONALLY_UNGATED_BREP_OPS).filter((n) => !oldBlocked.has(n))).toEqual([])
-    // 唯二由能力门转成引擎门的条目
-    const converted = [...newBlocked].filter((n) => !HEAD_ENGINE_GATED_BREP_OPS.includes(n))
-    expect(converted.sort()).toEqual(['locate', 'roof'])
   })
 })
 
 describe('R1 判决等价：occt 上一切照旧（无人被拦）', () => {
-  it('没有任何 brep-op 的 engines 排除 occt（occt 声明面是全集）', () => {
-    const blockedOnOcct = BREP_OPS.filter(
-      (e) => e.engines !== undefined && e.engines.length > 0 && !e.engines.includes('occt'),
-    ).map((e) => e.name)
+  it('没有任何 brep-op 的 kernel 排除 occt（occt 声明面是全集）', () => {
+    const blockedOnOcct = BREP_OPS.filter((e) => newGateBlocksOn(e, 'occt')).map((e) => e.name)
     expect(blockedOnOcct).toEqual([])
   })
 
@@ -258,18 +253,14 @@ describe('R1 判决等价：手写 op（HEAD 时全由能力门判定，brepkit 
     }
   })
 
-  it('这些 op 现均为中立（无 engines）⇒ 新判决同样放行', () => {
-    // 一一对应关系由 arg-spec 侧同名条目 + 源文件删除守卫（arg-spec-capabilities.test.ts）
-    // 共同覆盖；此处钉住"手写 op 没有任何一条新增 engines 白名单"这一事实的可观察面：
-    // 凡 arg-spec 中同名条目存在且未声明 engines 的，即为中立。
-    const neutralProjections = BREP_OPS.filter(
+  it('这些 op 现均为中立（kernel 未声明或 common）⇒ 新判决同样放行', () => {
+    const platformProjections = BREP_OPS.filter(
       (e) => Object.prototype.hasOwnProperty.call(HEAD_HANDWRITTEN_CAPABILITIES, e.name),
-    ).filter((e) => (e.engines ?? []).length > 0)
+    ).filter((e) => e.kernel === 'occt' || e.kernel === 'smlib')
       .map((e) => e.name)
     // linearPattern / circularPattern / gridPattern / rectangularPattern 的历史条目带
-    // engines:['occt']（HEAD 时既是引擎门又是能力门，两者都不拦 brepkit 之外的语义由
-    // 上方集合相等覆盖）；它们不属于"新增白名单"。
-    expect(neutralProjections.filter((n) => !HEAD_ENGINE_GATED_BREP_OPS.includes(n))).toEqual([])
+    // kernel: 'common'（HEAD 时既是引擎门又是能力门）；它们不属于平台收窄。
+    expect(platformProjections.filter((n) => !HEAD_ENGINE_GATED_BREP_OPS.includes(n))).toEqual([])
   })
 })
 

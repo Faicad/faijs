@@ -8,12 +8,12 @@
  *     `getBrepApi()`/L1 contract and never calls occt's `healFace`/`healWire`.
  *   - occt's `healFace` / `healWire` are reached by the `heal` op
  *     (`healBrep` → `healFaceBrep` / `healWireBrep`), which already declares
- *     `engines: ['occt']` → **C2**, not L3.
+ *     `kernel: 'occt'` → **C2**, not L3.
  *   - `getShapeType` is a `BrepEngineApi` contract member → **C1**, not L3.
  *   - The fragile version of `exportRange` sliced `healSolidBrep` up to the *next*
  *     `export`, swallowing the non-exported `healFaceBrep`/`healWireBrep` and
  *     falsely flagging `healSolid → { healFace, healWire, getShapeType }` as L3.
- *     Adding `engines:['occt']` to healSolid would have "fixed" the scan but would
+ *     Adding `kernel: 'occt'` to healSolid would have "fixed" the scan but would
  *     have wrongly narrowed healSolid to occt-only (breaking brepkit parity). The
  *     correct fix is the scan's transitive-local-helper attribution.
  *
@@ -38,7 +38,7 @@ describe('occt-op-coverage baseline (S2: L3 must be cleared honestly)', () => {
   })
 
   it('healFace / healWire are C2 platform-reach (from the declared heal op); getShapeType is C1 contract', () => {
-    // occt's `healFace` / `healWire` are reached by the engines:['occt']-declared `heal` op
+    // occt's `healFace` / `healWire` are reached by the kernel: 'occt'-declared `heal` op
     // (healBrep → healFaceBrep / healWireBrep) → C2, not L3.
     expect(C2.has('healFace')).toBe(true)
     expect(C2.has('healWire')).toBe(true)

@@ -12,7 +12,7 @@
  * 2. **表示差异**：同一几何事实，列表顺序 / 序号枚举序 / 附带字段不同 → 归一化后比多重集或结构，
  *    同时把「哪一边多什么、哪个值不同」钉成固定断言（如 faceDetails 的 `params`、ordinal 型
  *    faceNormal / edgeRef / faceRef）。
- * 3. **引擎能力差异**：smlib 显式拒绝（`E_BREP_UNSUPPORTED ... requires engine occt`）或在
+ * 3. **引擎能力差异**：smlib 显式拒绝（`E_BREP_UNSUPPORTED ... requires kernel occt`）或在
  *    smlib 适配器缺口处失败（见各行 reason）→ 断言 occt 正例值 + smlib 的明确失败码/消息，
  *    防止「静默返回错值」或行为漂移。
  */
@@ -721,7 +721,7 @@ const CASES: readonly QueryCase[] = [
       expect(okValue(p.o, 'occt')).toBe(true)
       const f = failOf(p.s)
       expect(f.code, `smlib 失败码：${f.code} ${f.message}`).toBe('E_BREP_UNSUPPORTED')
-      expect(f.message).toContain("op 'containsPoint' requires engine occt")
+      expect(f.message).toContain("op 'containsPoint' requires kernel occt")
       // 外侧点：occt false（同脚本口径，仅 occt 可执行）。
       const o2 = await runScriptOnEngine('occt', box('cad.isInside(a, [50, 0, 0])'), null)
       expect(okValue(o2, 'occt')).toBe(false)
@@ -737,7 +737,7 @@ const CASES: readonly QueryCase[] = [
       expect(o as unknown[]).toHaveLength(1)
       const f = failOf(p.s)
       expect(f.code, `smlib 失败码：${f.code} ${f.message}`).toBe('E_BREP_UNSUPPORTED')
-      expect(f.message).toContain("op 'childShapes' requires engine occt")
+      expect(f.message).toContain("op 'childShapes' requires kernel occt")
     },
   },
   {
@@ -763,7 +763,7 @@ const CASES: readonly QueryCase[] = [
       expect(fo.code).toBe('E_EDGEON_HOST_NOT_SINGLE_FACE')
       const fs = failOf(p.s)
       expect(fs.code).toBe('E_BREP_UNSUPPORTED')
-      expect(fs.message).toContain("op 'edgeOn' requires engine occt")
+      expect(fs.message).toContain("op 'edgeOn' requires kernel occt")
     },
   },
   {
@@ -787,7 +787,7 @@ const CASES: readonly QueryCase[] = [
       expect(fo.code).toBe('E_FACEON_HOST_NOT_SINGLE_FACE')
       const fs = failOf(p.s)
       expect(fs.code).toBe('E_BREP_UNSUPPORTED')
-      expect(fs.message).toContain("op 'faceOn' requires engine occt")
+      expect(fs.message).toContain("op 'faceOn' requires kernel occt")
     },
   },
 ]

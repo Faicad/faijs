@@ -2,7 +2,7 @@
  * api sectionByPlane — 平面截面：solid 与无限平面的精确截面（手写中立 op，Phase 6.2）
  *
  * 中立 op：L1 `sectionByPlane(shape, point, normal)` 在 occt 与 brepkit 两侧均有
- * 真实现 ⇒ 走 `getBrepApi()`（D12），不声明 engines。
+ * 真实现 ⇒ 走 `getBrepApi()`（D12），不声明 kernel。
  *
  * 产物档位（`as`，2026-12-14 F5）：
  * - `'curves'`（缺省）→ L1 返回交线句柄**数组**（occt 适配器把 compound 逐条

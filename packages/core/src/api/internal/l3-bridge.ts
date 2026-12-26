@@ -100,18 +100,18 @@ export function callBrepjs<F extends (...a: never[]) => unknown>(fn: F, args: un
  *
  * 库面 query op 是普通函数（不走 dispatchPath），但部分依赖 occt-only 内核方法
  * （shapeType / linearCenterOfMass / distance / curvature / interference，L2 平台面，
- * D6 表）——在这些 op 的实现上声明 `engines: ['occt']`，函数体第一行即断言当前
+ * D6 表）——在这些 op 的实现上声明 `kernel: 'occt'`，函数体第一行即断言当前
  * 引擎身份，在触碰内核之前报出可定位错误（文案与 D11-4 同构），不补桩、不回退。
  *
  * @param opName - op 名（报错文案）。
- * @param engines - 允许执行的引擎 id 集合（arg-spec 条目的 `engines` 字段）。
- * @throws BrepUnsupportedError 当当前引擎不在 `engines` 内。
+ * @param kernel - 要求的非通用内核（`'occt'` 或 `'smlib'`）。
+ * @throws BrepUnsupportedError 当当前引擎不等于 `kernel`。
  */
-export function assertEngineFor(opName: string, engines: readonly string[]): void {
+export function assertKernelFor(opName: string, kernel: 'occt' | 'smlib'): void {
   const current = getBackends().config.brepEngineId
-  if (current === null || current === undefined || !engines.some((e) => e === current)) {
+  if (current !== kernel) {
     const e = new Error(
-      `E_BREP_UNSUPPORTED: op '${opName}' requires engine ${engines.join(' or ')} (current=${current ?? '<none>'})`,
+      `E_BREP_UNSUPPORTED: op '${opName}' requires kernel ${kernel} (current=${current ?? '<none>'})`,
     )
     e.name = 'BrepUnsupportedError'
     throw e
@@ -119,7 +119,7 @@ export function assertEngineFor(opName: string, engines: readonly string[]): voi
 }
 
 /**
- * 导出命令的宿主环境断言（与 {@link assertEngineFor} 并列同构，正交轴）。
+ * 导出命令的宿主环境断言（与 {@link assertKernelFor} 并列同构，正交轴）。
  *
  * 脚本可由 AI 生成任意代码、属不受信输入，而出把「往哪写、写几份、写什么」的
  * 决定权交给脚本文本；因此脚本面导出命令只在 `'node'` 宿主开放，browser / weapp

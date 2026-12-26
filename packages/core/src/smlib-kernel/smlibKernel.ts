@@ -37,7 +37,7 @@ const STL_WELD_TOL_MM = 1e-6
 /** STEP 导入的缝合/裁剪容差（mm）。 */
 const STEP_IMPORT_TOL_MM = 1e-4
 
-/** 适配器内部显式失败（能力缺失：op 级 engines 声明在装配前拦截，桩兜底防御）。 */
+/** 适配器内部显式失败（能力缺失：op 级 kernel 声明在装配前拦截，桩兜底防御）。 */
 function unsupported(name: string): never {
   throw new Error(`[smlib-kernel] ${name}: not implemented in P1 (plan §6 P2/P3)`)
 }

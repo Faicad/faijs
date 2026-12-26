@@ -7,7 +7,7 @@
  *   that is identity-registered (`isShape`) or structurally looks like one
  *   (`isMeshShape`, positions + indices). No `inputs` field — decided at runtime
  *   by the args themselves, not the author.
- * - enforces the op's engine identity (`engines`, D11) **before** the
+ * - enforces the op's kernel identity (`kernel`, D11) **before** the
  *   implementation runs — static, no runtime fallback;
  * - wraps raw products: `fromHandle()` / `fromBrep()` (D3/D4: products must come
  *   from constructors, brep products must carry a BREP slot).
@@ -42,7 +42,7 @@ import { findNonFinite } from './api/internal/finite-guard'
 import { toOpFailure, unwrapResult, OpError, type ResultLike } from './api/internal/result-unwrap'
 import { getShapeKind, isVolumetric } from './shape-kind'
 import type { Shape } from './shape/types'
-import { BREP_ENGINE_IDS, type BrepEngineId, type BrepHandle } from './brep/engine/types'
+import type { BrepHandle } from './brep/engine/types'
 import type { DimName, DimDecl, DimSpec } from './units'
 import type { OpArgKeySpec } from './lang/arg-key-spec'
 import { type Provenance, runtimeLineage } from './topology/naming/lineage'
@@ -51,9 +51,6 @@ import { flushPendingPmi, registerPmiParents, registerPmiTransform } from './api
 import type { PmiAffine } from './api/pmi/affine'
 import { cadKernelOf } from './api/cad-kernel-map'
 import { traceEnterOp, traceSettleOp, opPublicNameOf } from './op-trace'
-
-/** 合法引擎 id 集合（assertLibConforms 的 engines 校验用，D11-1）。 */
-const BREP_ENGINE_ID_SET = new Set<string>(BREP_ENGINE_IDS)
 
 /** Raw mesh data (structurally identical to Shape; mesh impls return it). */
 /**
@@ -109,18 +106,7 @@ export interface DualOpOptions {
   /** Op name (error messages); falls back to an anonymous prefix when absent. */
   name?: string
   /**
-   * 平台身份声明（D11，narrowing plan 2026-09-24）：本 op 实现可运行在哪些
-   * BREP 引擎上——一个**引擎白名单**。缺省 = 全平台（中立 op——实现只用 L1 核心面）。
-   *
-   * 平台 op（实现 import 了 `occt-kernel/*` / `brepkit-kernel/*`，调用该平台
-   * 原生方法）**必须**声明 `engines` 自证身份。
-   *
-   * 这是 op 侧**唯一**的收窄轴：引擎能做什么由引擎自己的实现与
-   * `brep/engine/native-history.ts` 在写代码时刻定死，op 不声明能力、分派时不查能力表。
-   */
-  engines?: readonly BrepEngineId[]
-  /**
-   * Explicit engine family tag for this op (`'common' | 'occt' | 'smlib'`).
+   * Explicit kernel tag for this op (`'common' | 'occt' | 'smlib'`).
    * Every cad member carries one — omission is not "neutral on all engines".
    * When absent, the authoritative cad kernel map supplies the value at
    * construction time so `meta.kernel` is always populated.
@@ -218,9 +204,7 @@ export interface DualOpMeta {
   brep?: unknown
   /** Op name (error messages). */
   name?: string
-  /** 平台身份声明（D11，镜像 DualOpOptions.engines）。 */
-  engines?: readonly BrepEngineId[]
-  /** Explicit engine family tag (mirrors DualOpOptions.kernel). */
+  /** Explicit kernel tag (mirrors DualOpOptions.kernel). */
   kernel?: 'common' | 'occt' | 'smlib'
   /** Partially supported on smlib (mirrors DualOpOptions.partial). */
   partial?: boolean
@@ -542,12 +526,13 @@ function runImpl(
  * and at construction time by a runtime check. Geometry inputs are
  * auto-collected by identity-or-structure (`args.filter(isGeometryInput)` =
  * `isShape` ∨ `isMeshShape`); raw brep products are wrapped by
- * `fromHandle()` / `fromBrep()`. Engine identity (`engines`) is checked before
- * the implementation runs — the author never writes an `if (path)` branch.
+ * `fromHandle()` / `fromBrep()`. Engine identity (`kernel` / `partial`) is
+ * checked before the implementation runs — the author never writes an
+ * `if (path)` branch.
  *
- * @param decl - the declaration object: `{ brep }` plus optional `engines`
- * (D11: engine whitelist for the implementation) and `outputs` (named
- * multi-products, e.g. split) as siblings.
+ * @param decl - the declaration object: `{ brep }` plus optional `kernel`
+ * (`'common' | 'occt' | 'smlib'`, with optional `partial`) and `outputs`
+ * (named multi-products, e.g. split) as siblings.
  * @returns the wrapped geometry function with dual-op metadata attached.
  */
 export function defineOp<A extends unknown[]>(
@@ -569,12 +554,16 @@ export function defineOp<A extends unknown[]>(
   if (typeof decl.brep !== 'function') {
     throw new Error('[faijs/defineOp] brep implementation is required')
   }
+  if ((decl as { engines?: unknown }).engines !== undefined) {
+    throw new Error(
+      "[faijs/defineOp] 'engines' declaration was removed; declare kernel: 'common' | 'occt' | 'smlib' instead",
+    )
+  }
 
   const meta: DualOpMeta = {
     kind: 'dual-op',
     brep: decl.brep,
     name: decl.name,
-    engines: decl.engines,
     kernel: decl.kernel,
     partial: decl.partial,
     outputs: decl.outputs,
@@ -732,25 +721,18 @@ export function defineOp<A extends unknown[]>(
     // 引擎身份校验（原 dispatchPath 的 D11-2/D11-4 责任）：引擎不匹配时没有别的
     // 可谈——在实现调用前静态抛 `BrepUnsupportedError`，而不是跑进实现再炸。
     // D11-3（mock 豁免，**有意为之**）：brep_mock 是测试替身，不代表任何真实平台。
-    // kernel 标记与 engines 同口径：kernel='occt' 的 op 只允许在 occt 上执行。
-    const requiredEngines: readonly BrepEngineId[] | undefined =
-      meta.engines && meta.engines.length > 0
-        ? meta.engines
-        : meta.kernel === 'occt'
-          ? ['occt']
-          : meta.kernel === 'smlib'
-            ? ['smlib']
-            : undefined
-    if (requiredEngines) {
+    // kernel 是唯一的内核范围声明：'occt' 只允许 occt（legacy brepkit 例外保留），
+    // 'smlib' 只允许 smlib，'common' 不设门禁。
+    const requiredKernel: 'occt' | 'smlib' | undefined =
+      meta.kernel === 'occt' ? 'occt' : meta.kernel === 'smlib' ? 'smlib' : undefined
+    if (requiredKernel) {
       const engineId = getBackends().config.brepEngineId
       // brepkit is deprecated but retained for backward compatibility: kernel-derived
-      // 'occt' restrictions do not block legacy brepkit execution (explicit `engines`
-      // remains strict).
-      const legacyBrepkit =
-        engineId === 'brepkit' && meta.kernel === 'occt' && !(meta.engines && meta.engines.length > 0)
-      if (engineId !== 'brep_mock' && !legacyBrepkit && (engineId === null || engineId === undefined || !requiredEngines.some((e) => e === engineId))) {
+      // 'occt' restrictions do not block legacy brepkit execution.
+      const legacyBrepkit = engineId === 'brepkit' && requiredKernel === 'occt'
+      if (engineId !== 'brep_mock' && !legacyBrepkit && engineId !== requiredKernel) {
         throw new BrepUnsupportedError(
-          `E_BREP_UNSUPPORTED: op${meta.name ? ` '${meta.name}'` : ''} requires engine ${requiredEngines.join('/')} (current=${engineId ?? '<none>'})`,
+          `E_BREP_UNSUPPORTED: op${meta.name ? ` '${meta.name}'` : ''} requires kernel ${requiredKernel} (current=${engineId ?? '<none>'})`,
           getCurrentStmt(),
           '该 op 需要指定 BREP 内核：换用当前引擎支持的等价 op，或在要求的引擎下运行。',
         )
@@ -849,8 +831,8 @@ export function defineOp<A extends unknown[]>(
 /**
  * Assembly-time validation (③, strict mode, D-4): a library that exports any
  * dual-op function must carry a matching `contractVersion`, and every exported
- * dual-op must be structurally valid (mesh a function, brep a function or
- * undefined, engines/outputs well-formed). Called by `registerLib`.
+ * dual-op must be structurally valid (brep a function when kind is dual-op,
+ * kernel/partial/outputs well-formed). Called by `registerLib`.
  *
  * Functions without dual-op metadata are left untouched (declarative
  * enforcement boundary — K5 forbids name-based classification).
@@ -904,16 +886,10 @@ export function assertLibConforms(lib: Record<string, unknown>): void {
     if (typeof meta.brep !== 'function') {
       throw new Error(`[faijs] lib function '${name}' declares dual-op without a brep implementation`)
     }
-    if (meta.engines !== undefined) {
-      if (!Array.isArray(meta.engines) || meta.engines.length === 0) {
-        throw new Error(`[faijs] lib function '${name}' declares invalid engines (expected non-empty BrepEngineId[])`)
-      }
-      const bad = meta.engines.find((e) => !BREP_ENGINE_ID_SET.has(e))
-      if (bad !== undefined) {
-        throw new Error(
-          `[faijs] lib function '${name}' declares unknown engine '${String(bad)}' — expected one of ${BREP_ENGINE_IDS.join(', ')}`,
-        )
-      }
+    if ((meta as { engines?: unknown }).engines !== undefined) {
+      throw new Error(
+        `[faijs] lib function '${name}' declares removed 'engines' field; use kernel: 'common' | 'occt' | 'smlib' instead`,
+      )
     }
     if (
       meta.outputs !== undefined

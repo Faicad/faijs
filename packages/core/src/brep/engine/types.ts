@@ -15,7 +15,7 @@
  * / `BREP_MOCK_ENGINE_ID`，各自适配器导出）；本类型由常量数组推导，禁止裸 `string`。
  * 适配器常量用 `satisfies BrepEngineId` 收窄（typecheck 钉住集合一致）。
  *
- * 消费点：`defineOp` 的 `engines` 声明（平台 op 自证身份）、`dispatchPath` 的平台
+ * 消费点：`defineOp` 的 `kernel` 声明（平台 op 自证身份）、`dispatchPath` 的平台
  * 身份分支（D11-2）、`script-face-manifest` 的平台 op 标注（§3.8）。
  */
 /**

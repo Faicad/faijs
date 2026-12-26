@@ -5,11 +5,11 @@
  * - `defineOp` 只收 **`brep` 实现槽**：`defineOp({ mesh, brep })` 的双槽形态已废除，
  *   网格面迁到独立的 `cad_mesh` 命名空间（`@faicad/faijs-mesh`），不再经 `defineOp` 声明；
  * - `dispatchPath` 与 `mode`（auto | brep | mesh）已删除：cad 只有 BREP 一条链，
- *   op 侧唯一的收窄轴是 `engines` 白名单（引擎不匹配时执行前静态抛
+ *   op 侧唯一的收窄轴是 `kernel`（`'common' | 'occt' | 'smlib'`；内核不匹配时执行前静态抛
  *   `BrepUnsupportedError`，不做运行时回退）。
  *
  * 本文件钉住新契约：SDK 公开面、构建期校验（缺 brep 槽即报错、mesh 槽不再被接受）、
- * `engines` 静态校验、产物包装与 `assertLibConforms`。
+ * `kernel` 静态校验、产物包装与 `assertLibConforms`。
  *
  * Run: npx vitest run faijs/v53-lib-brep-dispatch/v53-lib-brep-dispatch.test.ts
  */
@@ -32,7 +32,7 @@ import type { Provenance } from '@faicad/faijs/topology/naming/lineage'
  */
 const NAMING = { kind: 'construct', newFaces: { via: 'explicit', vocab: [] } } as Provenance
 
-// ── 工具：fake backends（只喂 engines 白名单校验需要读的 config.brepEngineId） ──
+// ── 工具：fake backends（只喂 kernel 校验需要读的 config.brepEngineId） ──
 
 function cubeMesh(size: number): Shape {
   const s = size / 2
@@ -99,21 +99,21 @@ describe('V5.3: 库 op 执行（brep 槽唯一）', () => {
     expect(r).toBe(inChain)
   })
 
-  it('engines 白名单：引擎不匹配 → 执行前抛 BrepUnsupportedError（不运行时回退）', async () => {
-    setEngine('brepkit')
+  it('kernel 收窄：kernel occt 在 smlib 上执行前抛 BrepUnsupportedError（不运行时回退）', async () => {
+    setEngine('smlib')
     const occtOnly = defineOp({
       naming: NAMING,
-      engines: ['occt'],
+      kernel: 'occt',
       brep: (..._args: unknown[]) => fromBrep(cubeMesh(1), { solid: { h: 3 }, faceEvolution: new Map<number, number[]>() }),
     })
     await expect(occtOnly(inChain)).rejects.toThrow(BrepUnsupportedError)
-    // 当前引擎在名单内 → 正常执行
+    // 当前内核在范围内 → 正常执行
     setEngine('occt')
     const r = (await occtOnly(inChain)) as Shape
     expect(hasBrep(r)).toBe(true)
   })
 
-  it('无 engines 声明 = 中立 op，任意 BREP 引擎可调', async () => {
+  it('无 kernel 声明（默认 common）= 中立 op，任意 BREP 引擎可调', async () => {
     setEngine('brepkit')
     const neutral = defineOp({
       naming: NAMING,

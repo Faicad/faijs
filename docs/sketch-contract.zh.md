@@ -19,7 +19,7 @@
 
 `cad.sketch` 是 `cad.createSketch` 的**兼容别名**（同一个可调用体，不是第二份实现）：存量脚本零修改，但新代码写 `cad.createSketch`——它是 `SKETCH_OP_NAME`，也是 skill 文档生成器唯一认的名字。
 
-`cad.createSketch`、`cad.profile` 与 `cad.sketchOnPlane` 仅 BREP 可用（`cad` 面没有 mesh 路径）；`cad.createSketch` 不带引擎门；`cad.sketchOnFace` 是引擎中立；`cad.sketchOnSurface` 声明 `engines: ['occt']`。
+`cad.createSketch`、`cad.profile` 与 `cad.sketchOnPlane` 仅 BREP 可用（`cad` 面没有 mesh 路径）；`cad.createSketch` 不带引擎门；`cad.sketchOnFace` 是引擎中立；`cad.sketchOnSurface` 声明 `kernel: 'occt'`。
 
 两条入口在一个地方汇合：求解完成的 `cad.createSketch` 把轮廓交给同一个放置核心（`buildSketchOnPlaneWith`），而放置入口直接调用它。
 

@@ -1,20 +1,19 @@
 /**
- * arg-spec-capabilities.test — 生成面声明轴一致性（2026-10-08 改为 engines 单轴）
+ * arg-spec-capabilities.test — 生成面声明轴一致性（kernel 单轴）
  *
  * 2026-10-08 变更：`capabilities` 声明轴（`arg-spec.ArgSpecEntry.capabilities`、
  * `BrepCapabilityName`、`BrepCapabilities`、`engineCapabilitySet`、
  * `firstMissingCapability`、`defineOp.capabilities`）已整体删除。op 是否可在某引擎上
- * 执行，一律由 `engines`（引擎身份白名单）表达。故本文件从「能力声明全覆盖 + 能力名
+ * 执行，一律由 `kernel`（`'common' | 'occt' | 'smlib'`）表达。故本文件从「能力声明全覆盖 + 能力名
  * 合法性」改为：
  *
  *  1. **三方一致（生成面）**：`kind:'brep-op'` 条目数 == `generated/*.ts` 中
  *     `export const X = (compatOp|defineOp)(` 数（防漏防漂移）。
- *  2. **engines 合法性**：凡声明 `engines` 的条目，非空且每个 id ∈ `BREP_ENGINE_IDS`。
+ *  2. **kernel 合法性**：凡声明 `kernel` 的条目，取值 ∈ `common` / `occt` / `smlib`。
  *  3. **删除守卫**：全仓（arg-spec + 手写 op）不再出现 `capabilities` 声明，
  *     且 `ArgSpecEntry` 上不再有该键。
  *
- * 判决等价性（旧能力门判决 == 新 engines 判决）由
- * `test/brep/engine/engine-verdict-equivalence.test.ts` 逐 op 钉住。
+ * 判决等价性由 `test/brep/engine/engine-verdict-equivalence.test.ts` 逐 op 钉住。
  */
 
 import { describe, expect, it } from 'vitest'
@@ -22,7 +21,6 @@ import * as fs from 'fs'
 import * as path from 'path'
 import { fileURLToPath } from 'url'
 import { ARG_SPEC } from '../../../src/api/surface/arg-spec'
-import { BREP_ENGINE_IDS, type BrepEngineId } from '../../../src/brep/engine/types'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -51,16 +49,14 @@ describe('生成面三方一致：arg-spec ↔ generated', () => {
     expect(opDeclCount).toBe(brepOps.length)
   })
 
-  it('凡声明 engines 的 brep-op：非空且 id ∈ BREP_ENGINE_IDS', () => {
-    const legal = new Set<string>(BREP_ENGINE_IDS)
-    const declaring = ARG_SPEC.filter((e) => e.kind === 'brep-op' && e.engines !== undefined)
+  it('凡声明 kernel 的 brep-op：取值 ∈ common / occt / smlib', () => {
+    const legal = new Set(['common', 'occt', 'smlib'])
+    const declaring = ARG_SPEC.filter((e) => e.kind === 'brep-op' && e.kernel !== undefined)
     expect(declaring.length).toBeGreaterThan(0)
     for (const e of declaring) {
-      expect(e.engines!.length, `op '${e.name}' engines 非空`).toBeGreaterThan(0)
-      for (const id of e.engines!) {
-        expect(legal, `op '${e.name}' 引擎 id '${id}' ∈ BREP_ENGINE_IDS`).toContain(id as BrepEngineId)
-      }
+      expect(legal, `op '${e.name}' kernel '${String(e.kernel)}' 非法`).toContain(e.kernel)
     }
+    expect(declaring.some((e) => e.kernel === 'occt')).toBe(true)
   })
 })
 
@@ -117,12 +113,12 @@ describe('删除守卫：capabilities 声明轴不再出现', () => {
 })
 
 describe('B 批降级定案：mirror / rotate / ellipsoid 为中立 op', () => {
-  it('三者既不挂 engines 白名单，也没有任何能力声明', () => {
+  it('三者既不挂 occt-only kernel，也没有任何能力声明', () => {
     const byName = new Map(ARG_SPEC.filter((e) => e.kind === 'brep-op').map((e) => [e.name, e]))
     for (const n of ['mirror', 'rotate', 'ellipsoid']) {
       const e = byName.get(n)
       expect(e, `arg-spec 缺条目 '${n}'`).toBeDefined()
-      expect(e!.engines ?? [], `'${n}' 不应挂 engines`).not.toContain('occt')
+      expect(e!.kernel === undefined || e!.kernel === 'common', `'${n}' 应为中立 kernel`).toBe(true)
       expect(Object.keys(e!), `'${n}' 不应带 capabilities`).not.toContain('capabilities')
     }
   })

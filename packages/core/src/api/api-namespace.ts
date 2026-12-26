@@ -63,17 +63,17 @@ import { exportBrep } from './export-brep'
 // （本字面量 + check() 符号表），**不平铺 api/index.ts**（§2.7 / DEC-6）。
 import { exportStep, exportStepInfo } from './export-step'
 import { export3mf } from './export-3mf'
-// S4（occt-wasm op 接入）：类型判定谓词族（平台 op engines:['occt']，普通函数形态）。
+// S4（occt-wasm op 接入）：类型判定谓词族（平台 op kernel: 'occt'，普通函数形态）。
 // 直调 occt 原生 isEdge/isFace/isShell/isVertex/isWire/isCompound/isCompSolid/isEqual
 // （不在 L1 契约，方案 §3.4.6 校正注）；布尔返回，走 export-brep 同口径。
 import {
   isEdge, isFace, isShell, isVertex, isWire, isCompound, isCompSolid, isEqual,
 } from './shape-type'
-// S4（occt-wasm op 接入）：视图与导出族（平台 op engines:['occt']，普通函数形态）。
+// S4（occt-wasm op 接入）：视图与导出族（平台 op kernel: 'occt'，普通函数形态）。
 // 直调 occt 原生 toSVG/toMultiviewSVG/toPNG/toMultiviewPNG（不在 L1 契约，方案 §3.4.7 校正注）；
 // 字符串/Uint8Array 返回，走 export-brep / shape-type 同口径。
 import { toSVG, toMultiviewSVG, toPNG, toMultiviewPNG } from './view-export'
-// S4（occt-wasm op 接入）：曲线与草图构造族（平台 op engines:['occt']，方案 §3.4.1）。
+// S4（occt-wasm op 接入）：曲线与草图构造族（平台 op kernel: 'occt'，方案 §3.4.1）。
 // 直调 occt 原生 makeEdge/makeCircleArc/makeEllipseEdge/makeEllipseArc/makeTangentArc/
 // approximatePoints/interpolatePointsWithTangents/curveDegreeElevate/curveKnotInsert/
 // curveKnotRemove/curveIsPeriodic（不在 L1 契约）；curveIsPeriodic 布尔返回，普通函数。
@@ -83,17 +83,17 @@ import {
   nurbsCurve,
   curveDegreeElevate, curveKnotInsert, curveKnotRemove, curveIsPeriodic,
 } from './curve-sketch'
-// S4（occt-wasm op 接入）：曲面与面构造族（平台 op engines:['occt']，方案 §3.4.2）。
+// S4（occt-wasm op 接入）：曲面与面构造族（平台 op kernel: 'occt'，方案 §3.4.2）。
 // 直调 occt 原生 makeFaceOnSurface/makeNonPlanarFace/makeSolid/reverseSurfaceU/outerWire
 // （不在 L1 契约；bsplineSurface 已由 S3 的 surface op 覆盖）。
 import { faceOnSurface, nonPlanarFace, makeSolid, reverseSurfaceU, outerWire, fillSurface } from './surface-face'
 import { edgeOn, wireOn, faceOn } from './wire-on'
-// S4（occt-wasm op 接入）：实体与偏置族剩余（平台 op engines:['occt']，方案 §3.4.4）。
+// S4（occt-wasm op 接入）：实体与偏置族剩余（平台 op kernel: 'occt'，方案 §3.4.4）。
 // 直调 occt 原生 draftPrism（不在 L1 契约；offsetWire2D/buildSolidFromFaces/
 // halfSpace 已由 S3 落地）。2026-11-16：`pipe` 已删除（其定义域是 sweep 的 single
 // 策略）、`sweepAlong` 并入 `sweep`。
 import { draftPrism } from './solid-offset'
-// S4（occt-wasm op 接入）：测量与查询族（平台 op engines:['occt']，方案 §3.4.6）。
+// S4（occt-wasm op 接入）：测量与查询族（平台 op kernel: 'occt'，方案 §3.4.6）。
 // 13 个原生方法不在 L1 契约：containsPoint/distanceBetween/getInertia/
 // getLinearCenterOfMass/projectPointOnEdge/projectPointOnFace/classifyPointOnFace/
 // uvFromPoint/vertexPosition/subShapeCount/iterShapes 返回非 Shape，
@@ -108,10 +108,10 @@ import {
   liftCurve2d, commonCells,
 } from './measure-query'
 import { approximateEdge, approximateFace } from './analytic-fit'
-// S4（occt-wasm op 接入）：通用布尔族（平台 op engines:['occt']，方案 §3.4.5）——
+// S4（occt-wasm op 接入）：通用布尔族（平台 op kernel: 'occt'，方案 §3.4.5）——
 // 原生 booleanOp：带 glue/fuzzy/simplify 选项的通用形态，不在 L1 契约。
 import { boolean as booleanWithOptions } from './boolean-op'
-// S4（occt-wasm op 接入）：包围盒对齐族（平台 op engines:['occt']，方案 §3.4.9）——
+// S4（occt-wasm op 接入）：包围盒对齐族（平台 op kernel: 'occt'，方案 §3.4.9）——
 // 原生 alignX/alignY/alignZ 三轴并为一个脚本符号 alignTo。
 import { alignTo } from './align'
 import { union, subtract, intersect, cut, fuse, setBooleanOperandValidation } from './boolean'
@@ -243,11 +243,11 @@ export function createApiNamespace(): LibNamespace {
     // S3（occt-wasm op 接入）：点阵 → 插值 B 样条面 / 极点+节点精确 NURBS 面；
     // surface 为旧名兼容壳（deprecated），统一 kernel:'occt'。
     surface, interpolateSurface, nurbsSurface,
-    // S3（occt-wasm op 接入）：2D 轮廓偏置（平台 op engines:['occt']，原生 offsetWire2D）。
+    // S3（occt-wasm op 接入）：2D 轮廓偏置（平台 op kernel: 'occt'，原生 offsetWire2D）。
     offset2d,
-    // S3（occt-wasm op 接入）：面集一次成型为实体（平台 op engines:['occt']，原生 buildSolidFromFaces）。
+    // S3（occt-wasm op 接入）：面集一次成型为实体（平台 op kernel: 'occt'，原生 buildSolidFromFaces）。
     solidFromFaces,
-    // S3（occt-wasm op 接入）：无限半空间实体（平台 op engines:['occt']，原生 halfSpace；
+    // S3（occt-wasm op 接入）：无限半空间实体（平台 op kernel: 'occt'，原生 halfSpace；
     // 无界布尔工具的来源，产物 mesh 为空——单独渲染无意义，只作 cut/common/split 的工具位）。
     halfSpace,
     // S3（occt-wasm op 接入）：导出族。exportStl 中立（只序列化 Shape 自带三角载荷，
@@ -258,9 +258,9 @@ export function createApiNamespace(): LibNamespace {
     exportStep,
     exportStepInfo,
     export3mf,
-    // S4（occt-wasm op 接入）：类型判定谓词族（平台 op engines:['occt']，布尔返回）。
+    // S4（occt-wasm op 接入）：类型判定谓词族（平台 op kernel: 'occt'，布尔返回）。
     isEdge, isFace, isShell, isVertex, isWire, isCompound, isCompSolid, isEqual,
-    // S4（occt-wasm op 接入）：视图与导出族（平台 op engines:['occt']，字符串/Uint8Array 返回）。
+    // S4（occt-wasm op 接入）：视图与导出族（平台 op kernel: 'occt'，字符串/Uint8Array 返回）。
     toSVG, toMultiviewSVG, toPNG, toMultiviewPNG,
     // S4（occt-wasm op 接入）：曲线与草图构造族（平台 op kernel:'occt'，方案 §3.4.1）。
     // interpolateCurve / approximateCurve / nurbsCurve 为新正式入口；
@@ -269,12 +269,12 @@ export function createApiNamespace(): LibNamespace {
     approximateCurve, approximatePoints, interpolateCurve, interpolateWithTangents,
     nurbsCurve,
     curveDegreeElevate, curveKnotInsert, curveKnotRemove, curveIsPeriodic,
-    // S4（occt-wasm op 接入）：曲面与面构造族（平台 op engines:['occt']，方案 §3.4.2）。
+    // S4（occt-wasm op 接入）：曲面与面构造族（平台 op kernel: 'occt'，方案 §3.4.2）。
     faceOnSurface, nonPlanarFace, makeSolid, reverseSurfaceU, outerWire, fillSurface,
     edgeOn, wireOn, faceOn,
-    // S4（occt-wasm op 接入）：实体与偏置族剩余（平台 op engines:['occt']，方案 §3.4.4）。
+    // S4（occt-wasm op 接入）：实体与偏置族剩余（平台 op kernel: 'occt'，方案 §3.4.4）。
     draftPrism,
-    // S4（occt-wasm op 接入）：测量与查询族（平台 op engines:['occt']，方案 §3.4.6）。
+    // S4（occt-wasm op 接入）：测量与查询族（平台 op kernel: 'occt'，方案 §3.4.6）。
     containsPoint, isInside: containsPoint, distanceBetween, inertia, linearCenterOfMass,
     volumeCenterOfMass,
     shapeInfo, faceDetails, edgeDetails,
@@ -283,7 +283,7 @@ export function createApiNamespace(): LibNamespace {
     uvFromPoint, vertexPosition, subShapeCount, iterShapes,
     liftCurve2d, commonCells,
     // S4（occt-wasm op 接入）：通用布尔族 booleanOp（方案 §3.4.5）+ 包围盒对齐族
-    // alignX/Y/Z → alignTo（方案 §3.4.9），平台 op engines:['occt']。
+    // alignX/Y/Z → alignTo（方案 §3.4.9），平台 op kernel: 'occt'。
     boolean: booleanWithOptions,
     alignTo,
     faceNormal, bboxCenter, bboxMin, bboxMax,

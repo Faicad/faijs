@@ -16,7 +16,7 @@
  * (built as an occt `loft` between a mouth wire in the host plane and an inset
  * end wire at depth `depth·tan(draftAngle)`). The op is a composition over the
  * E3 on-surface placement + `kernel.extrude`/occt `loft` + `kernel.cut` and
- * declares `engines: ['occt']` (surface sampling + Boolean cut + draft loft need
+ * declares `kernel: 'occt'` (surface sampling + Boolean cut + draft loft need
  * the BREP platform).
  * @module
  */
@@ -327,7 +327,7 @@ export function buildPunchHole(kernel: BrepEngineApi, params: PunchHoleParams): 
  * const plate = cad.punchHole({ contours: [loop], on: cad.box(40, 40, 4), face: '>Z' })
  */
 export const punchHole = defineOp({
-  engines: ['occt'],
+  kernel: 'occt',
   brep(params: Record<string, unknown>) {
     assertProfileParams(params)
     return buildPunchHole(getBrepApi(), params as unknown as PunchHoleParams)

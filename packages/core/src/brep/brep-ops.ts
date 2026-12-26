@@ -4,7 +4,7 @@
  * @platform occt — 本文件 import occt-kernel：`extrudeBrep` 用原生 `section`
  * （BRepAlgoAPI_Section，occt-only，L1 只有 sectionByPlane）构造截面 → 守卫①
  * 要求平台 import 自证身份。本文件是内部工具面（非 op 文件），文件级标注即满足
- * 守卫；调用方 op 若经本文件触达 occt-only 能力，须在 defineOp 声明 engines
+ * 守卫；调用方 op 若经本文件触达 occt-only 能力，须在 defineOp 声明 kernel
  * （extrudeBrep 的 section 仅 occt 路径可达，brepkit 下由调用方引擎声明拦截）。
  *
  * See docs/api-contract.md §8 (dual-path geometry contract: BREP / Mesh).

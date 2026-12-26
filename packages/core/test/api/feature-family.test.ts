@@ -69,6 +69,7 @@ import type { Shape } from '../../src/shape/types'
 import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepkit'
+import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
 import { registerBrepMockEngine } from '../../src/brep/engine/adapters/brep-mock'
 import { getBrepApi } from '../../src/brep/handle-bridge'
 import { brepOf } from '../../src/shape'
@@ -95,6 +96,11 @@ async function useOcct(): Promise<void> {
 async function useBrepkit(): Promise<void> {
   __resetEngineRegistriesForTests()
   await registerBrepkitBrepEngine()
+}
+
+async function useSmlib(): Promise<void> {
+  __resetEngineRegistriesForTests()
+  await registerSmlibBrepEngine()
 }
 
 async function useBrepMock(): Promise<void> {
@@ -365,8 +371,8 @@ let part1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: 3 * DEGREE, n
     )
     expect(volOf(b)).toBeCloseTo(volOf(a), 6)
   })
-  it('brepkit：draft 被静态门**执行前**拒绝（实证收窄 engines:["occt"]，见 GOTCHA-3）', async () => {
-    await useBrepkit()
+  it('smlib：draft 被静态门**执行前**拒绝（kernel occt，见 GOTCHA-3）', async () => {
+    await useSmlib()
     const r = await exec(
       'brep',
       `const p0 = cad.box(20,20,10, { pnt: [0, 0, 0] })\nlet part1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: 3 * DEGREE })\n`,
@@ -375,7 +381,7 @@ let part1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: 3 * DEGREE, n
     expect(r.failedAt!.callee).toBe('draft')
     const msg = JSON.stringify(r.failedAt)
     expect(msg).toMatch(/E_BREP_UNSUPPORTED/)
-    expect(msg).toMatch(/requires engine occt/)
+    expect(msg).toMatch(/requires kernel occt/)
   })
 
   it('brep_mock：draft 不被平台身份判定拦截（D11-3 豁免）', async () => {
@@ -385,7 +391,7 @@ let part1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: 3 * DEGREE, n
       `const p0 = cad.box(20,20,10, { pnt: [0, 0, 0] })\nlet part1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: 3 * DEGREE })\n`,
     )
     // 只断言「不是被引擎门拦下的」；mock 内核能不能真拔模不在本用例范围。
-    expect(JSON.stringify(r.failedAt ?? {})).not.toMatch(/requires engine occt/)
+    expect(JSON.stringify(r.failedAt ?? {})).not.toMatch(/requires kernel occt/)
   })
 })
 
@@ -439,20 +445,20 @@ describe('thicken — 加厚（平台 op engines:["occt"]）', () => {
     expect(bad.failedAt!.message).toMatch(/E_THICKEN_BAD_THICKNESS/)
   })
 
-  it('brepkit 引擎：非目标引擎**执行前**报错（D11-4；输入用 cylinder 以免失败点落在 sketch，见 GOTCHA-2）', async () => {
-    await useBrepkit()
+  it('smlib 引擎：非目标引擎**执行前**报错（kernel occt；输入用 cylinder 以免失败点落在 sketch，见 GOTCHA-2）', async () => {
+    await useSmlib()
     const r = await exec('brep', 'let part0 = cad.cylinder(4,20)\nlet part1 = cad.thicken(part0, 2)\n')
     expect(r.failedAt).toBeDefined()
     expect(r.failedAt!.callee).toBe('thicken')
     const msg = JSON.stringify(r.failedAt)
     expect(msg).toMatch(/E_BREP_UNSUPPORTED/)
-    expect(msg).toMatch(/requires engine occt/)
+    expect(msg).toMatch(/requires kernel occt/)
   })
 
   it('brep_mock 引擎：不被平台身份判定拦截（D11-3 豁免）', async () => {
     await useBrepMock()
     const r = await exec('brep', 'let part0 = cad.cylinder(4,20)\nlet part1 = cad.thicken(part0, 2)\n')
-    expect(JSON.stringify(r.failedAt ?? {})).not.toMatch(/requires engine occt/)
+    expect(JSON.stringify(r.failedAt ?? {})).not.toMatch(/requires kernel occt/)
   })
 })
 
@@ -491,14 +497,14 @@ describe('修复薄包装 — reverseShape / unifySameDomain / sew / removeHoles
     expect(bad.failedAt!.message).toMatch(/E_DEFEATURE_NO_FACES/)
   })
 
-  it('brepkit：reverseShape 被静态门**执行前**拒绝（实证收窄 engines:["occt"]，见 GOTCHA-3）', async () => {
-    await useBrepkit()
+  it('smlib：reverseShape 被静态门**执行前**拒绝（kernel occt，见 GOTCHA-3）', async () => {
+    await useSmlib()
     const r = await exec('brep', `let part1 = cad.reverseShape(cad.box(10,10,10, { pnt: [0, 0, 0] }))\n`)
     expect(r.failedAt).toBeDefined()
     expect(r.failedAt!.callee).toBe('reverseShape')
     const msg = JSON.stringify(r.failedAt)
     expect(msg).toMatch(/E_BREP_UNSUPPORTED/)
-    expect(msg).toMatch(/requires engine occt/)
+    expect(msg).toMatch(/requires kernel occt/)
   })
 })
 

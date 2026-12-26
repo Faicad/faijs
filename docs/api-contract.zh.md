@@ -582,7 +582,7 @@ compat op（原 brepjs 投影的第一方 `brep-operations` 重实现）经共�
 op 实现经 `defineOp` 声明（§10.3）；返回的 op 带 `brep` 实现与可选的 `kernel` / `partial` 标记（缺省由统一 kernel 映射表补齐）。op 被调用时：
 
 1. **输入门禁**——自动收集几何输入（`args.filter(isShape)`）；`needsSolid` / `paramDims` 门禁最先执行（§10.3）。
-2. **引擎身份判定（D11-2）**——op 的 `kernel` 标记（或显式 `engines` 白名单）与当前 BREP 引擎不匹配，且当前引擎不是 `brep_mock`（D11-3 豁免）→ 在调用实现之前**抛 `BrepUnsupportedError`**。`kernel:'common'` 且无显式 `engines` 的 op 跳过此步；`partial` 不在运行时额外拦截。
+2. **引擎身份判定（D11-2）**——只读取 op 的 `kernel` 标记（`'common' | 'occt' | 'smlib'`）：`'common'` 不设门禁；`'occt'` / `'smlib'` 要求当前内核匹配，不匹配时在调用实现之前**抛 `BrepUnsupportedError`**（已废弃的 `brepkit` 引擎仍按 legacy 兼容例外放行 `'occt'`，`brep_mock` 按 D11-3 豁免）；`partial` 不在运行时额外拦截。已删除的 `engines` 字段不再被读取，仍携带该字段的声明会直接报迁移错误并指向 `kernel`。
 3. **执行 `brep` 实现**——在唯一的 BREP 链上运行并返回几何产物；`defineOp` 边界解包 `Result`、把产物（`fromBrep`）收进该语句的 BREP 域（§7.7）。
 
 `BrepUnsupportedError` 与 `Result` 错误都被引擎捕获为 `ExecutionResult.failedAt`。不存在降级到 mesh 的路径：BREP 链上抛异常就是缺陷或能力缺口，必须作为失败暴露。
@@ -694,10 +694,10 @@ export interface HostPorts {
 | 类别 | 手写平台 op |
 |---|---|
 | 创建类 | `box` `sphere` `cylinder` `cone` `wedge` `screw` `sdf` `sketch`（缺省出面；`as:'wire'` 出 1D 曲线） |
-| 1D 曲线 | `wire`（折线/闭合/平滑） `helix`（平台 `engines:['occt']`）——运行期 `kind` 解析为 `'wire'` / `'edge'`（§6.7） |
+| 1D 曲线 | `wire`（折线/闭合/平滑） `helix`（平台 `kernel: 'occt'`）——运行期 `kind` 解析为 `'wire'` / `'edge'`（§6.7） |
 | 变换类 | `translate` `rotate` `scale` `place` `applyMatrix`。分工：`translate` 纯平移；`rotate` 纯旋转；`scale` 纯缩放（标量或 `[x,y,z]`，`[s,s,s]` 归一为等比）；`place` 刚体 `T∘R` 放置、不含缩放；`applyMatrix` 全仿射兜底 |
-| 扫掠／放样 | `sweep` `loft`（平台 `engines:['occt']`）。`sweep(profile, spine, opts)` 是一次调用入口：先读脊柱事实（边类型、G0 折角、断裂、闭合），据此选 `single` / `miter` / `segments` / `closed`，把截面落到路径上，再对产物做判据（体积恒等式、端面法向、包围盒覆盖）。扫不出正确几何的脊柱在**扫之前**就用 `E_SPINE_*` 拒绝。`sweepRaw` 保留原始内核控制面，只判体积恒等式 |
-| 特征类 | `extrude` `revolve` `knurl` `chamfer` `fillet` `filletVariable` `shell` `draft` `thicken`（平台 `engines:['occt']`） |
+| 扫掠／放样 | `sweep` `loft`（平台 `kernel: 'occt'`）。`sweep(profile, spine, opts)` 是一次调用入口：先读脊柱事实（边类型、G0 折角、断裂、闭合），据此选 `single` / `miter` / `segments` / `closed`，把截面落到路径上，再对产物做判据（体积恒等式、端面法向、包围盒覆盖）。扫不出正确几何的脊柱在**扫之前**就用 `E_SPINE_*` 拒绝。`sweepRaw` 保留原始内核控制面，只判体积恒等式 |
+| 特征类 | `extrude` `revolve` `knurl` `chamfer` `fillet` `filletVariable` `shell` `draft` `thicken`（平台 `kernel: 'occt'`） |
 | 布尔 | `union` `subtract` `intersect`，外加纯别名 `fuse`（= `union`）与 `cut`（= `subtract`）——同一函数对象，没有第二套实现 |
 | 分割／阵列 | `split`（双输出，解构 `const { front, back } = …`） `splitByPlane`（具名产物 `{ positive, negative }`，解构消费） `sectionByPlane`（截面曲线的 1D compound） `linearPattern` `circularPattern` `gridPattern` `rectangularPattern` `mirrorJoin` `mirror` `clone` |
 | 修复 | `defeature` `reverseShape` `unifySameDomain` `sew` `sewAndSolidify` `removeHolesFromFace` |
@@ -708,7 +708,7 @@ export interface HostPorts {
 
 > STEP 引擎通道（无门禁）：`exportStep` / `import_step` 在任何 BREP 引擎上可执行。`occt` 走 XCAF 装配通道（层级、成员名/颜色、`unit` 成对声明）；`brepkit` 走内核原生 AP203 通道（`brep/export/step-flat.ts` —— 平铺多实体、无层级/名称/颜色，`unit` 不生效）。不支持的特性按内核自身行为处理，绝不因门禁报错。
 
-> SVG 视图投影通道（无门禁、无 `engines` 声明）：`projectView` / `projectSheet` 在任何 BREP 引擎上可执行。`occt` 走 HLR compound 采样通道（compound 句柄 → 3D 曲线采样 → 相机平面投影）；`brepkit` 走内核原生折线通道（内核 `projectEdges` 直接返回已投影 2D 折线 JSON `{"visible":[[x,y,…],…],"hidden":[…]}` —— 每条折线为扁平 x,y 点对，坐标约定同构）。产出按各自内核投影为准；分派在 `api/view/view-projection.ts` 按引擎 id 静态选择通道，绝不因门禁报错。
+> SVG 视图投影通道（无门禁、无 `kernel` 限制）：`projectView` / `projectSheet` 在任何 BREP 引擎上可执行。`occt` 走 HLR compound 采样通道（compound 句柄 → 3D 曲线采样 → 相机平面投影）；`brepkit` 走内核原生折线通道（内核 `projectEdges` 直接返回已投影 2D 折线 JSON `{"visible":[[x,y,…],…],"hidden":[…]}` —— 每条折线为扁平 x,y 点对，坐标约定同构）。产出按各自内核投影为准；分派在 `api/view/view-projection.ts` 按引擎 id 静态选择通道，绝不因门禁报错。
 
 除手写集合外，`cad` 还承载**生成的第一方 BREP op**（`torus`、`viewCamera`、`projectView`、`shell`、`offset` 等），由 `defineOp({ brep: __own_* })` 直连构造；它们的归属地是 `docs/ops-api-inventory.md`。
 
@@ -1214,7 +1214,7 @@ cad.exportStep(shape: Shape | CompoundShape, options?: {
 
 ### 20.7 曲面 UV 映射 op（`edgeOn`、`wireOn`、`faceOn`）
 
-`cad.edgeOn(hostFace, edges, opts?)`、`cad.wireOn(hostFace, wires, opts?)` 与 `cad.faceOn(host, faces, opts?)` 把输入曲线/线框/面映射到宿主曲面：直接读取输入曲线点的 `(x, y)` 作为曲面 `(u, v)`（不做空间投影，忽略 `z`）。宿主必须解析为唯一面；未指定单面的多面实体报宿主面数量错误，不静默取第一面。`opts` 支持 `{ tol?: number, samples?: number }`（默认 `1e-6` 与 `20`）。这些 op 仅支持 OCCT（`engines: ['occt']`），保留闭合/周期曲线（含跨 seam 的周期 U unwrap），折叠边抛 `E_EDGE_ON_DEGENERATE`，单输入返回单个 Face/Edge/Wire Shape，多输入返回 Compound。`wireOn` 将 wire 固定到宿主面，`faceOn` 把内环作为孔加入并按面 UV 中点处的宿主法向定向。
+`cad.edgeOn(hostFace, edges, opts?)`、`cad.wireOn(hostFace, wires, opts?)` 与 `cad.faceOn(host, faces, opts?)` 把输入曲线/线框/面映射到宿主曲面：直接读取输入曲线点的 `(x, y)` 作为曲面 `(u, v)`（不做空间投影，忽略 `z`）。宿主必须解析为唯一面；未指定单面的多面实体报宿主面数量错误，不静默取第一面。`opts` 支持 `{ tol?: number, samples?: number }`（默认 `1e-6` 与 `20`）。这些 op 仅支持 OCCT（`kernel: 'occt'`），保留闭合/周期曲线（含跨 seam 的周期 U unwrap），折叠边抛 `E_EDGE_ON_DEGENERATE`，单输入返回单个 Face/Edge/Wire Shape，多输入返回 Compound。`wireOn` 将 wire 固定到宿主面，`faceOn` 把内环作为孔加入并按面 UV 中点处的宿主法向定向。
 
 ### 20.8 API 可用性契约
 

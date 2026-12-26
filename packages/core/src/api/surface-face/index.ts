@@ -1,11 +1,11 @@
 /**
- * api surface-face — 曲面与面构造族（S4，平台 op engines:['occt']）
+ * api surface-face — 曲面与面构造族（S4，平台 op kernel: 'occt'）
  *
  * @platform occt — 本目录 import occt-kernel：各 op 直调 occt 原生面/曲面构造与查询
  * 方法（`makeFaceOnSurface` / `makeNonPlanarFace` / `makeSolid` / `reverseSurfaceU` /
  * `outerWire`，occt-wasm 原生有）。这些原生方法**不在** L1 契约 `BrepEngineApi` 里
  * （L1 只有 `makeFace`（仅平面）与 `getSubShapes` 等子集，见 brep/engine/primitives.ts）
- * ⇒ 全族平台 op：defineOp 声明 `engines: ['occt']`（D11）。
+ * ⇒ 全族平台 op：defineOp 声明 `kernel: 'occt'`（D11）。
  *
  * 方案落点：docs/plans/2026-10-07-occt-wasm-op-enablement-plan.md §3.4.2。
  * 与既有 op 的边界（§4.5 去重表）：
@@ -78,7 +78,7 @@ export const faceOnSurface = defineOp({
   brep(hostFace: Shape, wire: Shape) {
     return faceOnSurfaceBrep(hostFace, wire)
   },
-  engines: ['occt'],
+  kernel: 'occt',
   naming: {
     kind: 'unmodeled',
     reason: 'face built on a host surface has no source-derived face role vocabulary',
@@ -120,7 +120,7 @@ export const nonPlanarFace = defineOp({
   brep(wire: Shape) {
     return nonPlanarFaceBrep(wire)
   },
-  engines: ['occt'],
+  kernel: 'occt',
   naming: {
     kind: 'unmodeled',
     reason: 'face from arbitrary non-planar wire has no face role vocabulary',
@@ -161,7 +161,7 @@ export const makeSolid = defineOp({
   brep(shell: Shape) {
     return makeSolidBrep(shell)
   },
-  engines: ['occt'],
+  kernel: 'occt',
   naming: {
     kind: 'unmodeled',
     reason: 'solid promoted from an arbitrary shell has no face role vocabulary',
@@ -203,7 +203,7 @@ export const reverseSurfaceU = defineOp({
   brep(face: Shape) {
     return reverseSurfaceUBrep(face)
   },
-  engines: ['occt'],
+  kernel: 'occt',
   naming: {
     kind: 'unmodeled',
     reason: 'U-reversed face proxy keeps input topology; no new face role vocabulary',
@@ -245,7 +245,7 @@ export const outerWire = defineOp({
   brep(face: Shape) {
     return outerWireBrep(face)
   },
-  engines: ['occt'],
+  kernel: 'occt',
   naming: {
     kind: 'unmodeled',
     reason: 'extracted sub-wire has no face role vocabulary',
@@ -525,7 +525,7 @@ export const fillSurface = defineOp({
   brep(boundary: FillSurfaceBoundaryInput, options?: FillSurfaceOptions) {
     return fillSurfaceBrep(boundary, options)
   },
-  engines: ['occt'],
+  kernel: 'occt',
   naming: {
     kind: 'unmodeled',
     reason: 'filled freeform surface has no source-derived face role vocabulary',

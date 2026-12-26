@@ -7,7 +7,7 @@
  * (engine-neutral, works on OCCT and brepkit BREP as well as mesh solids); this
  * op owns the *surface* case: it maps the contour into the host face's `(u,v)`
  * domain and snaps the resulting wire to the surface via `fixWireOnFace` (occt
- * only), so it is declared `engines: ['occt']`.
+ * only), so it is declared `kernel: 'occt'`.
  *
  * Unlike `sketchOnPlane` (which lifts a contour onto a whole plane *frame*),
  * `sketchOnSurface` lays the contour on the surface of a specific face of a
@@ -21,7 +21,7 @@
  * It is surface-type-independent (plane / cylinder / cone / sphere): for planar
  * host faces `makeFace` is exact, for curved ones the wire is snapped to the
  * surface via `fixWireOnFace` (occt-wasm 5.6) before `makeFace`. The op
- * declares `engines: ['occt']` because that snapping step needs the BREP
+ * declares `kernel: 'occt'` because that snapping step needs the BREP
  * platform.
  * @module
  */
@@ -122,7 +122,7 @@ export function buildSketchOnSurfaceWith(kernel: BrepEngineApi, params: SketchOn
  * Curved/UV-conform variant of `cad.sketchOnFace` (which is now planar-only and
  * engine-neutral). This op maps the contour into the face's `(u,v)` domain and
  * snaps it to the surface, a step that needs the OCCT BREP platform, hence
- * `engines: ['occt']`.
+ * `kernel: 'occt'`.
  *
  * **产物与消费**：缺省产物是 `face`，`as:'wire'` 是 `wire`；`on` 实体是只读宿主，**不被消费**。
  * UV 贴合产物是 2D，永不被消费（R6），喂进体积型语句后按 R7 隐式隐藏。
@@ -143,7 +143,7 @@ export function buildSketchOnSurfaceWith(kernel: BrepEngineApi, params: SketchOn
  * const sk = cad.sketchOnSurface({ contours: [loop], on: cad.cylinder(20, 30), face: '>Z', scaleMode: 'original' })
  */
 export const sketchOnSurface = defineOp({
-  engines: ['occt'],
+  kernel: 'occt',
   brep(params: Record<string, unknown>) {
     assertProfileParams(params)
     return buildSketchOnSurfaceWith(getBrepApi(), params as unknown as SketchOnFaceParams)

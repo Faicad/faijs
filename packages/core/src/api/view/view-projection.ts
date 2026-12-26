@@ -17,7 +17,7 @@
  * 序列化为本地实现（曲线边以采样折线近似）。
  *
  * 2026-10-11 双方言通道（方案 docs/plans/2026-10-11-brepkit-svg-view.md，与
- * STEP 引擎中立化同基调：按引擎 id 静态分派通道，无门禁、无 engines 声明、
+ * STEP 引擎中立化同基调：按引擎 id 静态分派通道，无门禁、无 kernel 声明、
  * 不因内核缺特性报错）：
  *   - occt：HLR compound 句柄 → getSubShapes → 3D 曲线采样 → 相机平面投影；
  *   - brepkit：内核原生 `projectEdges` 直接返回已投影 2D 折线 JSON

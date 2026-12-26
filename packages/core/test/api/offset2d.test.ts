@@ -1,11 +1,11 @@
 /**
  * @vitest-environment node
  *
- * cad.offset2d — 2D 轮廓偏置（1D 轮廓），S3 平台 op（engines:['occt']）
+ * cad.offset2d — 2D 轮廓偏置（1D 轮廓），S3 平台 op（kernel: 'occt'）
  *
  * 覆盖：
  * 1. occt 引擎：可达，产出 1D 轮廓（kind='curve'，三角载荷为空），bbox 为方形环偏置结果；
- * 2. 平台身份：brepkit 下执行前报 E_BREP_UNSUPPORTED（D11-4）；
+ * 2. 平台身份：smlib 下执行前报 E_BREP_UNSUPPORTED（D11-4）；
  * 3. brep_mock 下不被引擎判定拦截（D11-3 豁免）；
  * 4. 入参校验：delta 非有限数 / joinType 非法值；
  * 5. TS 级直连（L1 覆盖门禁）+ STEP 往返（方案 §9.3）。
@@ -23,7 +23,7 @@ import type { Shape } from '../../src/shape/types'
 import { getActiveBrepEngine } from '../../src/brep/engine/registry'
 import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
-import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepkit'
+import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
 import { registerBrepMockEngine } from '../../src/brep/engine/adapters/brep-mock'
 import { getBrepApi } from '../../src/brep/handle-bridge'
 import {} from '../../src/brep/engine/registry'
@@ -108,22 +108,22 @@ describe('cad.offset2d — 2D 轮廓偏置（平台 op engines:["occt"]）', () 
     }
   })
 
-  it('brepkit 引擎：非目标引擎执行前报 E_BREP_UNSUPPORTED（D11-4）', async () => {
+  it('smlib 引擎：非目标引擎执行前报 E_BREP_UNSUPPORTED（D11-4）', async () => {
     __resetEngineRegistriesForTests()
-    await registerBrepkitBrepEngine()
+    await registerSmlibBrepEngine()
     const result = await exec('brep', OFFSET_CODE)
     expect(result.failedAt).toBeDefined()
     const msg = JSON.stringify(result.failedAt)
     expect(msg).toMatch(/E_BREP_UNSUPPORTED/)
-    expect(msg).toMatch(/op 'offset2d' requires engine occt/)
-    expect(msg).toMatch(/current=brepkit/)
+    expect(msg).toMatch(/op 'offset2d' requires kernel occt/)
+    expect(msg).toMatch(/current=smlib/)
   })
 
   it('brep_mock 引擎：不被平台身份判定拦截（D11-3 豁免）', async () => {
     __resetEngineRegistriesForTests()
     await registerBrepMockEngine()
     const result = await exec('brep', OFFSET_CODE)
-    expect(JSON.stringify(result.failedAt ?? {})).not.toMatch(/requires engine occt/)
+    expect(JSON.stringify(result.failedAt ?? {})).not.toMatch(/requires kernel occt/)
   })
 
   it('delta 非有限数 → E_OFFSET2D_BAD_DELTA', async () => {

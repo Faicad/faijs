@@ -470,7 +470,7 @@ return err(validationError('E_INVALID_OFFSET_OPTION', 'offset: options must be a
  * Offset all faces of the shape (brepjs topology/api.js#offset + modifierFns.ts#offset).
  *
  * C5 实现面接入：occt 提供 `offsetWithHistory` ⇒ 用权威面演化，不用无历史 `offset`。
- * `offset` 是 occt-only 平台 op（arg-spec `engines:['occt']`），brepkit 侧本就不支持，
+ * `offset` 是 occt-only 平台 op（arg-spec `kernel: 'occt'`），brepkit 侧本就不支持，
  * 不存在「有裸方法却因无 history 而报错」的回退分支。
  *
  * @param args - Resolved arguments (shape, distance, options); distance 可以是数值或 `{ distance, tolerance? }`。

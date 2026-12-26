@@ -159,9 +159,9 @@ describe('P4·D2 元数据装配（codegen / UI 面板取用面）', () => {
 
     const unionMeta = (apiUnion as { [DUAL_OP_META]?: Record<string, unknown> })[DUAL_OP_META]
     // 2026-10-08：`capabilities` 声明轴已整体删除。union 是中立 op——既无能力声明，
-    // 也不声明 engines 白名单（`engines` 是唯一收窄轴，中立 op 不写）。
+// 也不做平台收窄（kernel 未声明或 common 即中立；`kernel` 是唯一收窄轴）。
     expect(unionMeta).toBeDefined()
     expect(Object.prototype.hasOwnProperty.call(unionMeta, 'capabilities')).toBe(false)
-    expect(unionMeta?.engines).toBeUndefined()
+    expect(unionMeta?.kernel === undefined || unionMeta?.kernel === 'common').toBe(true)
   })
 })

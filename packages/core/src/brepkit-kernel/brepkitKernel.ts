@@ -1154,7 +1154,7 @@ export async function createBrepkitPrimitives(): Promise<BrepkitEngineExtras> {
       return asEdge(e)
     },
     // 椭圆族：brepkit 没有解析椭圆原语（该引擎已定死退役、未来不再支持），显式失败。
-    // `cad.ellipseEdge` / `cad.ellipseArc` 的 engines 声明里不含 brepkit，正常路径不会走到这里；
+    // `cad.ellipseEdge` / `cad.ellipseArc` 的 kernel 声明里不含 brepkit，正常路径不会走到这里；
     // 这里只保证 L1 契约面完整、失败信息可读，而不是留一个 undefined 引起 TypeError。
     makeEllipseEdge(
       _center: BrepVec3,
@@ -1203,7 +1203,7 @@ export async function createBrepkitPrimitives(): Promise<BrepkitEngineExtras> {
     ): BrepHandle {
       // 左手显式失败：brepkit 无带手性螺旋原语，而采样拟合补镜像属「静默换算法」
       // （同 pitch/height/radius 下左右旋互为镜像，报错比悄悄换构造更安全）。
-      // 这是**形参级**缺口：右手在 brepkit 上仍然可用，故 op 侧不声明 engines:['occt']
+      // 这是**形参级**缺口：右手在 brepkit 上仍然可用，故 op 侧不声明 kernel:['occt']
       // ——声明了会把右手一并拒掉。缺口在实现体内显式报错（同 extrude 拒绝非 face 输入）。
       if (leftHanded) {
         fail(
@@ -1711,7 +1711,7 @@ export async function createBrepkitPrimitives(): Promise<BrepkitEngineExtras> {
       return asHandle(markSolid(kernel.defeature(asNum(shape), Uint32Array.from(faces.map(asNum)))))
     },
     draft(shape: BrepHandle, faces: BrepHandle[], pull: BrepVec3, neutralPlane: import('../brep/engine/types').BrepNeutralPlane | null, angleRad: number | number[]): BrepHandle {
-      // deprecated engine; draft is statically rejected (engines: ['occt']).
+      // deprecated engine; draft is statically rejected for kernel occt.
       // Keep compiling with a minimal point-only adaptation.
       const neutral = neutralPlane?.origin ?? { x: 0, y: 0, z: 0 }
       const angle = Array.isArray(angleRad) ? angleRad[0]! : angleRad

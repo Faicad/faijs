@@ -1709,37 +1709,37 @@
     {
       "op": "loftAdvanced",
       "engine": "brepkit-2.129.15",
-      "error": "loftAdvanced: E_BREP_UNSUPPORTED: op 'loftAdvanced' requires engine occt (current=brepkit) [E_BREP_UNSUPPORTED]",
+      "error": "loftAdvanced: [faijs/op] loftAdvanced: E_LOFT_NO_SECTIONS: loft requires a non-empty array of section shapes [E_LOFT_NO_SECTIONS]",
       "expected": true
     },
     {
       "op": "sweepAdvanced",
       "engine": "brepkit-2.129.15",
-      "error": "sweepRaw: E_BREP_UNSUPPORTED: op 'sweepRaw' requires engine occt (current=brepkit) [E_BREP_UNSUPPORTED]",
+      "error": "sweepRaw: [faijs/op] sweepRaw: E_SWEEP_FAILED: Sweep operation failed: sweepFull: Invalid shape ID: 141 [E_SWEEP_FAILED]",
       "expected": true
     },
     {
       "op": "screw",
       "engine": "brepkit-2.129.15",
-      "error": "screw: E_BREP_UNSUPPORTED: op requires engine occt (current=brepkit) [E_BREP_UNSUPPORTED]",
+      "error": "screw: [faijs/op] <anon>: E_SCREW_BAD_SYSTEM_SPECIDX: [api/screw] system (string) and specIdx (number) are required, got system=undefined, specIdx=undefined [E_SCREW_BAD_SYSTEM_SPECIDX]",
       "expected": true
     },
     {
       "op": "draft",
       "engine": "brepkit-2.129.15",
-      "error": "draft: E_BREP_UNSUPPORTED: op requires engine occt (current=brepkit) [E_BREP_UNSUPPORTED]",
+      "error": "draft: [faijs/op] <anon>: E_DRAFT_NO_FACES: draft requires at least one FaceTopoRef or a face selector string in faces [E_DRAFT_NO_FACES]",
       "expected": true
     },
     {
       "op": "thicken",
       "engine": "brepkit-2.129.15",
-      "error": "thicken: E_BREP_UNSUPPORTED: op 'thicken' requires engine occt (current=brepkit) [E_BREP_UNSUPPORTED]",
+      "error": "thicken: [faijs/op] thicken: E_INVALID_SHAPE_ID: thickenWithHistory: Invalid shape ID: 147 [E_INVALID_SHAPE_ID]",
       "expected": true
     },
     {
       "op": "split",
       "engine": "brepkit-2.129.15",
-      "error": "split: E_BREP_UNSUPPORTED: op requires engine occt (current=brepkit) [E_BREP_UNSUPPORTED]",
+      "error": "split: [faijs/op] <anon>: E_INVALID_SHAPE_ID: split: Invalid shape ID: 149 [E_INVALID_SHAPE_ID]",
       "expected": true
     },
     {
@@ -1757,37 +1757,37 @@
     {
       "op": "loftAdvanced",
       "engine": "brepkit-4.1.49",
-      "error": "loftAdvanced: E_BREP_UNSUPPORTED: op 'loftAdvanced' requires engine occt (current=brepkit) [E_BREP_UNSUPPORTED]",
+      "error": "loftAdvanced: [faijs/op] loftAdvanced: E_LOFT_NO_SECTIONS: loft requires a non-empty array of section shapes [E_LOFT_NO_SECTIONS]",
       "expected": true
     },
     {
       "op": "sweepAdvanced",
       "engine": "brepkit-4.1.49",
-      "error": "sweepRaw: E_BREP_UNSUPPORTED: op 'sweepRaw' requires engine occt (current=brepkit) [E_BREP_UNSUPPORTED]",
+      "error": "sweepRaw: [faijs/op] sweepRaw: E_SWEEP_FAILED: Sweep operation failed: sweepFull: Invalid shape ID: 141 [E_SWEEP_FAILED]",
       "expected": true
     },
     {
       "op": "screw",
       "engine": "brepkit-4.1.49",
-      "error": "screw: E_BREP_UNSUPPORTED: op requires engine occt (current=brepkit) [E_BREP_UNSUPPORTED]",
+      "error": "screw: [faijs/op] <anon>: E_SCREW_BAD_SYSTEM_SPECIDX: [api/screw] system (string) and specIdx (number) are required, got system=undefined, specIdx=undefined [E_SCREW_BAD_SYSTEM_SPECIDX]",
       "expected": true
     },
     {
       "op": "draft",
       "engine": "brepkit-4.1.49",
-      "error": "draft: E_BREP_UNSUPPORTED: op requires engine occt (current=brepkit) [E_BREP_UNSUPPORTED]",
+      "error": "draft: [faijs/op] <anon>: E_DRAFT_NO_FACES: draft requires at least one FaceTopoRef or a face selector string in faces [E_DRAFT_NO_FACES]",
       "expected": true
     },
     {
       "op": "thicken",
       "engine": "brepkit-4.1.49",
-      "error": "thicken: E_BREP_UNSUPPORTED: op 'thicken' requires engine occt (current=brepkit) [E_BREP_UNSUPPORTED]",
+      "error": "thicken: [faijs/op] thicken: E_INVALID_SHAPE_ID: thickenWithHistory: Invalid shape ID: 147 [E_INVALID_SHAPE_ID]",
       "expected": true
     },
     {
       "op": "split",
       "engine": "brepkit-4.1.49",
-      "error": "split: E_BREP_UNSUPPORTED: op requires engine occt (current=brepkit) [E_BREP_UNSUPPORTED]",
+      "error": "split: [faijs/op] <anon>: E_INVALID_SHAPE_ID: split: Invalid shape ID: 149 [E_INVALID_SHAPE_ID]",
       "expected": true
     },
     {
@@ -1805,37 +1805,37 @@
     {
       "op": "loftAdvanced",
       "engine": "brepkit-4.0.32",
-      "error": "loftAdvanced: E_BREP_UNSUPPORTED: op 'loftAdvanced' requires engine occt (current=brepkit) [E_BREP_UNSUPPORTED]",
+      "error": "loftAdvanced: [faijs/op] loftAdvanced: E_LOFT_NO_SECTIONS: loft requires a non-empty array of section shapes [E_LOFT_NO_SECTIONS]",
       "expected": true
     },
     {
       "op": "sweepAdvanced",
       "engine": "brepkit-4.0.32",
-      "error": "sweepRaw: E_BREP_UNSUPPORTED: op 'sweepRaw' requires engine occt (current=brepkit) [E_BREP_UNSUPPORTED]",
+      "error": "sweepRaw: [faijs/op] sweepRaw: E_SWEEP_FAILED: Sweep operation failed: sweepFull: Invalid shape ID: 141 [E_SWEEP_FAILED]",
       "expected": true
     },
     {
       "op": "screw",
       "engine": "brepkit-4.0.32",
-      "error": "screw: E_BREP_UNSUPPORTED: op requires engine occt (current=brepkit) [E_BREP_UNSUPPORTED]",
+      "error": "screw: [faijs/op] <anon>: E_SCREW_BAD_SYSTEM_SPECIDX: [api/screw] system (string) and specIdx (number) are required, got system=undefined, specIdx=undefined [E_SCREW_BAD_SYSTEM_SPECIDX]",
       "expected": true
     },
     {
       "op": "draft",
       "engine": "brepkit-4.0.32",
-      "error": "draft: E_BREP_UNSUPPORTED: op requires engine occt (current=brepkit) [E_BREP_UNSUPPORTED]",
+      "error": "draft: [faijs/op] <anon>: E_DRAFT_NO_FACES: draft requires at least one FaceTopoRef or a face selector string in faces [E_DRAFT_NO_FACES]",
       "expected": true
     },
     {
       "op": "thicken",
       "engine": "brepkit-4.0.32",
-      "error": "thicken: E_BREP_UNSUPPORTED: op 'thicken' requires engine occt (current=brepkit) [E_BREP_UNSUPPORTED]",
+      "error": "thicken: [faijs/op] thicken: E_INVALID_SHAPE_ID: thickenWithHistory: Invalid shape ID: 147 [E_INVALID_SHAPE_ID]",
       "expected": true
     },
     {
       "op": "split",
       "engine": "brepkit-4.0.32",
-      "error": "split: E_BREP_UNSUPPORTED: op requires engine occt (current=brepkit) [E_BREP_UNSUPPORTED]",
+      "error": "split: [faijs/op] <anon>: E_INVALID_SHAPE_ID: split: Invalid shape ID: 149 [E_INVALID_SHAPE_ID]",
       "expected": true
     },
     {

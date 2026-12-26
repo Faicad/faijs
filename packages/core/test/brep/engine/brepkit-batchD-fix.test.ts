@@ -3,14 +3,14 @@
  *
  * brepkit-batchD-fix — 回归测试：translate / scale op 在 brepkit 引擎上可用（优雅降级）
  *
- * 背景（2026-09-28 D 批）：translate / scale 曾声明 `engines: ['occt']`，且 transformBrep
+ * 背景（2026-09-28 D 批）：translate / scale 曾声明 `kernel: 'occt'`，且 transformBrep
  * 硬走 occt-only `translateWithHashEvolution` / `scaleWithHashEvolution`——brepkit brep 模式
- * 执行前被平台门静态报 `requires engine occt`，即便 brepkit 裸 `kernel.translate` /
+ * 执行前被平台门静态报 `requires kernel occt`，即便 brepkit 裸 `kernel.translate` /
  * `kernel.scale` 是真实现。
  *
  * 修复（优雅降级，既有纪律，
  * 但 translate/scale 因「变换不改变面数/顺序」而特化——identity 恒等映射**真实成立**）：
- *   - translate / scale 改为**中立 op**（移除 `engines:['occt']`）。
+ *   - translate / scale 改为**中立 op**（移除 `kernel: 'occt'`）。
  *   - transformBrep 按引擎声明的能力集静态分派：
  *     - occt（声明 translateWithHistory / scaleWithHistory）→ 权威历史路径
  *       （faceEvolution + roleTable）。

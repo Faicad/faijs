@@ -77,7 +77,7 @@ function renderBrepOp(entry: ArgSpecEntry): string {
     )
   }
   const namingLit = entry.naming ? `, naming: ${JSON.stringify(entry.naming)}` : ''
-  const enginesLit = entry.engines?.length ? `, engines: ${JSON.stringify(entry.engines)}` : ''
+  const kernelLit = entry.kernel ? `, kernel: ${JSON.stringify(entry.kernel)}` : ''
   const outputsLit = entry.outputs?.length ? `, outputs: ${JSON.stringify(entry.outputs)}` : ''
   const schemaLit = entry.schema ? `, schema: ${JSON.stringify(entry.schema)}` : ''
   const slotMapLit = entry.slotMap ? `, slotMap: ${JSON.stringify(entry.slotMap)}` : ''
@@ -103,7 +103,7 @@ function renderBrepOp(entry: ArgSpecEntry): string {
     ` */`,
     `export const ${entry.name} = defineOp({`,
     `  brep: ${brepExpr},`,
-    `  name: '${entry.name}'${namingLit}${enginesLit}${outputsLit}${schemaLit}${slotMapLit}${argNamesLit}${paramDimsLit}${retDimLit}${pmiRemapLit},`,
+    `  name: '${entry.name}'${namingLit}${kernelLit}${outputsLit}${schemaLit}${slotMapLit}${argNamesLit}${paramDimsLit}${retDimLit}${pmiRemapLit},`,
     `})`,
   ].join('\n')
 }
@@ -324,8 +324,8 @@ export function generateScriptFaceManifest(): string {
     '  name: string',
     '  /** 所属分片模块（生成文件名）。 */',
     '  module: string',
-    '  /** Phase 5（D11）：平台 op 的平台身份（中立 op 缺省）。 */',
-    "  engines?: readonly string[]",
+    '  /** Phase 5（D11）：内核范围声明（`common` / `occt` / `smlib`；未写时由 cad kernel map 回填）。 */',
+    "  kernel?: 'common' | 'occt' | 'smlib'",
     '  /** P26 (unit-system D8)：参数量纲声明（参数名 → DimName）。 */',
     '  paramDims?: Record<string, string>',
     '  /** P26 (unit-system D8)：返回值量纲。 */',
@@ -336,10 +336,10 @@ export function generateScriptFaceManifest(): string {
     'export const SCRIPT_FACE_OPS: readonly ScriptFaceOp[] = [',
   ]
   for (const e of entries) {
-    const enginesLit = e.engines?.length ? `, engines: ${JSON.stringify(e.engines)}` : ''
+    const kernelLit = e.kernel ? `, kernel: ${JSON.stringify(e.kernel)}` : ''
     const paramDimsLit = e.paramDims ? `, paramDims: ${JSON.stringify(e.paramDims)}` : ''
     const retDimLit = e.retDim ? `, retDim: ${JSON.stringify(e.retDim)}` : ''
-    lines.push(`  { name: '${e.name}', module: '${moduleOf(e)}'${enginesLit}${paramDimsLit}${retDimLit} },`)
+    lines.push(`  { name: '${e.name}', module: '${moduleOf(e)}'${kernelLit}${paramDimsLit}${retDimLit} },`)
   }
   lines.push(']')
   lines.push('')

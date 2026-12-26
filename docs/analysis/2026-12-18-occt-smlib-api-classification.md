@@ -102,11 +102,11 @@ P0 对拍后的处置：若 `cad` op 已能表达该形态 → 降为 `common`�
 
 当前静态可确认的共 **71 个**（`cad` 198 个可调用成员）：
 
-### A. defineOp 已声明 `engines: ['occt']`（38 个）
+### A. defineOp 已声明 `kernel: 'occt'`（38 个）
 
 `screw`、`sketchOnSurface`、`punchHole`、`draft`、`thicken`、`reverseShape`、`sweepRaw`、`loftAdvanced`、`surface`、`offset2d`、`solidFromFaces`、`halfSpace`、`approximatePoints`、`interpolateWithTangents`、`curveDegreeElevate`、`curveKnotInsert`、`curveKnotRemove`、`faceOnSurface`、`nonPlanarFace`、`makeSolid`、`reverseSurfaceU`、`outerWire`、`draftPrism`、`liftCurve2d`、`commonCells`、`boolean`、`import_brep`、`complexExtrude`、`twistExtrude`、`roof`、`thread`、`locate`、`split`、`offset`、`heal`、`simplify`、`autoHeal`、`fixSelfIntersection`
 
-### B. 普通函数 + `assertEngineFor(..., ['occt'])` 或直调 OCCT 内核（25 个）
+### B. 普通函数 + `assertKernelFor(..., 'occt')` 或直调 OCCT 内核（25 个）
 
 | 文件 | op |
 |---|---|
@@ -116,7 +116,7 @@ P0 对拍后的处置：若 `cad` op 已能表达该形态 → 降为 `common`�
 | `api/curve-sketch/index.ts` | `curveIsPeriodic` |
 | `api/export-brep.ts` | `exportBrep` |
 
-### C. 未声明 `engines` 但实际踩 smlib 桩（8 个）
+### C. 未声明单方 kernel 但实际踩 smlib 桩（8 个）
 
 | op | 原因（smlib 适配器桩 / 未实现） |
 |---|---|
@@ -136,7 +136,7 @@ P0 对拍后的处置：若 `cad` op 已能表达该形态 → 降为 `common`�
 | `loft` | 实体放样可用（含 `loftShell`/`sew`）；反向绕向截面已按法向反向重建并做起点对齐，闭合 ≥3 截面可用，截面曲线数不一致显式拒绝（`E_LOFT_FAILED`，消息含 `section curve counts differ`） |
 | `chamfer` | 仅全边集等距；逐边/两距离/距离角度路径在 smlib 显式报 `E_CHAMFER_NO_PER_EDGE`（含 type 名；不再静默 no-op）|
 
-> 说明：以上为按当前代码静态扫描（`engines` 声明、`assertEngineFor`、适配器 `unsupported` 桩）的首批清单；P0 对拍后补全遗漏项并删除已补齐 smlib 的条目。
+> 说明：以上为按当前代码静态扫描（`kernel` 声明、`assertKernelFor`、适配器 `unsupported` 桩）的首批清单；P0 对拍后补全遗漏项并删除已补齐 smlib 的条目。
 
 ## 6. 对架构方案文字的修订点
 

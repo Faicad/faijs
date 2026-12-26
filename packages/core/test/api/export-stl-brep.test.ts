@@ -8,7 +8,7 @@
  *    经 L1 `importStl` 回读 → bbox 一致（真正往返，不是只看字节长度）；
  * 2. exportStl 中立性：brep 链路与 mesh 链路同一份实现（不触达任何引擎）；
  * 3. exportStl 边界：空三角载荷（无界体 cad.halfSpace）显式报错，不产空文件；
- * 4. exportBrep（**平台** engines:['occt']）：文本 BREP 可达，经 L1 `fromBREP` 回读 → 体积一致；
+ * 4. exportBrep（**平台** kernel: 'occt'）：文本 BREP 可达，经 L1 `fromBREP` 回读 → 体积一致；
  * 5. exportBrep 平台身份：brepkit 下执行前报 E_BREP_UNSUPPORTED（D11-4）；
  * 6. 脚本面可达 + TS 级直连（L1 覆盖门禁）；
  * 7. 宿主门（§2.5）：导出命令**只在 node 宿主开放**，browser / weapp / 未声明宿主
@@ -217,7 +217,7 @@ describe('cad.exportBrep — BREP 文本导出（平台：occt 专属，普通�
     expect(result.failedAt).toBeDefined()
     const msg = JSON.stringify(result.failedAt)
     expect(msg).toMatch(/E_BREP_UNSUPPORTED/)
-    expect(msg).toMatch(/op 'exportBrep' requires engine occt/)
+    expect(msg).toMatch(/op 'exportBrep' requires kernel occt/)
     expect(msg).toMatch(/current=brepkit/)
   })
 

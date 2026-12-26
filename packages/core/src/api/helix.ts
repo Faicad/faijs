@@ -2,7 +2,7 @@
  * api helix — 螺旋线（1D 曲线，全平台中立 op）
  *
  * 2026-10-13：`makeHelixWire` 已进 L1 中立面（`BrepEngineApi`），本 op 由
- * 「occt 平台 op」升为**全平台中立 op** —— 不再声明 `engines: ['occt']`。
+ * 「occt 平台 op」升为**全平台中立 op** —— 不再声明 `kernel: 'occt'`。
  *
  * 手性是 `makeHelixWire` 的**形参**（`leftHanded`），由引擎适配器消化，本文件只看 L1：
  * - 右手（默认 `'right'`）：两引擎都可建。brepkit 侧是采样拟合近似
@@ -10,7 +10,7 @@
  * - 左手（`handed: 'left'`）：occt 侧走原生带手性入口（`makeHelixWireHanded`）；
  *   brepkit 无带手性原语 → 适配器**显式失败**，不做镜像兜底
  *   （静默换算法比报错更危险）。故本文件不 import 平台模块、也不按 op 声明
- *   `engines: ['occt']`——那会把右手一并拒掉。
+ *   `kernel: 'occt'`——那会把右手一并拒掉。
  * - 1D 产物：经 fromBrepCurve 登记，kind='curve'。
  */
 

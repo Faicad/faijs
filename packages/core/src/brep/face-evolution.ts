@@ -6,7 +6,7 @@
  * `*WithHistory` 原生面，D3）。文件级标注满足守卫①（平台 import 自证身份）；
  * 文件内的**中立函数**（getFaceHashes/decodeEvolution/booleanWithRoleTable/
  * identityHashEvolution 等只用 L1 BrepEngineApi）不因标注改变函数级中立性——
- * 调用它们的**中立 op**（三轴 scale / fillet / boolean 等）不声明 engines，
+ * 调用它们的**中立 op**（三轴 scale / fillet / boolean 等）不声明 kernel，
  * 运行时不拦截（与 replicate.ts 同口径）。
  *
  * See docs/api-contract.md §11 (topology contract) for face evolution context.

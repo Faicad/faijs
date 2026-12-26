@@ -3,7 +3,7 @@
  *
  * occt S4 测量与查询族探针（长期保留，可重复跑）——方案 §3.4.6。
  *
- * 覆盖 13 个新脚本符号（全部平台 op engines:['occt']）：
+ * 覆盖 13 个新脚本符号（全部平台 op kernel: 'occt'）：
  *   containsPoint / distanceBetween / inertia / linearCenterOfMass /
  *   projectPointOnEdge / projectPointOnFace / classifyPointOnFace / uvFromPoint /
  *   vertexPosition / subShapeCount / iterShapes（普通函数 + assertEngineFor）/
@@ -16,7 +16,7 @@
  *      而是原生读到 undefined 坐标（静默落在原点），故每条都断言返回值为**数组**且
  *      数值正确（用例 A2/A4/A5/A6/A8/A9）；
  *   B. 入参校验（类型/点集/UV）；
- *   C. 平台身份：brepkit 下每个 op 触碰内核前报 E_BREP_UNSUPPORTED（可切换性不破）；
+ *   C. 平台身份：smlib 下每个 op 触碰内核前报 E_BREP_UNSUPPORTED（可切换性不破）；
  *   D. mesh-only 形状报 E_SHAPE_TYPE_NO_BREP，而非穿透到 occt。
  *
  * Run: npx vitest run test/api/occt-s4-measure-query.test.ts
@@ -29,7 +29,7 @@ import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import { getActiveBrepEngine } from '../../src/brep/engine/registry'
 import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
-import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepkit'
+import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
 import { getBrepApi } from '../../src/brep/handle-bridge'
 import { solidToShape } from '../../src/brep/brep-ops'
 import { configureBackends, CONTRACT_VERSION, type Backends } from '../../src/runtime-state'
@@ -281,11 +281,11 @@ describe('S4 测量查询族 — 入参校验', () => {
   })
 })
 
-describe('S4 测量查询族 — 平台身份（brepkit 下执行前静态拒绝，D11-4）', () => {
+describe('S4 测量查询族 — 平台身份（smlib 下执行前静态拒绝，D11-4）', () => {
   it('C. 每个 op 在非 occt 引擎下触碰内核前抛 E_BREP_UNSUPPORTED', async () => {
     configureBackends({
       ...backends,
-      config: { ...backends.config, brepEngineId: 'brepkit' },
+      config: { ...backends.config, brepEngineId: 'smlib' },
     } as unknown as Backends)
     try {
       expect(() => containsPoint(box, [1, 1, 1])).toThrow(/E_BREP_UNSUPPORTED/)
@@ -305,7 +305,7 @@ describe('S4 测量查询族 — 平台身份（brepkit 下执行前静态拒绝
   })
 })
 
-describe('S4 测量查询族 — defineOp 形态的平台身份（脚本级，brepkit 下执行前拒绝）', () => {
+describe('S4 测量查询族 — defineOp 形态的平台身份（脚本级，smlib 下执行前拒绝）', () => {
   // GOTCHA：defineOp 形态的两个 op（liftCurve2d / commonCells）**不能**用 TS 直连
   // 调用来验引擎守卫——脱离 CadRuntime 时 op 走默认 mesh 路径，先报
   // E_MESH_UNSUPPORTED（无 mesh 实现），轮不到 engines 门禁。与
@@ -316,16 +316,16 @@ describe('S4 测量查询族 — defineOp 形态的平台身份（脚本级，br
   ]
 
   for (const [op, code] of CALLS) {
-    it(`${op}: requires engine occt (current=brepkit)`, async () => {
+    it(`${op}: requires kernel occt (current=smlib)`, async () => {
       __resetEngineRegistriesForTests()
-      await registerBrepkitBrepEngine()
+      await registerSmlibBrepEngine()
       try {
         const runtime = new CadRuntime(ports(), { cad: createApiNamespaceWithEditorOps() })
         const result = await runtime.execute(code)
         expect(result.failedAt).toBeDefined()
         const msg = JSON.stringify(result.failedAt)
         expect(msg).toMatch(/E_BREP_UNSUPPORTED/)
-        expect(msg).toMatch(new RegExp(`op '${op}' requires engine occt`))
+        expect(msg).toMatch(new RegExp(`op '${op}' requires kernel occt`))
       } finally {
         __resetEngineRegistriesForTests()
         await registerOcctBrepEngine()

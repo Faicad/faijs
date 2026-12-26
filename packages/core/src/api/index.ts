@@ -42,20 +42,20 @@ export { loftAdvanced, type LoftAdvancedOptions } from './loft-advanced'
 // surface 为旧名兼容壳（deprecated）。
 export { surface, interpolateSurface, type SurfaceOptions, type InterpolateSurfaceOptions } from './surface'
 export { nurbsSurface, type NurbsSurfaceOptions } from './nurbs-surface'
-// S3（occt-wasm op 接入）：2D 轮廓偏置 → 1D 轮廓（平台 op engines:['occt']）。
+// S3（occt-wasm op 接入）：2D 轮廓偏置 → 1D 轮廓（平台 op kernel: 'occt'）。
 export { offset2d, type Offset2DOptions, type Offset2DJoinType } from './offset2d'
-// S3（occt-wasm op 接入）：面集一次成型为实体（平台 op engines:['occt']）。
+// S3（occt-wasm op 接入）：面集一次成型为实体（平台 op kernel: 'occt'）。
 export { solidFromFaces, type SolidFromFacesParams } from './solid-from-faces'
-// S3（occt-wasm op 接入）：无限半空间实体（平台 op engines:['occt']，作无界布尔工具）。
+// S3（occt-wasm op 接入）：无限半空间实体（平台 op kernel: 'occt'，作无界布尔工具）。
 export { halfSpace, type HalfSpaceParams } from './half-space'
-// S3（occt-wasm op 接入）：导出族——STL（中立，纯数据序列化）/ BREP 文本（平台 op engines:['occt']）。
+// S3（occt-wasm op 接入）：导出族——STL（中立，纯数据序列化）/ BREP 文本（平台 op kernel: 'occt'）。
 export { exportStl, type ExportStlOptions } from './export-stl'
 export { exportBrep } from './export-brep'
-// S4（occt-wasm op 接入）：类型判定谓词族（平台 op engines:['occt']，布尔返回）。
+// S4（occt-wasm op 接入）：类型判定谓词族（平台 op kernel: 'occt'，布尔返回）。
 // 仅平铺不与 ../shape 既有 TS 守卫同名者；`isCompound` 与 ../shape#isCompound 同名，
 // 只在 cad 脚本面（api-namespace）暴露，避免本桶重复导出。
 export { isEdge, isFace, isShell, isVertex, isWire, isCompSolid, isEqual } from './shape-type'
-// S4 视图与导出族（平台 op engines:['occt']，字符串/Uint8Array 返回）：平铺到 TS 桶。
+// S4 视图与导出族（平台 op kernel: 'occt'，字符串/Uint8Array 返回）：平铺到 TS 桶。
 export { toSVG, toMultiviewSVG, toPNG, toMultiviewPNG } from './view-export'
 // S4（occt-wasm op 接入）：曲线与草图构造族（平台 op kernel:'occt'，方案 §3.4.1）。
 export {
@@ -65,17 +65,17 @@ export {
   curveDegreeElevate, curveKnotInsert, curveKnotRemove, curveIsPeriodic,
   type InterpolateCurveOptions, type NurbsCurveOptions,
 } from './curve-sketch'
-// S4（occt-wasm op 接入）：曲面与面构造族（平台 op engines:['occt']，方案 §3.4.2）。
+// S4（occt-wasm op 接入）：曲面与面构造族（平台 op kernel: 'occt'，方案 §3.4.2）。
 export { faceOnSurface, nonPlanarFace, makeSolid, reverseSurfaceU, outerWire, fillSurface } from './surface-face'
 export type { FillSurfaceBoundaryInput, FillSurfaceBoundarySpec, FillSurfaceContinuity, FillSurfaceOptions } from './surface-face'
 export { edgeOn, wireOn, faceOn } from './wire-on'
 export type { EdgeOnOptions } from './wire-on'
-// S4（occt-wasm op 接入）：实体与偏置族剩余（平台 op engines:['occt']，方案 §3.4.4）。
+// S4（occt-wasm op 接入）：实体与偏置族剩余（平台 op kernel: 'occt'，方案 §3.4.4）。
 // 2026-11-16：`pipe` 删除、`sweepAlong` 并入 `sweep`、`sweepAdvanced` 改名 `sweepRaw`。
 export { draftPrism } from './solid-offset'
 export { checkProfile, type CheckProfileResult, type CheckProfileOptions } from './profile-check'
 export { checkSymmetry, type CheckSymmetryResult, type CheckSymmetryOptions } from './symmetry-check'
-// S4（occt-wasm op 接入）：测量与查询族（平台 op engines:['occt']，方案 §3.4.6）。
+// S4（occt-wasm op 接入）：测量与查询族（平台 op kernel: 'occt'，方案 §3.4.6）。
 export {
   containsPoint, distanceBetween, inertia, linearCenterOfMass,
   volumeCenterOfMass,

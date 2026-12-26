@@ -981,11 +981,11 @@ export class CadRuntime {
    *   against registered libraries (specifier mismatch = hard check error).
    *   `lib` / `peers` carry the library-level `faijs.lib` declaration (定位属性)
    *   and its `peerDependencies`; they are validated at assembly time
-   *   (`assertLibDecl`) and feed `fn.engines ?? lib.platform` resolution.
-   *   Engine constraints are resolved at admission, i.e. only on the lifted path,
+   *   (`assertLibDecl`) and feed `fn.kernel ?? lib.platform` resolution.
+   *   Kernel constraints are resolved at admission, i.e. only on the lifted path,
    *   so two unhonourable shapes are rejected: (a) any declaration while admitted
    *   WITHOUT lifting, (b) a non-empty `lib.platform` when the library also
-   *   exports a dual-op without its own `engines`.
+   *   exports a dual-op without its own `kernel`.
    */
   registerLib(binding: string, ns: LibNamespace, options?: { default?: boolean; autoLift?: boolean; packageName?: string; lib?: unknown; peers?: Readonly<Record<string, string>> }): void {
     // Reserved binding guard (2026-10-13, extended 2026-12-15)：`cad`（实体面）与
@@ -1033,55 +1033,67 @@ export class CadRuntime {
     // bare function is admitted with the default unmodeled provenance (see
     // admit-compat-lib.ts).
     const lift = options?.autoLift ?? (!hasDualOp(ns as unknown as Record<string, unknown>) && !hasMeshOp(ns as unknown as Record<string, unknown>))
-    // 引擎约束（库级 `faijs.lib.platform` 与函数级 `fn.engines`）只在**提升通路**上落地：
-    // admitCompatLib 包装裸函数并把解析后的有效引擎写进 op 元数据，分派侧只读元数据。
+    // 引擎约束（库级 `faijs.lib.platform` 与函数级 `fn.kernel`）只在**提升通路**上落地：
+    // admitCompatLib 包装裸函数并把解析后的有效内核写进 op 元数据，分派侧只读元数据。
     // 于是有两种「声明了却无法兑现」的形态，都在装配期当场拒绝——静默放行会让声明变成
     // 空话，而这正是本批要消灭的那类 bug。
     const nsEntries = Object.entries(ns as unknown as Record<string, unknown>)
+    // legacy `fn.engines` 声明已彻底删除：装配期直接拒绝并指向 kernel。
+    const legacyEngines = nsEntries
+      .filter(([, v]) => {
+        if (typeof v !== 'function' || dualOpMetaOf(v) !== undefined) return false
+        return (v as { engines?: unknown }).engines !== undefined
+      })
+      .map(([name]) => name)
+    if (legacyEngines.length > 0) {
+      throw new Error(
+        `[faijs] lib '${options?.packageName ?? binding}': function(s) ${legacyEngines.join(', ')} declare removed ` +
+        "'engines' field; use fn.kernel = 'common' | 'occt' | 'smlib' instead",
+      )
+    }
     /**
-     * **裸函数**上的 `fn.engines`（`typeof v === 'function'` 且不带 `DUAL_OP_META`）。
+     * **裸函数**上的 `fn.kernel`（`typeof v === 'function'` 且不带 `DUAL_OP_META`）。
      *
-     * dual-op 的引擎声明长在 op 自己的元数据里，由分派侧直接读——它**不经过**提升
+     * dual-op 的内核声明长在 op 自己的元数据里，由分派侧直接读——它**不经过**提升
      * 通路，所以与本开关无关，不能算进下面的「死声明」判定。把两者混在一起会误拒
-     * 自带元数据的宿主命名空间：内置 `cad` 正是这种形态（46 个平台 op 各有
-     * `engines`，而它以 `autoLift=false` 注册）。
+     * 自带元数据的宿主命名空间：内置 `cad` 正是这种形态（平台 op 各有
+     * `kernel`，而它以 `autoLift=false` 注册）。
      */
     const bareDeclared = nsEntries
       .filter(([, v]) => {
         if (typeof v !== 'function' || dualOpMetaOf(v) !== undefined) return false
-        const e = (v as { engines?: readonly unknown[] }).engines
-        return e !== undefined && e.length > 0
+        return (v as { kernel?: unknown }).kernel !== undefined
       })
       .map(([name]) => name)
     const libPlatform = decl?.platform ?? []
     if (!lift) {
-      // 不提升 ⇒ 裸函数不是 op，没有元数据可挂 ⇒ 它的 `fn.engines` 与库级 `platform`
+      // 不提升 ⇒ 裸函数不是 op，没有元数据可挂 ⇒ 它的 `fn.kernel` 与库级 `platform`
       // 都是死声明（dual-op 不在此列，见上）。
       if (libPlatform.length > 0 || bareDeclared.length > 0) {
         const what = [
           ...(libPlatform.length > 0 ? [`faijs.lib.platform = [${libPlatform.join('/')}]`] : []),
-          ...(bareDeclared.length > 0 ? [`fn.engines on ${bareDeclared.join(', ')}`] : []),
+          ...(bareDeclared.length > 0 ? [`fn.kernel on ${bareDeclared.join(', ')}`] : []),
         ].join(' and ')
         throw new Error(
           `[faijs] lib '${options?.packageName ?? binding}': ${what} declared, but the library is admitted ` +
-            'WITHOUT lifting (autoLift=false) — the effective engine set is resolved at admission, which only ' +
+            'WITHOUT lifting (autoLift=false) — the effective kernel is resolved at admission, which only ' +
             'exists on the lifted path. Register with autoLift: true (or declare faijs.autoLift: true), or drop ' +
-            'the engine declarations.',
+            'the kernel declarations.',
         )
       }
     } else if (libPlatform.length > 0) {
-      // 提升通路只包装裸函数：dual-op 自带元数据、注入不进去，所以它们必须自己声明 engines。
+      // 提升通路只包装裸函数：dual-op 自带元数据、注入不进去，所以它们必须自己声明 kernel。
       const uncovered = nsEntries
         .filter(([, v]) => {
           const meta = dualOpMetaOf(v)
-          return meta !== undefined && meta.engines === undefined
+          return meta !== undefined && meta.kernel === undefined
         })
         .map(([name]) => name)
       if (uncovered.length > 0) {
         throw new Error(
           `[faijs] lib '${options?.packageName ?? binding}': faijs.lib.platform = [${libPlatform.join('/')}] ` +
             `cannot cover dual-op function(s) ${uncovered.join(', ')} — a library-level platform is injected ` +
-            'at admission, which only wraps bare functions; ops keep their own metadata. Declare `engines` ' +
+            'at admission, which only wraps bare functions; ops keep their own metadata. Declare `kernel` ' +
             'on those ops (or drop the library-level platform).',
         )
       }
@@ -1111,9 +1123,9 @@ export class CadRuntime {
   /**
    * 库调用方查询面（2026-10-14 §3.3 第 3 项）：回答「这个库需要什么内核」。
    *
-   * 返回该库的库级定位（`role` / `conformsTo` / `platform`）+ 逐函数的**有效**引擎
-   * 与产物名。`engines` 是装配期已解析的值（`fn.engines ?? lib.platform ?? 中立`），
-   * 所以「未写 `fn.engines` 的函数回报继承来的库级平台」是自动成立的——同一份声明
+   * 返回该库的库级定位（`role` / `conformsTo` / `platform`）+ 逐函数的**有效**内核
+   * 与产物名。`kernel` 是装配期已解析的值（`fn.kernel ?? lib.platform 推导 ?? 'common'`），
+   * 所以「未写 `fn.kernel` 的函数回报继承来的库级平台」是自动成立的——同一份声明
    * 只有一个视图，不存在两处各自维护。
    *
    * @param binding - the statement-level binding name used at registration.
@@ -1129,7 +1141,8 @@ export class CadRuntime {
       const opMeta = dualOpMetaOf(value)
       functions.push({
         name,
-        engines: opMeta?.engines,
+        kernel: opMeta?.kernel,
+        partial: opMeta?.partial,
         outputs: opMeta?.outputs,
       })
     }
@@ -1146,8 +1159,9 @@ export class CadRuntime {
   /**
    * 库调用方查询面（2026-10-14 §3.3 第 3 项）：回答「给定引擎，这个库的哪些函数可以调用」。
    *
-   * 判定与 `backend-dispatch.ts#decidePath` 的静态规则同源（中立 op = 全引擎可调；
-   * 声明了 `engines` 的 op 只在该集合内可调），因此拒绝项与实际执行前的拒绝**必然一致**。
+   * 判定与 `backend-dispatch.ts#decidePath` 的静态规则同源（`kernel` 未声明或 'common' =
+ * 全引擎可调；'occt' 在 occt 与 legacy brepkit 上可调；'smlib' 只在 smlib 上可调；
+ * brep_mock 豁免），因此拒绝项与实际执行前的拒绝**必然一致**。
    * 只在确实被拒时给出 `reason`，可调项不带噪音字段。
    *
    * @param engineId - the BREP engine id to test against (e.g. `'occt'` / `'brepkit'`).
@@ -1159,14 +1173,20 @@ export class CadRuntime {
     for (const [binding, ns] of Object.entries(this.libs)) {
       for (const [name, value] of Object.entries(ns ?? {})) {
         if (typeof value !== 'function') continue
-        const engines = dualOpMetaOf(value)?.engines
-        if (engines === undefined || engines.length === 0 || engines.includes(engineId as never)) {
+        const kernel = dualOpMetaOf(value)?.kernel
+        const allowed =
+          kernel === undefined ||
+          kernel === 'common' ||
+          engineId === 'brep_mock' ||
+          kernel === engineId ||
+          (kernel === 'occt' && engineId === 'brepkit')
+        if (allowed) {
           callable.push({ binding, name })
         } else {
           rejected.push({
             binding,
             name,
-            reason: `requires engine ${engines.join('/')} (requested=${engineId})`,
+            reason: `requires kernel ${kernel} (requested=${engineId})`,
           })
         }
       }

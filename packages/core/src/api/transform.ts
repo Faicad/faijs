@@ -9,7 +9,7 @@
  * - `applyMatrix`：任意仿射兜底。
  *
  * 平台分层（narrowing plan Phase 5，D11 + 2026-09-28 D 批降级）：
- * - `translate` / `scale`：**中立 op**（不再声明 `engines:['occt']`）。BREP 路径按引擎
+ * - `translate` / `scale`：**中立 op**（不再声明 `kernel: 'occt'`）。BREP 路径按引擎
  *   事实**静态定轨**（读 `hasNativeHistory`——引擎身份是唯一判据，非运行时探测）：
  *   - occt（原生有 `translateWithHistory` / `scaleWithHistory`）→ 走 face-evolution.ts 的
  *     `translateWithHashEvolution` / `scaleWithHashEvolution` 权威面演化（历史路径），
@@ -19,7 +19,7 @@
  *     变换不改变面数/顺序，恒等映射真实成立（非伪造）——挂恒等面演化并传播 roleTable，
  *     选面/命名在降级路径不丢（区别于 boolean/chamfer 这种毁面重造、严禁伪造的情形）。
  * - 三轴 `scale`：**中立 op**——内核无单次 WithHistory 可表达（非等比），
- *   走 `scaleBrep` + identity 面演化（只用 L1，跨引擎一致，不声明 engines）。
+ *   走 `scaleBrep` + identity 面演化（只用 L1，跨引擎一致，不声明 kernel）。
  *
  * 单实现：BREP 路径用 brepOf(input) 取输入实体、fromBrep 登记输出实体。
  * 顶点烘焙的网格变换随网格面迁到 `@faicad/faijs-mesh`。

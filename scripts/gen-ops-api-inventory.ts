@@ -255,7 +255,7 @@ const GROUP_SUFFIX: Record<string, string> = {
 //      或 core 自有实现），**生成文件禁手改，因此不带 `@group`**。
 // ② 曾整类缺席手册（38 个符号无逐 op 章节，含 `applyMatrix`——与 OpenSCAD
 // `multmatrix` 逐字对应的任意仿射变换）。本段把 ② 补上：从 arg-spec 取
-// `args` / `params` / `queryParams` / `capabilities` / `engines` / `reason`
+// `args` / `params` / `queryParams` / `capabilities` / `kernel` / `reason`
 // 现算章节，与 `script-face-manifest.ts` 同源，从根上不再有手工滞后。
 // ────────────────────────────────────────────────────────────────────────────
 
@@ -435,7 +435,7 @@ function chapterFromArgSpec(entry: ArgSpecEntry): Chapter | null {
   notes.push(
     `自动派生自 \`api/surface/arg-spec.ts\`（module \`${entry.module ?? 'topology'}\`）——生成 op 无手写 JSDoc 契约。`,
   )
-  if (manifest?.engines?.length) notes.push(`**平台限定**：仅 \`${manifest.engines.join('` / `')}\` 引擎（缺能力时执行前静态报错，不回退）。`)
+  if (manifest?.kernel && manifest.kernel !== 'common') notes.push(`**平台限定**：kernel = \`${manifest.kernel}\`（缺能力时执行前静态报错，不回退）。`)
   const entryCapabilities = (entry as unknown as { capabilities?: string[] }).capabilities
   if (entryCapabilities?.length) notes.push(`内核能力依赖：${entryCapabilities.map((c: string) => `\`${c}\``).join('、')}。`)
   if (entry.source) notes.push(`实现：\`${entry.source}\`。`)

@@ -95,7 +95,7 @@ interface ScriptRecord {
 const records = new Map<string, ScriptRecord>()
 
 /**
- * 已知缺口：脚本依赖 occt-only op（engines:['occt']，D11 设计决定），smlib 上
+ * 已知缺口：脚本依赖 occt-only op（kernel: 'occt'，D11 设计决定），smlib 上
  * 按静态门禁报 E_BREP_UNSUPPORTED 是**预期行为**，不算比对分歧（screw 无 smlib
  * 桥，见方案 §6 缺口清单）。未来若补齐 smlib 桥，从本表删除对应条目即可暴露回归。
  */

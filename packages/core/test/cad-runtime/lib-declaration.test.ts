@@ -1,14 +1,14 @@
 /**
  * @vitest-environment node
  *
- * lib-declaration.test.ts — 库的两级引擎声明（2026-10-14 §3.3）
+ * lib-declaration.test.ts — 库的两级内核声明（2026-10-14 §3.3）
  *
  * 两级是**两个不同维度**，不是粗细两层：
  *   - 库级 = **定位属性**（库 `package.json` 的 `faijs.lib`）：这个库能不能在某个内核
  *     上成立。判据不是它调了哪些方法，而是它的语义基准（`conformsTo`）依赖什么。
- *   - 函数级 = **实现事实**（裸函数对象上的 `fn.engines`）：这个函数的实现调了哪个内核。
+ *   - 函数级 = **实现事实**（裸函数对象上的 `fn.kernel`）：这个函数的实现调了哪个内核。
  *
- * 有效引擎判定链：`fn.engines ?? lib.platform ?? 中立`，在**装配期一次解析完**
+ * 有效内核判定链：`fn.kernel ?? lib.platform 推导 ?? 'common'`，在**装配期一次解析完**
  * （`registerLib` → `admitCompatLib`），所以分派侧（`backend-dispatch.ts`）只读 op
  * 元数据，不需要认识库级声明。
  *
@@ -16,17 +16,17 @@
  *   1. `assertLibDecl` 的形态校验与**单向** peer 约束：`platform` 含 occt ⟹ 库必须有
  *      `occt-wasm` peerDependency；**反向不成立**（`faijs-fasteners` 有 peer 却库级中立，
  *      是活反例，见 §2.5）；
- *   2. 函数级 `fn.engines` 经 `compatOp` 透传后在 brepkit 会话下**执行前**被拒
- *      （`E_BREP_UNSUPPORTED`，含引擎名）；同函数不带 `fn.engines` 时保持今日行为（回归）；
- *   3. 库级 `platform` 兜底全部裸函数，且 `fn.engines` 优先于它；
- *   4. 装配期拒绝「库级 `platform` + 未声明 `engines` 的 dual-op」——装配期注入只存在于
+ *   2. 函数级 `fn.kernel` 经 `compatOp` 透传后在非目标内核（smlib）会话下**执行前**被拒
+ *      （`E_BREP_UNSUPPORTED`，含内核名）；同函数不带 `fn.kernel` 时保持今日行为（回归）；
+ *   3. 库级 `platform` 兜底全部裸函数，且 `fn.kernel` 优先于它；
+ *   4. 装配期拒绝「库级 `platform` + 未声明 `kernel` 的 dual-op」——装配期注入只存在于
  *      提升通路（只包装裸函数），这种声明无法兑现，静默放行会是漏洞；
  *   5. 查询面 `describeLib` / `libsUnder` 与分派侧静态规则**同源**——同一份声明只有一个
  *      视图，不存在两处各自维护。
  *
- * GOTCHA（报错文案，实测）：引擎门文案是
- *   `E_BREP_UNSUPPORTED: op '<name>' requires engine occt (current=<engine>)`
- * 断言用 `/requires engine occt/`，不要用「能力门」时代的 `/lacks capability/`。
+ * GOTCHA（报错文案，实测）：几何执行门文案是
+ *   `E_BREP_UNSUPPORTED: op '<name>' requires kernel occt (current=<engine>)`
+ * 断言用 `/requires kernel occt/`，不要用「能力门」时代的 `/lacks capability/`。
  *
  * GOTCHA（门在执行实现之前）：实现体写成「一旦被调用就 +1」，用 `implRuns` 的**未增**
  * 反证门确实拦在实现之前（正面证据 + 反面证据）。
@@ -38,7 +38,7 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createRuntime } from '../../src/cad-runtime/runtime'
 import type { CadRuntime, ExecutionResult } from '../../src/cad-runtime/runtime'
 import type { HostPorts, LibLoader } from '../../src/cad-runtime/ports'
-import { assertLibDecl, resolveFunctionEngines } from '../../src/cad-runtime/lib-decl'
+import { assertLibDecl, resolveFunctionKernel } from '../../src/cad-runtime/lib-decl'
 import type { LibDecl } from '../../src/cad-runtime/lib-decl'
 import { compatOp } from '../../src/api/internal/compat-op'
 import { defineOp, dualOpMetaOf } from '../../src/define-op'
@@ -49,6 +49,7 @@ import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepkit'
+import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
 
 /** 极小 mesh 立方体——探针实现产物（本文件不验几何）。 */
 function cubeMesh(size: number): Shape {
@@ -68,17 +69,17 @@ function cubeMesh(size: number): Shape {
 /** 门放行后实现体确实被调用的正面证据。 */
 let implRuns = 0
 
-/** 平台专属裸函数：`fn.engines = ['occt']`（实现事实，不是定位属性）。 */
+/** 平台专属裸函数：`fn.kernel = 'occt'`（实现事实，不是定位属性）。 */
 const occtOnly = (() => {
   const fn = (): Shape => {
     implRuns += 1
     return solid(cubeMesh(10))
   }
-  ;(fn as unknown as { engines?: readonly string[] }).engines = ['occt']
+  ;(fn as unknown as { kernel?: 'common' | 'occt' | 'smlib' }).kernel = 'occt'
   return fn
 })()
 
-/** 中立裸函数：不带 `fn.engines`（缺省 = 中立 = 今日行为）。 */
+/** 中立裸函数：不带 `fn.kernel`（缺省 = 中立 = 今日行为）。 */
 function neutral(): Shape {
   implRuns += 1
   return solid(cubeMesh(8))
@@ -96,9 +97,10 @@ function ports(loader?: LibLoader): HostPorts {
  * `ensureOcctDefaultEngine` 在任何引擎已注册时是 no-op，所以只注册 brepkit 时活动引擎
  * 就是 brepkit——不需要伪造 `config.brepEngineId`。
  */
-async function withEngine(id: 'occt' | 'brepkit'): Promise<void> {
+async function withEngine(id: 'occt' | 'brepkit' | 'smlib'): Promise<void> {
   __resetEngineRegistriesForTests()
   if (id === 'occt') await registerOcctBrepEngine()
+  else if (id === 'smlib') await registerSmlibBrepEngine()
   else await registerBrepkitBrepEngine()
 }
 
@@ -157,29 +159,32 @@ describe('assertLibDecl — 声明形态与单向 peer 约束', () => {
     expect(() => assertLibDecl({ platform: ['occt', 'occt'] })).toThrow(/duplicate engine id/)
     expect(() => assertLibDecl({ platform: 'occt' })).toThrow(/must be an array/)
     expect(() => assertLibDecl({ role: 'bogus' })).toThrow(/faijs\.lib\.role/)
-    expect(() => assertLibDecl({ engines: ['occt'] })).toThrow(/unknown faijs\.lib field/)
+    expect(() => assertLibDecl({ kernel: 'occt' })).toThrow(/unknown faijs\.lib field/)
     expect(() => assertLibDecl(['occt'])).toThrow(/must be an object/)
   })
 
-  it('resolveFunctionEngines — 判定链 fn.engines ?? lib.platform ?? 中立', () => {
-    expect(resolveFunctionEngines(['brepkit'], ['occt'])).toEqual(['brepkit'])
-    expect(resolveFunctionEngines(undefined, ['occt'])).toEqual(['occt'])
-    expect(resolveFunctionEngines(undefined, [])).toBeUndefined()
-    expect(resolveFunctionEngines(undefined, undefined)).toBeUndefined()
-    // 空数组与 undefined 同义（都表示「没声明」），不能把声明方锁成「无引擎可用」。
-    expect(resolveFunctionEngines([], ['occt'])).toEqual(['occt'])
+  it('resolveFunctionKernel — 判定链 fn.kernel ?? lib.platform 推导 ?? common', () => {
+    expect(resolveFunctionKernel('occt', ['occt', 'smlib'])).toBe('occt')
+    expect(resolveFunctionKernel('smlib', ['occt'])).toBe('smlib')
+    expect(resolveFunctionKernel(undefined, ['occt'])).toBe('occt')
+    expect(resolveFunctionKernel(undefined, ['smlib'])).toBe('smlib')
+    expect(resolveFunctionKernel(undefined, ['occt', 'smlib'])).toBe('common')
+    expect(resolveFunctionKernel(undefined, [])).toBe('common')
+    expect(resolveFunctionKernel(undefined, undefined)).toBe('common')
+    // 不支持的组合（仅 brepkit）无法推导 → 报错提示显式声明 fn.kernel。
+    expect(() => resolveFunctionKernel(undefined, ['brepkit'])).toThrow(/cannot be mapped/)
   })
 })
 
 // ═══════════════════════════════════════════════════════════
-// 2 · 函数级 fn.engines 透传 → 分派侧执行前拒绝
+// 2 · 函数级 fn.kernel 透传 → 分派侧执行前拒绝
 // ═══════════════════════════════════════════════════════════
 
-describe('函数级 fn.engines：提升通路透传后在非声明引擎下执行前被拒', () => {
+describe('函数级 fn.kernel：提升通路透传后在非声明引擎下执行前被拒', () => {
   const SCRIPT = "import * as lib from 'decl-lib'\nlet p1 = lib.occtOnly()\n"
   const NEUTRAL_SCRIPT = "import * as lib from 'decl-lib'\nlet p1 = lib.neutral()\n"
 
-  function runOn(engine: 'occt' | 'brepkit', ns: LibNamespace, code: string): Promise<ExecutionResult> {
+  function runOn(engine: 'occt' | 'brepkit' | 'smlib', ns: LibNamespace, code: string): Promise<ExecutionResult> {
     return withEngine(engine).then(async () => {
       const rt: CadRuntime = createRuntime(ports())
       try {
@@ -191,15 +196,21 @@ describe('函数级 fn.engines：提升通路透传后在非声明引擎下执�
     })
   }
 
-  it('brepkit：拒绝，错误码 E_BREP_UNSUPPORTED 且消息含引擎名；实现体未执行', async () => {
-    const result = await runOn('brepkit', { occtOnly } as unknown as LibNamespace, SCRIPT)
+  it('smlib：拒绝，错误码 E_BREP_UNSUPPORTED 且消息含 kernel；实现体未执行', async () => {
+    const result = await runOn('smlib', { occtOnly } as unknown as LibNamespace, SCRIPT)
     const msg = failingMessage(result)
     expect(msg).toMatch(/E_BREP_UNSUPPORTED/)
-    expect(msg).toMatch(/requires engine occt/)
-    expect(msg).toMatch(/current=brepkit/)
+    expect(msg).toMatch(/requires kernel occt/)
+    expect(msg).toMatch(/current=smlib/)
     // 反面证据：能力门文案已随声明轴删除，不可能出现。
     expect(msg).not.toMatch(/lacks capability/)
     expect(implRuns).toBe(0)
+  })
+
+  it('legacy brepkit：kernel occt 仍放行，实现体被调用', async () => {
+    const result = await runOn('brepkit', { occtOnly } as unknown as LibNamespace, SCRIPT)
+    expect(result.failedAt).toBeUndefined()
+    expect(implRuns).toBe(1)
   })
 
   it('occt：门放行，实现体被调用（正面证据，证明上一条是门拦的而非别的错）', async () => {
@@ -208,25 +219,25 @@ describe('函数级 fn.engines：提升通路透传后在非声明引擎下执�
     expect(implRuns).toBe(1)
   })
 
-  it('回归：同形态裸函数不带 fn.engines → 中立，brepkit 下照常执行（今日行为）', async () => {
+  it('回归：同形态裸函数不带 fn.kernel → 中立，brepkit 下照常执行（今日行为）', async () => {
     const result = await runOn('brepkit', { neutral } as unknown as LibNamespace, NEUTRAL_SCRIPT)
-    expect(failingMessage(result)).not.toMatch(/requires engine/)
+    expect(failingMessage(result)).not.toMatch(/requires kernel/)
     expect(implRuns).toBe(1)
   })
 })
 
 // ═══════════════════════════════════════════════════════════
-// 3 · 库级 platform 兜底 + fn.engines 优先
+// 3 · 库级 platform 兜底 + fn.kernel 优先
 // ═══════════════════════════════════════════════════════════
 
-describe('库级 platform：裸函数自动继承，fn.engines 覆盖它', () => {
+describe('库级 platform：裸函数自动继承，fn.kernel 覆盖它', () => {
   const OCCT_PEERS = { 'occt-wasm': '^5.6.0' } as const
 
   /** 库级 occt（`conformsTo: 'cadquery'` → 由基准推导出的引擎约束）。 */
   const OCCT_LIB = { neutral } as unknown as LibNamespace
 
   function runOn(
-    engine: 'occt' | 'brepkit',
+    engine: 'occt' | 'brepkit' | 'smlib',
     ns: LibNamespace,
     lib: unknown,
     peers: Readonly<Record<string, string>> | undefined,
@@ -248,17 +259,17 @@ describe('库级 platform：裸函数自动继承，fn.engines 覆盖它', () =>
     })
   }
 
-  it('库级 platform=[occt]：未写 fn.engines 的裸函数自动为 occt → brepkit 下执行前被拒', async () => {
+  it('库级 platform=[occt]：未写 fn.kernel 的裸函数自动为 occt → smlib 下执行前被拒', async () => {
     const result = await runOn(
-      'brepkit',
+      'smlib',
       OCCT_LIB,
       { role: 'library', conformsTo: 'cadquery', platform: ['occt'] },
       OCCT_PEERS,
       "import * as lib from 'decl-lib'\nlet p1 = lib.neutral()\n",
     )
     const msg = failingMessage(result)
-    expect(msg).toMatch(/requires engine occt/)
-    expect(msg).toMatch(/current=brepkit/)
+    expect(msg).toMatch(/requires kernel occt/)
+    expect(msg).toMatch(/current=smlib/)
     expect(implRuns).toBe(0)
   })
 
@@ -274,23 +285,23 @@ describe('库级 platform：裸函数自动继承，fn.engines 覆盖它', () =>
     expect(implRuns).toBe(1)
   })
 
-  it('fn.engines 优先于库级 platform：库级 occt，函数声明 brepkit → brepkit 下放行', async () => {
-    const toBrepkit = (() => {
+  it('fn.kernel 优先于库级 platform：库级 occt，函数声明 common → smlib 下放行', async () => {
+    const toCommon = (() => {
       const fn = (): Shape => {
         implRuns += 1
         return solid(cubeMesh(10))
       }
-      ;(fn as unknown as { engines?: readonly string[] }).engines = ['brepkit']
+      ;(fn as unknown as { kernel?: 'common' | 'occt' | 'smlib' }).kernel = 'common'
       return fn
     })()
     const result = await runOn(
-      'brepkit',
-      { toBrepkit } as unknown as LibNamespace,
+      'smlib',
+      { toCommon } as unknown as LibNamespace,
       { role: 'library', conformsTo: 'openscad', platform: ['occt'] },
       OCCT_PEERS,
-      "import * as lib from 'decl-lib'\nlet p1 = lib.toBrepkit()\n",
+      "import * as lib from 'decl-lib'\nlet p1 = lib.toCommon()\n",
     )
-    expect(failingMessage(result)).not.toMatch(/requires engine/)
+    expect(failingMessage(result)).not.toMatch(/requires kernel/)
     expect(implRuns).toBe(1)
   })
 
@@ -353,13 +364,13 @@ describe('库级 platform：裸函数自动继承，fn.engines 覆盖它', () =>
           peers: OCCT_PEERS,
         }),
       ).toThrow(/admitted WITHOUT lifting/)
-      // 函数级声明 + 不提升 → 同样拒（fn.engines 只在提升通路写进 op 元数据）
+      // 函数级声明 + 不提升 → 同样拒（fn.kernel 只在提升通路写进 op 元数据）
       expect(() =>
         rt.registerLib('nolit-fn', { occtOnly } as unknown as LibNamespace, {
           autoLift: false,
           packageName: 'decl-lib',
         }),
-      ).toThrow(/fn\.engines on occtOnly/)
+      ).toThrow(/fn\.kernel on occtOnly/)
       // 反证控制：同两个库在提升通路下正常（证明上两条拒的是「不提升」，不是别的）。
       expect(() =>
         rt.registerLib('lit-lib', OCCT_LIB, {
@@ -380,7 +391,7 @@ describe('库级 platform：裸函数自动继承，fn.engines 覆盖它', () =>
     }
   })
 
-  it('装配期拒绝（提升通路）：库级 platform=[occt] 但库内有未声明 engines 的 dual-op（无法兑现的声明）', async () => {
+  it('装配期拒绝（提升通路）：库级 platform=[occt] 但库内有未声明 kernel 的 dual-op（无法兑现的声明）', async () => {
     const anOp = defineOp({
       name: 'libDualOp',
       brep: () => solid(cubeMesh(10)),
@@ -420,7 +431,7 @@ describe('库级 platform：裸函数自动继承，fn.engines 覆盖它', () =>
 describe('查询面 describeLib / libsUnder', () => {
   const OCCT_PEERS = { 'occt-wasm': '^5.6.0' } as const
 
-  /** 库级中立 + 两条支路标 fn.engines（fasteners 的形态）。 */
+  /** 库级中立 + 两条支路标 fn.kernel（fasteners 的形态）。 */
   const MIXED_LIB = { neutral, occtOnly } as unknown as LibNamespace
 
   function registerMixed(rt: CadRuntime): void {
@@ -432,7 +443,7 @@ describe('查询面 describeLib / libsUnder', () => {
     })
   }
 
-  it('describeLib：库级定位 + 逐函数有效引擎；未写 fn.engines 的回报中立', async () => {
+  it('describeLib：库级定位 + 逐函数有效内核；未写 fn.kernel 的回报 common', async () => {
     await withEngine('occt')
     const rt = createRuntime(ports())
     try {
@@ -445,8 +456,8 @@ describe('查询面 describeLib / libsUnder', () => {
       expect(desc!.conformsTo).toBe('faijs')
       expect(desc!.platform).toEqual([])
       const byName = new Map(desc!.functions.map((f) => [f.name, f]))
-      expect(byName.get('neutral')!.engines).toBeUndefined()
-      expect(byName.get('occtOnly')!.engines).toEqual(['occt'])
+      expect(byName.get('neutral')!.kernel).toBe('common')
+      expect(byName.get('occtOnly')!.kernel).toBe('occt')
       // 未注册的 binding → undefined（查询面不抛）
       expect(rt.describeLib('nope')).toBeUndefined()
     } finally {
@@ -454,7 +465,7 @@ describe('查询面 describeLib / libsUnder', () => {
     }
   })
 
-  it('describeLib：库级 platform=[occt] 时，未写 fn.engines 的函数回报继承来的 platform', async () => {
+  it('describeLib：库级 platform=[occt] 时，未写 fn.kernel 的函数回报继承来的 kernel', async () => {
     await withEngine('occt')
     const rt = createRuntime(ports())
     try {
@@ -466,19 +477,19 @@ describe('查询面 describeLib / libsUnder', () => {
       })
       const desc = rt.describeLib('glib')!
       expect(desc.platform).toEqual(['occt'])
-      expect(desc.functions.find((f) => f.name === 'neutral')!.engines).toEqual(['occt'])
+      expect(desc.functions.find((f) => f.name === 'neutral')!.kernel).toBe('occt')
     } finally {
       rt.dispose()
     }
   })
 
-  it('libsUnder：给定引擎分可调用 / 静态拒绝，且与 describeLib 的 engines 互推一致', async () => {
+  it('libsUnder：给定内核分可调用 / 静态拒绝，且与 describeLib 的 kernel 互推一致', async () => {
     await withEngine('occt')
     const rt = createRuntime(ports())
     try {
       registerMixed(rt)
       const desc = rt.describeLib('flib')!
-      const declared = new Map(desc.functions.map((f) => [f.name, f.engines]))
+      const declared = new Map(desc.functions.map((f) => [f.name, f.kernel]))
 
       // 注册表里还有内置 `cad`（它自带一批 occt 平台 op），所以按 binding 过滤。
       const mineUnder = (engineId: string): { callable: string[]; rejected: string[] } => {
@@ -489,25 +500,33 @@ describe('查询面 describeLib / libsUnder', () => {
         }
       }
 
-      const onBrepkit = rt.libsUnder('brepkit')
-      expect(onBrepkit.engineId).toBe('brepkit')
-      const brepkitMine = mineUnder('brepkit')
-      expect(brepkitMine.callable).toEqual(['neutral'])
-      expect(brepkitMine.rejected).toEqual(['occtOnly'])
-      const reason = onBrepkit.rejected.find((r) => r.binding === 'flib')!.reason
-      expect(reason).toMatch(/occt/)
-      expect(reason).toMatch(/brepkit/)
+      const onSmlib = rt.libsUnder('smlib')
+      expect(onSmlib.engineId).toBe('smlib')
+      const smlibMine = mineUnder('smlib')
+      expect(smlibMine.callable).toEqual(['neutral'])
+      expect(smlibMine.rejected).toEqual(['occtOnly'])
+      const reason = onSmlib.rejected.find((r) => r.binding === 'flib')!.reason
+      expect(reason).toMatch(/kernel occt/)
+      expect(reason).toMatch(/requested=smlib/)
 
-      const occtMine = mineUnder('occt')
-      expect(occtMine.rejected).toEqual([])
-      expect(occtMine.callable.sort()).toEqual(['neutral', 'occtOnly'])
-
-      // 同源判据：拒绝 ⟺ 声明了 engines 且不含该引擎；可调用 ⟺ 未声明或含该引擎。
+      // legacy brepkit：kernel occt 走既有兼容例外，与 occt 同样放行。
       for (const engineId of ['occt', 'brepkit'] as const) {
-        const split = mineUnder(engineId)
-        const rejectedNames = new Set(split.rejected)
-        for (const [name, engines] of declared) {
-          const shouldReject = engines !== undefined && engines.length > 0 && !engines.includes(engineId)
+        const mine = mineUnder(engineId)
+        expect(mine.rejected).toEqual([])
+        expect(mine.callable.sort()).toEqual(['neutral', 'occtOnly'])
+      }
+
+      // 同源判据：拒绝 ⟺ 声明 smlib 且请求非 smlib，或声明 occt 且请求既非 occt 也非
+      // legacy brepkit（brep_mock 恒豁免）。
+      for (const engineId of ['occt', 'brepkit', 'smlib', 'brep_mock'] as const) {
+        const rejectedNames = new Set(mineUnder(engineId).rejected)
+        for (const [name, kernel] of declared) {
+          const shouldReject =
+            kernel === 'smlib'
+              ? engineId !== 'smlib' && engineId !== 'brep_mock'
+              : kernel === 'occt'
+                ? engineId !== 'occt' && engineId !== 'brepkit' && engineId !== 'brep_mock'
+                : false
           expect(rejectedNames.has(name), `${name} under ${engineId}`).toBe(shouldReject)
         }
       }
@@ -517,14 +536,14 @@ describe('查询面 describeLib / libsUnder', () => {
   })
 
   it('libsUnder 的拒绝与分派侧实际拒绝一致（同一份声明的两个视图）', async () => {
-    await withEngine('brepkit')
+    await withEngine('smlib')
     const rt = createRuntime(ports())
     try {
       registerMixed(rt)
-      const brepkitMine = rt.libsUnder('brepkit').rejected.filter((r) => r.binding === 'flib')
-      expect(brepkitMine.map((r) => r.name)).toEqual(['occtOnly'])
+      const smlibMine = rt.libsUnder('smlib').rejected.filter((r) => r.binding === 'flib')
+      expect(smlibMine.map((r) => r.name)).toEqual(['occtOnly'])
       const result = await rt.execute("import * as flib from 'decl-lib'\nlet p1 = flib.occtOnly()\n")
-      expect(failingMessage(result)).toMatch(/requires engine occt \(current=brepkit\)/)
+      expect(failingMessage(result)).toMatch(/requires kernel occt \(current=smlib\)/)
       expect(implRuns).toBe(0)
     } finally {
       rt.dispose()
@@ -549,12 +568,12 @@ describe('LibLoader.libMetaFor — 逐库声明经自动装载进入装配期', 
     }
   }
 
-  it('提供 libMetaFor → 库级声明进入 registerLib：brepkit 下执行前被拒', async () => {
-    await withEngine('brepkit')
+  it('提供 libMetaFor → 库级声明进入 registerLib：smlib 下执行前被拒', async () => {
+    await withEngine('smlib')
     const rt = createRuntime(ports(loaderWith({ 'decl-lib': { lib: { role: 'library', conformsTo: 'cadquery', platform: ['occt'] }, peers: OCCT_PEERS } })))
     try {
       const result = await rt.execute(SCRIPT)
-      expect(failingMessage(result)).toMatch(/requires engine occt \(current=brepkit\)/)
+      expect(failingMessage(result)).toMatch(/requires kernel occt \(current=smlib\)/)
       expect(implRuns).toBe(0)
       const desc = rt.describeLib('glib')!
       expect(desc.platform).toEqual(['occt'])
@@ -569,7 +588,7 @@ describe('LibLoader.libMetaFor — 逐库声明经自动装载进入装配期', 
     const rt = createRuntime(ports(loaderWith(undefined)))
     try {
       const result = await rt.execute(SCRIPT)
-      expect(failingMessage(result)).not.toMatch(/requires engine/)
+      expect(failingMessage(result)).not.toMatch(/requires kernel/)
       expect(implRuns).toBe(1)
       expect(rt.describeLib('glib')!.platform).toEqual([])
     } finally {
@@ -591,7 +610,7 @@ describe('LibLoader.libMetaFor — 逐库声明经自动装载进入装配期', 
   })
 
   it('显式 registerLib 只给 packageName → 仍按库自身 package.json 读声明（不是静默中立）', async () => {
-    await withEngine('brepkit')
+    await withEngine('smlib')
     const loader = loaderWith({
       'decl-lib': { lib: { role: 'library', conformsTo: 'cadquery', platform: ['occt'] }, peers: OCCT_PEERS },
     })
@@ -607,7 +626,7 @@ describe('LibLoader.libMetaFor — 逐库声明经自动装载进入装配期', 
       expect(desc.platform).toEqual(['occt'])
       expect(desc.conformsTo).toBe('cadquery')
       const result = await rt.execute(SCRIPT)
-      expect(failingMessage(result)).toMatch(/requires engine occt \(current=brepkit\)/)
+      expect(failingMessage(result)).toMatch(/requires kernel occt \(current=smlib\)/)
       expect(implRuns).toBe(0)
       // 反证控制：显式传入的 `lib` 优先于读盘（宿主覆盖声明的手段）。
       rt.registerLib('glib2', { neutral } as unknown as LibNamespace, {
@@ -622,18 +641,38 @@ describe('LibLoader.libMetaFor — 逐库声明经自动装载进入装配期', 
     }
   })
 
-  it('compatOp 已转发 engines：提升后的裸函数元数据可见（透传不是猜测）', () => {
+  it('compatOp 已转发 kernel：提升后的裸函数元数据可见（透传不是猜测）', () => {
     const lifted = compatOp(neutral as (...a: unknown[]) => unknown, {
       name: 'neutral',
-      engines: ['occt'],
+      kernel: 'occt',
       naming: { kind: 'unmodeled', reason: 'lib-declaration probe' },
     })
-    expect(dualOpMetaOf(lifted)!.engines).toEqual(['occt'])
-    // 反证控制：不传 engines 时元数据为 undefined（不是把 ['occt'] 写死在某处）。
+    expect(dualOpMetaOf(lifted)!.kernel).toBe('occt')
+    // 反证控制：不传 kernel 时元数据为 undefined（不是把 'occt' 写死在某处）。
     const plain = compatOp(neutral as (...a: unknown[]) => unknown, {
       name: 'neutral',
       naming: { kind: 'unmodeled', reason: 'lib-declaration probe' },
     })
-    expect(dualOpMetaOf(plain)!.engines).toBeUndefined()
+    expect(dualOpMetaOf(plain)!.kernel).toBeUndefined()
+  })
+
+  it('装配期拒绝旧的 fn.engines 声明并提示改用 fn.kernel', async () => {
+    await withEngine('occt')
+    const legacy = (() => {
+      const fn = (): Shape => solid(cubeMesh(4))
+      ;(fn as unknown as { engines?: readonly string[] }).engines = ['occt']
+      return fn
+    })()
+    const rt = createRuntime(ports())
+    try {
+      expect(() =>
+        rt.registerLib('legacy', { legacy } as unknown as LibNamespace, {
+          autoLift: true,
+          packageName: 'decl-lib',
+        }),
+      ).toThrow(/removed 'engines' field.*kernel/)
+    } finally {
+      rt.dispose()
+    }
   })
 })

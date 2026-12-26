@@ -14,7 +14,7 @@
  *
  * 实现：读包围盒（BREP 走内核 `getBoundingBox`，纯网格走三角缓冲，见
  * `brep/shape-bbox.ts`）→ 算 `delta` → 走 L1 平移。因此**不吃引擎**：两条链路同一套
- * 逻辑，`engines` 不声明（与 `shell` 同口径）。
+ * 逻辑，`kernel` 不声明（与 `shell` 同口径）。
  *
  * naming：刚体平移不改面集 ⇒ `kernel` + `byAdjacency`。
  */

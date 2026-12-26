@@ -1,10 +1,10 @@
 /**
- * api halfSpace — 无限半空间实体（平台 op engines:['occt']）
+ * api halfSpace — 无限半空间实体（平台 op kernel: 'occt'）
  *
  * @platform occt — 实现直调 occt 原生 `halfSpace(origin, normal)`（occt-wasm 有，
  * L1 契约 `brep/engine/primitives.ts` 无对应成员）⇒ 平台 op：defineOp 声明
- * `engines: ['occt']`（D11）。守卫 ① 要求平台 import 自证身份（本头注）；调用方
- * op 声明 `engines` 由守卫 ② 校验。
+ * `kernel: 'occt'`（D11）。守卫 ① 要求平台 import 自证身份（本头注）；调用方
+ * op 声明 `kernel` 由守卫 ② 校验。
  *
  * 产物形态（实测，见 `test/api/occt-s3-capability-probes.test.ts` 的 A/B/C 三例）：
  * 半空间是**无界实体**——它有有限的面（一张平面）+ 无界的「其余边界」，三角化
@@ -93,7 +93,7 @@ export const halfSpace = defineOp({
   brep(params: HalfSpaceParams) {
     return halfSpaceBrep(params)
   },
-  engines: ['occt'],
+  kernel: 'occt',
   naming: {
     kind: 'unmodeled',
     reason: 'unbounded half-space has no source-derived face role vocabulary',

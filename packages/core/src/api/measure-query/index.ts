@@ -1,5 +1,5 @@
 /**
- * api measure-query — 测量与查询族（S4 剩余，平台 op engines:['occt']）
+ * api measure-query — 测量与查询族（S4 剩余，平台 op kernel: 'occt'）
  *
  * @platform occt — 13 个原生方法直调 occt-wasm（occt-wasm 5.6.0 有，见
  * `dist/index.d.ts` 的 `OcctKernel`）：
@@ -12,10 +12,10 @@
  * 方案落点：docs/plans/2026-10-07-occt-wasm-op-enablement-plan.md §3.4.6。
  *
  * **形态二分**（沿用 shape-type / view-export / curve-sketch 的既定口径）：
- * - 返回 Shape 的两项（`liftCurve2d` / `commonCells`）走 `defineOp` + `engines:['occt']`，
+ * - 返回 Shape 的两项（`liftCurve2d` / `commonCells`）走 `defineOp` + `kernel: 'occt'`，
  *   由 dispatchPath 门控（D11-4，brep_mock 豁免走 D11-3）；
  * - 其余返回标量 / Vec3 / 对象 / Shape[] 的 11 项走**普通函数** +
- *   `assertEngineFor('<name>', ['occt'])`：defineOp 的 brep 包装
+ *   `assertKernelFor('<name>', 'occt')`：defineOp 的 brep 包装
  *   （define-op.ts#wrapBrepOne）把返回值一律收养为 Shape，装不下这些形态。普通函数
  *   形态的 op 由覆盖率扫描器 `scan-occt-op-coverage.ts` 的 PLAN_C2_EXTRA 计入 C2。
  *
@@ -31,7 +31,7 @@
  *
  * §9.5 降级路径（记录在案）：一旦 brepkit 把这些测量/查询接进 L1 契约且两侧适配器
  * 同时落地，普通函数删掉 assertEngineFor 改走 getBrepApi()、defineOp 删掉 engines
- * 声明，对应方法即从 C2 转入 C1。
+ * 字段（改用 `kernel: 'occt'`），对应方法即从 C2 转入 C1。
  */
 
 import type { Shape, Vec3 } from '../../shape/types'
@@ -50,7 +50,7 @@ import { brepOf, fromBrep, fromBrepCurve, inputRoleTable } from '../../shape'
 import { defineOp } from '../../sdk'
 import type { Provenance } from '../../topology/naming/lineage'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
-import { assertEngineFor } from '../internal/l3-bridge'
+import { assertKernelFor } from '../internal/l3-bridge'
 import { FaijsError, faijsError } from '../faijs-error'
 
 /** 子形状类型（与 occt 原生同名形参的字面量联合一致）。 */
@@ -91,7 +91,7 @@ function adopt(handle: BrepHandle): Shape {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 标量/数据型查询（普通函数形态 + assertEngineFor）
+// 标量/数据型查询（普通函数形态 + kernel 断言）
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
@@ -111,7 +111,7 @@ function adopt(handle: BrepHandle): Shape {
  * const inside = cad.containsPoint(box, [1, 1, 1])
  */
 export function containsPoint(shape: Shape, point: Vec3, tolerance?: number): boolean {
-  assertEngineFor('containsPoint', ['occt'])
+  assertKernelFor('containsPoint', 'occt')
   const p = toNativeVec3(point, 'containsPoint', 'point')
   return getOcctKernel().containsPoint(occtHandleOf(shape, 'containsPoint') as never, p, tolerance)
 }
@@ -132,7 +132,7 @@ export function containsPoint(shape: Shape, point: Vec3, tolerance?: number): bo
  * const gap = cad.distanceBetween(box1, box2)
  */
 export function distanceBetween(a: Shape, b: Shape): number {
-  assertEngineFor('distanceBetween', ['occt'])
+  assertKernelFor('distanceBetween', 'occt')
   const ha = occtHandleOf(a, 'distanceBetween')
   const hb = occtHandleOf(b, 'distanceBetween')
   return getOcctKernel().distanceBetween(ha as never, hb as never)
@@ -153,7 +153,7 @@ export function distanceBetween(a: Shape, b: Shape): number {
  * const m = cad.inertia(box)
  */
 export function inertia(shape: Shape): number[] {
-  assertEngineFor('inertia', ['occt'])
+  assertKernelFor('inertia', 'occt')
   return getOcctKernel().getInertia(occtHandleOf(shape, 'inertia') as never)
 }
 
@@ -174,7 +174,7 @@ export function inertia(shape: Shape): number[] {
  * const c = cad.linearCenterOfMass(wire)
  */
 export function linearCenterOfMass(shape: Shape): Vec3 {
-  assertEngineFor('linearCenterOfMass', ['occt'])
+  assertKernelFor('linearCenterOfMass', 'occt')
   return fromNativeVec3(getOcctKernel().getLinearCenterOfMass(occtHandleOf(shape, 'linearCenterOfMass') as never))
 }
 
@@ -229,7 +229,7 @@ export function projectPointOnEdge(
   edge: Shape,
   point: Vec3,
 ): { point: Vec3; tangent: Vec3; parameter: number } {
-  assertEngineFor('projectPointOnEdge', ['occt'])
+  assertKernelFor('projectPointOnEdge', 'occt')
   const p = toNativeVec3(point, 'projectPointOnEdge', 'point')
   const r = getOcctKernel().projectPointOnEdge(occtHandleOf(edge, 'projectPointOnEdge') as never, p)
   return { point: fromNativeVec3(r.point), tangent: fromNativeVec3(r.tangent), parameter: r.parameter }
@@ -251,7 +251,7 @@ export function projectPointOnEdge(
  * const p = cad.projectPointOnFace(f, [3, 4, 5])
  */
 export function projectPointOnFace(face: Shape, point: Vec3): Vec3 {
-  assertEngineFor('projectPointOnFace', ['occt'])
+  assertKernelFor('projectPointOnFace', 'occt')
   const p = toNativeVec3(point, 'projectPointOnFace', 'point')
   return fromNativeVec3(getOcctKernel().projectPointOnFace(occtHandleOf(face, 'projectPointOnFace') as never, p))
 }
@@ -273,7 +273,7 @@ export function projectPointOnFace(face: Shape, point: Vec3): Vec3 {
  * const cls = cad.classifyPointOnFace(f, 0.5, 0.5)
  */
 export function classifyPointOnFace(face: Shape, u: number, v: number): PointClassification {
-  assertEngineFor('classifyPointOnFace', ['occt'])
+  assertKernelFor('classifyPointOnFace', 'occt')
   if (typeof u !== 'number' || !Number.isFinite(u) || typeof v !== 'number' || !Number.isFinite(v)) {
     throw faijsError('E_CLASSIFYPOINTONFACE_BAD_UV', 'u and v must be finite numbers', { hint: 'classifyPointOnFace 的 u/v 必须是有限数（面参数域参数）。' })
   }
@@ -296,7 +296,7 @@ export function classifyPointOnFace(face: Shape, u: number, v: number): PointCla
  * const { u, v } = cad.uvFromPoint(f, [1, 2, 0])
  */
 export function uvFromPoint(face: Shape, point: Vec3): { u: number; v: number } {
-  assertEngineFor('uvFromPoint', ['occt'])
+  assertKernelFor('uvFromPoint', 'occt')
   const p = toNativeVec3(point, 'uvFromPoint', 'point')
   return getOcctKernel().uvFromPoint(occtHandleOf(face, 'uvFromPoint') as never, p)
 }
@@ -316,7 +316,7 @@ export function uvFromPoint(face: Shape, point: Vec3): { u: number; v: number } 
  * const p = cad.vertexPosition(v)
  */
 export function vertexPosition(vertex: Shape): Vec3 {
-  assertEngineFor('vertexPosition', ['occt'])
+  assertKernelFor('vertexPosition', 'occt')
   const handle = occtHandleOf(vertex, 'vertexPosition') as never
   const kernel = getOcctKernel()
   const t = String(kernel.getShapeType(handle)).toLowerCase()
@@ -342,7 +342,7 @@ export function vertexPosition(vertex: Shape): Vec3 {
  * const n = cad.subShapeCount(box, 'face')
  */
 export function subShapeCount(shape: Shape, type: SubShapeType): number {
-  assertEngineFor('subShapeCount', ['occt'])
+  assertKernelFor('subShapeCount', 'occt')
   if (!SUB_SHAPE_TYPES.includes(type)) {
     throw faijsError('E_SUBSHAPECOUNT_BAD_TYPE', `type must be one of ${SUB_SHAPE_TYPES.join('/')} (got ${String(type)})`, { hint: 'subShapeCount 的 type 必须是 face/edge/vertex/solid 等受支持拓扑类型。' })
   }
@@ -365,7 +365,7 @@ export function subShapeCount(shape: Shape, type: SubShapeType): number {
  * const subs = cad.iterShapes(box)
  */
 export function iterShapes(shape: Shape): Shape[] {
-  assertEngineFor('iterShapes', ['occt'])
+  assertKernelFor('iterShapes', 'occt')
   const kernel = getOcctKernel()
   const root = occtHandleOf(shape, 'iterShapes') as never
   // occt-wasm `iterShapes` 只返回**直接子形状**（一层）。faijs 契约是递归展平
@@ -449,7 +449,7 @@ export const liftCurve2d = defineOp({
   brep(points2d: Array<[number, number]>, planeOrigin: Vec3, planeZ: Vec3, planeX: Vec3) {
     return liftCurve2dBrep(points2d, planeOrigin, planeZ, planeX)
   },
-  engines: ['occt'],
+  kernel: 'occt',
   naming: {
     kind: 'unmodeled',
     reason: '1D wire lifted from 2D points has no face role vocabulary',
@@ -495,7 +495,7 @@ export const commonCells = defineOp({
   brep(shapes: Shape[]) {
     return commonCellsBrep(shapes)
   },
-  engines: ['occt'],
+  kernel: 'occt',
   naming: {
     // 原生 intersectionCells 只回 Shape（无 EvolutionData），
     // 无法给出新面的来源词汇 —— 方案 §4.2「词汇未定义就用 unmodeled + reason」。

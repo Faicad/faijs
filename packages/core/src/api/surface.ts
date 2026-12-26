@@ -109,7 +109,7 @@ export const surface = defineOp({
   brep(opts: SurfaceOptions) {
     return interpolateSurfaceBrep(opts, 'surface', 'SURFACE')
   },
-  engines: ['occt'],
+  kernel: 'occt',
   deprecated: 'cad.surface is deprecated; use cad.interpolateSurface({ points, rows, cols })',
   naming: { kind: 'unmodeled', reason: 'bspline-surface face vocabulary not defined' } as Provenance,
 

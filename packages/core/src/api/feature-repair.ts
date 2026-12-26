@@ -13,10 +13,10 @@
  * （FaceTopoRef[]，设计原则 4）。
  *
  * 引擎声明（**逐条判定，不整族一刀切**）：
- * - `reverseShape` 声明 `engines: ['occt']` —— 实证收窄：brepkit 实测在 **op 级**
+ * - `reverseShape` 声明 `kernel: 'occt'` —— 实证收窄：brepkit 实测在 **op 级**
  *   失败（`invalid solid handle: index N is out of bounds`，callee = reverseShape，
  *   非输入构造侧），静态门须在执行前拒绝。
- * - 其余五条保持中立（无 engines）。
+ * - 其余五条保持中立（无 kernel）。
  *   注意 `unifySameDomain` 在 brepkit 上**可用但语义有差**（会把体重新居中），
  *   未收窄 —— 缺证据表明它不可用，不擅自扩大范围。
  *
@@ -147,7 +147,7 @@ export const defeature = defineOp({
  * @async true
  * @qual ok
  * @name reverseShape
- * @note **occt-only**（`engines: ['occt']`，实证收窄）：brepkit 实测在 op 级抛
+ * @note **occt-only**（`kernel: 'occt'`，实证收窄）：brepkit 实测在 op 级抛
  *       `invalid solid handle: index N is out of bounds`（非输入侧失败），
  *       故由静态门在执行前拒绝而非等到运行时。产物 `getVolume` 返回**有向**体积
  *       （朝向反转 ⇒ 符号翻转）。仅 BREP 可用。
@@ -158,7 +158,7 @@ export const defeature = defineOp({
  */
 export const reverseShape = defineOp({
   // 实证收窄（2026-09-24）：brepkit op 级失败 → 静态门提前拒绝。
-  engines: ['occt'],
+  kernel: 'occt',
   brep(input: Shape) {
     const kernel = getOcctBrepApi()
     const solid = requireBrep(input, 'reverseShape')

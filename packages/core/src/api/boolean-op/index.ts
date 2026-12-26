@@ -1,5 +1,5 @@
 /**
- * api boolean-op — 通用布尔族（S4 剩余，平台 op engines:['occt']）
+ * api boolean-op — 通用布尔族（S4 剩余，平台 op kernel: 'occt'）
  *
  * @platform occt — 原生 `booleanOp(op, args, tools, options)`（occt-wasm 5.6.0 有）
  * 直调 occt：**不在** L1 契约 `BrepEngineApi` 里（L1 只有 fuse / cut / intersect 三个
@@ -20,7 +20,7 @@
  * （方案 §4.2：词汇未定义就用 unmodeled + reason）。
  *
  * §9.5 降级路径：一旦 L1 契约补上带选项的通用布尔成员且两侧适配器同时落地，删掉
- * `engines` 声明改走 getOcctBrepApi()，`booleanOp` 即从 C2 转入 C1。
+ * `kernel` 声明改走 getOcctBrepApi()，`booleanOp` 即从 C2 转入 C1。
  */
 
 import type { Shape } from '../../shape/types'
@@ -559,7 +559,7 @@ export const boolean = defineOp({
     emitBooleanDiagnoseNotice('boolean', [...args, ...tools], opts, out)
     return out
   },
-  engines: ['occt'],
+  kernel: 'occt',
   collectInputs: collectBooleanInputs,
   naming: {
     kind: 'unmodeled',

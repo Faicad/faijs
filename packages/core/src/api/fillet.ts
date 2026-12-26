@@ -2,7 +2,7 @@
  * api fillet — fillet 圆角库函数（BREP-only）
  *
  * 平台分层（narrowing plan Phase 5，D11）：**中立 op**——`filletWithHistory` 是
- * L1 核心面（brepkit 亦实现），实现全程走 L1（getBrepApi，D12），不声明 engines。
+ * L1 核心面（brepkit 亦实现），实现全程走 L1（getBrepApi，D12），不声明 kernel。
  * 实现体内不分支：两引擎都走 `filletWithRoleTable` 历史轨（见 `filletBrep`）。
  *
  * 与 chamfer 的差异：fillet 用 filletWithHistory 走面演化 + roleTable 传播

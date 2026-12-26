@@ -8,7 +8,7 @@
  *  - 仅 occt 平台专属能力走 `getOcctKernel()`（见 primitives.ts 的 `ruledFace` /
  *    `draftPrismFace`）。这两条支路在库级声明里如实体现：本包 `faijs.lib.platform`
  *    是 `[]`（中立，多数零件在 brepkit 下照常可建），受影响的构形函数逐个标
- *    `fn.engines = ['occt']`。
+ *    `fn.kernel = 'occt'`。
  *  - 不 import occt-wasm / GearKernel（那是另一个第三方库的私有接口）。
  */
 

@@ -2,7 +2,7 @@
  * api wire-on — `edgeOn` / `wireOn` / `faceOn`（曲面 UV 映射原语，平台 op）
  *
  * @platform occt — 本文件 import occt-kernel：直接调用原生曲线周期/闭合属性、
- * 样条插值、`makeFaceOnSurface` 与 `outerWire`，统一声明 `engines: ['occt']`。
+ * 样条插值、`makeFaceOnSurface` 与 `outerWire`，统一声明 `kernel: 'occt'`。
  *
  * P1 3D 组合近似（精度 spike 路线）：把输入边的曲线点 `(x, y)` 直接读作目标
  * 曲面的 UV 坐标（忽略 z、不做空间投影），经 `pointOnSurface` 求 3D 点后用
@@ -259,7 +259,7 @@ export const edgeOn = defineOp({
   brep(hostFace: Shape, edges: Shape | Shape[], opts?: EdgeOnOptions) {
     return edgeOnBrep(hostFace, edges, opts)
   },
-  engines: ['occt'],
+  kernel: 'occt',
   argNames: ['hostFace', 'edges', 'opts'],
   argKeys: ['tol', 'samples'],
   schema: { tol: 'number?', samples: 'number?' },
@@ -293,7 +293,7 @@ export const wireOn = defineOp({
   brep(hostFace: Shape, wires: Shape | Shape[], opts?: EdgeOnOptions) {
     return wireOnBrep(hostFace, wires, opts)
   },
-  engines: ['occt'],
+  kernel: 'occt',
   argNames: ['hostFace', 'wires', 'opts'],
   argKeys: ['tol', 'samples'],
   schema: { tol: 'number?', samples: 'number?' },
@@ -328,7 +328,7 @@ export const faceOn = defineOp({
   brep(host: Shape, faces: Shape | Shape[], opts?: EdgeOnOptions) {
     return faceOnBrep(host, faces, opts)
   },
-  engines: ['occt'],
+  kernel: 'occt',
   argNames: ['host', 'faces', 'opts'],
   argKeys: ['tol', 'samples'],
   schema: { tol: 'number?', samples: 'number?' },

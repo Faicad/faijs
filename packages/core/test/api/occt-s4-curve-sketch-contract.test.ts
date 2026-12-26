@@ -83,13 +83,13 @@ describe('S4 曲线草图族 — 入参校验', () => {
   })
 })
 
-describe('S4 曲线草图族 — 平台身份（brepkit 下执行前静态拒绝，D11-4）', () => {
+describe('S4 曲线草图族 — 平台身份（brepkit 下 kernel 判定）', () => {
   beforeAll(async () => {
     __resetEngineRegistriesForTests()
     await registerBrepkitBrepEngine()
   }, 120000)
 
-  /** 各 op 的最小调用形态（brepkit 下在触碰内核前即被拒，参数只需过 parse）。 */
+  /** 各 op 的最小调用形态。 */
   const CALLS: Array<[string, string]> = [
     ['edge', `let part0 = cad.edge([0,0,0],[1,0,0])\n`],
     ['circleArc', `let part0 = cad.circleArc([0,0,0],[0,0,1],5,0,90)\n`],
@@ -101,19 +101,23 @@ describe('S4 曲线草图族 — 平台身份（brepkit 下执行前静态拒绝
     ['curveDegreeElevate', `let part0 = cad.wire([[0,0,0],[1,0,0]])\nlet part1 = cad.curveDegreeElevate(part0, 1)\n`],
     ['curveKnotInsert', `let part0 = cad.wire([[0,0,0],[1,0,0]])\nlet part1 = cad.curveKnotInsert(part0, 0.5, 1)\n`],
     ['curveKnotRemove', `let part0 = cad.wire([[0,0,0],[1,0,0]])\nlet part1 = cad.curveKnotRemove(part0, 0.5, 1e-3)\n`],
-    ['curveIsPeriodic', `let part0 = cad.wire([[0,0,0],[1,0,0]])\nlet part1 = cad.curveIsPeriodic(part0)\n`],
   ]
 
   for (const [op, code] of CALLS) {
-    it(`${op}: requires engine occt (current=brepkit)`, async () => {
+    it(`${op}: kernel common → brepkit 不作为引擎门拒绝`, async () => {
       const result = await exec('brep', code)
-      expect(result.failedAt).toBeDefined()
-      const msg = JSON.stringify(result.failedAt)
-      expect(msg).toMatch(/E_BREP_UNSUPPORTED/)
-      expect(msg).toMatch(new RegExp(`op '${op}' requires engine occt`))
-      expect(msg).toMatch(/current=brepkit/)
+      expect(JSON.stringify(result.failedAt ?? {})).not.toMatch(/E_BREP_UNSUPPORTED/)
     })
   }
+
+  it('curveIsPeriodic: occt-only 普通函数 → brepkit 下报 requires kernel occt', async () => {
+    const result = await exec('brep', 'let part0 = cad.wire([[0,0,0],[1,0,0]])\nlet part1 = cad.curveIsPeriodic(part0)\n')
+    expect(result.failedAt).toBeDefined()
+    const msg = JSON.stringify(result.failedAt)
+    expect(msg).toMatch(/E_BREP_UNSUPPORTED/)
+    expect(msg).toMatch(/op 'curveIsPeriodic' requires kernel occt/)
+    expect(msg).toMatch(/current=brepkit/)
+  })
 })
 
 describe('S4 曲线草图族 — TS 级直连（L1 覆盖门禁 + vertex 入参形态）', () => {

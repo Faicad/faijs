@@ -3,7 +3,7 @@
  *
  * 中立 op：L1 `splitByPlane(shape, point, normal)` 在 occt 与 brepkit 两侧均有
  * 真实现（occt-kernel/occt-primitives.ts / brepkit-kernel/brepkitKernel.ts）⇒
- * 走 `getBrepApi()`（D12），不声明 engines（实现只经 L1 契约面）。
+ * 走 `getBrepApi()`（D12），不声明 kernel（实现只经 L1 契约面）。
  *
  * 产物形态（设计原则 5）：两半不是数组，是具名 `outputs: ['positive','negative']`
  * ——法向正侧 = positive（L1 契约 §3.7 口径，occt 适配器按质心投影分类）。

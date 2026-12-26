@@ -323,9 +323,9 @@ describe('op 层参数校验：跨度与半径的错误码（两引擎一致，�
   }
 })
 
-describe('op 声明：engines 已开到 occt + smlib（不再 occt-only）', () => {
-  it('ellipseEdge / ellipseArc 的 engines', () => {
-    expect(dualOpMetaOf(ellipseEdge)!.engines).toEqual(['occt', 'smlib'])
-    expect(dualOpMetaOf(ellipseArc)!.engines).toEqual(['occt', 'smlib'])
+describe('op 声明：kernel 为 common（occt + smlib 均可用）', () => {
+  it('ellipseEdge / ellipseArc 的 kernel', () => {
+    expect(dualOpMetaOf(ellipseEdge)!.kernel).toBe('common')
+    expect(dualOpMetaOf(ellipseArc)!.kernel).toBe('common')
   })
 })

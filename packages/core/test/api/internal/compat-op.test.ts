@@ -6,7 +6,7 @@
  *      product: identical `DUAL_OP_META` field set (no self-invented fields);
  *   2. dispatch matrix — brep-only compat op routes identically to a
  *      brep-only defineOp `{mesh,brep,auto} × {chain / off-chain / engine}`;
- *   3. engines — the declared engine whitelist reaches dispatchPath (brep mode
+ *   3. kernel — the declared kernel constraint reaches dispatchPath (brep mode
  *      errors, auto errors with E_MESH_UNSUPPORTED when brep-only);
  *   4. outputs — per-field adoption incl. array fields; `DUAL_OP_META.outputs`
  *      visible; bare-lib admission reads only `fn.outputs`;
@@ -23,7 +23,6 @@ import { defineOp, DUAL_OP_META, type DualOpMeta } from '../../../src/define-op'
 import { isShape, hasBrep } from '../../../src/shape'
 import { asPartName } from '../../../src/identity'
 import type { Shape } from '../../../src/shape/types'
-import type { BrepEngineId } from '../../../src/brep/engine/types'
 import type { HostPorts } from '../../../src/cad-runtime/ports'
 import type { ExecutionResult } from '../../../src/cad-runtime/runtime'
 import type { LibNamespace } from '../../../src/runtime-state'
@@ -58,10 +57,10 @@ async function planetaryBody(_params: unknown): Promise<{ ok: true; value: Recor
 }
 
 describe('§ single entry — compat product is a defineOp product', () => {
-  it('DUAL_OP_META field set equals defineOp’s; name/engines/outputs/schema/slotMap pass through', () => {
+  it('DUAL_OP_META field set equals defineOp’s; name/kernel/outputs/schema/slotMap pass through', () => {
     const spec = {
       name: 'mine',
-      engines: ['occt'] as readonly BrepEngineId[],
+      kernel: 'occt' as const,
       outputs: ['front', 'back'],
       schema: { size: 'number' },
       slotMap: { keys: ['size'] },
@@ -74,7 +73,7 @@ describe('§ single entry — compat product is a defineOp product', () => {
     expect(Object.keys(cm).sort()).toEqual(Object.keys(dm).sort())
     expect(cm.kind).toBe('dual-op')
     expect(cm.name).toBe('mine')
-    expect(cm.engines).toEqual(['occt'])
+    expect(cm.kernel).toBe('occt')
     expect(cm.outputs).toEqual(['front', 'back'])
     expect(cm.schema).toEqual({ size: 'number' })
     expect(cm.slotMap).toEqual({ keys: ['size'] })

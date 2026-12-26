@@ -3,11 +3,11 @@
  * solid (E3 placement), engine-neutral.
  *
  * 2026-10-09 split: `sketchOnFace` now owns the *planar* case only and carries
- * **no `engines` declaration** — it is a common op, available on the OCCT BREP
+ * **no `kernel` restriction** — it is a common op, available on the OCCT BREP
  * engine and the brepkit BREP engine. The
  * curved / UV-conform capability (map into the face's `(u,v)` domain + snap to
  * the surface via `fixWireOnFace`, which needs OCCT) moved to
- * `cad.sketchOnSurface` (`engines: ['occt']`).
+ * `cad.sketchOnSurface` (`kernel: 'occt'`).
  *
  * For a planar face the contour is laid on the face's own plane frame via
  * `assembleWireOnFace` (identity `original` scale mode, or `bounds`/`native`
@@ -230,7 +230,7 @@ export function buildSketchOnFaceWith(kernel: BrepEngineApi, params: SketchOnFac
 
 /**
  * `cad.sketchOnFace`: place 2D contours on a **planar** face of a solid and
- * construct a Shape. Engine-neutral (no `engines` declaration): works on the
+ * construct a Shape. Engine-neutral (no `kernel` restriction): works on the
  * OCCT BREP engine and the brepkit BREP engine.
  *
  * **产物与消费**：缺省产物是 `face`，`as:'wire'` 是 `wire`；`on` 实体是只读宿主，**不被消费**

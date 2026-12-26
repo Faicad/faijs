@@ -13,7 +13,7 @@
  *    brepkit 走 `sweep(face, NURBS path)` / `loft(faces)` —— brepkit 链上必须**真出
  *    实体**（正面几何用例），不再是引擎门拒绝；
  * 6. brep_mock 下不被引擎判定拦截（D11-3 豁免）；
- * 7. roof 是平台 op（`engines:['occt']`；2026-10-08 前靠 `capabilities` 门控，判决不变）
+ * 7. roof 是平台 op（`kernel: 'occt'`；2026-10-08 前靠 `capabilities` 门控，判决不变）
  *    —— brep_mock 下受 D11-3 豁免，仍不被引擎门拦截。
  *
  * S3 增补（方案 §3.4.3）：sweepFull 完整控制面（law / orientation / transition /
@@ -31,9 +31,9 @@
  * 故用 `cad.cylinder`（brepkit 实现面可用）而非 wire。
  *
  * GOTCHA-3（Phase 4 实测，报错文案）：defineOp 声明了 `name` 时引擎门文案是
- * `E_BREP_UNSUPPORTED: op '<name>' requires engine occt (current=<engine>)`；
- * 未声明 name 的 op（如 helix/wire）文案退化为 `op requires engine occt`。
- * 断言用 `/op '<name>' requires engine occt/`，不要写 `/op requires engine occt/`。
+ * `E_BREP_UNSUPPORTED: op '<name>' requires kernel occt (current=<engine>)`；
+ * 未声明 name 的 op（如 helix/wire）文案退化为 `op requires kernel occt`。
+ * 断言用 `/op '<name>' requires kernel occt/`，不要写 `/op requires kernel occt/`。
  *
  * GOTCHA-4（Phase 4 实测 → G5 已过时，断言同步收紧）：occt-wasm 3.x 缺
  * `sweepAdvanced` ⇒ 旧 `sweep` 会丢弃 transitionMode 并 `console.warn`。
@@ -54,6 +54,7 @@ import type { Shape } from '../../src/shape/types'
 import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepkit'
+import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
 import { registerBrepMockEngine } from '../../src/brep/engine/adapters/brep-mock'
 import { faceDetails } from '../../src/api/measure-query'
 import { getBrepApi } from '../../src/brep/handle-bridge'
@@ -94,10 +95,16 @@ async function useOcct(): Promise<void> {
   await registerOcctBrepEngine()
 }
 
-/** 只注册 brepkit（非目标引擎，用于 D11-4 门控用例）。 */
+/** 只注册 brepkit。 */
 async function useBrepkit(): Promise<void> {
   __resetEngineRegistriesForTests()
   await registerBrepkitBrepEngine()
+}
+
+/** 只注册 smlib（kernel occt 门控用例）。 */
+async function useSmlib(): Promise<void> {
+  __resetEngineRegistriesForTests()
+  await registerSmlibBrepEngine()
 }
 
 /** 只注册 brep_mock（D11-3 豁免用例）。 */
@@ -205,7 +212,7 @@ describe('sweep — 截面沿脊柱扫掠（基础 op：两内核都支持）', 
     await useBrepMock()
     const result = await exec('brep', NEUTRAL_INPUTS + 'let part2 = cad.sweep(part0, part1)\n')
     // 豁免语义 = 报错形态必不是"引擎不匹配"（与平台 op 用例对照）。
-    expect(JSON.stringify(result.failedAt ?? {})).not.toMatch(/requires engine occt/)
+    expect(JSON.stringify(result.failedAt ?? {})).not.toMatch(/requires kernel occt/)
   })
 })
 
@@ -307,7 +314,7 @@ describe('loft — 多截面蒙皮（基础 op：两内核都支持）', () => {
   it('brep_mock 引擎：不被引擎判定拦截（D11-3 豁免）', async () => {
     await useBrepMock()
     const result = await exec('brep', NEUTRAL_INPUTS + 'let part2 = cad.loft([part0, part1])\n')
-    expect(JSON.stringify(result.failedAt ?? {})).not.toMatch(/requires engine occt/)
+    expect(JSON.stringify(result.failedAt ?? {})).not.toMatch(/requires kernel occt/)
   })
 })
 
@@ -335,8 +342,8 @@ describe('complexExtrude / twistExtrude — 脚本面可达（平台 op engines:
     expect(bbox.zmax).toBeLessThanOrEqual(25.1)
   })
 
-  it('brepkit 引擎：complexExtrude 执行前报 E_BREP_UNSUPPORTED（D11-4）', async () => {
-    await useBrepkit()
+  it('smlib 引擎：complexExtrude 执行前报 E_BREP_UNSUPPORTED（kernel occt）', async () => {
+    await useSmlib()
     const result = await exec(
       'brep',
       NEUTRAL_INPUTS + 'let part2 = cad.complexExtrude(part0, [0,0,0], [0,0,25])\n',
@@ -345,11 +352,11 @@ describe('complexExtrude / twistExtrude — 脚本面可达（平台 op engines:
     expect(result.failedAt!.callee).toBe('complexExtrude')
     const msg = JSON.stringify(result.failedAt)
     expect(msg).toMatch(/E_BREP_UNSUPPORTED/)
-    expect(msg).toMatch(/op 'complexExtrude' requires engine occt/)
+    expect(msg).toMatch(/op 'complexExtrude' requires kernel occt/)
   })
 
-  it('brepkit 引擎：twistExtrude 执行前报 E_BREP_UNSUPPORTED（D11-4）', async () => {
-    await useBrepkit()
+  it('smlib 引擎：twistExtrude 执行前报 E_BREP_UNSUPPORTED（kernel occt）', async () => {
+    await useSmlib()
     const result = await exec(
       'brep',
       NEUTRAL_INPUTS + 'let part2 = cad.twistExtrude(part0, DEGREE(90), [0,0,0], [0,0,25])\n',
@@ -358,7 +365,7 @@ describe('complexExtrude / twistExtrude — 脚本面可达（平台 op engines:
     expect(result.failedAt!.callee).toBe('twistExtrude')
     const msg = JSON.stringify(result.failedAt)
     expect(msg).toMatch(/E_BREP_UNSUPPORTED/)
-    expect(msg).toMatch(/op 'twistExtrude' requires engine occt/)
+    expect(msg).toMatch(/op 'twistExtrude' requires kernel occt/)
   })
 })
 
@@ -377,7 +384,7 @@ describe('roof — 平台 op（engines:["occt"]）', () => {
     await useBrepMock()
     const result = await exec('brep', 'let part0 = cad.cylinder(4, 20)\nlet part1 = cad.roof(part0)\n')
     const msg = JSON.stringify(result.failedAt ?? {})
-    expect(msg).not.toMatch(/requires engine occt/)
+    expect(msg).not.toMatch(/requires kernel occt/)
     // 能力声明轴已删除 ⇒ 不可能再出现能力门文案（反面证据）。
     expect(msg).not.toMatch(/lacks capability/)
   })
@@ -493,8 +500,8 @@ describe('sweep（S3）— 扩 sweepFull 完整控制面', () => {
     expect(JSON.stringify(bad.failedAt)).toMatch(/E_SWEEP_TRANSITION_UNSUPPORTED/)
   })
 
-  it('brepkit 引擎：sweepRaw（occt 平台 op）→ 执行前报 E_BREP_UNSUPPORTED（D11-4）', async () => {
-    await useBrepkit()
+  it('smlib 引擎：sweepRaw（kernel occt）→ 执行前报 E_BREP_UNSUPPORTED', async () => {
+    await useSmlib()
     const result = await exec(
       'brep',
       NEUTRAL_INPUTS + "let part2 = cad.sweepRaw(part0, part1, { law: 'linear', lawLength: 10 })\n",
@@ -503,8 +510,8 @@ describe('sweep（S3）— 扩 sweepFull 完整控制面', () => {
     expect(result.failedAt!.callee).toBe('sweepRaw')
     const msg = JSON.stringify(result.failedAt)
     expect(msg).toMatch(/E_BREP_UNSUPPORTED/)
-    expect(msg).toMatch(/op 'sweepRaw' requires engine occt/)
-    expect(msg).toMatch(/current=brepkit/)
+    expect(msg).toMatch(/op 'sweepRaw' requires kernel occt/)
+    expect(msg).toMatch(/current=smlib/)
   })
 })
 

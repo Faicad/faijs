@@ -1,10 +1,10 @@
 /**
- * api offset2d — 2D 轮廓偏置（手写平台 op engines:['occt']）
+ * api offset2d — 2D 轮廓偏置（手写平台 op kernel: 'occt'）
  *
  * @platform occt — 实现直调 occt 原生 `offsetWire2D`（occt-wasm 有，L1 契约
  * `brep/engine/primitives.ts` 无对应成员——brepkit 侧只有裸 wasm 的
  * `offsetWire2DWithJoin`，未接进 adapter）⇒ 平台 op：defineOp 声明
- * `engines: ['occt']`（D11）。
+ * `kernel: 'occt'`（D11）。
  *
  * 与 `offset`（3D 全表面偏置）的分工（方案 §4.5 去重表）：
  * - `offset`   = **3D 实体**的面偏置（`BRepOffsetAPI_MakeThickSolid`），产实体；
@@ -100,6 +100,6 @@ export const offset2d = defineOp({
   brep(profile: Shape, delta: number, options?: Offset2DOptions) {
     return offset2dBrep(profile, delta, options)
   },
-  engines: ['occt'],
+  kernel: 'occt',
   naming: { kind: 'unmodeled', reason: '1D offset contour has no face role vocabulary' } as Provenance,
 })

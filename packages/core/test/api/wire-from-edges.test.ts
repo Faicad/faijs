@@ -12,7 +12,7 @@
  * 4. 下游 sweep 消费：wireFromEdges 产物作 spine，扫掠体 volume>0
  *    （1D 产物可消费契约，§2.1 ②）。
  *
- * 输入来源：`cad.edge`（平台 op engines:['occt']，本测试全程 occt）与
+ * 输入来源：`cad.edge`（平台 op kernel: 'occt'，本测试全程 occt）与
  * `cad.circleArc`（同）。
  *
  * Run: npx vitest run test/api/wire-from-edges.test.ts

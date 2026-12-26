@@ -3,7 +3,7 @@
  *
  * 平台分层（narrowing plan Phase 5，D11）：**平台 op（occt）**——BREP 路径的
  * 螺纹经 `threadBrep`（brep-operations/threadFns.ts）走 occt-only `loft`（D3）→
- * `engines: ['occt']`。mesh 路径（cad.screw）在 auto 模式下正常降级。
+ * `kernel: 'occt'`。mesh 路径（cad.screw）在 auto 模式下正常降级。
  *
  * 实现在唯一 BREP 链上运行，产物经 fromBrep() 构造器创建。
  */
@@ -239,8 +239,8 @@ export const screw = defineOp({
     assertScrewParams(params)
     return screwBrep(normalizeSpecParams(params))
   },
-  // 平台 op（D11）：螺纹 loft 是 occt-only（threadFns.ts，D3）→ engines 声明。
-  engines: ['occt'],
+  // 平台 op（D11）：螺纹 loft 是 occt-only（threadFns.ts，D3）→ kernel 声明。
+  kernel: 'occt',
   naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [{ kind: 'semantic', name: 'top' }, { kind: 'semantic', name: 'bottom' }, { kind: 'semantic', name: 'lateral' }] } } as Provenance,
 
   paramDims: { specIdx: 'plain', length: 'length', pitchCustom: 'length', nRad: 'plain' },

@@ -1,7 +1,7 @@
 /**
  * api chamfer — chamfer 倒角库函数（BREP-only，directEdit 族）
  *
- * 平台分层（2026-09-26 B 批降级）：**中立 op**（不再声明 `engines:['occt']`）。
+ * 平台分层（2026-09-26 B 批降级）：**中立 op**（不声明 `kernel: 'occt'`）。
  * equal 分支按引擎事实**静态定轨**（与 intersect 同构，读 `hasNativeHistory`——
  * 引擎身份是唯一判据，没有能力集可读）：
  *   - occt（原生有 `chamferWithHistory`）→ `chamferWithRoleTable`（→ face-evolution.ts 的
@@ -793,7 +793,7 @@ export const chamfer = defineOp({
   // 错误文案里的 op 名（`needsSolid` 取它，缺省会显示 `<anon>`）。
   name: 'chamfer',
   partial: true,
-  // 中立 op（2026-09-26 B 批）：不再声明 engines——equal 路径按引擎事实静态分派
+  // 中立 op（2026-09-26 B 批）：不声明 kernel——equal 路径按引擎事实静态分派
   // （occt→chamferWithHistory 历史路径；brepkit→裸 kernel.chamfer 无演化降级）。
   brep(input: Shape, params: Record<string, unknown>) {
     assertChamferParams(params)

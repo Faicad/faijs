@@ -1,12 +1,12 @@
 /**
  * @vitest-environment node
  *
- * cad.halfSpace — 无限半空间实体（无界布尔工具），S3 平台 op（engines:['occt']）
+ * cad.halfSpace — 无限半空间实体（无界布尔工具），S3 平台 op（kernel: 'occt'）
  *
  * 覆盖：
  * 1. occt 引擎：可达；产物**无界**（brep 句柄有效、面载荷为空——该几何的真值，非失败）；
  * 2. 真实用途：作 `cad.cut` 的无界工具，把 10³ box 切出 z ∈ [0,5] → 体积 500；
- * 3. 平台身份：brepkit 下执行前报 E_BREP_UNSUPPORTED（D11-4）；
+ * 3. 平台身份：smlib 下执行前报 E_BREP_UNSUPPORTED（D11-4）；
  * 4. brep_mock 下不被引擎判定拦截（D11-3 豁免）；
  * 5. 入参校验：origin/normal 非 [x,y,z] 有限数、normal 为零向量；
  * 6. normal 非单位向量可达（原语不要求单位化）；
@@ -28,7 +28,7 @@ import type { Shape } from '../../src/shape/types'
 import { getActiveBrepEngine } from '../../src/brep/engine/registry'
 import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
-import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepkit'
+import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
 import { registerBrepMockEngine } from '../../src/brep/engine/adapters/brep-mock'
 import { getBrepApi } from '../../src/brep/handle-bridge'
 import {} from '../../src/brep/engine/registry'
@@ -119,22 +119,22 @@ describe('cad.halfSpace — 无限半空间实体（平台 op engines:["occt"]�
     expect(Math.abs(getBrepApi().getVolume(brepOf(s) as never))).toBeCloseTo(500, 3)
   })
 
-  it('brepkit 引擎：非目标引擎执行前报 E_BREP_UNSUPPORTED（D11-4）', async () => {
+  it('smlib 引擎：非目标引擎执行前报 E_BREP_UNSUPPORTED（D11-4）', async () => {
     __resetEngineRegistriesForTests()
-    await registerBrepkitBrepEngine()
+    await registerSmlibBrepEngine()
     const result = await exec('brep', `${BOX}${HALF}`)
     expect(result.failedAt).toBeDefined()
     const msg = JSON.stringify(result.failedAt)
     expect(msg).toMatch(/E_BREP_UNSUPPORTED/)
-    expect(msg).toMatch(/op 'halfSpace' requires engine occt/)
-    expect(msg).toMatch(/current=brepkit/)
+    expect(msg).toMatch(/op 'halfSpace' requires kernel occt/)
+    expect(msg).toMatch(/current=smlib/)
   })
 
   it('brep_mock 引擎：不被平台身份判定拦截（D11-3 豁免）', async () => {
     __resetEngineRegistriesForTests()
     await registerBrepMockEngine()
     const result = await exec('brep', `${BOX}${HALF}`)
-    expect(JSON.stringify(result.failedAt ?? {})).not.toMatch(/requires engine occt/)
+    expect(JSON.stringify(result.failedAt ?? {})).not.toMatch(/requires kernel occt/)
   })
 
   it('origin 非 [x,y,z] 有限数 → E_HALF_SPACE_BAD_ORIGIN', async () => {

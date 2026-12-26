@@ -57,7 +57,7 @@ export type {
 // `lib-meta.json` / 读 `describeLib` / `libsUnder` 时要能命名这些形状。运行期函数
 // （assertLibDecl 等）只在 @faicad/faijs 主入口导出，浏览器包不带。
 export type {
-  LibRole, LibDecl, LibMeta,
+  LibRole, LibDecl, LibMeta, LibKernel,
   LibFunctionView, LibDescription, LibCallableView, LibRejectedView, LibsUnderEngine,
 } from './cad-runtime/lib-decl'
 export { BrowserEventSink } from './browser-host/browser-event-sink'

@@ -1,10 +1,10 @@
 /**
- * api solid-offset — 实体与偏置族（S4 剩余：draftPrism，平台 op engines:['occt']）
+ * api solid-offset — 实体与偏置族（S4 剩余：draftPrism，平台 op kernel: 'occt'）
  *
  * @platform occt — 本目录 import occt-kernel：`draftPrism`（拔模棱柱）直调 occt 原生
  * （occt-wasm 原生有）。该原生方法**不在** L1 契约 `BrepEngineApi` 里（L1 只有
  * `offset` / `sweepPipeShell` 等，见 brep/engine/primitives.ts）⇒ 平台 op：
- * defineOp 声明 `engines: ['occt']`（D11）。
+ * defineOp 声明 `kernel: 'occt'`（D11）。
  *
  * 方案落点：docs/plans/2026-10-07-occt-wasm-op-enablement-plan.md §3.4.4
  * （该族 5 项中 `offsetWire2d` / `buildSolidFromFaces` / `halfSpace` 已由 S3 落地）。
@@ -100,7 +100,7 @@ export const draftPrism = defineOp({
   brep(base: Shape, direction: Vec3, angleRad: number) {
     return draftPrismBrep(base, direction, angleRad)
   },
-  engines: ['occt'],
+  kernel: 'occt',
   naming: {
     kind: 'unmodeled',
     reason: 'tapered prism face vocabulary not defined',

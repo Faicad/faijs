@@ -91,7 +91,7 @@ export const intersect = defineOp({
 注意这里**缺席**的东西：实现里没有 `keepHidden(...)`。布尔把操作数合并，因此消费它们（§2.5）——在那里声明保留，正是这个例子要防的 bug。
 
 - **`brep`**：唯一的实现槽。`defineOp` 为 BREP 链（`cad`）声明 op；缺 `brep` 函数在构建期就抛错。网格运算不经 `defineOp` 声明——它们在独立的 `cad_mesh` 命名空间（`@faicad/faijs-mesh`）。
-- **`kernel`**（上例没有它——`intersect` 属 `'common'`）：每个 op 必填的引擎范围声明。`'common'` 表示实现同时支持 `occt` 与 `smlib`；`'occt'` / `'smlib'` 表示引擎独占（实现使用 `occt.<method>` / `smlib.<method>` 或平台模块）。仅**部分支持**时加 `partial: true`：静态预检报 `partial`，实际执行决定（不报错即算支持）。`engines` 仅作为已废弃的旧别名保留；新 op 写 `kernel`（+ 可选 `partial`）。
+- **`kernel`**（上例没有它——`intersect` 属 `'common'`）：每个 op 必填的引擎范围声明。`'common'` 表示实现同时支持 `occt` 与 `smlib`；`'occt'` / `'smlib'` 表示引擎独占（实现使用 `occt.<method>` / `smlib.<method>` 或平台模块）。仅**部分支持**时加 `partial: true`：静态预检报 `partial`，实际执行决定（不报错即算支持）。旧的 `engines` 字段已彻底删除：仍传入它会在构造期直接报迁移错误；请声明 `kernel`（+ 可选 `partial`）。
 - **`outputs`**：命名多产物字段（唯一被识别的多产物契约名；数组字段逐元素收养）。
 - **`schema` / `slotMap`**：L3 元数据——UI 面板的参数类型，以及 brepjs 风格调用所需的位置 → 对象装箱表。
 
@@ -215,11 +215,11 @@ export const buildThread = defineOp({
 })
 ```
 
-op 在 `defineOp` 中声明内核；裸函数也可在函数对象上携带同一标注。`kernel` 对所有 op 都应显式声明：缺省补 `'common'` 仅为兼容存量，不再代表「中立 = 全引擎」承诺。有效内核为 `kernel: 'common' | 'occt' | 'smlib'`，部分支持加 `partial: true`（执行不报错即算支持）。`engines` / `brepkit` 仅保留为已废弃的兼容面。
+op 在 `defineOp` 中声明内核；裸函数也可在函数对象上携带同一标注。`kernel` 对所有 op 都应显式声明：缺省补 `'common'` 仅为兼容存量，不再代表「中立 = 全引擎」承诺。有效内核为 `kernel: 'common' | 'occt' | 'smlib'`，部分支持加 `partial: true`（执行不报错即算支持）。旧的 `engines` 字段会被拒绝；`brepkit` 仅作为已废弃引擎 id 保留，并沿用 `kernel: 'occt'` 的 legacy 兼容例外。
 
 声明前有两点要知道：
 
-- 有效引擎是在**接纳**时解析的，而接纳只存在于**提升**通路上，且库级 `platform` 只注入给裸函数。所以无法兑现的声明一律在装配期被拒，绝不静默丢掉：库以 `autoLift: false` 被接纳，而声明了旧 `engines` 或库级 `platform` 非空；或者库级 `platform` 非空、库里又导出了未带自身 `kernel` 声明的 `defineOp` op。请在库的 `package.json` 里写 `"faijs": { "autoLift": true }`（或以 `autoLift: true` 注册），让声明有落脚处。
+- 有效引擎是在**接纳**时解析的，而接纳只存在于**提升**通路上，且库级 `platform` 只注入给裸函数。所以无法兑现的声明一律在装配期被拒，绝不静默丢掉：任何裸函数携带已删除的 `engines` 字段都会被拒、库以 `autoLift: false` 被接纳却声明了 `fn.kernel` 或库级 `platform` 非空、或者库级 `platform` 非空且库里导出了未带自身 `kernel` 声明的 `defineOp` op。请在库的 `package.json` 里写 `"faijs": { "autoLift": true }`（或以 `autoLift: true` 注册），让声明有落脚处。
 - 一条声明覆盖整个函数。平台依赖按参数分叉时，要么取保守值（整个函数算平台函数），要么把它拆成两个函数——没有按调用点声明的余地。
 
 #### Host 侧的查询面
@@ -431,7 +431,7 @@ export const myOp = defineOp({
 2. **`partial: true` 标记部分支持**——不写条件 DSL：静态预检报 `partial`，实际执行决定（不报错即支持）。
 3. **引擎命名空间不放通用 cad 能力**——`occt.<method>` / `smlib.<method>` 只放引擎独占 API；通用能力归 `cad`（滥用报 `E_USE_CAD_OP`）。
 4. **引擎不匹配在执行/预检期失败**——同一脚本混用两个命名空间，或在不受支持的引擎下调用 op，会在触碰内核前失败（`E_ENGINE_MISMATCH` / `BrepUnsupportedError`）。`brep_mock` 豁免（测试替身）。
-5. **库的 `defineOp` op 同样受约束**——在 `defineOp` 写 `kernel`；`engines` 仅保留为已废弃的兼容别名。`brepkit` 为兼容保留但已标注 deprecated。
+5. **库的 `defineOp` op 同样受约束**——在 `defineOp` 写 `kernel`；旧的 `engines` 字段会在构造期被拒绝。`brepkit` 仅按已废弃的 `kernel: 'occt'` 兼容例外保留。
 
 ### 4.5 不在语句位置上的库调用
 

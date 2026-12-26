@@ -93,7 +93,7 @@ describe('smlib 引擎（第三 BREP 引擎，P1 内核桥验收）', () => {
   })
 
   it('extrude：面实体沿 +Z 拉伸成体（P2 造型 op 级放行；engines 声明须含 smlib）', async () => {
-    // 回归：cad.extrude 曾是 engines:['occt'] 声明，smlib 下走 D11 判定被挡
+    // 回归：cad.extrude 曾是 kernel: 'occt' 声明，smlib 下走 D11 判定被挡
     // （E_MESH_UNSUPPORTED）。smlibKernel.extrude（CreateLinearSweepEx）已实现且
     // P2 kernel 级测试通过——op 声明漏加 smlib 是接线遗漏，本用例钉住修复。
     const SCRIPT_EXTRUDE = `let part0 = cad.profile({ contours: [{ segments: [
@@ -239,7 +239,7 @@ w0.keep()
 
   it('sweep：smlib 沿平面路径扫掠可用，与 occt 同体积（400）', async () => {
     // 2026-10-31 前这里是「必须 E_BREP_UNSUPPORTED」的反向用例：smlib 适配器
-    // `unsupported('sweep')` + op 声明 engines:['occt']。内核其实一直有
+    // `unsupported('sweep')` + op 声明 kernel: 'occt'。内核其实一直有
     // SmApiCreateSweepAlongPlanarPath，只是没在 facade 导出；补导出 + 重编两套 wasm
     // 后三引擎同实现，用例改为正向（4×4 截面沿 +Z 扫 25 → 400）。
     // （2026-12-11 控制流收窄：模型语言已无 throw——体积改为 TS 侧经

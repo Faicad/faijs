@@ -659,7 +659,7 @@ export async function createOcctPrimitives(): Promise<OcctBrepEngineApi> {
     // 螺旋线：右手走原生 makeHelixWire（保持既有几何路径不变）；左手走带手性入口
     // makeHelixWireHanded(..., true) —— occt-wasm d.ts 明示后者才是 "Prefer this for
     // new code" 的入口。两侧都在本契约实现层直调，故 cad.helix 无需 import 平台模块、
-    // 也不必声明 engines:['occt']（右手在 brepkit 上同样可用）。
+    // 也不必声明 kernel:'occt'（右手在 brepkit 上同样可用）。
     makeHelixWire: (origin, axis, pitch, height, radius, leftHanded) =>
       leftHanded
         ? asHandle(k.makeHelixWireHanded(origin, axis, pitch, height, radius, true))

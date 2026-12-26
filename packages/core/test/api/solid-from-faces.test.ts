@@ -1,11 +1,11 @@
 /**
  * @vitest-environment node
  *
- * cad.solidFromFaces — 面集一次成型为实体，S3 平台 op（engines:['occt']）
+ * cad.solidFromFaces — 面集一次成型为实体，S3 平台 op（kernel: 'occt'）
  *
  * 覆盖：
  * 1. occt 引擎：6 张立方体面 → 实体（volume==1000，bbox [0,10]³）；
- * 2. 平台身份：brepkit 下执行前报 E_BREP_UNSUPPORTED（D11-4）；
+ * 2. 平台身份：smlib 下执行前报 E_BREP_UNSUPPORTED（D11-4）；
  * 3. brep_mock 下不被引擎判定拦截（D11-3 豁免）；
  * 4. 入参校验：空面表 / 非法 tolerance；
  * 5. TS 级直连（L1 覆盖门禁，面集来自 L1 getSubShapes）+ STEP 往返（方案 §9.3）。
@@ -27,7 +27,7 @@ import type { Shape } from '../../src/shape/types'
 import { getActiveBrepEngine } from '../../src/brep/engine/registry'
 import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
-import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepkit'
+import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
 import { registerBrepMockEngine } from '../../src/brep/engine/adapters/brep-mock'
 import { getBrepApi } from '../../src/brep/handle-bridge'
 import {} from '../../src/brep/engine/registry'
@@ -144,22 +144,22 @@ describe('cad.solidFromFaces — 面集一次成型（平台 op engines:["occt"]
     expect(Math.abs(volumeOf(s))).toBeCloseTo(1000, 6)
   })
 
-  it('brepkit 引擎：非目标引擎执行前报 E_BREP_UNSUPPORTED（D11-4）', async () => {
+  it('smlib 引擎：非目标引擎执行前报 E_BREP_UNSUPPORTED（D11-4）', async () => {
     __resetEngineRegistriesForTests()
-    await registerBrepkitBrepEngine()
+    await registerSmlibBrepEngine()
     const result = await exec('brep', SOLID_CODE)
     expect(result.failedAt).toBeDefined()
     const msg = JSON.stringify(result.failedAt)
     expect(msg).toMatch(/E_BREP_UNSUPPORTED/)
-    expect(msg).toMatch(/op 'solidFromFaces' requires engine occt/)
-    expect(msg).toMatch(/current=brepkit/)
+    expect(msg).toMatch(/op 'solidFromFaces' requires kernel occt/)
+    expect(msg).toMatch(/current=smlib/)
   })
 
   it('brep_mock 引擎：不被平台身份判定拦截（D11-3 豁免）', async () => {
     __resetEngineRegistriesForTests()
     await registerBrepMockEngine()
     const result = await exec('brep', SOLID_CODE)
-    expect(JSON.stringify(result.failedAt ?? {})).not.toMatch(/requires engine occt/)
+    expect(JSON.stringify(result.failedAt ?? {})).not.toMatch(/requires kernel occt/)
   })
 
   it('空面表 → E_SOLID_FROM_FACES_NO_FACES（执行前）', async () => {

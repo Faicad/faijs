@@ -75,27 +75,65 @@ describe('defineOp: construction-time validation (②)', () => {
 
 // ── engine identity gate (D11), moved from dispatchPath into the wrapper ──
 
-describe('defineOp: engine identity gate (D11)', () => {
-  it('whitelisted engine runs the implementation', async () => {
+describe('defineOp: kernel identity gate (D11)', () => {
+  it('kernel occt runs on occt', async () => {
     configureBackends(makeBackends('occt'))
     const impl = vi.fn(() => wrapped(1))
-    const op = defineOp({ brep: impl, engines: ['occt'], naming: TEST_NAMING })
+    const op = defineOp({ brep: impl, kernel: 'occt', naming: TEST_NAMING })
     await expect(op()).resolves.toBeTruthy()
     expect(impl).toHaveBeenCalledTimes(1)
   })
 
-  it('non-whitelisted engine fails before the implementation runs', async () => {
-    configureBackends(makeBackends('brepkit'))
+  it('kernel occt rejects smlib before the implementation runs', async () => {
+    configureBackends(makeBackends('smlib'))
     const impl = vi.fn(() => 1 as unknown as BrepHandle)
-    const op = defineOp({ brep: impl, engines: ['occt'], naming: TEST_NAMING })
-    await expect(op()).rejects.toThrow(/E_BREP_UNSUPPORTED/)
+    const op = defineOp({ brep: impl, kernel: 'occt', naming: TEST_NAMING })
+    await expect(op()).rejects.toThrow(/requires kernel occt/)
     expect(impl).not.toHaveBeenCalled()
   })
 
-  it('no engine declared means the gate does not participate', async () => {
+  it('kernel occt keeps legacy brepkit compatibility', async () => {
+    configureBackends(makeBackends('brepkit'))
+    const op = defineOp({ brep: () => wrapped(3), kernel: 'occt', naming: TEST_NAMING })
+    await expect(op()).resolves.toBeTruthy()
+  })
+
+  it('kernel smlib runs on smlib and rejects occt', async () => {
+    configureBackends(makeBackends('smlib'))
+    const okOp = defineOp({ brep: () => wrapped(4), kernel: 'smlib', naming: TEST_NAMING })
+    await expect(okOp()).resolves.toBeTruthy()
+    configureBackends(makeBackends('occt'))
+    const impl = vi.fn(() => 1 as unknown as BrepHandle)
+    const rejected = defineOp({ brep: impl, kernel: 'smlib', naming: TEST_NAMING })
+    await expect(rejected()).rejects.toThrow(/requires kernel smlib/)
+    expect(impl).not.toHaveBeenCalled()
+  })
+
+  it('kernel common runs on both occt and smlib', async () => {
+    for (const engine of ['occt', 'smlib']) {
+      configureBackends(makeBackends(engine))
+      const op = defineOp({ brep: () => wrapped(5), kernel: 'common', naming: TEST_NAMING })
+      await expect(op()).resolves.toBeTruthy()
+    }
+  })
+
+  it('brep_mock is exempt from the kernel gate', async () => {
+    configureBackends(makeBackends('brep_mock'))
+    const op = defineOp({ brep: () => wrapped(6), kernel: 'smlib', naming: TEST_NAMING })
+    await expect(op()).resolves.toBeTruthy()
+  })
+
+  it('no kernel declared means the gate does not participate', async () => {
     configureBackends(makeBackends('brepkit'))
     const op = defineOp({ brep: () => wrapped(3), naming: TEST_NAMING })
     await expect(op()).resolves.toBeTruthy()
+  })
+
+  it('rejects the removed engines declaration with a migration hint', () => {
+    const impl = () => 1 as unknown as BrepHandle
+    expect(() =>
+      defineOp({ brep: impl, engines: ['occt'], naming: TEST_NAMING } as never),
+    ).toThrow(/'engines' declaration was removed.*kernel/)
   })
 })
 
@@ -203,6 +241,22 @@ describe('assertLibConforms: strict assembly validation (③)', () => {
       [DUAL_OP_META]: { kind: 'dual-op', brep: () => 1, schema: { size: 42 } },
     })
     expect(() => assertLibConforms({ badSchema, contractVersion: CONTRACT_VERSION })).toThrow(/schema/)
+  })
+
+  it('removed engines metadata on a dual-op is rejected with migration hint', () => {
+    const legacy = Object.assign(() => cubeMesh(10), {
+      [DUAL_OP_META]: { kind: 'dual-op', brep: () => 1, engines: ['occt'] },
+    })
+    expect(() => assertLibConforms({ legacy, contractVersion: CONTRACT_VERSION })).toThrow(
+      /removed 'engines' field.*kernel/,
+    )
+  })
+
+  it('invalid kernel declarations throw at assemble time', () => {
+    const badKernel = Object.assign(() => cubeMesh(10), {
+      [DUAL_OP_META]: { kind: 'dual-op', brep: () => 1, kernel: 'brepkit' },
+    })
+    expect(() => assertLibConforms({ badKernel, contractVersion: CONTRACT_VERSION })).toThrow(/invalid kernel/)
   })
 
   it('plain libraries (no dual-ops) are untouched, even without contractVersion', () => {

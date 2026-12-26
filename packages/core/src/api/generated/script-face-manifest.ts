@@ -10,8 +10,8 @@ export interface ScriptFaceOp {
   name: string
   /** 所属分片模块（生成文件名）。 */
   module: string
-  /** Phase 5（D11）：平台 op 的平台身份（中立 op 缺省）。 */
-  engines?: readonly string[]
+  /** Phase 5（D11）：内核范围声明（`common` / `occt` / `smlib`；未写时由 cad kernel map 回填）。 */
+  kernel?: 'common' | 'occt' | 'smlib'
   /** P26 (unit-system D8)：参数量纲声明（参数名 → DimName）。 */
   paramDims?: Record<string, string>
   /** P26 (unit-system D8)：返回值量纲。 */
@@ -21,7 +21,7 @@ export interface ScriptFaceOp {
 /** Cad script-face op manifest (B1: single source for cad namespace, check() symbol table). */
 export const SCRIPT_FACE_OPS: readonly ScriptFaceOp[] = [
   { name: 'torus', module: 'topology' },
-  { name: 'inspectMassProps', module: 'measurement', engines: ["occt"] },
+  { name: 'inspectMassProps', module: 'measurement', kernel: "occt" },
   { name: 'area', module: 'measurement' },
   { name: 'length', module: 'measurement' },
   { name: 'volume', module: 'measurement' },
@@ -35,18 +35,18 @@ export const SCRIPT_FACE_OPS: readonly ScriptFaceOp[] = [
   { name: 'viewCamera', module: 'view' },
   { name: 'projectView', module: 'view' },
   { name: 'projectSheet', module: 'view' },
-  { name: 'complexExtrude', module: 'operations', engines: ["occt"] },
-  { name: 'twistExtrude', module: 'operations', engines: ["occt"], paramDims: {"angleRad":"angle"} },
-  { name: 'linearPattern', module: 'operations', engines: ["occt","smlib"] },
-  { name: 'circularPattern', module: 'operations', engines: ["occt","smlib"], paramDims: {"angleStep":"angle"} },
-  { name: 'gridPattern', module: 'operations', engines: ["occt","smlib"] },
-  { name: 'roof', module: 'operations', engines: ["occt"] },
+  { name: 'complexExtrude', module: 'operations', kernel: "occt" },
+  { name: 'twistExtrude', module: 'operations', kernel: "occt", paramDims: {"angleRad":"angle"} },
+  { name: 'linearPattern', module: 'operations', kernel: "common" },
+  { name: 'circularPattern', module: 'operations', kernel: "common", paramDims: {"angleStep":"angle"} },
+  { name: 'gridPattern', module: 'operations', kernel: "common" },
+  { name: 'roof', module: 'operations', kernel: "occt" },
   { name: 'drill', module: 'operations' },
   { name: 'pocket', module: 'operations' },
   { name: 'boss', module: 'operations' },
   { name: 'mirrorJoin', module: 'operations' },
-  { name: 'rectangularPattern', module: 'operations', engines: ["occt","smlib"] },
-  { name: 'thread', module: 'operations', engines: ["occt"] },
+  { name: 'rectangularPattern', module: 'operations', kernel: "common" },
+  { name: 'thread', module: 'operations', kernel: "occt" },
   { name: 'convexHull', module: 'operations' },
   { name: 'makeBaseBox', module: 'sketching' },
   { name: 'ellipsoid', module: 'topology' },
@@ -54,16 +54,16 @@ export const SCRIPT_FACE_OPS: readonly ScriptFaceOp[] = [
   { name: 'mirror', module: 'topology' },
   { name: 'clone', module: 'topology' },
   { name: 'applyMatrix', module: 'topology' },
-  { name: 'locate', module: 'topology', engines: ["occt"] },
-  { name: 'childShapes', module: 'topology', engines: ["occt"] },
-  { name: 'split', module: 'topology', engines: ["occt"] },
-  { name: 'offset', module: 'topology', engines: ["occt"] },
-  { name: 'heal', module: 'topology', engines: ["occt"] },
-  { name: 'simplify', module: 'topology', engines: ["occt"] },
+  { name: 'locate', module: 'topology', kernel: "occt" },
+  { name: 'childShapes', module: 'topology', kernel: "occt" },
+  { name: 'split', module: 'topology', kernel: "occt" },
+  { name: 'offset', module: 'topology', kernel: "occt" },
+  { name: 'heal', module: 'topology', kernel: "occt" },
+  { name: 'simplify', module: 'topology', kernel: "occt" },
   { name: 'isValid', module: 'topology' },
   { name: 'isSameShape', module: 'topology' },
-  { name: 'autoHeal', module: 'topology', engines: ["occt"] },
+  { name: 'autoHeal', module: 'topology', kernel: "occt" },
   { name: 'fixShape', module: 'topology' },
   { name: 'healSolid', module: 'topology' },
-  { name: 'fixSelfIntersection', module: 'topology', engines: ["occt"] },
+  { name: 'fixSelfIntersection', module: 'topology', kernel: "occt" },
 ]

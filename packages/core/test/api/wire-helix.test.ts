@@ -198,7 +198,7 @@ describe('helix — 螺旋线（中立 op：手性是 L1 形参，平台差异�
   it('brepkit 引擎：helix 是中立 op，可直接建线（2026-10-13 收窄解除）', async () => {
     // 2026-10-13：`makeHelixWire` 进 L1 后 helix 不再是 occt-only op
     // （方案 2026-10-13-brepkit-l1-spline-primitive-wiring-plan §4）—— 原
-    // 「brepkit 下执行前报 op 'helix' requires engine occt」断言已翻转为一致性断言。
+    // 「brepkit 下执行前报 op 'helix' requires kernel occt」断言已翻转为一致性断言。
     // brepkit 侧是采样拟合近似（无 1D 螺旋原语），偏差 band 见
     // test/brep/engine/spline-primitive-l1-parity.test.ts 偏差钉 2。
     __resetEngineRegistriesForTests()
@@ -231,7 +231,7 @@ describe('helix — 螺旋线（中立 op：手性是 L1 形参，平台差异�
     await registerBrepMockEngine()
     const result = await exec('brep', HELIX_CODE)
     // 豁免语义 = 报错形态必不是"引擎不匹配"（与 brepkit 用例对照）。
-    expect(JSON.stringify(result.failedAt ?? {})).not.toMatch(/requires engine occt/)
+    expect(JSON.stringify(result.failedAt ?? {})).not.toMatch(/requires kernel occt/)
   })
 })
 

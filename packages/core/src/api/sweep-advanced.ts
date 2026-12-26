@@ -319,7 +319,7 @@ export const sweepRaw = defineOp({
   brep(profile: Shape, spine: Shape, opts?: SweepRawOptions) {
     return sweepRawBrep(profile, spine, opts)
   },
-  engines: ['occt'],
+  kernel: 'occt',
   naming: { kind: 'unmodeled', reason: 'swept-body face vocabulary not defined' } as Provenance,
 
   paramDims: {},

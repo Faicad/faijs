@@ -3,7 +3,7 @@
  *
  * occt S4 布尔扩展族 + 对齐族探针（长期保留，可重复跑）——方案 §3.4.5 / §3.4.9。
  *
- * 覆盖 2 个新脚本符号（平台 op engines:['occt']，defineOp 形态）：
+ * 覆盖 2 个新脚本符号（平台 op kernel: 'occt'，defineOp 形态）：
  *   boolean（原生 booleanOp：带 glue/fuzzy/simplify 选项的通用布尔）
  *   alignTo（原生 alignX/alignY/alignZ：包围盒锚点对齐，三轴并为一个符号）
  *
@@ -16,7 +16,7 @@
  *       原生决定，实测默认取 **center**、默认 target 为 0——见 A4b，若上游改默认，
  *       该断言须翻转）。
  *   B. 入参校验（空数组 / 非法算子 / 非法 glue / 非法轴与锚点）；
- *   C. 平台身份：brepkit 下脚本级执行前报 E_BREP_UNSUPPORTED（D11-4）。
+ *   C. 平台身份：smlib 下脚本级执行前报 E_BREP_UNSUPPORTED（D11-4）。
  *      注：defineOp 形态**必须**经脚本 'brep' 模式验门（直连会先报
  *      E_MESH_UNSUPPORTED，见 measure-query 测试里的同款 GOTCHA）；
  *   D. TS 级直连（L1 覆盖门禁）。
@@ -33,7 +33,7 @@ import type { Shape } from '../../src/shape/types'
 import { getActiveBrepEngine } from '../../src/brep/engine/registry'
 import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
-import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepkit'
+import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
 import { getBrepApi } from '../../src/brep/handle-bridge'
 import { solidToShape } from '../../src/brep/brep-ops'
 import { configureBackends, CONTRACT_VERSION, type Backends } from '../../src/runtime-state'
@@ -239,21 +239,21 @@ describe('S4 布尔扩展族 / 对齐族 — 入参校验（脚本级）', () =>
   })
 })
 
-describe('S4 布尔扩展族 / 对齐族 — 平台身份（脚本级，brepkit 下执行前拒绝）', () => {
+describe('S4 布尔扩展族 / 对齐族 — 平台身份（脚本级，smlib 下执行前拒绝）', () => {
   const CALLS: Array<[string, string]> = [
     ['boolean', TWO_BOXES + `let part2 = cad.boolean([part0], [part1], 'cut')\n`],
   ]
 
   for (const [op, code] of CALLS) {
-    it(`${op}: requires engine occt (current=brepkit)`, async () => {
+    it(`${op}: requires kernel occt (current=smlib)`, async () => {
       __resetEngineRegistriesForTests()
-      await registerBrepkitBrepEngine()
+      await registerSmlibBrepEngine()
       try {
         const result = await exec('brep', code)
         expect(result.failedAt).toBeDefined()
         const msg = JSON.stringify(result.failedAt)
         expect(msg).toMatch(/E_BREP_UNSUPPORTED/)
-        expect(msg).toMatch(new RegExp(`op '${op}' requires engine occt`))
+        expect(msg).toMatch(new RegExp(`op '${op}' requires kernel occt`))
       } finally {
         __resetEngineRegistriesForTests()
         await registerOcctBrepEngine()

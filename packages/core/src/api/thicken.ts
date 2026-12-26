@@ -3,7 +3,7 @@
  *
  * @platform occt — 实现走 occt-wasm 原生 `thicken`（BRepOffsetAPI_MakeThickSolid；
  * engine-method-map 里 `thicken` 为 occt-only）⇒ 平台 op：defineOp 声明
- * `engines: ['occt']`（D11）。
+ * `kernel: 'occt'`（D11）。
  *
  * core-decouple G5：旧 `thicken`（brepjs modifierFns，thickenWithHistory）
  * 替换为 occt-wasm 原生直连，产物经 `fromBrep` 收养（替代 l3-bridge adoptEntity）。
@@ -54,7 +54,7 @@ export const thicken = defineOp({
     const handle = brepOf(input) as BrepHandle | undefined
     if (handle === undefined) throw new FaijsError("E_THICKEN_NO_BREP", '[thicken] input is not BREP', { hint: 'thicken 输入必须是 BREP 面/实体形状。' })
     // C5 实现面接入：occt 提供 thickenWithHistory ⇒ 用权威面演化，不用无历史 thicken。
-    // thicken 是 occt-only 平台 op（engines:['occt']），brepkit 在执行前已被拒绝，
+    // thicken 是 occt-only 平台 op（kernel: 'occt'），brepkit 在执行前已被拒绝，
     // 因此不存在「有裸方法却因无 history 而报错」的回退分支。
     const inputHashes = getFaceHashes(kernel, handle)
     // wasm EvolutionData.result 是 ShapeHandle 品牌；与 topologyFns.ts 同款，
@@ -73,7 +73,7 @@ export const thicken = defineOp({
     const roleTable = roleTableForConstruct(kernel, result, 'thicken', origin)
     return fromBrep(solidToShape(kernel, result), { solid: result, faceEvolution, roleTable }) as Shape
   },
-  engines: ['occt'],
+  kernel: 'occt',
   naming: { kind: 'unmodeled', reason: 'thickened-body face vocabulary not defined' } as Provenance,
 
   paramDims: { thickness: 'length' },

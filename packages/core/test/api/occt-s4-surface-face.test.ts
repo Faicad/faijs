@@ -3,7 +3,7 @@
  *
  * occt S4 曲面面族（方案 §3.4.2）——长期测试，可重复跑。
  *
- * 覆盖 5 个新脚本符号（全部平台 op engines:['occt']；bsplineSurface 已由 S3 的
+ * 覆盖 5 个新脚本符号（全部平台 op kernel: 'occt'；bsplineSurface 已由 S3 的
  * `surface` op 覆盖，不在本文件）：
  *   faceOnSurface / nonPlanarFace / makeSolid / reverseSurfaceU / outerWire
  *
@@ -12,7 +12,7 @@
  *      GOTCHA：脚本面取「面」输入用 `cad.profile`（产 planar face）——
  *      `cad.sectionByPlane` 产 1D 交线 compound，不是面，不能当宿主面。
  *   B. 入参校验（缺参）；
- *   C. 平台身份：brepkit 下执行前报 E_BREP_UNSUPPORTED（D11-4）；
+ *   C. 平台身份：smlib 下执行前报 E_BREP_UNSUPPORTED（D11-4）；
  *   D. TS 级直连（L1 覆盖门禁；makeSolid 的 shell 经 L1 getSubShapes 拆壳构造）。
  *
  * Run: npx vitest run test/api/occt-s4-surface-face.test.ts
@@ -28,7 +28,7 @@ import type { Shape } from '../../src/shape/types'
 import { getActiveBrepEngine } from '../../src/brep/engine/registry'
 import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
-import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepkit'
+import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
 import { getBrepApi } from '../../src/brep/handle-bridge'
 import { solidToShape } from '../../src/brep/brep-ops'
 import { configureBackends, CONTRACT_VERSION, type Backends } from '../../src/runtime-state'
@@ -156,10 +156,10 @@ describe('S4 曲面面族 — 入参校验', () => {
   })
 })
 
-describe('S4 曲面面族 — 平台身份（brepkit 下执行前静态拒绝，D11-4）', () => {
+describe('S4 曲面面族 — 平台身份（smlib 下执行前静态拒绝，D11-4）', () => {
   beforeAll(async () => {
     __resetEngineRegistriesForTests()
-    await registerBrepkitBrepEngine()
+    await registerSmlibBrepEngine()
   }, 120000)
 
   const CALLS: Array<[string, string]> = [
@@ -171,13 +171,13 @@ describe('S4 曲面面族 — 平台身份（brepkit 下执行前静态拒绝，
   ]
 
   for (const [op, code] of CALLS) {
-    it(`${op}: requires engine occt (current=brepkit)`, async () => {
+    it(`${op}: requires kernel occt (current=smlib)`, async () => {
       const result = await exec('brep', code)
       expect(result.failedAt).toBeDefined()
       const msg = JSON.stringify(result.failedAt)
       expect(msg).toMatch(/E_BREP_UNSUPPORTED/)
-      expect(msg).toMatch(new RegExp(`op '${op}' requires engine occt`))
-      expect(msg).toMatch(/current=brepkit/)
+      expect(msg).toMatch(new RegExp(`op '${op}' requires kernel occt`))
+      expect(msg).toMatch(/current=smlib/)
     })
   }
 })

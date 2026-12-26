@@ -76,10 +76,10 @@ export type {
   LibLoader, ProjectLoader,
 } from './cad-runtime/ports'
 // 两级声明契约（2026-10-14 §3.3）：库级定位属性（`faijs.lib`）+ 函数级实现事实
-// （`fn.engines`）。`LibLoader.libMetaFor` / `registerLib({ lib, peers })` 的声明形状。
-export { LIB_ROLES, assertLibDecl, resolveFunctionEngines } from './cad-runtime/lib-decl'
+// （`fn.kernel`）。`LibLoader.libMetaFor` / `registerLib({ lib, peers })` 的声明形状。
+export { LIB_ROLES, assertLibDecl, resolveFunctionKernel } from './cad-runtime/lib-decl'
 export type {
-  LibRole, LibDecl, LibMeta,
+  LibRole, LibDecl, LibMeta, LibKernel,
   LibFunctionView, LibDescription, LibCallableView, LibRejectedView, LibsUnderEngine,
 } from './cad-runtime/lib-decl'
 

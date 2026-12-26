@@ -34,7 +34,7 @@ import { convexHullBrep as __own_convexHullBrep } from '../brep-operations/hullF
  */
 export const extrude = defineOp({
   brep: withResultRoles('extrude', __own_extrudeBrep, 'construct'),
-  name: 'extrude', naming: {"kind":"construct","newFaces":{"via":"explicit","vocab":[{"kind":"semantic","name":"top"},{"kind":"semantic","name":"bottom"}]}}, engines: ["occt","smlib"], argNames: ["face","height"], paramDims: {},
+  name: 'extrude', naming: {"kind":"construct","newFaces":{"via":"explicit","vocab":[{"kind":"semantic","name":"top"},{"kind":"semantic","name":"bottom"}]}}, kernel: "common", argNames: ["face","height"], paramDims: {},
 })
 
 /**
@@ -45,7 +45,7 @@ export const extrude = defineOp({
  */
 export const revolve = defineOp({
   brep: withResultRoles('revolve', __own_revolveBrep, 'construct'),
-  name: 'revolve', naming: {"kind":"construct","newFaces":{"via":"explicit","vocab":[{"kind":"semantic","name":"top"},{"kind":"semantic","name":"bottom"},{"kind":"wall","index":0}]}}, engines: ["occt","smlib"], argNames: ["face","options"], paramDims: {},
+  name: 'revolve', naming: {"kind":"construct","newFaces":{"via":"explicit","vocab":[{"kind":"semantic","name":"top"},{"kind":"semantic","name":"bottom"},{"kind":"wall","index":0}]}}, kernel: "common", argNames: ["face","options"], paramDims: {},
 })
 
 /**
@@ -56,7 +56,7 @@ export const revolve = defineOp({
  */
 export const sweep = defineOp({
   brep: withResultRoles('sweep', __own_sweepBrep, 'reconcile'),
-  name: 'sweep', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, engines: ["occt"], argNames: ["wire","spine","config","shellMode"], paramDims: {},
+  name: 'sweep', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, kernel: "occt", argNames: ["wire","spine","config","shellMode"], paramDims: {},
 })
 
 /**
@@ -67,7 +67,7 @@ export const sweep = defineOp({
  */
 export const complexExtrude = defineOp({
   brep: withResultRoles('complexExtrude', __own_complexExtrudeBrep, 'reconcile'),
-  name: 'complexExtrude', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, engines: ["occt"], argNames: ["wire","center","normal","profile"], paramDims: {},
+  name: 'complexExtrude', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, kernel: "occt", argNames: ["wire","center","normal","profile"], paramDims: {},
 })
 
 /**
@@ -78,7 +78,7 @@ export const complexExtrude = defineOp({
  */
 export const twistExtrude = defineOp({
   brep: withResultRoles('twistExtrude', __own_twistExtrudeBrep, 'reconcile'),
-  name: 'twistExtrude', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, engines: ["occt"], argNames: ["wire","angleRad","center","normal"], paramDims: {"angleRad":"angle"},
+  name: 'twistExtrude', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, kernel: "occt", argNames: ["wire","angleRad","center","normal"], paramDims: {"angleRad":"angle"},
 })
 
 /**
@@ -89,7 +89,7 @@ export const twistExtrude = defineOp({
  */
 export const linearPattern = defineOp({
   brep: __own_linearPatternBrep,
-  name: 'linearPattern', naming: {"kind":"replicate","k":0}, engines: ["occt","smlib"], argNames: ["shape","direction","count","spacing"], paramDims: {},
+  name: 'linearPattern', naming: {"kind":"replicate","k":0}, kernel: "common", argNames: ["shape","direction","count","spacing"], paramDims: {},
 })
 
 /**
@@ -100,7 +100,7 @@ export const linearPattern = defineOp({
  */
 export const circularPattern = defineOp({
   brep: __own_circularPatternBrep,
-  name: 'circularPattern', naming: {"kind":"replicate","k":0}, engines: ["occt","smlib"], argNames: ["shape","axis","count","angleStep","center"], paramDims: {"angleStep":"angle"},
+  name: 'circularPattern', naming: {"kind":"replicate","k":0}, kernel: "common", argNames: ["shape","axis","count","angleStep","center"], paramDims: {"angleStep":"angle"},
 })
 
 /**
@@ -111,7 +111,7 @@ export const circularPattern = defineOp({
  */
 export const gridPattern = defineOp({
   brep: __own_gridPatternBrep,
-  name: 'gridPattern', naming: {"kind":"replicate","k":0}, engines: ["occt","smlib"], argNames: ["shape","directionX","directionY","countX","countY","spacingX","spacingY"], paramDims: {},
+  name: 'gridPattern', naming: {"kind":"replicate","k":0}, kernel: "common", argNames: ["shape","directionX","directionY","countX","countY","spacingX","spacingY"], paramDims: {},
 })
 
 /**
@@ -122,7 +122,7 @@ export const gridPattern = defineOp({
  */
 export const roof = defineOp({
   brep: withResultRoles('roof', __own_roofBrep, 'reconcile'),
-  name: 'roof', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, engines: ["occt"], argNames: ["wire","options"], paramDims: {},
+  name: 'roof', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, kernel: "occt", argNames: ["wire","options"], paramDims: {},
 })
 
 /**
@@ -177,7 +177,7 @@ export const mirrorJoin = defineOp({
  */
 export const rectangularPattern = defineOp({
   brep: __own_rectangularPatternBrep,
-  name: 'rectangularPattern', naming: {"kind":"replicate","k":0}, engines: ["occt","smlib"], argNames: ["shape","options"], paramDims: {},
+  name: 'rectangularPattern', naming: {"kind":"replicate","k":0}, kernel: "common", argNames: ["shape","options"], paramDims: {},
 })
 
 /**
@@ -188,7 +188,7 @@ export const rectangularPattern = defineOp({
  */
 export const thread = defineOp({
   brep: withResultRoles('thread', __own_threadBrepOp, 'reconcile'),
-  name: 'thread', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, engines: ["occt"], argNames: ["options"], paramDims: {},
+  name: 'thread', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, kernel: "occt", argNames: ["options"], paramDims: {},
 })
 
 /**
