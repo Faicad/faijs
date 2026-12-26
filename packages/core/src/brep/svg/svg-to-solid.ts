@@ -527,7 +527,7 @@ export function svgToSolid(
   // 1. 提取所有 path d
   const pathDs = extractSvgPaths(svgString)
   if (pathDs.length === 0) {
-    throw new FaijsError('E_SVG_TO_SOLID_NO_PATHS', '[svgToSolid] No path elements found in SVG')
+    throw new FaijsError('E_SVG_TO_SOLID_NO_PATHS', '[svgToSolid] No path elements found in SVG', { hint: 'SVG 中没有 <path> 元素：确认 SVG 含路径几何。' })
   }
 
   // 2. 解析每条 path → wires
@@ -538,7 +538,7 @@ export function svgToSolid(
   }
 
   if (allSubpaths.length === 0) {
-    throw new FaijsError('E_SVG_TO_SOLID_NO_CLOSED_SUBPATHS', '[svgToSolid] No closed subpaths generated from SVG paths')
+    throw new FaijsError('E_SVG_TO_SOLID_NO_CLOSED_SUBPATHS', '[svgToSolid] No closed subpaths generated from SVG paths', { hint: 'SVG 路径没有生成闭合子路径：给路径补 Z 闭合，或改用闭合形状。' })
   }
 
   // 2.5. 应用 <g transform> 变换（如果有）
@@ -601,7 +601,7 @@ export function svgToSolid(
   }
 
   if (solids.length === 0) {
-    throw new FaijsError('E_SVG_TO_SOLID_NO_SOLIDS', '[svgToSolid] No solids generated from SVG')
+    throw new FaijsError('E_SVG_TO_SOLID_NO_SOLIDS', '[svgToSolid] No solids generated from SVG', { hint: 'SVG 没有生成实体：确认路径闭合且拉伸方向/深度有效。' })
   }
 
   // 6. Fuse 所有 solid —— 一次 `fuseAll`，不再链式逐对

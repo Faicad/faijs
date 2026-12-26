@@ -32,7 +32,7 @@ import { FaijsError } from './faijs-error'
 function placeBrep(input: Shape, rotation: [number, number, number, number], position: [number, number, number]): Shape {
   const kernel = getBrepApi()
   const inputSolid = brepOf(input) as BrepHandle | undefined
-  if (inputSolid === undefined) throw new FaijsError("E_PLACE_NO_BREP", '[api/place] input is not BREP')
+  if (inputSolid === undefined) throw new FaijsError("E_PLACE_NO_BREP", '[api/place] input is not BREP', { hint: 'place 输入必须是 BREP 形状（cad 建模产物）。' })
 
   const resultSolid = applyTransformBrep(kernel, inputSolid, rotation, [0, 0, 0], position)
 
@@ -70,7 +70,7 @@ function placeBrep(input: Shape, rotation: [number, number, number, number], pos
 export const place = defineOp({
   name: 'place',
   brep: (input: Shape, params: Record<string, unknown>) => {
-    if (!input) throw new FaijsError("E_PLACE_NO_INPUT", '[api/place] no input geometry')
+    if (!input) throw new FaijsError("E_PLACE_NO_INPUT", '[api/place] no input geometry', { hint: 'place 缺少输入几何：传入要摆放的形状。' })
     const rotation = (params.rotation as [number, number, number, number]) ?? [0, 0, 0, 1]
     const position = (params.position as [number, number, number]) ?? [0, 0, 0]
     return placeBrep(input, rotation, position)

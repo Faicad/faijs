@@ -100,7 +100,7 @@ export function projectPartsPolylines(
 ): ProjectionPartView[] {
   const terminalParts = projectableParts(parts)
   if (terminalParts.length === 0) {
-    throw new FaijsError("E_VIEW_NO_PROJECTABLE_PART", '[faijs/view-parts] projectPartsPolylines: no projectable part (compound expanded to empty)')
+    throw new FaijsError("E_VIEW_NO_PROJECTABLE_PART", '[faijs/view-parts] projectPartsPolylines: no projectable part (compound expanded to empty)', { hint: '没有可投影零件（compound 展开为空）：确认输入非空且含实体/面。' })
   }
   const margin = opts.margin ?? DEFAULT_VIEW_MARGIN
 
@@ -117,7 +117,7 @@ export function projectPartsPolylines(
     }
     // 有零件但没有线（理论上 projectViewPolylines 已抛 E_PROJECTION_EMPTY_VIEW）——防御性兜底。
     if (bbox === undefined) {
-      throw new FaijsError("E_VIEW_NO_PROJECTION_RESULT", '[faijs/view-parts] projectPartsPolylines: no projection result for view')
+      throw new FaijsError("E_VIEW_NO_PROJECTION_RESULT", '[faijs/view-parts] projectPartsPolylines: no projection result for view', { hint: '该视图没有投影结果：检查视图方向与几何位置（对象可能在视野外），或换方向重试。' })
     }
     const width = bbox[2] - bbox[0] + 2 * margin
     const height = bbox[3] - bbox[1] + 2 * margin

@@ -144,7 +144,7 @@ function nurbsSurfaceBrep(opts: NurbsSurfaceOptions): Shape {
     }) as unknown as BrepHandle
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
-    throw new FaijsError("E_NURBS_SURFACE_CREATE", `E_NURBS_SURFACE_CREATE: ${op} failed: ${message}`, { cause: err })
+    throw new FaijsError("E_NURBS_SURFACE_CREATE", `E_NURBS_SURFACE_CREATE: ${op} failed: ${message}`, { hint: 'NURBS 曲面构造失败：检查控制点网格行列数、阶数、权值与节点向量是否满足约束。', cause: err })
   }
   const kernel = getBrepApi()
   return fromBrepFace(solidToShape(kernel, handle), { solid: handle }) as Shape

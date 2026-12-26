@@ -142,7 +142,7 @@ export function migratePmiItem(raw: unknown): PmiItem | undefined {
  */
 export function migratePmiSet(raw: PmiSetInput): PmiSet {
   if (!raw || !Array.isArray(raw.items)) {
-    throw new FaijsError("E_PMI_SET_BAD_ITEMS", 'migratePmiSet: `items` must be an array (malformed foreign PMI set)')
+    throw new FaijsError("E_PMI_SET_BAD_ITEMS", 'migratePmiSet: `items` must be an array (malformed foreign PMI set)', { hint: 'PMI 集合的 items 必须是数组（PMI 数据格式有误）。' })
   }
   const items: PmiItem[] = []
   for (const it of raw.items) {

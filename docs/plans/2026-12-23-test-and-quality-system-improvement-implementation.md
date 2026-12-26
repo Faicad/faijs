@@ -397,4 +397,17 @@
 - **PR 快环 `pr-fast` 实测（本机 4 CPU / 8.5GB RAM，node v26.14.0）**：
   - 结论：**本机不满足 ≤15 min**，且本轮未跑绿。`node scripts/ci.mjs --profile=pr-fast` 从 21:03 跑到 22:10 共 **67.3 min 仍未结束**（在 diff-cover 的 `test:coverage` 阶段手动终止）；各阶段实测：typecheck 222.8s、`test:core` 触达 1500s watchdog 被杀、`test:faijs-fasteners` 297.3s、`test:tests` 448.7s、`pack-smoke:L4` 438s、`install-smoke` 265.2s。
   - 首次运行发现并顺手修正的失配：① lint 1 处（`partial-classifier.test.ts` 未用 catch 变量，已改无绑定 catch）；② `api-coverage:core` 因 P2-3 新导出 `closedShellWithRoleTable`/`shellWithRoleTable` 无测试引用，已在角色矩阵测试补引用，复跑 API coverage 绿；③ `boolean-vc8` 仍期待旧码 `E_OP_FAILED`（现契约为 `E_BOOLEAN_FAILED`）、`p23-cad-face` 的 `fixSelfIntersection` 仍期待旧原生码 `FIX_SELF_INTERSECTION_FAILED`（P1-2 已统一为 `E_`）与 box 参数错为同步抛错、`p4-l3-e2e` box schema 未含 `from`/`to`，均已更新并单跑通过。
-  - 仍未解决/未确认：① `deferred-tessellation.test.ts` 的 eager 计数期望 5、实测 6（本机基线失配，怀疑与 `scale3d` 统一变换路径多一次 `meshShape` 有关，未在 P1-4 改动范围内根因定位）；② `pack-smoke:L4` 在临时目录 `npm install` 失败（环境/网络类，非构建产物结构检查失败）；③ 15 min 目标需在正式 CI runner 上复测确认，本机弱硬件实测值不能作为达标依据；④ 其他未显式捕获上下文的 async op 在 await 后仍依赖最近上下文兜底。
+  - 仍未解决/未确认：① `deferred-tessellation.test.ts` 的 eager 计数期望 5、实测 6（本机基线失配，怀疑与 `scale3d` 统一变换路径多一次 `meshShape` 有关，未在 P1-4 改动范围内根因定位）；② `pack-smoke:L4` 在临时目录 `npm install` 失败（环境/网络类，非构建产物结构检查失败）；③ 15 min 目标需在正式 CI runner 上复测确认，本机弱硬件实测值不能作为达标依据；④ 其他未显式捕获上下文的 async op 在 await 后仍依赖最近上下文兜底（已由 §30 收口）。
+
+## 30. P1-2 / P1-4 可选收尾：其余 async op 入口上下文捕获审计 + 全量显式场景化 hint（2026-12-26）
+
+- **P1-4 其余 async op 审计与收口**：
+  - 逐个审计 `packages/core/src` 内所有「函数体含 `await` 且调用 `runtime-state` 上下文敏感 API（`getCurrentStmt`/`getBackends`/`getRuntimeState`/`fromBrep` 等）」的异步实现，套用 `load`/`import_step` 的入口捕获模式（入口 `getActiveExecutionContext()` + await 后续体经 `withExecutionContext(entryCtx, ...)` 回放）：`api/extrude.ts`、`api/fai.ts`、`api/import-brep.ts`、`api/import-step.ts`、`api/symmetry-check.ts`、`api/internal/compat-op.ts`、`brep/export/export-model.ts`、`extra/ops/load.ts`、`extra/ops/text.ts`、`extra/ops/svg-extrude.ts`、`extra/ops/dxf-extrude.ts`、`sketch/faces.ts`、`sketch/builder.ts`。
+  - AST 全量扫描确认再无「await 后直接读取当前上下文」的遗漏点；`api/asset.ts`（await 前已完成 `getBackends()`）与 `api/replicate.ts`（await 前已完成 `keep()`）在 await 后续体无上下文调用，无需捕获。
+  - 验证（单步运行）：`async-op-interleaving.test.ts` 2/2、`concurrency-isolation.test.ts` 2/2 通过。
+- **P1-2 全量显式场景化 hint 收口**：
+  - 补齐 `packages/core/src` 内剩余 297 处内部错误构造的显式 `hint`/`suggestion`：`FaijsError` 222/222、`faijsError` 407/407、`OpError` 79/79、`kernelError` 49/49、`validationError` 72/72、`ioError` 2/2、`FaiProfileError` 30/30（`FaiProfileError` 新增可选第 3 参 `{ hint?: string }` 并暴露 `readonly hint`）。
+  - 同步补齐其余可落到 `failedAt.hint` 的错误构造：`BrepUnsupportedError` 11 处（新增第 3 参 `hint`）、`HostUnsupportedError` 1 处（新增第 3 参 `hint`）、`RuntimeConcurrentError` 携带固定场景 hint、`unsupportedError`/`computationError` 各 1 处，以及 `packages/mesh` 的 `cad_mesh` `OpError` 9 处；core + mesh 源码内已无「无显式 hint/suggestion」的内部错误构造。
+  - 新增守卫测试 `packages/core/test/cad-runtime/error-hint-coverage.test.ts`（2/2 通过）：用 TS AST 扫描 `core/src` 与 `mesh/src` 的全部错误构造，断言每处均自带显式 hint/suggestion；并含合成负例验证扫描器本身有效（防「空跑通过」）。
+  - 验证（单步运行）：`error-hint-coverage.test.ts` 2/2、`runtime-error-diagnostics.test.ts` / `faijs-error.test.ts` / `error-message-shape.test.ts` / `pattern-object.test.ts` / `sweep-guard.test.ts` / `pattern-mode-alias.test.ts` 合计 67/67 通过；修改文件 core/mesh `tsc --noEmit` 无报错、eslint 0 error。
+- **状态**：P1-2 与 P1-4 的原「非阻塞、可选」遗留项全部收口，无剩余项。

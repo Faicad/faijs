@@ -70,7 +70,7 @@ function occtHandleOf(shape: Shape, op: string): BrepHandle {
 /** 脚本面 `[x,y,z]` → 原生 `{x,y,z}`（见头注 GOTCHA）。 */
 function toNativeVec3(v: Vec3, op: string, which: string): { x: number; y: number; z: number } {
   if (!Array.isArray(v) || v.length !== 3 || v.some((n) => typeof n !== 'number' || !Number.isFinite(n))) {
-    throw new FaijsError(`E_${op.toUpperCase()}_BAD_${which.toUpperCase()}`, `E_${op.toUpperCase()}_BAD_${which.toUpperCase()}: ${which} must be a finite [x,y,z]`)
+    throw new FaijsError(`E_${op.toUpperCase()}_BAD_${which.toUpperCase()}`, `E_${op.toUpperCase()}_BAD_${which.toUpperCase()}: ${which} must be a finite [x,y,z]`, { hint: '该参数必须是有限三维向量 [x,y,z]。' })
   }
   return { x: v[0], y: v[1], z: v[2] }
 }
@@ -321,7 +321,7 @@ export function vertexPosition(vertex: Shape): Vec3 {
   const kernel = getOcctKernel()
   const t = String(kernel.getShapeType(handle)).toLowerCase()
   if (t !== 'vertex') {
-    throw faijsError('E_VERTEXPOSITION_NOT_VERTEX', `vertexPosition expects a vertex shape (got ${t})`)
+    throw faijsError('E_VERTEXPOSITION_NOT_VERTEX', `vertexPosition expects a vertex shape (got ${t})`, { hint: 'vertexPosition 需要顶点形状：从 cad.vertices(shape) 或拓扑顶点列表取得 vertex 后再传入。' })
   }
   return fromNativeVec3(kernel.vertexPosition(handle))
 }

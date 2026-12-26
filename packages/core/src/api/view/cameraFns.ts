@@ -44,7 +44,7 @@ export function createCamera(
   const dirLength = vecLength(direction);
   if (dirLength < 1e-12) {
     return err(
-      validationError('CAMERA_ZERO_DIRECTION', 'Camera direction cannot be a zero-length vector')
+      validationError('CAMERA_ZERO_DIRECTION', 'Camera direction cannot be a zero-length vector', undefined, undefined, '相机方向向量不能为零向量。')
     );
   }
 

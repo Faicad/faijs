@@ -31,7 +31,7 @@ export function brepHandleOf(v: unknown): BrepHandle {
     const solid = brepOf(v as never)
     if (typeof solid === 'number') return solid as BrepHandle
   }
-  throw new FaijsError("E_BREP_INPUT", '[brep-operations] E_BREP_INPUT: argument carries no BREP handle')
+  throw new FaijsError("E_BREP_INPUT", '[brep-operations] E_BREP_INPUT: argument carries no BREP handle', { hint: '参数没有 BREP 句柄：传入由 cad 建模生成的 BREP 形状，而不是纯网格或普通对象。' })
 }
 
 /** Identity 3×4 row-major affine matrix (12 elements). */

@@ -59,6 +59,7 @@ export const sections = meshOp('sections', (mesh: MeshShape, options?: SectionsO
       'sections',
       'E_SECTIONS_BAD_LEVELS',
       'cad_mesh.sections: E_SECTIONS_BAD_LEVELS — pass { levels }，例如 { plane: { axis: "z" }, levels: { from: 0, to: 4, step: 0.05 } }',
+      { hint: '缺少 levels 参数：传 { levels: { from, to, step } } 或 { levels: [..] } 指定剖切高度。' },
     )
   }
   const plane = resolveSectionPlane(options.plane)

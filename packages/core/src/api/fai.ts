@@ -90,7 +90,7 @@ export async function data(key: string): Promise<unknown> {
   const inEntryCtx = <T>(fn: () => T): T => (entryCtx ? withExecutionContext(entryCtx, fn) : fn())
   const assets = getBackends().assets as AssetPort | undefined
   if (!assets) {
-    throw new FaijsError("E_FAI_DATA_UNRESOLVED", `[api/fai] data "${key}" cannot be resolved: assets not available`)
+    throw new FaijsError("E_FAI_DATA_UNRESOLVED", `[api/fai] data "${key}" cannot be resolved: assets not available`, { hint: '宿主没有配置资产解析器：注入 assets.resolveByKey，或改用内联数据。' })
   }
   const result = await assets.resolveByKey(key)
   const tag = await sha256Tag(result.bytes)
@@ -100,12 +100,12 @@ export async function data(key: string): Promise<unknown> {
     try {
       text = new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(result.bytes))
     } catch {
-      throw new FaijsError("E_FAI_DATA_NOT_UTF8", `[api/fai] data "${key}" is not valid UTF-8 — fai.data reads JSON text assets only`)
+      throw new FaijsError("E_FAI_DATA_NOT_UTF8", `[api/fai] data "${key}" is not valid UTF-8 — fai.data reads JSON text assets only`, { hint: 'fai.data 只读取 UTF-8 文本资产：把二进制资产改为文本/JSON，或改用二进制读取接口。' })
     }
     try {
       return JSON.parse(text) as unknown
     } catch (err) {
-      throw new FaijsError("E_FAI_DATA_BAD_JSON", `[api/fai] data "${key}" is not valid JSON: ${(err as Error).message}`, { cause: err })
+      throw new FaijsError("E_FAI_DATA_BAD_JSON", `[api/fai] data "${key}" is not valid JSON: ${(err as Error).message}`, { hint: '资产不是合法 JSON：检查文件内容的引号、逗号与转义。', cause: err })
     }
   })
 }

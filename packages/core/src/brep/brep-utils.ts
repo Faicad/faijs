@@ -76,6 +76,6 @@ export function getSolidBoundingBox(kernel: BrepEngineApi, solid: BrepHandle): {
   } catch (err) {
     // 两种方式都失败 → 上报并抛错（不再静默返回默认 bbox）
     console.error('[getSolidBoundingBox] both getBoundingBox attempts failed for solid:', err)
-    throw new FaijsError('E_BOUNDING_BOX_FAILED', `[getSolidBoundingBox] failed to compute bounding box for solid`, { cause: err })
+    throw new FaijsError('E_BOUNDING_BOX_FAILED', `[getSolidBoundingBox] failed to compute bounding box for solid`, { hint: '计算包围盒失败：确认输入为有效 BREP 实体且句柄存活。', cause: err })
   }
 }

@@ -179,6 +179,7 @@ export function buildSketchOnFaceWith(kernel: BrepEngineApi, params: SketchOnFac
       `E_BREP_UNSUPPORTED: cad.sketchOnFace only supports planar faces (got surfaceType '${surface}'). ` +
       'Use cad.sketchOnSurface for curved/UV-conform placement.',
       getCurrentStmt(),
+      'sketchOnFace 只支持平面：曲面或非平面请改用 cad.sketchOnSurface。',
     )
   }
   // brepkit planar faces expose an infinite (±1e6) UV domain, so only the
@@ -190,6 +191,7 @@ export function buildSketchOnFaceWith(kernel: BrepEngineApi, params: SketchOnFac
       `E_BREP_UNSUPPORTED: cad.sketchOnFace on a brepkit planar face only supports scaleMode 'original' ` +
       "(brepkit planar faces have no finite UV domain) — use the default 'original'.",
       getCurrentStmt(),
+      "brepkit 的平面面没有有限 UV 域，sketchOnFace 只支持 scaleMode 'original'：去掉自定义 scaleMode，或切换到 OCCT 引擎。",
     )
   }
 
@@ -217,7 +219,7 @@ export function buildSketchOnFaceWith(kernel: BrepEngineApi, params: SketchOnFac
   }
 
   const faces = organised.blueprints.map((entry) => buildPlanarFaceOnHost(kernel, host, mode, entry))
-  if (faces.length === 0) throw new FaijsError("E_SKETCH_ON_FACE_NO_CONTOURS", 'sketchOnFace: no contours to place')
+  if (faces.length === 0) throw new FaijsError("E_SKETCH_ON_FACE_NO_CONTOURS", 'sketchOnFace: no contours to place', { hint: 'sketchOnFace 没有可放置的轮廓：先绘画闭合轮廓再调用。' })
   if (faces.length === 1) {
     const f = faces[0]!
     return fromBrepFace(solidToShape(kernel, f), { solid: f, planeNormal })

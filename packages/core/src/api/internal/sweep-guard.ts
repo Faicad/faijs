@@ -208,7 +208,7 @@ export function assertSweptVolumeMatches(
       `circleArc yields one edge, and wireFromEdges accepts a single edge (widened 2026-11-14). ` +
       `If a coarse sweep is genuinely intended, pass opts.volumeTolerance (per call) or use ` +
       `setSweepVolumeTolerance() (process-wide). Raising it does NOT fix the geometry.`,
-  )
+  { hint: '扫掠后体积突变：路径与截面可能自交或存在尖角，检查截面是否位于路径法平面内，必要时减小扭转/分段。' })
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -249,7 +249,7 @@ export function assertNotZeroThickness(api: BrepEngineApi, op: string, result: B
       `Put the section on a plane that CONTAINS the axis ` +
       `(e.g. a profile in XZ revolved about Z works; a profile in XY revolved about Z does not). ` +
       `shapeType alone will not catch this — it still reports 'solid'.`,
-  )
+  { hint: '旋转体厚度/体积为零：检查旋转轴是否穿过轮廓或角度为 0，换轴/角度后重试。' })
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -525,5 +525,5 @@ export function assertSweepResult(api: BrepEngineApi, op: string, ctx: SweepGuar
   }
   const first = checks[0]!
   const extra = checks.length > 1 ? ` (+${checks.length - 1} more post-condition failure(s))` : ''
-  throw new OpError(op, first.code, first.message + extra)
+  throw new OpError(op, first.code, first.message + extra, { hint: '扫掠/旋转结果未通过几何后置条件（覆盖路径、体积、包围盒检查）：检查参数是否合理、截面是否有效；可传 strict:false 以警告代替报错。' })
 }

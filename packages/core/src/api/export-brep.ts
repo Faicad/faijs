@@ -42,16 +42,16 @@ export interface ExportBrepOptions {
 function parseExportBrepOptions(options: unknown): { binary: boolean } {
   if (options === undefined || options === null) return { binary: false }
   if (typeof options !== 'object' || Array.isArray(options)) {
-    throw faijsError('E_EXPORT_BREP_BAD_OPTIONS', 'exportBrep: options must be an object like { binary?: boolean }')
+    throw faijsError('E_EXPORT_BREP_BAD_OPTIONS', 'exportBrep: options must be an object like { binary?: boolean }', { hint: 'exportBrep 的 options 必须是对象，例如 { binary: true }。' })
   }
   const rec = options as Record<string, unknown>
   for (const k of Object.keys(rec)) {
     if (k !== 'binary') {
-      throw faijsError('E_EXPORT_BREP_BAD_OPTIONS', `exportBrep: unknown option "${k}" (allowed: binary)`)
+      throw faijsError('E_EXPORT_BREP_BAD_OPTIONS', `exportBrep: unknown option "${k}" (allowed: binary)`, { hint: 'exportBrep 只支持 binary 选项，去掉其他字段。' })
     }
   }
   if (rec.binary !== undefined && typeof rec.binary !== 'boolean') {
-    throw faijsError('E_EXPORT_BREP_BAD_OPTIONS', 'exportBrep: options.binary must be a boolean')
+    throw faijsError('E_EXPORT_BREP_BAD_OPTIONS', 'exportBrep: options.binary must be a boolean', { hint: 'exportBrep 的 options.binary 必须是布尔值。' })
   }
   return { binary: rec.binary === true }
 }
@@ -70,7 +70,7 @@ function exportBrepNative(shape: Shape, options?: ExportBrepOptions): string | U
   if (binary) {
     const data = getOcctKernel().toBREPBinary(handle as never) as Uint8Array
     if (!(data instanceof Uint8Array) || data.byteLength === 0) {
-      throw faijsError('E_EXPORT_BREP_EMPTY', 'occt toBREPBinary produced no bytes')
+      throw faijsError('E_EXPORT_BREP_EMPTY', 'occt toBREPBinary produced no bytes', { hint: 'OCCT 没有产出 BREP 字节：确认输入为有效 BREP 实体且内核初始化正常。' })
     }
     return data
   }

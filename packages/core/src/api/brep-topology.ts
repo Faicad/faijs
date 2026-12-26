@@ -267,7 +267,7 @@ export function assembleWire(edges: Shape[]): Result<CurveShape> {
         'WIRE_BUILD_FAILED',
         `Failed to build the wire: ${e instanceof Error ? e.message : 'unknown error'}`,
         e
-      )
+      , undefined, '构造 wire 失败：检查顶点顺序与边长，确保点集非退化且无零长度段。')
     )
   }
   return ok(wrapCurve(w))
@@ -290,7 +290,7 @@ export function wireLoop(edges: Shape[]): Result<CurveShape> {
         'WIRE_BUILD_FAILED',
         `Failed to build the wire: ${e instanceof Error ? e.message : 'unknown error'}`,
         e
-      )
+      , undefined, '构造 wire 失败：检查顶点顺序与边长，确保点集非退化且无零长度段。')
     )
   }
   if (!getBrepApi().curveIsClosed(w)) {
@@ -298,7 +298,7 @@ export function wireLoop(edges: Shape[]): Result<CurveShape> {
       validationError(
         'WIRE_NOT_CLOSED',
         'Assembled wire is not closed: start and end points do not coincide'
-      )
+      , undefined, undefined, '装配后的 wire 未闭合：确保首尾点重合（或使用闭合轮廓参数）。')
     )
   }
   return ok(wrapCurve(w))
@@ -374,12 +374,12 @@ export function face(w: Shape, holes?: Shape[]): Result<SolidShape> {
     }
   } catch (e) {
     return err(
-      kernelError('FACE_BUILD_FAILED', 'Failed to build the face. Your wire might be non planar.', e)
+      kernelError('FACE_BUILD_FAILED', 'Failed to build the face. Your wire might be non planar.', e, undefined, '构建面失败：wire 可能不共面，确保轮廓点位于同一平面。')
     )
   }
   if (getBrepApi().surfaceType(f) !== 'plane') {
     return err(
-      validationError('FACE_NOT_PLANAR', 'makeFace produced a non-planar face — wire may not be truly planar')
+      validationError('FACE_NOT_PLANAR', 'makeFace produced a non-planar face — wire may not be truly planar', undefined, undefined, 'makeFace 生成的 face 不共面：检查输入 wire 是否真正共面。')
     )
   }
   return ok(wrapSolid(f))
@@ -393,7 +393,7 @@ export function face(w: Shape, holes?: Shape[]): Result<SolidShape> {
  */
 export function polygon(points: Vec3[]): Result<SolidShape> {
   if (points.length < 3) {
-    return err(validationError('POLYGON_MIN_POINTS', 'You need at least 3 points to make a polygon'))
+    return err(validationError('POLYGON_MIN_POINTS', 'You need at least 3 points to make a polygon', undefined, undefined, '构造多边形至少需要 3 个点。'))
   }
   const edges: CurveShape[] = []
   for (let i = 0; i < points.length; i++) {

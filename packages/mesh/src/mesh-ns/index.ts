@@ -34,7 +34,7 @@ import { sections } from './sections'
 
 function requireUnit(unit: unknown, opName: string): UnitName {
   if (typeof unit !== 'string' || unit.length === 0) {
-    throw new OpError(opName, 'E_MESH_UNIT_REQUIRED', `${opName}: E_MESH_UNIT_REQUIRED — pass { unit: 'mm' } (the file declares no unit)`)
+    throw new OpError(opName, 'E_MESH_UNIT_REQUIRED', `${opName}: E_MESH_UNIT_REQUIRED — pass { unit: 'mm' } (the file declares no unit)`, { hint: '源文件未声明单位：在参数里显式传 unit，例如 { unit: "mm" }。' })
   }
   return unit as UnitName
 }
@@ -68,15 +68,15 @@ const load = meshOp('load', async (
   const file = typeof fileOrOptions === 'string' ? fileOrOptions : fileOrOptions?.file
   const options = typeof fileOrOptions === 'string' ? maybeOptions : fileOrOptions
   if (typeof file !== 'string' || file.length === 0) {
-    throw new OpError('load', 'E_ARGS_FORM', 'cad_mesh.load: pass a file name — load("a.stl") or load({ file: "a.stl" })')
+    throw new OpError('load', 'E_ARGS_FORM', 'cad_mesh.load: pass a file name — load("a.stl") or load({ file: "a.stl" })', { hint: 'cad_mesh.load 要传文件名：cad_mesh.load("a.stl") 或 cad_mesh.load({ file: "a.stl" })。' })
   }
   const assets = getBackends().assets as { resolveByKey?: (key: string) => Promise<{ bytes: ArrayBuffer }> } | undefined
   if (!assets?.resolveByKey) {
-    throw new OpError('load', 'E_OP_FAILED', 'cad_mesh.load: assets backend is required — the host must provide ports.assets')
+    throw new OpError('load', 'E_OP_FAILED', 'cad_mesh.load: assets backend is required — the host must provide ports.assets', { hint: '宿主未提供资产后端：配置 ports.assets.resolveByKey 后再调用 cad_mesh.load。' })
   }
   const ext = String(file).toLowerCase().split('.').pop() ?? ''
   if (ext !== 'stl' && ext !== '3mf') {
-    throw new OpError('load', 'E_ARGS_FORM', `cad_mesh.load: "${file}" —— cad_mesh 只读 STL/3MF：改成 cad_mesh.load('scan.stl', { unit: 'mm' })；STEP/BREP 走 cad.load('part.step')`)
+    throw new OpError('load', 'E_ARGS_FORM', `cad_mesh.load: "${file}" —— cad_mesh 只读 STL/3MF：改成 cad_mesh.load('scan.stl', { unit: 'mm' })；STEP/BREP 走 cad.load('part.step')`, { hint: 'cad_mesh 只支持 STL/3MF：STEP/BREP 文件请改用 cad.load(...) 导入。' })
   }
   const bytes = (await assets.resolveByKey(file)).bytes
   const unitOpt = optionsOf(options).unit
@@ -101,7 +101,7 @@ const sdf = meshOp('sdf', async (options: {
 }): Promise<MeshShape> => {
   const opts = optionsOf(options)
   const code = typeof opts.code === 'string' ? opts.code : undefined
-  if (!code) throw new OpError('sdf', 'E_ARGS_FORM', 'cad_mesh.sdf: pass { code } (SDF template source)')
+  if (!code) throw new OpError('sdf', 'E_ARGS_FORM', 'cad_mesh.sdf: pass { code } (SDF template source)', { hint: 'cad_mesh.sdf 需要 SDF 模板源码：在参数里传 { code: "..." }。' })
   const unit = requireUnit(opts.unit, 'sdf')
   const resolution = typeof opts.resolution === 'number' && opts.resolution > 0 ? opts.resolution : 1
   const bounds = normalizeBounds(opts.box)
@@ -116,7 +116,7 @@ function normalizeBounds(box: unknown): [number, number, number, number, number,
     const b = box as { min?: [number, number, number]; max?: [number, number, number] }
     if (b.min && b.max) return [b.min[0], b.min[1], b.min[2], b.max[0], b.max[1], b.max[2]]
   }
-  throw new OpError('sdf', 'E_ARGS_FORM', 'cad_mesh.sdf: pass box as [x0,y0,z0,x1,y1,z1] or { min, max }')
+  throw new OpError('sdf', 'E_ARGS_FORM', 'cad_mesh.sdf: pass box as [x0,y0,z0,x1,y1,z1] or { min, max }', { hint: 'box 边界格式不对：传 [x0,y0,z0,x1,y1,z1] 或 { min: [x,y,z], max: [x,y,z] }。' })
 }
 
 /**
@@ -138,7 +138,7 @@ const knurl = meshOp('knurl', async (mesh: MeshShape, params?: Record<string, un
  */
 const union = meshOp('union', async (...shapes: MeshShape[]): Promise<MeshShape> => {
   const inputs = meshInputs(shapes, 'union')
-  if (inputs.length < 2) throw new OpError('union', 'E_ARGS', 'cad_mesh.union: need at least two meshes')
+  if (inputs.length < 2) throw new OpError('union', 'E_ARGS', 'cad_mesh.union: need at least two meshes', { hint: 'cad_mesh.union 至少需要两个网格：把要合并的网格都传进来。' })
   const [first, ...rest] = inputs as unknown as Shape[]
   const out = await meshUnion(first, rest[0], ...rest.slice(1))
   return toMeshShape(out, inputs[0].unit)
@@ -364,7 +364,7 @@ const fromBrep = meshOp('fromBrep', (shape: Shape, options?: { tol?: number; ang
   const unit: UnitName = 'mm'
   if (density.tol === undefined && density.angular === undefined) {
     if (!shape.positions || !shape.indices || shape.indices.length === 0) {
-      throw new OpError('fromBrep', 'E_NO_DISPLAY_MESH', 'cad_mesh.fromBrep: shape has no display triangles — pass { tol } to retessellate')
+      throw new OpError('fromBrep', 'E_NO_DISPLAY_MESH', 'cad_mesh.fromBrep: shape has no display triangles — pass { tol } to retessellate', { hint: '该形状还没有三角化显示网格：传 { tol } 触发重新三角化，或先对形状调用 tessellate。' })
     }
     return toMeshShape(shape, unit, {})
   }

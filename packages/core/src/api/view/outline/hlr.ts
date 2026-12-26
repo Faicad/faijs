@@ -81,7 +81,7 @@ export function withSharpOutlineEdges<T>(
         'E_BREP_ONLY_INPUT',
         '[faijs/view-outline] E_BREP_ONLY_INPUT: operation requires a BREP-backed shape ' +
           '(mesh-only input cannot be projected)',
-      ),
+      undefined, undefined, '视图轮廓需要 BREP 形状，纯网格输入不支持。'),
     )
   }
   const engineId = getBackends().config.brepEngineId
@@ -91,6 +91,9 @@ export function withSharpOutlineEdges<T>(
         'E_ENGINE_UNSUPPORTED',
         `[faijs/view-outline] E_ENGINE_UNSUPPORTED: view outline needs sharp/outline groups, ` +
           `which only the occt engine reports (current engine '${engineId}')`,
+        undefined,
+        undefined,
+        '视图轮廓需要 occt 内核提供的锐边/轮廓分组：切换到 OCCT 引擎后再生成视图轮廓。',
       ),
     )
   }

@@ -101,6 +101,8 @@ export async function importBrepImpl(params: Record<string, unknown>): Promise<S
     if (!kernel) {
       throw new BrepUnsupportedError(
         'E_BREP_UNSUPPORTED: import_brep requires an OCCT kernel (.brp assets have no mesh parser)',
+        undefined,
+        'import_brep 的二进制 .brp 资产需要 OCCT 内核：确认已加载 OCCT BREP 引擎，或改用 STEP 导入/网格加载。',
       )
     }
 

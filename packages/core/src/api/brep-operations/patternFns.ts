@@ -63,12 +63,12 @@ export function linearPatternBrep(...args: unknown[]): Result<BrepHandle> {
   const s = brepHandleOf(shape)
   const n = Number(count)
   if (n < 1) {
-    return err(validationError('PATTERN_INVALID_COUNT', 'Pattern count must be at least 1'))
+    return err(validationError('PATTERN_INVALID_COUNT', 'Pattern count must be at least 1', undefined, undefined, '线性阵列数量必须是 >= 1 的整数。'))
   }
   if (n === 1) return ok(s)
   const dir = (direction ?? [0, 0, 0]) as Vec3
   if (vecIsZero(dir)) {
-    return err(validationError('PATTERN_ZERO_DIRECTION', 'Pattern direction cannot be zero'))
+    return err(validationError('PATTERN_ZERO_DIRECTION', 'Pattern direction cannot be zero', undefined, undefined, '阵列方向向量不能为零向量。'))
   }
   const nn = vecNormalize([dir[0], dir[1], dir[2]])
   const copies = kernel.linearPattern(
@@ -96,12 +96,12 @@ export function circularPatternBrep(...args: unknown[]): Result<BrepHandle> {
   const s = brepHandleOf(shape)
   const n = Number(count)
   if (n < 1) {
-    return err(validationError('PATTERN_INVALID_COUNT', 'Pattern count must be at least 1'))
+    return err(validationError('PATTERN_INVALID_COUNT', 'Pattern count must be at least 1', undefined, undefined, '环形阵列数量必须是 >= 1 的整数。'))
   }
   if (n === 1) return ok(s)
   const ax = (axis ?? [0, 0, 0]) as Vec3
   if (vecIsZero(ax)) {
-    return err(validationError('PATTERN_ZERO_AXIS', 'Pattern axis cannot be zero'))
+    return err(validationError('PATTERN_ZERO_AXIS', 'Pattern axis cannot be zero', undefined, undefined, '阵列轴向量不能为零向量。'))
   }
   const FULL_TURN = 2 * Math.PI
   const angleStep = angleStepRaw === undefined ? FULL_TURN / n : Number(angleStepRaw)
@@ -110,7 +110,7 @@ export function circularPatternBrep(...args: unknown[]): Result<BrepHandle> {
       validationError(
         'PATTERN_INVALID_STEP',
         `Pattern angleStep must be a non-zero angle in radians with |angleStep| < 2π when count > 1, got ${String(angleStepRaw)}`,
-      ),
+      undefined, undefined, 'angleStep 必须是弧度非零角且 |angleStep| < 2π（count > 1 时）；按度写请用 DEGREE(x)。'),
     )
   }
   const c = (center ?? [0, 0, 0]) as Vec3
@@ -141,16 +141,16 @@ export function gridPatternBrep(...args: unknown[]): Result<BrepHandle> {
   const nx = Number(countX)
   const ny = Number(countY)
   if (nx < 1 || ny < 1) {
-    return err(validationError('PATTERN_INVALID_COUNT', 'Grid pattern counts must be at least 1'))
+    return err(validationError('PATTERN_INVALID_COUNT', 'Grid pattern counts must be at least 1', undefined, undefined, '网格阵列两个方向的数量都必须 >= 1。'))
   }
   if (nx === 1 && ny === 1) return ok(s)
   const dx = (directionX ?? [0, 0, 0]) as Vec3
   const dy = (directionY ?? [0, 0, 0]) as Vec3
   if (vecIsZero(dx)) {
-    return err(validationError('PATTERN_ZERO_DIRECTION', 'Grid directionX cannot be zero'))
+    return err(validationError('PATTERN_ZERO_DIRECTION', 'Grid directionX cannot be zero', undefined, undefined, '网格阵列方向 X 不能为零向量。'))
   }
   if (vecIsZero(dy)) {
-    return err(validationError('PATTERN_ZERO_DIRECTION', 'Grid directionY cannot be zero'))
+    return err(validationError('PATTERN_ZERO_DIRECTION', 'Grid directionY cannot be zero', undefined, undefined, '网格阵列方向 Y 不能为零向量。'))
   }
   const nx2 = vecNormalize([dx[0], dx[1], dx[2]])
   const ny2 = vecNormalize([dy[0], dy[1], dy[2]])
@@ -196,16 +196,16 @@ export function rectangularPatternBrep(...args: unknown[]): Result<BrepHandle> {
   const xs = Number(xSpacing ?? 0)
   const ys = Number(ySpacing ?? 0)
   if (xc < 1 || yc < 1) {
-    return err(validationError('PATTERN_INVALID_COUNT', 'Pattern counts must be at least 1'))
+    return err(validationError('PATTERN_INVALID_COUNT', 'Pattern counts must be at least 1', undefined, undefined, '阵列数量必须 >= 1。'))
   }
   if (xc === 1 && yc === 1) return ok(s)
   const xd = (xDir ?? [0, 0, 0]) as Vec3
   const yd = (yDir ?? [0, 0, 0]) as Vec3
   if (vecIsZero(xd)) {
-    return err(validationError('PATTERN_ZERO_DIRECTION', 'X direction cannot be zero'))
+    return err(validationError('PATTERN_ZERO_DIRECTION', 'X direction cannot be zero', undefined, undefined, '阵列方向 X 不能为零向量。'))
   }
   if (vecIsZero(yd)) {
-    return err(validationError('PATTERN_ZERO_DIRECTION', 'Y direction cannot be zero'))
+    return err(validationError('PATTERN_ZERO_DIRECTION', 'Y direction cannot be zero', undefined, undefined, '阵列方向 Y 不能为零向量。'))
   }
   const xNorm = vecNormalize([xd[0], xd[1], xd[2]])
   const yNorm = vecNormalize([yd[0], yd[1], yd[2]])

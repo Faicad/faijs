@@ -60,18 +60,18 @@ export function dxfToSolid(
   // depth 允许负值（负向拉伸 = 凹陷口袋，与 svgToSolid / text 同一口径）；零深度
   // 拉伸出来是个面不是实体，显式抛错（宁抛不产空体）。
   if (depth === 0 || !Number.isFinite(depth)) {
-    throw new FaijsError('E_DXF_TO_SOLID_BAD_DEPTH', `[dxfToSolid] depth 必须是非零有限数，收到 ${String(depth)}`)
+    throw new FaijsError('E_DXF_TO_SOLID_BAD_DEPTH', `[dxfToSolid] depth 必须是非零有限数，收到 ${String(depth)}`, { hint: 'dxfToSolid 的 depth 必须是非零有限数。' })
   }
 
   const profilesResult = importDxfProfiles(kernel, text, layer)
   if (!profilesResult.ok) {
     const e = profilesResult.error
     // 原样转抛：DXF 解析错误带行号，改成一句"DXF 解析失败"就把唯一有用的信息丢了。
-    throw new FaijsError('E_DXF_TO_SOLID_IMPORT_FAILED', `[dxfToSolid] ${e.code}: ${e.message}`)
+    throw new FaijsError('E_DXF_TO_SOLID_IMPORT_FAILED', `[dxfToSolid] ${e.code}: ${e.message}`, { hint: 'DXF 导入失败：检查文件是否为合法 DXF 且包含闭合轮廓。' })
   }
   const profiles = profilesResult.value
   if (profiles.length === 0) {
-    throw new FaijsError('E_DXF_TO_SOLID_NO_CONTOURS', '[dxfToSolid] DXF 里没有可用的闭合轮廓')
+    throw new FaijsError('E_DXF_TO_SOLID_NO_CONTOURS', '[dxfToSolid] DXF 里没有可用的闭合轮廓', { hint: 'DXF 没有可用闭合轮廓：确认图形包含闭合多段线/圆等。' })
   }
 
   // ① 轮廓 → 面（外轮廓 + 挖孔）。失败的轮廓单独跳过，全部失败才算错。
@@ -90,7 +90,7 @@ export function dxfToSolid(
     }
   }
   if (faces.length === 0) {
-    throw new FaijsError('E_DXF_TO_SOLID_FACE_FAILED', '[dxfToSolid] DXF 轮廓无法面化（自交或端点不连续）')
+    throw new FaijsError('E_DXF_TO_SOLID_FACE_FAILED', '[dxfToSolid] DXF 轮廓无法面化（自交或端点不连续）', { hint: 'DXF 轮廓无法面化：检查轮廓是否自交或端点不连续。' })
   }
 
   // ② 长边归一：按**所有面**的合并包围盒长边算比例（单个轮廓各缩各的会把图形比例弄乱）。
@@ -126,7 +126,7 @@ export function dxfToSolid(
     }
   }
   if (solids.length === 0) {
-    throw new FaijsError('E_DXF_TO_SOLID_EXTRUDE_FAILED', '[dxfToSolid] DXF 轮廓无法拉伸成实体')
+    throw new FaijsError('E_DXF_TO_SOLID_EXTRUDE_FAILED', '[dxfToSolid] DXF 轮廓无法拉伸成实体', { hint: 'DXF 轮廓无法拉伸为实体：确认轮廓闭合且平面有效。' })
   }
 
   let result = solids[0]

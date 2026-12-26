@@ -530,7 +530,7 @@ export function dxfEntitiesToWires(kernel: BrepEngineApi, parsed: DxfParsed): Re
 
   if (wires.length === 0) {
     return err(
-      ioError(BrepErrorCode.DXF_IMPORT_FAILED, 'DXF entities produced no closed wires', undefined),
+      ioError(BrepErrorCode.DXF_IMPORT_FAILED, 'DXF entities produced no closed wires', undefined, undefined, 'DXF 中没有解析出闭合 wire：确认 DXF 包含闭合多段线/圆/闭合轮廓实体。'),
     );
   }
   return ok(wires);
@@ -635,7 +635,7 @@ export function importDxfProfiles(
   }));
   if (profiles.length === 0) {
     return err(
-      ioError(BrepErrorCode.DXF_IMPORT_FAILED, 'DXF wires classified into no profiles', undefined),
+      ioError(BrepErrorCode.DXF_IMPORT_FAILED, 'DXF wires classified into no profiles', undefined, undefined, 'DXF 的闭合线无法分类成内外轮廓：检查轮廓是否自交或嵌套关系不明确。'),
     );
   }
   return ok(profiles);

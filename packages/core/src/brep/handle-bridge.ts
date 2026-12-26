@@ -50,7 +50,7 @@ function requireRawKernel(): unknown {
   if (!kernel) {
     throw new FaijsError('E_BREP_KERNEL_NOT_AVAILABLE',
       '[faijs/bridge] BREP kernel not available: tessellating a handle requires an initialized kernel',
-    )
+    { hint: 'BREP 内核未初始化或不可用：先在宿主初始化并注册 OCCT 引擎再三角化。' })
   }
   return kernel
 }
@@ -81,7 +81,7 @@ export function getBrepApi(): import('./engine/primitives').OcctBrepEngineApi {
   if (!kernel) {
     throw new FaijsError('E_BREP_ENGINE_NOT_AVAILABLE',
       '[faijs/bridge] BREP engine API not available: BREP operations require an initialized engine',
-    )
+    { hint: 'BREP 引擎 API 不可用：检查引擎注册与初始化（registerOcctBrepEngine/initOcctWasm）。' })
   }
   return kernel as import('./engine/primitives').OcctBrepEngineApi
 }
@@ -144,7 +144,7 @@ function requireHandle(handle: unknown, caller: string): void {
       `[faijs/bridge] ${caller}: E_BAD_HANDLE: expected an OCCT handle (numeric id or ` +
         `__occtWasm-tagged object); got ${handle === null ? 'null' : typeof handle}. ` +
         `Plain data records must not be tessellated as handles.`,
-    )
+    { hint: '句柄类型不正确：传入内核返回的数字句柄或带 __occtWasm 标记的句柄对象。' })
   }
 }
 

@@ -123,6 +123,8 @@ function compoundCore(params: CompoundParams): Shape {
   if (!allBrep) {
     throw new BrepUnsupportedError(
       'E_BREP_UNSUPPORTED: compound members are not all on the BREP chain',
+      undefined,
+      'compound 的成员必须全部来自 BREP 链：不要混入纯网格形状（先转 BREP 或移除）。',
     )
   }
 
@@ -221,6 +223,8 @@ function compoundCore(params: CompoundParams): Shape {
   if (dropIdx.length > 0) {
     throw new BrepUnsupportedError(
       'E_BREP_UNSUPPORTED: compound dropSubsumed requires the BREP chain',
+      undefined,
+      'compound 去子形状合并（dropSubsumed）需要 BREP 链：改用 BREP 建模的形状，或关闭该选项。',
     )
   }
 

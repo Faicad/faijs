@@ -48,11 +48,11 @@ export function viewPolylines(
   opts: ViewPolylinesOptions = {},
 ): Result<ViewPolylines> {
   if (!isOrthoView(view)) {
-    return err(validationError('E_VIEW_UNKNOWN', `[faijs/view-outline] E_VIEW_UNKNOWN: '${String(view)}' is not one of front|back|top|bottom|left|right`))
+    return err(validationError('E_VIEW_UNKNOWN', `[faijs/view-outline] E_VIEW_UNKNOWN: '${String(view)}' is not one of front|back|top|bottom|left|right`, undefined, undefined, '视图名必须是 front|back|top|bottom|left|right 之一。'))
   }
   const step = opts.step ?? DEFAULT_STEP_MM
   if (!Number.isFinite(step) || step <= 0) {
-    return err(validationError('E_STEP_INVALID', `[faijs/view-outline] E_STEP_INVALID: step must be a finite number > 0 (got ${String(step)})`))
+    return err(validationError('E_STEP_INVALID', `[faijs/view-outline] E_STEP_INVALID: step must be a finite number > 0 (got ${String(step)})`, undefined, undefined, 'step 必须是大于 0 的有限数。'))
   }
   const system = opts.system ?? DEFAULT_PROJECTION_SYSTEM
 

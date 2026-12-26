@@ -28,7 +28,7 @@ const CONVEX_HULL_PARAMS = { name: 'convexHull', params: ['points'], formClass: 
 export function convexHullBrep(...args: unknown[]): Result<BrepHandle> {
   const [pointsRaw] = resolveArgs(args, CONVEX_HULL_PARAMS)
   if (!Array.isArray(pointsRaw)) {
-    return err(validationError('E_HULL_BAD_INPUT', 'convexHull: points must be an array of [x, y, z]'))
+    return err(validationError('E_HULL_BAD_INPUT', 'convexHull: points must be an array of [x, y, z]', undefined, undefined, 'convexHull 的 points 必须是 [x,y,z] 点数组。'))
   }
   const kernel = getOcctBrepApi()
   const points = (pointsRaw ?? []) as Vec3[]
@@ -38,7 +38,7 @@ export function convexHullBrep(...args: unknown[]): Result<BrepHandle> {
       validationError(
         'HULL_EMPTY_INPUT',
         `convexHull: at least 4 points required, got ${points.length}`,
-      ),
+      undefined, undefined, 'convexHull 至少需要 4 个不共面的三维点。'),
     )
   }
 
@@ -47,14 +47,14 @@ export function convexHullBrep(...args: unknown[]): Result<BrepHandle> {
     const h = kernel.hullFromPoints(objPoints, 0.1)
     if (!kernel.isSolid(h)) {
       kernel.release(h)
-      return err(kernelError('HULL_NOT_3D', 'convexHull result is not a solid; points may be coplanar'))
+      return err(kernelError('HULL_NOT_3D', 'convexHull result is not a solid; points may be coplanar', undefined, undefined, '凸包结果不是实体：点集可能共面，请提供不共面的三维点。'))
     }
     return ok(h)
   } catch (e) {
     const raw = e instanceof Error ? e.message : String(e)
     if (raw.includes('coplanar') || raw.includes('fewer than') || raw.includes('degenerate')) {
-      return err(kernelError('HULL_DEGENERATE', `convexHull degenerate: ${raw}`, e))
+      return err(kernelError('HULL_DEGENERATE', `convexHull degenerate: ${raw}`, e, undefined, '凸包退化：点集共线/共面或过于接近，换用非退化点集。'))
     }
-    return err(kernelError('HULL_FAILED', `convexHull failed: ${raw}`, e))
+    return err(kernelError('HULL_FAILED', `convexHull failed: ${raw}`, e, undefined, '凸包计算失败：检查点集有效性与内核状态。'))
   }
 }

@@ -103,7 +103,7 @@ export async function loadFont(
   try {
     font = opentype.parse(fontData)
   } catch (e) {
-    throw new FaijsError('E_FONT_PARSE_FAILED', `Failed to parse font data: ${e instanceof Error ? e.message : String(e)}`, { cause: e })
+    throw new FaijsError('E_FONT_PARSE_FAILED', `Failed to parse font data: ${e instanceof Error ? e.message : String(e)}`, { hint: '字体数据解析失败：确认提供的字体文件是有效的 TTF/OTF 且字节完整。', cause: e })
   }
 
   FONT_REGISTER[fontFamily] = font
@@ -130,7 +130,7 @@ export async function ensureDefaultFont(): Promise<void> {
       '[fontRegistry] No font loader set. ' +
       'Call setFontLoader() before using text functions. ' +
       'Browser: import browserFontLoader.ts; Node tests: use fontTestHelper.ts.',
-    )
+    { hint: '未设置字体加载器：宿主需先 setFontLoader() 并初始化默认字体。' })
   }
 
   const data = await activeFontLoader.loadDefaultFont()

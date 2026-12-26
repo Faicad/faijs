@@ -47,11 +47,11 @@ function resolveHealTolerance(options: unknown, opName: string): Result<number> 
   } else if (typeof options === 'object') {
     raw = (options as { tolerance?: unknown }).tolerance
   } else {
-    return err(validationError('INVALID_TOLERANCE', `${opName}: options must be an object with optional tolerance`))
+    return err(validationError('INVALID_TOLERANCE', `${opName}: options must be an object with optional tolerance`, undefined, undefined, 'heal 选项必须是对象（可含 tolerance 等字段），或省略不传。'))
   }
   if (raw === undefined) return ok(DEFAULT_HEAL_TOLERANCE)
   if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0) {
-    return err(validationError('INVALID_TOLERANCE', `${opName}: tolerance must be a positive finite number (got ${String(raw)})`))
+    return err(validationError('INVALID_TOLERANCE', `${opName}: tolerance must be a positive finite number (got ${String(raw)})`, undefined, undefined, 'tolerance 必须是正有限数。'))
   }
   return ok(raw)
 }
@@ -77,26 +77,26 @@ export function healSolidBrep(...args: unknown[]): Result<BrepHandle> {
   if (!tol.ok) return tol
   const kernel = getOcctBrepApi()
   const h = brepHandleOf(solid)
-  if (!kernel.isSolid(h)) return err(validationError('NOT_A_SOLID', 'Input shape is not a solid'))
+  if (!kernel.isSolid(h)) return err(validationError('NOT_A_SOLID', 'Input shape is not a solid', undefined, undefined, 'heal 的输入必须是实体（solid），不能是面或线框。'))
   const alreadyValid = kernel.isValid(h)
   try {
     const result = kernel.healSolid(h, tol.value)
     if (result == null || result === h) {
       releaseTemp(kernel, result, h)
       if (alreadyValid) return ok(h)
-      return err(kernelError('HEAL_NO_EFFECT', 'Solid healing had no effect — shape is still invalid'))
+      return err(kernelError('HEAL_NO_EFFECT', 'Solid healing had no effect — shape is still invalid', undefined, undefined, '实体修复后仍无效：尝试放大 tolerance，或修复/重建有问题的几何。'))
     }
     if (!kernel.isSolid(result)) {
       releaseTemp(kernel, result, h)
-      return err(kernelError('HEAL_RESULT_NOT_SOLID', 'Healed result is not a solid'))
+      return err(kernelError('HEAL_RESULT_NOT_SOLID', 'Healed result is not a solid', undefined, undefined, '修复结果不再是实体：检查输入是否在修复中退化，改用更小的 tolerance。'))
     }
     if (!kernel.isValid(result)) {
       releaseTemp(kernel, result, h)
-      return err(kernelError('HEAL_SOLID_INCOMPLETE', 'Healed result is still invalid after ShapeFix_Solid'))
+      return err(kernelError('HEAL_SOLID_INCOMPLETE', 'Healed result is still invalid after ShapeFix_Solid', undefined, undefined, 'ShapeFix_Solid 后仍无效：检查原几何（自交/开口），尝试更大的 tolerance 或重建。'))
     }
     return ok(result)
   } catch (e) {
-    return err(kernelError('HEAL_SOLID_FAILED', 'Solid healing failed', e))
+    return err(kernelError('HEAL_SOLID_FAILED', 'Solid healing failed', e, undefined, '实体修复失败：检查几何有效性与 tolerance 设置。'))
   }
 }
 
@@ -105,11 +105,11 @@ function healFaceBrep(handle: BrepHandle, tolerance = DEFAULT_HEAL_TOLERANCE): R
   try {
     const result = getOcctKernel().healFace(handle as never, tolerance)
     if (getOcctKernel().getShapeType(result as never) !== 'face') {
-      return err(kernelError('HEAL_RESULT_NOT_FACE', 'Healed result is not a face'))
+      return err(kernelError('HEAL_RESULT_NOT_FACE', 'Healed result is not a face', undefined, undefined, '面修复结果不是面：确认输入为有效面，减小 tolerance 后重试。'))
     }
     return ok(result as never as BrepHandle)
   } catch (e) {
-    return err(kernelError('HEAL_FACE_FAILED', 'Face healing failed', e))
+    return err(kernelError('HEAL_FACE_FAILED', 'Face healing failed', e, undefined, '面修复失败：确认输入面有效、tolerance 为正有限数。'))
   }
 }
 
@@ -122,11 +122,11 @@ function healWireBrep(handle: BrepHandle, tolerance = DEFAULT_HEAL_TOLERANCE): R
     // parameter space; this ensures a 3D representation exists. Idempotent.
     try { getOcctKernel().buildCurves3d(result as never) } catch { /* not applicable */ }
     if (getOcctKernel().getShapeType(result as never) !== 'wire') {
-      return err(kernelError('HEAL_RESULT_NOT_WIRE', 'Healed result is not a wire'))
+      return err(kernelError('HEAL_RESULT_NOT_WIRE', 'Healed result is not a wire', undefined, undefined, '线修复结果不是 wire：确认输入是有效 wire/edge。'))
     }
     return ok(result as never as BrepHandle)
   } catch (e) {
-    return err(kernelError('HEAL_WIRE_FAILED', 'Wire healing failed', e))
+    return err(kernelError('HEAL_WIRE_FAILED', 'Wire healing failed', e, undefined, 'wire 修复失败：检查输入曲线有效性与 tolerance。'))
   }
 }
 
@@ -184,7 +184,7 @@ export function fixShapeBrep(...args: unknown[]): Result<BrepHandle> {
   try {
     return ok(kernel.fixShape(brepHandleOf(shape)))
   } catch (e) {
-    return err(kernelError('FIX_SHAPE_FAILED', 'ShapeFix_Shape failed', e))
+    return err(kernelError('FIX_SHAPE_FAILED', 'ShapeFix_Shape failed', e, undefined, '通用形状修复失败：检查输入形状是否有效，并调整 tolerance。'))
   }
 }
 
@@ -198,11 +198,11 @@ export function fixSelfIntersectionBrep(...args: unknown[]): Result<BrepHandle> 
   try {
     const result = getOcctKernel().healWire(brepHandleOf(shape) as never, 1e-6)
     if (getOcctKernel().getShapeType(result as never) !== 'wire') {
-      return err(kernelError('FIX_SELF_INTERSECTION_FAILED', 'Result is not a wire'))
+      return err(kernelError('FIX_SELF_INTERSECTION_FAILED', 'Result is not a wire', undefined, undefined, '修复结果不是 wire：确认输入是 wire，或改用 wire 级修复接口。'))
     }
     return ok(result as never as BrepHandle)
   } catch (e) {
-    return err(kernelError('FIX_SELF_INTERSECTION_FAILED', 'Failed to fix wire self-intersection', e))
+    return err(kernelError('FIX_SELF_INTERSECTION_FAILED', 'Failed to fix wire self-intersection', e, undefined, '修复 wire 自交失败：自交过于严重时先简化轮廓或手动重建。'))
   }
 }
 
@@ -216,7 +216,7 @@ export function simplifyBrep(...args: unknown[]): Result<BrepHandle> {
   try {
     return ok(getOcctKernel().simplify(brepHandleOf(shape) as never) as never as BrepHandle)
   } catch (e) {
-    return err(kernelError('SIMPLIFY_FAILED', 'Kernel simplify failed', e))
+    return err(kernelError('SIMPLIFY_FAILED', 'Kernel simplify failed', e, undefined, '内核简化失败：检查输入几何是否有效，必要时先 heal 或重建形状。'))
   }
 }
 

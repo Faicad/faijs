@@ -236,7 +236,7 @@ function rewriteStepUnitEntities(stepText: string, unit: UnitName): string {
   //    `LENGTH_UNIT()` 与 `NAMED_UNIT(*)` 自带的括号，整段永远匹配不上。
   const siDecl = out.match(/#(\d+)\s*=\s*\([^;]*?SI_UNIT\s*\(\s*\.MILLI\.\s*,\s*\.METRE\.\s*\)[^;]*?\)\s*;/)
   if (!siDecl) {
-    throw new FaijsError('E_EXPORT_STEP_MISSING_UNIT', `[export/step] no SI_UNIT(.MILLI.,.METRE.) entity found; cannot rewrite declaration to ${name}`)
+    throw new FaijsError('E_EXPORT_STEP_MISSING_UNIT', `[export/step] no SI_UNIT(.MILLI.,.METRE.) entity found; cannot rewrite declaration to ${name}`, { hint: 'STEP 输出中没有找到 SI_UNIT(.MILLI.,.METRE.) 单位声明，无法改写单位：检查导出内核版本或改为按单位导出。' })
   }
 
   // 3) 把**全部** SI_UNIT(.MILLI.,.METRE.) 换成 CONVERSION_BASED_UNIT（各 context
@@ -292,7 +292,7 @@ function build3mfModelXml(entries: ExportEntry[], unit: UnitName, scale: number,
   const unitAttr = UNIT_NAME_TO_3MF[unit]
   if (!unitAttr) {
     // 调用方（exportModel）保证 unit 已成对回落；直接到这里 = 内部错误。
-    throw new FaijsError('E_EXPORT_3MF_BAD_UNIT', `[export/3mf] unit ${unit} has no 3MF enum value`)
+    throw new FaijsError('E_EXPORT_3MF_BAD_UNIT', `[export/3mf] unit ${unit} has no 3MF enum value`, { hint: '3MF 不支持的导出单位：改用 mm/cm/m/inch 等受支持单位。' })
   }
   const objs: string[] = []
   const mats: string[] = []

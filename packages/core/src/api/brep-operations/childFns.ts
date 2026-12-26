@@ -91,7 +91,7 @@ export function childShapesBrep(...args: unknown[]): Result<BrepHandle[]> {
     type = String(kernel.shapeType(h))
   } catch (e) {
     const raw = e instanceof Error ? e.message : String(e)
-    return err(kernelError('CHILD_FAILED', `childShapes: cannot read shape type: ${raw}`, e, { operation: 'childShapes' }))
+    return err(kernelError('CHILD_FAILED', `childShapes: cannot read shape type: ${raw}`, e, { operation: 'childShapes' }, '读取子形状类型失败：确认输入形状带有效 BREP 句柄且内核已初始化。'))
   }
   // 按形状类型取"直接子件"档（solid→shell、shell→face …）。
   const children: BrepHandle[] = []

@@ -283,15 +283,15 @@ function validateExplicitEdgeShape(
 ): BrepHandle {
   const eh = brepOf(shape) as BrepHandle | undefined
   if (eh === undefined) {
-    throw faijsError('E_CHAMFER_BAD_EDGE_REF', 'chamfer edge Shape has no BREP handle')
+    throw faijsError('E_CHAMFER_BAD_EDGE_REF', 'chamfer edge Shape has no BREP handle', { hint: 'chamfer 的边必须是带 BREP 句柄的 Edge 形状，纯网格或普通对象不可用。' })
   }
   const t = String(kernel.shapeType(eh)).toLowerCase()
   if (t !== 'edge') {
-    throw faijsError('E_CHAMFER_BAD_EDGE_REF', `chamfer edge entries must be Edge Shapes (got ${t || 'unknown'})`)
+    throw faijsError('E_CHAMFER_BAD_EDGE_REF', `chamfer edge entries must be Edge Shapes (got ${t || 'unknown'})`, { hint: 'chamfer 的边条目必须是 Edge 形状（不能是数组、编号或普通对象）。' })
   }
   const subEdges = kernel.getSubShapes(solid, 'edge') as BrepHandle[]
   if (!subEdges.some((e) => kernel.isSame(e, eh))) {
-    throw faijsError('E_CHAMFER_EDGE_NOT_ON_SOLID', 'chamfer edge Shape does not belong to the target solid')
+    throw faijsError('E_CHAMFER_EDGE_NOT_ON_SOLID', 'chamfer edge Shape does not belong to the target solid', { hint: '选中的边不属于目标实体：确认边来自同一个 solid（用该实体的边选择器或 faceRef 导出）。' })
   }
   return eh
 }
@@ -369,12 +369,12 @@ function twoDistParamsForHandle(
   const faceHandles = kernel.getSubShapes(solid, 'face') as BrepHandle[]
   const idx = refFaceIndex(kernel, faceHandles, edge)
   if (idx === null) {
-    throw faijsError('E_CHAMFER_EDGE_MISMATCH', 'kernel cannot locate ref face (bug)')
+    throw faijsError('E_CHAMFER_EDGE_MISMATCH', 'kernel cannot locate ref face (bug)', { hint: '内核未能定位参考面（内部缺陷）：换用该实体的其他边，或简化几何后重试。' })
   }
   const adj = adjacentFaceIndices(kernel, faceHandles, edge)
   const other = adj.find((i) => i !== idx)
   if (other === undefined) {
-    throw faijsError('E_CHAMFER_EDGE_MISMATCH', 'chamfer edge has no second adjacent face')
+    throw faijsError('E_CHAMFER_EDGE_MISMATCH', 'chamfer edge has no second adjacent face', { hint: '倒角边没有第二个相邻面（悬空/非流形边）：只对夹在两个面之间的实体边倒角。' })
   }
   const gamma = angleBetweenNormals(dot3(faceMidNormal(kernel, faceHandles[idx]), faceMidNormal(kernel, faceHandles[other])))
   const betaRad = materialDihedralFromNormalAngle(gamma)
@@ -400,7 +400,7 @@ function chamferTwoDistancesShapeAware(
     if (item.kind === 'handle') {
       const edgeHandle = resultSolid === solid ? item.handle : matchEdgeHandle(kernel, resultSolid, item.handle)
       if (edgeHandle === null) {
-        throw faijsError('E_CHAMFER_EDGE_NOT_ON_SOLID', 'chamfer edge Shape does not belong to the evolving solid')
+        throw faijsError('E_CHAMFER_EDGE_NOT_ON_SOLID', 'chamfer edge Shape does not belong to the evolving solid', { hint: '边不属于演化中的实体：确认所有选中边属于同一初始实体。' })
       }
       const p = twoDistParamsForHandle(kernel, resultSolid, edgeHandle, width1, width2)
       resultSolid = kernel.chamferDistAngle(resultSolid, [edgeHandle], p.distance, p.angleRad)
@@ -414,7 +414,7 @@ function chamferTwoDistancesShapeAware(
     const faces = ctx.faces
     const idx = refFaceIndex(kernel, faces.map((f) => f.handle).filter((h): h is BrepHandle => h !== undefined), entity.handle)
     if (idx === null) {
-      throw faijsError('E_CHAMFER_EDGE_MISMATCH', 'kernel cannot locate ref face (bug)')
+      throw faijsError('E_CHAMFER_EDGE_MISMATCH', 'kernel cannot locate ref face (bug)', { hint: '内核未能定位参考面（内部缺陷）：换用该实体的其他边，或简化几何后重试。' })
     }
     const a = facesForQualifier(item.ref.faces[0], ctx)[0]
     const b = facesForQualifier(item.ref.faces[1], ctx)[0]
@@ -455,12 +455,12 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
       if (isShape(item)) {
         items.push({ kind: 'handle', handle: validateExplicitEdgeShape(kernel, solid, item) })
       } else if (typeof item === 'string') {
-        if (item.trim() === '') throw faijsError('E_CHAMFER_BAD_EDGE_REF', 'an edge selector string must not be empty')
+        if (item.trim() === '') throw faijsError('E_CHAMFER_BAD_EDGE_REF', 'an edge selector string must not be empty', { hint: '边选择器字符串不能为空。' })
         const hs = resolveEdgeSelection(input, item) as BrepHandle[]
         if (!hs || hs.length === 0) throw new SelectionEmptyError('chamfer')
         for (const h of hs) items.push({ kind: 'handle', handle: h })
       } else if (isSelection(item)) {
-        if (item.kind !== 'edge') throw faijsError('E_CHAMFER_BAD_EDGE_REF', `chamfer requires an edge Selection (got ${item.kind})`)
+        if (item.kind !== 'edge') throw faijsError('E_CHAMFER_BAD_EDGE_REF', `chamfer requires an edge Selection (got ${item.kind})`, { hint: 'chamfer 需要边选择结果（通过 cad.edges(shape) 或选择器产生）。' })
         const hs = selectionHandles(item) as BrepHandle[]
         if (!hs || hs.length === 0) throw new SelectionEmptyError('chamfer')
         for (const h of hs) items.push({ kind: 'handle', handle: h })

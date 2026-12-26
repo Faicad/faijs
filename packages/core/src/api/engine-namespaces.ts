@@ -35,9 +35,11 @@ function requireEngine(expected: 'occt' | 'smlib', ns: string, method: string): 
   const active = getActiveBrepEngineId()
   // brep_mock is a test double: it does not represent a real platform.
   if (active === expected || active === 'brep_mock' || active === null) return
-  throw new FaijsError("E_ENGINE_MISMATCH",
+  throw new FaijsError(
+    'E_ENGINE_MISMATCH',
     `E_ENGINE_MISMATCH: ${ns}.${method} requires the ${expected} kernel (current=${active ?? '<none>'}). ` +
       `Use cad.<op> for portable modelling instead.`,
+    { hint: '该调用要求指定内核：改用当前引擎支持的方式，或切到对应引擎运行（跨引擎通用 op 用 cad.*）。' },
   )
 }
 
@@ -94,7 +96,7 @@ function buildNamespace(
         throw new FaijsError("E_USE_CAD_OP",
           `E_USE_CAD_OP: ${engine}.${prop} is a portable capability available on every engine — ` +
             `call cad.${prop} (or the matching cad op) instead of ${engine}.${prop}.`,
-        )
+        { hint: '该能力是跨引擎通用能力：改用 cad.* 可移植 op，而不是引擎专属命名空间。' })
       }
       return Reflect.get(target, prop, receiver)
     },

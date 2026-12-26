@@ -267,7 +267,7 @@ function solveMate(c: SolverConstraint, ref: SolverEntity, dep: SolverEntity): P
       if (!pose) {
         throw new FaijsError('E_ASSEMBLY_UNSUPPORTED_ENTITY_PAIR',
           `solveMate: unsupported entity pair escaped filter: ${ref.type}-${dep.type}`
-        );
+        , { hint: '装配求解器不支持该实体对类型：检查 mate 两端的实体引用（面/边/轴/点）是否为受支持组合。' });
       }
       return pose;
     }

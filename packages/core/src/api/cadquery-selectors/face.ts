@@ -148,7 +148,7 @@ export async function resolveFaceSelector(
     if (/\[-?\d+\]$/.test(sel.trim())) {
       throw new FaijsError("E_CQ_SELECTOR_MULTI_AXIS_INDEX",
         `[cq-compat] selector "${sel}": indexed multi-axis selectors not supported`,
-      )
+      { hint: 'cq 选择器不支持带索引的多轴选择器：简化为单轴，或改用 faceByNormal 等 API。' })
     }
     const axesTable: Record<string, [number, number, number]> = {
       XY: [1, 1, 0],
@@ -161,7 +161,7 @@ export async function resolveFaceSelector(
     const dirV: [number, number, number] = [d[0] / dLen, d[1] / dLen, d[2] / dLen]
     const handleM = brepOf(shape)
     if (!handleM) {
-      throw new FaijsError("E_CQ_SELECTOR_NO_BREP", `[cq-compat] selector "${sel}": BREP unavailable`)
+      throw new FaijsError("E_CQ_SELECTOR_NO_BREP", `[cq-compat] selector "${sel}": BREP unavailable`, { hint: '当前形状没有可用 BREP：确认使用 BREP 内核建模后再用 cq 选择器。' })
     }
     const kernelM = getBrepApi()
     const faceList = kernelM.getSubShapes(handleM as BrepHandle, 'face')
@@ -187,7 +187,7 @@ export async function resolveFaceSelector(
       if (!found) {
         throw new FaijsError("E_CQ_SELECTOR_NO_MATCHING_FACE",
           `[cq-compat] selector "${sel}": no face with normal parallel to the direction`,
-        )
+        { hint: '没有与指定方向平行的面：检查方向向量，或改用其他选择条件（faceRef/按面积）。' })
       }
       return { center: comOf(found), normal: faceNormalOf(found) }
     }

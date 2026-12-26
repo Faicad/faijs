@@ -171,7 +171,7 @@ export const revolve = defineOp({
     // 自动 adoptOut 会先登记一次，二次 fromBrep 会让 edgeRef 读到残缺表）。
     const kernel = getBrepApi()
     const handle = brepOf(face) as BrepHandle | undefined
-    if (handle === undefined) throw new FaijsError("E_REVOLVE_NO_BREP", '[revolve] input is not BREP')
+    if (handle === undefined) throw new FaijsError("E_REVOLVE_NO_BREP", '[revolve] input is not BREP', { hint: 'revolve 输入必须是 BREP 形状（cad 建模产物）。' })
     const {
       axisPoint,
       at: legacyAxisPoint,

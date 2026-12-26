@@ -92,7 +92,7 @@ export function fuseBrep(...args: unknown[]): Result<BrepHandle> {
     return ok(kernel.fuse(ha, hb))
   } catch (e) {
     const raw = e instanceof Error ? e.message : String(e)
-    return err(kernelError('FUSE_FAILED', `fuse failed: ${raw}`, e))
+    return err(kernelError('FUSE_FAILED', `fuse failed: ${raw}`, e, undefined, '融合（fuse）失败：确认参与布尔的两个实体均有效、位置有实际接触或重叠，且不是共面退化相切。'))
   }
 }
 
@@ -124,7 +124,7 @@ export function splitBrep(...args: unknown[]): Result<BrepHandle> {
         `Split operation failed on ${tools.length} tool(s): ${raw}`,
         e,
         { operation: 'split', toolCount: tools.length },
-      ),
+        '拆分操作失败：确认输入实体有效、工具与目标相交且工具本身为有效实体。'),
     )
   }
 }

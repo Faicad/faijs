@@ -40,19 +40,19 @@ export type InterpolateSurfaceOptions = SurfaceOptions
 function interpolateSurfaceBrep(opts: SurfaceOptions, op: string, code: string): Shape {
   const { points, rows, cols } = opts ?? ({} as SurfaceOptions)
   if (!Array.isArray(points) || points.length === 0) {
-    throw new FaijsError(`E_${code}_NO_POINTS`, `E_${code}_NO_POINTS: ${op} requires a non-empty point grid`)
+    throw new FaijsError(`E_${code}_NO_POINTS`, `E_${code}_NO_POINTS: ${op} requires a non-empty point grid`, { hint: '曲面点阵不能为空：按 rows×cols 提供非空点集。' })
   }
   if (!Number.isInteger(rows) || !Number.isInteger(cols) || rows < 2 || cols < 2) {
-    throw new FaijsError(`E_${code}_BAD_SHAPE`, `E_${code}_BAD_SHAPE: ${op}.rows / ${op}.cols must be integers >= 2`)
+    throw new FaijsError(`E_${code}_BAD_SHAPE`, `E_${code}_BAD_SHAPE: ${op}.rows / ${op}.cols must be integers >= 2`, { hint: 'rows/cols 必须是 >= 2 的整数。' })
   }
   if (points.length !== rows * cols) {
     throw new FaijsError(`E_${code}_POINT_COUNT`,
       `E_${code}_POINT_COUNT: expected rows*cols = ${rows * cols} points, got ${points.length}`,
-    )
+    { hint: '点数必须等于 rows*cols，补齐或调整 rows/cols。' })
   }
   for (const p of points) {
     if (!Array.isArray(p) || p.length !== 3 || !p.every((v) => typeof v === 'number' && Number.isFinite(v))) {
-      throw new FaijsError(`E_${code}_BAD_POINT`, `E_${code}_BAD_POINT: each point must be a finite [x, y, z] triple`)
+      throw new FaijsError(`E_${code}_BAD_POINT`, `E_${code}_BAD_POINT: each point must be a finite [x, y, z] triple`, { hint: '每个点必须是有限 [x,y,z] 三元组。' })
     }
   }
   const kernel = getBrepApi()

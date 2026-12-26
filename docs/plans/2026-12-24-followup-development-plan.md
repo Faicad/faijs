@@ -23,8 +23,8 @@
 ### 1.3 剩余任务与实测缺口
 | 编号 | 状态 | 关键缺口（定量） |
 |---|---|---|
-| P1-2 | 已完成（终态） | 裸 `throw new Error` 清零（`bareThrowNewError=0`，白名单为空）；`faijs/no-bare-error-in-public-op` lint 对 `api/**`+`brep/**` 生效；全 op 故障注入矩阵 226 op × 3 类全绿并修复 torus 挂死；内核原生码统一 `E_` 前缀、`failedAt.hint` 兜底全覆盖、整句错误文案断言审计收口（详见实施记录 §16/§28；约 650 处内部构造依赖运行时兜底 hint 作为后续优化） |
-| P1-4 | 已完成（终态，含交错测试） | `ExecutionContext` 显式上下文贯穿 runtime/executor/op/PMI/lineage/op-effect/sketch builder；`currentStmt`/`pending*`/backends 等去全局化；`__resetEngineRegistriesForTests` 移至测试支持模块；8 路混合单元 + 延迟注入 50 轮并发隔离与真实 OCCT 并发通过；新增 `async-op-interleaving.test.ts`（双 `cad.load`、`cad.load`+`cad.import_step` 在 await 处交错）并修复两者 await 后续体上下文丢失（详见实施记录 §29）；PR 快环本机弱硬件实测 67min 未结束、未达 ≤15min，需在正式 CI runner 复测；其余未显式捕获上下文的 async op 仍依赖最近上下文兜底 |
+| P1-2 | 已完成（终态） | 裸 `throw new Error` 清零（`bareThrowNewError=0`，白名单为空）；`faijs/no-bare-error-in-public-op` lint 对 `api/**`+`brep/**` 生效；全 op 故障注入矩阵 226 op × 3 类全绿并修复 torus 挂死；内核原生码统一 `E_` 前缀、`failedAt.hint` 兜底全覆盖、整句错误文案断言审计收口（详见实施记录 §16/§28；后续可选优化已由 §30 收口：core+mesh 全部内部错误构造均显式带场景化 hint/suggestion，`error-hint-coverage.test.ts` AST 守卫锁定） |
+| P1-4 | 已完成（终态，含交错测试） | `ExecutionContext` 显式上下文贯穿 runtime/executor/op/PMI/lineage/op-effect/sketch builder；`currentStmt`/`pending*`/backends 等去全局化；`__resetEngineRegistriesForTests` 移至测试支持模块；8 路混合单元 + 延迟注入 50 轮并发隔离与真实 OCCT 并发通过；新增 `async-op-interleaving.test.ts`（双 `cad.load`、`cad.load`+`cad.import_step` 在 await 处交错）并修复两者 await 后续体上下文丢失；其余 async op 已逐个审计并套用入口上下文捕获，AST 扫描确认无遗漏（详见实施记录 §29/§30）；PR 快环本机弱硬件实测 67min 未结束、未达 ≤15min，需在正式 CI runner 复测 |
 | P1-6 | 已完成 | 新增 `HandleCounterPort` 注入端口；eager 档确定性 `liveHandles` 断言与失败语句临时句柄零泄漏测试；GC 压力测试迁入独立单线程 `vitest.gc.config.ts` 并登记为 `gc-stress` 特殊测试套件（`profile: 'always'`） |
 | P2-1 | 完成 | `test/contract/main-ops.manifest.ts` 固化 50 个唯一主力 cad op；`main-ops-oracle.test.ts` 51/51 通过，每 op ≥1 解析 oracle + ≥3 适用 MR；12 项定向变异 + 4 项内核级变异全检出（§21）；§24 已换出 rotate_euler/scale3d/copy，补入 makeBaseBox/screw/roof，清单不含 deprecated 名 |
 | P2-2 | 完成（验收口径） | 41 例 / 42 个 common 实体 op 双引擎对拍 + 108 个未对拍 common 成员显式分类（`common-exclusions.ts`，42+108=150 全划分守卫）；`partial` 输入子空间分类器 28 条语料评估准确率 100%（门槛 ≥95%）；chamfer 全边裁决为 OCCT 解析真值（26 面 / 1838）正确、smlib 18 面 / 1917.1595 为错误几何，维持 `partial`，详见实施记录 §27；遗留：chamfer `twoDistances` 静默 no-op、loft 反向绕向/顶点数不一致/闭合 ≥3 截面 smlib 差异、47 个查询成员标量对拍待 helper 扩展 |
@@ -54,14 +54,14 @@
 - A2：新增 `faijs/no-bare-error-in-public-op` eslint 规则，白名单文件计数只减不增；按 `471 → ≤250 → ≤80 → 0` 三级收敛。
 - A3：导出 op 清单驱动的全 op 参数故障注入矩阵（每 op 至少 null / 错类型 / 越界 / 无 BREP 柄 4 类）。
 - **验收**：`scripts/quality-budgets.json` 的 `bareThrowNewError` 逐级下调；`static` 46/46 绿；故障注入矩阵全绿。
-- **状态（2026-12-25 终态）**：A1/A2/A3 及收尾项全部完成（详见 `./docs/plans/2026-12-23-test-and-quality-system-improvement-implementation.md` §16/§28）——`bareThrowNewError` 471→**0**（白名单清空、`api/**` 与 `brep/**` 新增裸 `throw new Error` 直接 lint 报错），全 op 矩阵 226 op × 3 类断言 `E_` 业务码 + 非空 `failedAt.hint` 全绿并修复 torus 挂死；内核原生码统一 `E_` 前缀、运行时 `FALLBACK_HINTS` 兜底使 hint 全覆盖、整句错误文案断言审计完成（仅构造器自契约单测保留精确 message 断言）。约 650 处内部错误构造仍由兜底 hint 覆盖，记录为后续可选优化；批次 B 见下。
+- **状态（2026-12-25 终态）**：A1/A2/A3 及收尾项全部完成（详见 `./docs/plans/2026-12-23-test-and-quality-system-improvement-implementation.md` §16/§28）——`bareThrowNewError` 471→**0**（白名单清空、`api/**` 与 `brep/**` 新增裸 `throw new Error` 直接 lint 报错），全 op 矩阵 226 op × 3 类断言 `E_` 业务码 + 非空 `failedAt.hint` 全绿并修复 torus 挂死；内核原生码统一 `E_` 前缀、运行时 `FALLBACK_HINTS` 兜底使 hint 全覆盖、整句错误文案断言审计完成（仅构造器自契约单测保留精确 message 断言）。后续可选优化已由 §30 收口：core+mesh 全部内部错误构造均带显式场景化 hint/suggestion，`error-hint-coverage.test.ts` 守卫锁定；批次 B 见下。
 
 ### 批次 B — 运行时确定性与资源治理（P1-4 + P1-6，M–L）
 - B1：先写 `concurrency-isolation.test.ts`（8 路混合单位/延迟注入，连跑 50 轮）作为红灯基准。
 - B2：显式 `ExecutionContext` 贯穿 `direct-executor.ts` 与 op 上下文；`currentStmt`/`pending*` 从 `globalThis` 迁到执行实例；单位常量改从执行上下文读取；`__resetEngineRegistriesForTests` 移出生产代码。不引入 Node-only ALS，保持浏览器/小程序同构。
 - B3：句柄计数注入端口 + 确定性 `liveHandles` 断言改造现有 GC 测试；GC 压力测试独立单线程 vitest project。
 - **验收**：50 轮零串扰、多 runtime 不同引擎并发真并行；GC/句柄测试 10 轮并行（含 CPU 压力）零 flaky；异常中断 op 临时句柄零泄漏。
-- **状态（2026-12-24）**：B1/B2/B3 已实施并交付（详见 `./docs/plans/2026-12-23-test-and-quality-system-improvement-implementation.md` §17）——`ExecutionContext` 隔离 8 路 50 轮 + 真实 OCCT 几何并发；`HandleCounterPort` + 确定性 `liveHandles` 断言（成功脚本 live == solidCache；失败脚本回落到基线零泄漏）；GC 压力套件独立单线程 project 并登记 `profile: 'always'` 特殊套件，10 轮并行（含 CPU 压力）零 flaky；全量 core 604 文件 6387 passed / 47 skipped。遗留风险：真实异步 op 在 await 后续体依赖最近上下文兜底，未做 ALS 级跨 await 绑定（见 §17 未解决项）。
+- **状态（2026-12-24）**：B1/B2/B3 已实施并交付（详见 `./docs/plans/2026-12-23-test-and-quality-system-improvement-implementation.md` §17）——`ExecutionContext` 隔离 8 路 50 轮 + 真实 OCCT 几何并发；`HandleCounterPort` + 确定性 `liveHandles` 断言（成功脚本 live == solidCache；失败脚本回落到基线零泄漏）；GC 压力套件独立单线程 project 并登记 `profile: 'always'` 特殊套件，10 轮并行（含 CPU 压力）零 flaky；全量 core 604 文件 6387 passed / 47 skipped。遗留风险的 async op await 后续体上下文兜底已由 §30 收口：其余 async op 逐个审计并套用入口上下文捕获，AST 扫描确认无遗漏。
 
 ### 批次 C — 几何 oracle、双引擎对拍与拓扑身份（P2-1 + P2-2 + P2-3，L）
 

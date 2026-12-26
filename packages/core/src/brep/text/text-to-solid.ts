@@ -137,7 +137,7 @@ export function textBlueprintsDetailed(
   let font: Font | undefined = getFont(fontFamily)
   if (!font) font = getFont()
   if (!font) {
-    throw new FaijsError('E_TEXT_NO_FONTS_LOADED', '[textBlueprints] No fonts loaded. Call loadFont() before using text functions.')
+    throw new FaijsError('E_TEXT_NO_FONTS_LOADED', '[textBlueprints] No fonts loaded. Call loadFont() before using text functions.', { hint: '未加载字体：调用 loadFont()/ensureDefaultFont() 后再使用文字功能。' })
   }
 
   // 检查缺字形（CJK 字符在 OpenSans Regular 中没有对应字形）
@@ -148,7 +148,7 @@ export function textBlueprintsDetailed(
       throw new FaijsError('E_TEXT_GLYPH_NOT_FOUND',
         `[textBlueprints] Character "${ch}" (U+${ch.codePointAt(0)!.toString(16).toUpperCase()}) ` +
         `not found in font. If it is a CJK character, a CJK font must be loaded.`,
-      )
+      { hint: '字体缺少该字符的字形：换含该字符的字体，或避免该字符（CJK 需 CJK 字体）。' })
     }
   }
 
@@ -322,7 +322,7 @@ export function textToSolid(
   const detailed = textBlueprintsDetailed(kernel, text, { fontSize, fontFamily })
 
   if (detailed.length === 0) {
-    throw new FaijsError('E_TEXT_TO_SOLID_NO_WIRES', '[textToSolid] no wires generated from text')
+    throw new FaijsError('E_TEXT_TO_SOLID_NO_WIRES', '[textToSolid] no wires generated from text', { hint: '文字没有生成任何 wire：检查文字非空、字号/字体有效。' })
   }
 
   // 轮廓分类：外轮廓 + 孔（复用 svg 共享 classifyNested；text 字符水平排布、字形
@@ -358,7 +358,7 @@ export function textToSolid(
   }
 
   if (solids.length === 0) {
-    throw new FaijsError('E_TEXT_TO_SOLID_NO_SOLIDS', '[textToSolid] no solids generated from wires')
+    throw new FaijsError('E_TEXT_TO_SOLID_NO_SOLIDS', '[textToSolid] no solids generated from wires', { hint: '由 wire 没有生成实体：检查挤出深度非零、轮廓闭合。' })
   }
 
   if (solids.length === 1) return solids[0]

@@ -103,13 +103,17 @@ export interface CLoop {
 
 /** `fai.*` 的构造/阵列错误（`code` 前缀在 message 里，宿主按既有习惯用正则匹配）。 */
 export class FaiProfileError extends Error {
+  /** 场景化修复提示（运行时错误契约的 `hint` 字段）。 */
+  readonly hint?: string
   constructor(
     /** `E_PATTERN_*` / `E_HELPER_*` 错误码。 */
     readonly code: string,
     detail: string,
+    options?: { hint?: string },
   ) {
     super(`${code}: ${detail}`)
     this.name = 'FaiProfileError'
+    if (options?.hint !== undefined) this.hint = options.hint
   }
 }
 
@@ -133,13 +137,13 @@ const FAI_RULE_CODES: Readonly<Record<RuleIssueKind, string>> = {
 
 /** 规则错误出口：把共用实现的失败分类翻译成 `fai` 面错误码后抛出。 */
 const throwRuleIssue: RuleErrorSink = (issue: RuleIssue) => {
-  throw new FaiProfileError(FAI_RULE_CODES[issue.kind], issue.message)
+  throw new FaiProfileError(FAI_RULE_CODES[issue.kind], issue.message, { hint: 'pattern 规则不合法：按错误信息修正对应字段（mode/count/step/axis 等）后重试。' })
 }
 
 /** 正实数校验（`E_HELPER_BAD_ARG`）。 */
 function positiveNumber(value: unknown, what: string): number {
   if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
-    throw new FaiProfileError('E_HELPER_BAD_ARG', `${what} must be a positive number, got ${String(value)}`)
+    throw new FaiProfileError('E_HELPER_BAD_ARG', `${what} must be a positive number, got ${String(value)}`, { hint: '该参数必须是正数（>0）。' })
   }
   return value
 }
@@ -147,7 +151,7 @@ function positiveNumber(value: unknown, what: string): number {
 /** 有限数校验（角度、坐标）。 */
 function finiteNumber(value: unknown, what: string): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
-    throw new FaiProfileError('E_HELPER_BAD_ARG', `${what} must be a finite number, got ${String(value)}`)
+    throw new FaiProfileError('E_HELPER_BAD_ARG', `${what} must be a finite number, got ${String(value)}`, { hint: '该参数必须是有限数字。' })
   }
   return value
 }
@@ -257,7 +261,7 @@ export function slotRing(w: number, d: number, center: CPoint = [0, 0]): CLoop {
   const width = positiveNumber(w, 'slotRing.w')
   const dia = positiveNumber(d, 'slotRing.d')
   if (width <= dia) {
-    throw new FaiProfileError('E_HELPER_BAD_ARG', `slotRing.w must be greater than slotRing.d (${width} <= ${dia})`)
+    throw new FaiProfileError('E_HELPER_BAD_ARG', `slotRing.w must be greater than slotRing.d (${width} <= ${dia})`, { hint: '槽环宽度必须大于其内径（slotRing.w > slotRing.d）。' })
   }
   const r = dia / 2
   const half = width / 2 - r
@@ -305,7 +309,7 @@ export function slotRing(w: number, d: number, center: CPoint = [0, 0]): CLoop {
 export function polygonRing(r: number, n: number, center: CPoint = [0, 0], startDeg = 0): CLoop {
   const rr = positiveNumber(r, 'polygonRing.r')
   if (typeof n !== 'number' || !Number.isInteger(n) || n < 3) {
-    throw new FaiProfileError('E_HELPER_BAD_ARG', `polygonRing.n must be an integer >= 3, got ${String(n)}`)
+    throw new FaiProfileError('E_HELPER_BAD_ARG', `polygonRing.n must be an integer >= 3, got ${String(n)}`, { hint: '多边形边数 n 必须是 >= 3 的整数。' })
   }
   const [cx, cy] = center
   const segments: CSeg[] = []
@@ -430,7 +434,7 @@ export interface CLocationPoint {
  */
 export function locations(rule: unknown): CLocationPoint[] {
   if (!rule || typeof rule !== 'object' || Array.isArray(rule)) {
-    throw new FaiProfileError('E_PATTERN_MODE', 'locations.rule must be an object, e.g. { mode: "grid", x: {…}, y: {…} }')
+    throw new FaiProfileError('E_PATTERN_MODE', 'locations.rule must be an object, e.g. { mode: "grid", x: {…}, y: {…} }', { hint: 'locations.rule 必须是对象，例如 { mode: "grid", x: {...}, y: {...} }。' })
   }
   return planRulePositions(rule as Record<string, unknown>, { onError: throwRuleIssue, label: 'locations' }).map(
     (p) => ({ instance: p.instance, x: p.x, y: p.y, angle: p.angle }),
@@ -481,10 +485,10 @@ export interface RepeatOptions {
  */
 export function repeated(loop: CLoop, rule: unknown, opts: RepeatOptions = {}): RepeatedLoops {
   if (!loop || typeof loop !== 'object' || !Array.isArray(loop.segments)) {
-    throw new FaiProfileError('E_HELPER_BAD_ARG', 'repeated.loop must be a { segments: [...] } contour')
+    throw new FaiProfileError('E_HELPER_BAD_ARG', 'repeated.loop must be a { segments: [...] } contour', { hint: 'repeated.loop 必须是 { segments: [...] } 轮廓对象。' })
   }
   if (!rule || typeof rule !== 'object' || Array.isArray(rule)) {
-    throw new FaiProfileError('E_PATTERN_MODE', 'repeated.rule must be an object, e.g. { mode: "polar", count: 10 }')
+    throw new FaiProfileError('E_PATTERN_MODE', 'repeated.rule must be an object, e.g. { mode: "polar", count: 10 }', { hint: 'repeated.rule 必须是对象，例如 { mode: "polar", count: 10 }。' })
   }
   const base = opts.anchor ?? [0, 0]
   const instances = planRuleInstances(rule as Record<string, unknown>, {

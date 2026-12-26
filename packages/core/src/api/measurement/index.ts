@@ -52,7 +52,7 @@ function requireMeasurementTarget(shape: Shape, op: string): MeasurementTarget {
   throw new FaijsError("E_MEASUREMENT_NO_HANDLE",
     `[faijs/measurement] ${op}: E_MEASUREMENT_NO_HANDLE: measurement requires a shape with a BREP handle ` +
     '(a bare mesh has none — mesh measurement lives in @faicad/faijs-mesh)',
-  )
+  { hint: '测量需要带 BREP 句柄的形状：确认使用 cad 建模生成的几何，而非纯网格或普通对象。' })
 }
 
 /**

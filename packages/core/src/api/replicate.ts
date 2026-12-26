@@ -92,7 +92,7 @@ function optionVec(
 function prelude(input: Shape, tag: string): { kernel: BrepEngineApi; solid: BrepHandle; outStmt: string } {
   const kernel = getBrepApi()
   const solid = brepOf(input) as BrepHandle | undefined
-  if (solid === undefined) throw new FaijsError("E_REPLICATE_NO_BREP", `[api/${tag}] input is not BREP`)
+  if (solid === undefined) throw new FaijsError("E_REPLICATE_NO_BREP", `[api/${tag}] input is not BREP`, { hint: '该 op 的输入必须是 BREP 形状（cad 建模产物）。' })
   return { kernel, solid, outStmt: String(getCurrentStmt()?.id ?? '') }
 }
 

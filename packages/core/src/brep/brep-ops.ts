@@ -536,7 +536,7 @@ export function drillBrep(
     return result
   } catch (err) {
     kernel.release(toolSolid)
-    throw new FaijsError('E_DRILL_BREP_FAILED', `[drillBrep] OCCT cut failed: ${err instanceof Error ? err.message : String(err)}`, { cause: err })
+    throw new FaijsError('E_DRILL_BREP_FAILED', `[drillBrep] OCCT cut failed: ${err instanceof Error ? err.message : String(err)}`, { hint: '钻削切除失败：检查基体与钻头几何有效且相交，不要相切或共面退化。', cause: err })
   }
 }
 
@@ -646,7 +646,7 @@ export function splitBrep(
     return { front, back }
   } catch (err) {
     kernel.release(halfSpaceBox)
-    throw new FaijsError('E_SPLIT_BREP_FAILED', `[splitBrep] OCCT split failed: ${err instanceof Error ? err.message : String(err)}`, { cause: err })
+    throw new FaijsError('E_SPLIT_BREP_FAILED', `[splitBrep] OCCT split failed: ${err instanceof Error ? err.message : String(err)}`, { hint: '分割失败：确认目标实体有效、分割面/工具与实体相交。', cause: err })
   }
 }
 
@@ -983,6 +983,8 @@ export function loadBrepBinary(
   if (typeof kernel.fromBREPBinary !== 'function') {
     throw new BrepUnsupportedError(
       'E_BREP_UNSUPPORTED: binary BREP import requires a kernel with fromBREPBinary',
+      undefined,
+      '二进制 BREP 导入需要支持 fromBREPBinary 的内核：切换到 OCCT 内核，或改用文本 BREP/STEP 导入。',
     )
   }
   const top = kernel.fromBREPBinary(data)

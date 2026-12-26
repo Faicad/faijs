@@ -203,7 +203,7 @@ export function punchSolidOf(kernel: BrepEngineApi, solid: BrepHandle, params: P
     ensureClosedBlueprint(new Blueprint(curves), { op: 'punchHole', contourIndex: ci, close: false })
     const uv = makeUvMap(mode, curves2dBounds(curves), bounds)
     const mouth = buildPolygon3d(kernel, host, uv, anchor, n, contour)
-    if (mouth.length < 3) throw new FaijsError("E_PUNCH_HOLE_DEGENERATE_CONTOUR", 'punchHole: contour is degenerate (fewer than 3 distinct points)')
+    if (mouth.length < 3) throw new FaijsError("E_PUNCH_HOLE_DEGENERATE_CONTOUR", 'punchHole: contour is degenerate (fewer than 3 distinct points)', { hint: 'punchHole 轮廓退化（少于 3 个不同点）：提供非退化的闭合轮廓。' })
 
     // Mouth wire on the host plane.
     const mouthEdges = [] as BrepHandle[]

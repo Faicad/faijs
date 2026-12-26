@@ -50,7 +50,7 @@ function toVec3(v: Vec3, which: 'origin' | 'normal'): BrepVec3 {
     v.length !== 3 ||
     v.some((n) => typeof n !== 'number' || !Number.isFinite(n))
   ) {
-    throw new FaijsError(`E_HALF_SPACE_BAD_${which.toUpperCase()}`, `E_HALF_SPACE_BAD_${which.toUpperCase()}: ${which} must be [x,y,z] finite numbers`)
+    throw new FaijsError(`E_HALF_SPACE_BAD_${which.toUpperCase()}`, `E_HALF_SPACE_BAD_${which.toUpperCase()}: ${which} must be [x,y,z] finite numbers`, { hint: 'half-space 的该参数必须是 [x,y,z] 有限数字三元组。' })
   }
   if (which === 'normal' && v[0] === 0 && v[1] === 0 && v[2] === 0) {
     throw faijsError('E_HALF_SPACE_BAD_NORMAL', 'normal must be a non-zero vector (it defines the plane)', { hint: '半空间的法向不能为零向量：请传入非零的 [nx, ny, nz] 来定义平面方向。' })

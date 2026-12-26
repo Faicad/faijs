@@ -109,7 +109,11 @@ function decodeStepText(buffer: ArrayBuffer): string | undefined {
 async function importStepAssembly(kernel: BrepEngineApi, buffer: ArrayBuffer): Promise<Shape | CompoundShape> {
   const entryCtx = getActiveExecutionContext()
   if (typeof kernel.makeCompound !== 'function') {
-    throw new BrepUnsupportedError('E_BREP_UNSUPPORTED: import_step assembly requires an OCCT kernel with XCAF')
+    throw new BrepUnsupportedError(
+      'E_BREP_UNSUPPORTED: import_step assembly requires an OCCT kernel with XCAF',
+      undefined,
+      'import_step 的装配（XCAF）需要带 XCAF 的 OCCT 内核：切换 OCCT 引擎，或关闭 assembly 选项按普通实体导入。',
+    )
   }
   const nodes = await (importAssemblyFromStep(buffer))
   const buildAssembly = (): Shape | CompoundShape => {
@@ -290,6 +294,8 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
   let kernel: BrepEngineApi
   try { kernel = getBrepApi() } catch { throw new BrepUnsupportedError(
       'E_BREP_UNSUPPORTED: import_step requires a BREP engine (STEP has no mesh parser)',
+      undefined,
+      'import_step 需要 BREP 引擎（STEP 没有网格解析器）：初始化并注册 OCCT/BREP 引擎后再调用。',
     )
   }
 
@@ -428,7 +434,7 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
         const afterHealth = inspectShapeHealth(kernel, current)
         const afterTol = inspectTolerances(kernel, current)
         if (afterHealth.is_valid === false) {
-          throw new FaijsError("E_IMPORT_STEP_HEAL_FAILED", 'result shape is still invalid after healing')
+          throw new FaijsError("E_IMPORT_STEP_HEAL_FAILED", 'result shape is still invalid after healing', { hint: 'heal 后形状仍无效：调整 heal 容差或关闭 normalize/heal 保留原几何，或修复源 STEP 文件。' })
         }
         if (current !== originalSolid) {
           solid = current

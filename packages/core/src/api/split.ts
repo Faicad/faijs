@@ -36,7 +36,7 @@ function splitBrep(input: Shape, tools: Shape[]): Shape {
   // 平台面：原生 split（occt-only，D3）。
   const occtKernel = getOcctKernel()
   const inputSolid = brepOf(input) as BrepHandle | undefined
-  if (inputSolid === undefined) throw new FaijsError("E_SPLIT_NO_BREP", '[api/split] input is not BREP')
+  if (inputSolid === undefined) throw new FaijsError("E_SPLIT_NO_BREP", '[api/split] input is not BREP', { hint: 'split 输入必须是 BREP 形状（cad 建模产物）。' })
   const toolSolids = tools
     .map((t) => brepOf(t) as BrepHandle | undefined)
     .filter((s): s is BrepHandle => !!s)
@@ -134,7 +134,7 @@ export const split = defineOp({
   brep(input: Shape, tools: Shape[] | { tools?: Shape[] }) {
     const list = Array.isArray(tools) ? tools : (tools && Array.isArray(tools.tools) ? tools.tools : undefined)
     if (list === undefined) {
-      throw new FaijsError("E_SPLIT_BAD_TOOLS", '[faijs/op] split: tools must be a Shape array or { tools: Shape[] }')
+      throw new FaijsError("E_SPLIT_BAD_TOOLS", '[faijs/op] split: tools must be a Shape array or { tools: Shape[] }', { hint: 'split 的 tools 必须是 Shape 数组，或 { tools: Shape[] } 对象。' })
     }
     return splitBrep(input, list)
   },

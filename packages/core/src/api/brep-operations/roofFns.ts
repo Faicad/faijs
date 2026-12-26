@@ -202,7 +202,7 @@ const angle = (options as { angle?: number } | undefined)?.angle ?? Math.PI / 4
     const polygon = extractPolygon(kernel, wire)
     if (polygon.length < 3) {
       return err(
-        kernelError(BrepErrorCode.ROOF_FAILED, 'Wire must have at least 3 edges for roof generation'),
+        kernelError(BrepErrorCode.ROOF_FAILED, 'Wire must have at least 3 edges for roof generation', undefined, undefined, '屋顶生成需要至少 3 条边的闭合 wire。'),
       )
     }
 
@@ -211,7 +211,7 @@ const angle = (options as { angle?: number } | undefined)?.angle ?? Math.PI / 4
     const skeleton = skeletonResult.value
     if (skeleton.faces.length === 0) {
       return err(
-        kernelError(BrepErrorCode.ROOF_FAILED, 'Straight skeleton computation produced no faces'),
+        kernelError(BrepErrorCode.ROOF_FAILED, 'Straight skeleton computation produced no faces', undefined, undefined, '直骨架计算没有生成面：检查轮廓是否为简单闭合多边形（无自交）。'),
       )
     }
 
@@ -232,7 +232,7 @@ const angle = (options as { angle?: number } | undefined)?.angle ?? Math.PI / 4
 
     if (triFaces.length === 0) {
       return err(
-        kernelError(BrepErrorCode.ROOF_FAILED, 'No valid triangular faces could be built'),
+        kernelError(BrepErrorCode.ROOF_FAILED, 'No valid triangular faces could be built', undefined, undefined, '无法构建有效三角面：检查轮廓是否简单且面积非零。'),
       )
     }
 
@@ -249,14 +249,14 @@ const angle = (options as { angle?: number } | undefined)?.angle ?? Math.PI / 4
         const sewn = kernel.sew(triFaces, 1e-6)
         if (kernel.isSolid(sewn)) return ok(sewn)
         return err(
-          kernelError(BrepErrorCode.ROOF_FAILED, 'Sew fallback produced invalid solid', solidifyErr),
+          kernelError(BrepErrorCode.ROOF_FAILED, 'Sew fallback produced invalid solid', solidifyErr, undefined, '缝合得到的实体无效：检查屋顶面片是否闭合，或简化轮廓后重试。'),
         )
       } catch (sewErr) {
-        return err(kernelError(BrepErrorCode.ROOF_FAILED, 'Failed to sew roof faces', sewErr))
+        return err(kernelError(BrepErrorCode.ROOF_FAILED, 'Failed to sew roof faces', sewErr, undefined, '屋顶面片缝合失败：检查各面片共享边是否精确对齐。'))
       }
     }
   } catch (e) {
     const raw = e instanceof Error ? e.message : String(e)
-    return err(kernelError(BrepErrorCode.ROOF_FAILED, `Roof generation failed: ${raw}`, e))
+    return err(kernelError(BrepErrorCode.ROOF_FAILED, `Roof generation failed: ${raw}`, e, undefined, '屋顶生成失败：检查轮廓有效性与角度/高度参数。'))
   }
 }

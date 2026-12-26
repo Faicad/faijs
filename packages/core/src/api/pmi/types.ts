@@ -625,7 +625,7 @@ export function localNote(n: Omit<PmiLocalNote, 'kind'>): PmiLocalNote {
   if (n.target === undefined && n.anchor === undefined) {
     throw new FaijsError("E_LOCAL_NOTE_MISSING_TARGET",
       '[localNote] a local note needs a target or an anchor; use generalNote for requirements that apply to the whole part',
-    )
+    { hint: 'localNote 必须提供 target 或 anchor 指定标注位置；全局要求请改用 generalNote。' })
   }
   return { kind: 'localNote', ...n }
 }

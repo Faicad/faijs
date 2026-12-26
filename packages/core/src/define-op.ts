@@ -668,7 +668,7 @@ export function defineOp<A extends unknown[]>(
           'E_OP_NEEDS_SOLID',
           `${opLabel(meta)} needs a solid input — got ${getShapeKind(nonSolid)}. ` +
             'Faces/wires are not solids: turn the profile into a solid first (e.g. cad.extrude(profile, height)).',
-          { docsRef: '#conventions' },
+          { hint: '该 op 需要实体输入，却收到了面/线框：先用 cad.extrude 等把轮廓变成实体。', docsRef: '#conventions' },
         )
       }
     }
@@ -752,6 +752,7 @@ export function defineOp<A extends unknown[]>(
         throw new BrepUnsupportedError(
           `E_BREP_UNSUPPORTED: op${meta.name ? ` '${meta.name}'` : ''} requires engine ${requiredEngines.join('/')} (current=${engineId ?? '<none>'})`,
           getCurrentStmt(),
+          '该 op 需要指定 BREP 内核：换用当前引擎支持的等价 op，或在要求的引擎下运行。',
         )
       }
     }

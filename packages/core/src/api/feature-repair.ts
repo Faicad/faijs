@@ -44,7 +44,7 @@ type ProvenanceLike = Provenance
 /** BREP 输入守卫：取 BREP 句柄，无则报错。 */
 function requireBrep(input: Shape, op: string): BrepHandle {
   const handle = brepOf(input) as BrepHandle | undefined
-  if (handle === undefined) throw new FaijsError(`E_${op.toUpperCase()}_NO_BREP`, `E_${op.toUpperCase()}_NO_BREP: ${op} input is not BREP`)
+  if (handle === undefined) throw new FaijsError(`E_${op.toUpperCase()}_NO_BREP`, `E_${op.toUpperCase()}_NO_BREP: ${op} input is not BREP`, { hint: '该修复 op 需要 BREP 输入：传 cad 建模生成的实体/面，不要传纯网格形状。' })
   return handle
 }
 
@@ -55,7 +55,7 @@ function resolveFaces(kernel: ReturnType<typeof getOcctBrepApi>, input: Shape, r
   // 展开选择器字符串 → FaceTopoRef[]，再逐 ref 解析句柄
   return expandFaceSelectorRefs(input, refs).map((ref) => {
     if (!ref || (ref as { kind?: unknown }).kind !== 'face') {
-      throw new FaijsError(`E_${op.toUpperCase()}_BAD_FACE_REF`, `E_${op.toUpperCase()}_BAD_FACE_REF: every faces entry must be a FaceTopoRef (cad.faceRef) or a selector string`)
+      throw new FaijsError(`E_${op.toUpperCase()}_BAD_FACE_REF`, `E_${op.toUpperCase()}_BAD_FACE_REF: every faces entry must be a FaceTopoRef (cad.faceRef) or a selector string`, { hint: 'faces 条目必须是 cad.faceRef 产生的结果或选择器字符串。' })
     }
     const r = resolveTopoRef(ref, ctx)
     if (r.handle === undefined) {
@@ -65,14 +65,39 @@ function resolveFaces(kernel: ReturnType<typeof getOcctBrepApi>, input: Shape, r
   })
 }
 
+/** 产线缝合前置面数上限（万级面会令内核缝合无界挂起，超限显式报 E_MESH_STITCH_LIMIT）。 */
+export const SEW_FACE_LIMIT = 10_000
+
+/** 缝合前按面数做带码规模保护：超限立即失败，绝不进入可能挂死的原生缝合。 */
+function assertSewFaceBudget(
+  kernel: ReturnType<typeof getOcctBrepApi>,
+  handles: BrepHandle[],
+  op: string,
+): void {
+  let total = 0
+  for (const h of handles) {
+    total += kernel.subShapeCount(h, 'face')
+    if (total > SEW_FACE_LIMIT) {
+      throw faijsError(
+        'E_MESH_STITCH_LIMIT',
+        `${op}: input face count ${total} exceeds sewing safety limit ${SEW_FACE_LIMIT}`,
+        {
+          hint: `缝合输入面数超过 ${SEW_FACE_LIMIT} 上限，已前置拒绝以避免内核无界挂起；请先在网格/几何侧分块或简化后再缝合。`,
+          details: { op, faceCount: total, limit: SEW_FACE_LIMIT },
+        },
+      )
+    }
+  }
+}
+
 /** 借入一组输入 Shape → 句柄数组（sew 族）。 */
 function borrowHandles(shapes: Shape[], op: string): BrepHandle[] {
   if (!Array.isArray(shapes) || shapes.length === 0) {
-    throw new FaijsError(`E_${op.toUpperCase()}_NO_SHAPES`, `E_${op.toUpperCase()}_NO_SHAPES: ${op} requires a non-empty array of shapes`)
+    throw new FaijsError(`E_${op.toUpperCase()}_NO_SHAPES`, `E_${op.toUpperCase()}_NO_SHAPES: ${op} requires a non-empty array of shapes`, { hint: '该 op 需要非空的形状数组。' })
   }
   return shapes.map((s) => {
     const h = brepOf(s) as BrepHandle | undefined
-    if (h === undefined) throw new FaijsError(`E_${op.toUpperCase()}_NO_BREP`, `E_${op.toUpperCase()}_NO_BREP: ${op} input shape is not BREP`)
+    if (h === undefined) throw new FaijsError(`E_${op.toUpperCase()}_NO_BREP`, `E_${op.toUpperCase()}_NO_BREP: ${op} input shape is not BREP`, { hint: '输入形状不是 BREP：换用 BREP 形状，或先通过 cad.fromMesh 转换。' })
     return h
   })
 }
@@ -298,6 +323,7 @@ export const sew = defineOp({
   brep(shapes: Shape[], params?: SewParams) {
     const kernel = getOcctBrepApi()
     const handles = borrowHandles(shapes, 'sew')
+    assertSewFaceBudget(kernel, handles, 'sew')
     return adopt(kernel, kernel.sew(handles, params?.tolerance))
   },
   naming: kernelNaming,
@@ -359,7 +385,7 @@ function solidifySewn(
         throw faijsError(
           'E_SEW_AND_SOLIDIFY_INVALID',
           `sewAndSolidify: sewn shape could not be fixed into a valid solid (type=${kernel.shapeType(current)}, valid=${valid}, volume=${volume})`,
-        )
+        { hint: '缝合后的形状无法修复为有效实体：检查各面片是否闭合、共享边是否精确匹配，并先修复输入面。' })
       }
     }
     return current
@@ -391,6 +417,7 @@ export const sewAndSolidify = defineOp({
   brep(shapes: Shape[], params?: SewParams) {
     const kernel = getOcctBrepApi()
     const handles = borrowHandles(shapes, 'sewAndSolidify')
+    assertSewFaceBudget(kernel, handles, 'sewAndSolidify')
     const sewn = kernel.sewAndSolidify(handles, params?.tolerance)
     return adopt(kernel, solidifySewn(kernel, sewn, params?.tolerance))
   },

@@ -216,7 +216,7 @@ export function assertCylinderParams(params: Record<string, unknown>): void {
     throw new FaijsError("E_CYLINDER_ARGS_FORM",
       '[faijs/args] cylinder: E_ARGS_FORM: the legacy object form is removed. ' +
       'cylinder now uses `cylinder(radius, height, { pnt?, segments? })`.',
-    )
+    { hint: 'cylinder 旧的对象参数形式已移除：改用 cylinder(radius, height, { pnt?, segments? }) 位置参数形式。' })
   }
   assertPositiveNumber(params.radius, 'cylinder.radius')
   assertPositiveNumber(params.height, 'cylinder.height')
@@ -236,14 +236,14 @@ export function assertConeParams(params: Record<string, unknown>): void {
     throw new FaijsError("E_CONE_ARGS_FORM",
       '[faijs/args] cone: E_ARGS_FORM: the legacy object form is removed. ' +
       'cone now uses `cone(bottomRadius, topRadius, height, { pnt?, segments? })`.',
-    )
+    { hint: 'cone 旧的对象参数形式已移除：改用 cone(bottomRadius, topRadius, height, { pnt?, segments? }) 位置参数形式。' })
   }
   if (params.radiusBottom === 0 && params.radiusTop === 0) {
     throw new FaijsError('E_PRIMITIVE_DEGENERATE',
       '[faijs/args] cone: both radii are zero (radiusBottom=0, radiusTop=0); ' +
       'the shape degenerates to a line segment with no solid volume. ' +
       'Pass a positive radiusBottom (radiusTop may be 0 for a pointed cone).',
-    )
+    { hint: 'cone 的两个半径都为 0 会退化成没有体积的线段：给 radiusBottom 传正数（radiusTop 可为 0 得到尖锥）。' })
   }
   assertPositiveNumber(params.radiusBottom, 'cone.radiusBottom')
   assertNonNegativeNumber(params.radiusTop, 'cone.radiusTop')

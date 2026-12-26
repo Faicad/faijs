@@ -159,7 +159,7 @@ function transformBrep(op: string, input: Shape, params: Record<string, unknown>
   // L1 面：translateBrep/rotateBrep/scaleBrep/identityHashEvolution 只用 L1（D12）。
   const kernel = getBrepApi()
   const inputSolid = brepOf(input) as BrepHandle | undefined
-  if (inputSolid === undefined) throw new FaijsError('E_TRANSFORM_NO_BREP', '[api/transform] input is not BREP')
+  if (inputSolid === undefined) throw new FaijsError('E_TRANSFORM_NO_BREP', '[api/transform] input is not BREP', { hint: '变换输入必须是 BREP 形状（cad 建模产物）。' })
 
   // 静态双轨（无运行时 try-catch 回退——按引擎事实在执行前定轨）：
   // - occt（原生有 *WithHistory）→ 权威历史路径（产内核面映射 + roleTable）。
@@ -256,7 +256,7 @@ function transformBrep(op: string, input: Shape, params: Record<string, unknown>
 export const translate = defineOp({
   name: 'translate',
   brep: (input: Shape, params: Record<string, unknown>) => {
-    if (!input) throw new FaijsError('E_TRANSLATE_NO_INPUT', '[api/translate] no input geometry')
+    if (!input) throw new FaijsError('E_TRANSLATE_NO_INPUT', '[api/translate] no input geometry', { hint: 'translate 缺少输入几何。' })
     assertTranslateParams(params)
     return transformBrep('translate', input, params)
   },
@@ -296,7 +296,7 @@ export const translate = defineOp({
 export const scale = defineOp({
   name: 'scale',
   brep: (input: Shape, params: Record<string, unknown>) => {
-    if (!input) throw new FaijsError('E_SCALE_NO_INPUT', '[api/scale] no input geometry')
+    if (!input) throw new FaijsError('E_SCALE_NO_INPUT', '[api/scale] no input geometry', { hint: 'scale 缺少输入几何。' })
     assertScaleParams(params)
     return transformBrep('scale', input, params)
   },

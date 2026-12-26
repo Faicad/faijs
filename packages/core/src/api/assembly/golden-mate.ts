@@ -120,6 +120,6 @@ export const GOLDEN_MATE_CASES: GoldenMateCase[] = [
  */
 export function goldenMateCase(label: string): GoldenMateCase {
   const found = GOLDEN_MATE_CASES.find((c) => c.label === label)
-  if (!found) throw new FaijsError('E_GOLDEN_MATE_UNKNOWN_CASE', `golden-mate: unknown case "${label}"`)
+  if (!found) throw new FaijsError('E_GOLDEN_MATE_UNKNOWN_CASE', `golden-mate: unknown case "${label}"`, { hint: 'golden-mate 用例名未知：改用基准用例表里定义的 name。' })
   return found
 }

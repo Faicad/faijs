@@ -173,7 +173,7 @@ export function rotationAffine(anglesRad: V3, pivot?: V3): PmiAffine {
  */
 export function axisAngleAffine(axis: V3, angleRad: number, at: V3 = [0, 0, 0]): PmiAffine {
   const len = Math.hypot(axis[0], axis[1], axis[2])
-  if (len < 1e-12) throw new FaijsError('E_INVALID_AXIS', '[axisAngleAffine] rotation axis must be non-zero')
+  if (len < 1e-12) throw new FaijsError('E_INVALID_AXIS', '[axisAngleAffine] rotation axis must be non-zero', { hint: '旋转轴向量不能为零向量。' })
   const nx = axis[0] / len, ny = axis[1] / len, nz = axis[2] / len
   const c = Math.cos(angleRad), s = Math.sin(angleRad), t = 1 - c
   const r00 = t * nx * nx + c,     r01 = t * nx * ny - nz * s, r02 = t * nx * nz + ny * s
@@ -238,7 +238,7 @@ export function scalingAffine(factor: V3, center?: V3): PmiAffine {
  */
 export function mirrorAffine(normal: V3, at: V3 = [0, 0, 0]): PmiAffine {
   const len = Math.hypot(normal[0], normal[1], normal[2])
-  if (len < 1e-9) throw new FaijsError("E_MIRROR_ZERO_NORMAL", '[mirrorAffine] mirror plane normal must be non-zero')
+  if (len < 1e-9) throw new FaijsError("E_MIRROR_ZERO_NORMAL", '[mirrorAffine] mirror plane normal must be non-zero', { hint: '镜像平面法向不能为零向量。' })
   const nx = normal[0] / len
   const ny = normal[1] / len
   const nz = normal[2] / len

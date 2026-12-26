@@ -756,7 +756,7 @@ function sweepBrep(section: Shape, spine: Shape, opts?: SweepOptions): Shape {
     const radius = sectionRadius(api, sectionHandle)
     const decision = selectStrategy(facts, { strategy: opts?.strategy, sectionRadius: radius })
     if ('reject' in decision) {
-      throw new OpError('sweep', decision.reject.code, decision.reject.message)
+      throw new OpError('sweep', decision.reject.code, decision.reject.message, { hint: '扫掠策略被拒绝：检查截面半径与路径曲率/边长度（急弯、锐角或截面过大都会触发），减小截面、增大弯曲半径或拆段后重试。' })
     }
     const strategy = decision.strategy
     assertEngineCan(engineId, strategy, facts)

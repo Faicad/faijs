@@ -106,12 +106,12 @@ export function createBrepMockApi(): BrepEngineApi {
 
   const need = (h: BrepHandle, method: string): MemShape => {
     const s = shapes.get(h)
-    if (!s) throw new FaijsError('E_BREP_MOCK_UNKNOWN_HANDLE', `[brep-mock-engine] ${method}: unknown handle ${h}`)
+    if (!s) throw new FaijsError('E_BREP_MOCK_UNKNOWN_HANDLE', `[brep-mock-engine] ${method}: unknown handle ${h}`, { hint: 'mock 引擎句柄未知（仅测试替身）：确认句柄由同一 mock 引擎创建且未提前释放。' })
     return s
   }
 
   const unsupported = (method: string): never => {
-    throw new FaijsError('E_BREP_MOCK_UNIMPLEMENTED', `[brep-mock-engine] ${method}() not implemented — engine-switch test only`)
+    throw new FaijsError('E_BREP_MOCK_UNIMPLEMENTED', `[brep-mock-engine] ${method}() not implemented — engine-switch test only`, { hint: 'mock 引擎未实现该方法（仅用于引擎切换测试），请改用真实引擎。' })
   }
 
   /** 布尔合并 bbox（fuse/cut/common 的近似包围盒）。 */

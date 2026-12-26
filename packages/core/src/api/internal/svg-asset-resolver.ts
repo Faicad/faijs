@@ -69,8 +69,8 @@ export async function resolveAssetTextArg(
     }
 
     // ports.assets is required for headless engine
-    throw new FaijsError("E_ASSET_UNRESOLVED", `[resolveAssetTextArg] ${label} asset "${key}" cannot be resolved: ports.assets not available`)
+    throw new FaijsError("E_ASSET_UNRESOLVED", `[resolveAssetTextArg] ${label} asset "${key}" cannot be resolved: ports.assets not available`, { hint: 'SVG/DXF 资产引用需要宿主提供 ports.assets.resolveByKey；改为直接传文本或配置资产后端。' })
   }
 
-  throw new FaijsError("E_ASSET_ARG_TYPE", `[resolveAssetTextArg] ${label}: expected string or AssetRef, got ${typeof arg}`)
+  throw new FaijsError("E_ASSET_ARG_TYPE", `[resolveAssetTextArg] ${label}: expected string or AssetRef, got ${typeof arg}`, { hint: "该参数必须是 SVG/DXF 文本字符串或 { $asset: 'key' } 引用对象。" })
 }

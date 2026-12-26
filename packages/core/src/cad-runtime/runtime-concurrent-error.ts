@@ -21,6 +21,8 @@
 export class RuntimeConcurrentError extends Error {
   /** 宿主可按 code 识别的错误码：'E_RUNTIME_CONCURRENT'。 */
   readonly code = 'E_RUNTIME_CONCURRENT'
+  /** 场景化修复提示（运行时错误契约的 `hint` 字段）。 */
+  readonly hint = '同一个进程内不要并发执行多个 CadRuntime：串行调用 execute/append/update，或让每个 runtime 在独立进程/worker 中运行。'
   constructor(
     /** 当前持有执行态的那个 runtime 的 id。 */
     readonly holderId: number,

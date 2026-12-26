@@ -75,7 +75,7 @@ function resolveTargetFace(
   if (faceSpec === undefined || faceSpec === null) {
     const faces = kernel.getSubShapes(shape, 'face')
     if (faces.length === 0) {
-      return err(validationError('COMPOUND_NO_FACES', 'compoundOps: shape has no faces'))
+      return err(validationError('COMPOUND_NO_FACES', 'compoundOps: shape has no faces', undefined, undefined, '输入形状没有面：传由面/实体构成的 BREP 形状。'))
     }
     let best = faces[0]
     let bestZ = kernel.surfaceCenterOfMass(best).z
@@ -93,11 +93,11 @@ function resolveTargetFace(
       return ok(brepHandleOf(faceSpec))
     } catch {
       return err(
-        validationError('COMPOUND_FACE_NOT_FOUND', 'compoundOps: face spec must be a face handle or omitted'),
+        validationError('COMPOUND_FACE_NOT_FOUND', 'compoundOps: face spec must be a face handle or omitted', undefined, undefined, 'face 参数必须省略或传面形状（face handle）。'),
       )
     }
   }
-  return err(validationError('COMPOUND_FACE_NOT_FOUND', 'compoundOps: face spec must be a face handle or omitted'))
+  return err(validationError('COMPOUND_FACE_NOT_FOUND', 'compoundOps: face spec must be a face handle or omitted', undefined, undefined, 'face 参数必须省略或传面形状（face handle）。'))
 }
 
 /** 面法向（uv 中心）。 */
@@ -140,7 +140,7 @@ function profileToFace(kernel: ReturnType<typeof getBrepApi>, profile: unknown):
           'E_PROFILE_OPEN',
           'the profile is not a closed wire — use cad.wire(points, { closed: true }), ' +
             'or close the contour in the sketch; an open chain under as:"wire" is a spine/path, not a section',
-        ),
+        undefined, undefined, '轮廓不是闭合 wire：用 cad.wire(points, { closed: true }) 或在末尾闭合轮廓后再调用。'),
       )
     }
     return ok(kernel.makeFace(wire))
@@ -150,7 +150,7 @@ function profileToFace(kernel: ReturnType<typeof getBrepApi>, profile: unknown):
       validationError(
         'COMPOUND_PROFILE_INVALID',
         `compoundOps: profile must be a wire handle (${raw}) — use a closed wire, e.g. cad.wire(points, { closed: true })`,
-      ),
+      undefined, undefined, 'profile 必须是闭合 wire 形状：用 cad.wire(points, { closed: true }) 构造后再传。'),
     )
   }
 }
@@ -180,10 +180,10 @@ export function drillBrep(...args: unknown[]): Result<BrepHandle> {
   }
   const ax = (axis ?? [0, 0, 1]) as Vec3
 
-  if (radius <= 0) return err(validationError('DRILL_INVALID_RADIUS', 'Drill radius must be positive'))
-  if (vecIsZero(ax)) return err(validationError('DRILL_ZERO_AXIS', 'Drill axis cannot be zero'))
+  if (radius <= 0) return err(validationError('DRILL_INVALID_RADIUS', 'Drill radius must be positive', undefined, undefined, '钻孔半径必须大于 0。'))
+  if (vecIsZero(ax)) return err(validationError('DRILL_ZERO_AXIS', 'Drill axis cannot be zero', undefined, undefined, '钻孔轴向量不能为零向量，传非零方向。'))
   if (depth !== undefined && upTo !== undefined) {
-    return err(validationError('E_DRILL_DEPTH_UPTO', 'drill: depth and upTo are mutually exclusive'))
+    return err(validationError('E_DRILL_DEPTH_UPTO', 'drill: depth and upTo are mutually exclusive', undefined, undefined, 'depth 与 upTo 只能二选一：传深度（正长度）或指定终止面。'))
   }
 
   const dir = vecNormalize([ax[0], ax[1], ax[2]])
@@ -209,7 +209,7 @@ export function drillBrep(...args: unknown[]): Result<BrepHandle> {
         return err(validationError(
           'E_DRILL_UPTO_AXIS',
           'drill: upTo termination plane is parallel to the drilling axis',
-        ))
+        undefined, undefined, 'upTo 终止面与钻孔轴平行，二者无法相交：换一个不与轴平行的终止面，或改用 depth。'))
       }
       const bb = kernel.getBoundingBox(s)
       const diag = Math.hypot(bb.xmax - bb.xmin, bb.ymax - bb.ymin, bb.zmax - bb.zmin)
@@ -251,7 +251,7 @@ export function drillBrep(...args: unknown[]): Result<BrepHandle> {
     return ok(kernel.cut(s, tool))
   } catch (e) {
     const raw = e instanceof Error ? e.message : String(e)
-    return err(kernelError('DRILL_FAILED', `drill failed: ${raw}`, e))
+    return err(kernelError('DRILL_FAILED', `drill failed: ${raw}`, e, undefined, '钻孔失败：检查目标实体有效、钻孔圆柱与实体相交且半径/深度合理。'))
   } finally {
     if (tool !== undefined) kernel.release(tool)
   }
@@ -306,7 +306,7 @@ export function volumeGuard(
       `${op}: the Boolean returned an invalid solid (volume ${after} mm³, before ${before} mm³) — ` +
         'the profile is usually not a closed wire. Close it before calling ' +
         `${op} (cad.wire(points, { closed: true }), or a sketch built from a closed contour).`,
-    )
+    undefined, undefined, '布尔结果无效（体积异常）：输入几何可能共面或共线退化，先轻微偏移或修复实体后重试。')
   }
   if (op === 'pocket' ? after >= before - tol : after <= before + tol) {
     const code = op === 'pocket' ? 'E_POCKET_NO_MATERIAL' : 'E_BOSS_NO_MATERIAL'
@@ -320,7 +320,7 @@ export function volumeGuard(
       code,
       `${op}: the ${op === 'pocket' ? 'cut' : 'fuse'} ${effect} (volume ${before} → ${after} mm³) — ` +
         `the tool sits outside the body; ${next}.`,
-    )
+    undefined, undefined, '布尔结果体积变化不符合预期：检查刀具体是否真的与目标相交，或几何是否退化。')
   }
   return undefined
 }
@@ -349,10 +349,10 @@ export function pocketBrep(...args: unknown[]): Result<BrepHandle> {
       'E_POCKET_DEPTH_UPTO',
       'pocket: depth and upTo are mutually exclusive — pass depth (a positive length) or upTo (a face ' +
         'to stop at), not both',
-    ))
+    undefined, undefined, 'pocket 的 depth 与 upTo 只能二选一。'))
   }
   if (upTo === undefined && (rawDepth === undefined || rawDepth <= 0)) {
-    return err(validationError('POCKET_INVALID_DEPTH', 'Pocket depth must be positive'))
+    return err(validationError('POCKET_INVALID_DEPTH', 'Pocket depth must be positive', undefined, undefined, '型腔深度必须大于 0。'))
   }
   let depth = rawDepth ?? 0
 
@@ -378,14 +378,14 @@ export function pocketBrep(...args: unknown[]): Result<BrepHandle> {
     const denom =
       inward[0] * plane.normal[0] + inward[1] * plane.normal[1] + inward[2] * plane.normal[2]
     if (Math.abs(denom) < 1e-9) {
-      return err(validationError('E_UP_TO_PARALLEL', 'pocket direction is parallel to the target face plane'))
+      return err(validationError('E_UP_TO_PARALLEL', 'pocket direction is parallel to the target face plane', undefined, undefined, '型腔方向与目标面平行：方向应沿目标面法向并指向实体内部。'))
     }
     const t =
       ((plane.point[0] - origin[0]) * plane.normal[0] +
        (plane.point[1] - origin[1]) * plane.normal[1] +
        (plane.point[2] - origin[2]) * plane.normal[2]) / denom
     if (!Number.isFinite(t) || t <= 0) {
-      return err(validationError('E_UP_TO_NO_INTERSECTION', 'target face is not in the pocket direction'))
+      return err(validationError('E_UP_TO_NO_INTERSECTION', 'target face is not in the pocket direction', undefined, undefined, '目标面不在型腔方向上：检查方向向量与目标面位置，确认沿方向可从起始面投影到目标面。'))
     }
     depth = t
   }
@@ -416,7 +416,7 @@ export function pocketBrep(...args: unknown[]): Result<BrepHandle> {
     return ok(out)
   } catch (e) {
     const raw = e instanceof Error ? e.message : String(e)
-    return err(kernelError('POCKET_FAILED', `pocket failed: ${raw}`, e))
+    return err(kernelError('POCKET_FAILED', `pocket failed: ${raw}`, e, undefined, '型腔操作失败：检查目标实体与轮廓有效，且轮廓落在实体面上。'))
   } finally {
     if (tool !== undefined) kernel.release(tool)
     if (positioned !== undefined) kernel.release(positioned)
@@ -439,7 +439,7 @@ export function bossBrep(...args: unknown[]): Result<BrepHandle> {
   const s = brepHandleOf(shape)
   const { profile, height } = options as { profile: unknown; height: number; face?: unknown }
 
-  if (height <= 0) return err(validationError('BOSS_INVALID_HEIGHT', 'Boss height must be positive'))
+  if (height <= 0) return err(validationError('BOSS_INVALID_HEIGHT', 'Boss height must be positive', undefined, undefined, '凸台高度必须大于 0。'))
 
   const faceRes = resolveTargetFace(kernel, s, (options as { face?: unknown }).face)
   if (isErr(faceRes)) return faceRes
@@ -472,7 +472,7 @@ export function bossBrep(...args: unknown[]): Result<BrepHandle> {
     return ok(out)
   } catch (e) {
     const raw = e instanceof Error ? e.message : String(e)
-    return err(kernelError('BOSS_FAILED', `boss failed: ${raw}`, e))
+    return err(kernelError('BOSS_FAILED', `boss failed: ${raw}`, e, undefined, '凸台操作失败：检查基体与轮廓有效，且轮廓位于基体表面。'))
   } finally {
     if (tool !== undefined) kernel.release(tool)
     if (positioned !== undefined) kernel.release(positioned)
@@ -496,7 +496,7 @@ export function mirrorJoinBrep(...args: unknown[]): Result<BrepHandle> {
   const { normal, at } = (options ?? {}) as { normal?: Vec3; at?: Vec3 }
   const n = (normal ?? [1, 0, 0]) as Vec3
 
-  if (vecIsZero(n)) return err(validationError('MIRROR_ZERO_NORMAL', 'Mirror plane normal cannot be zero'))
+  if (vecIsZero(n)) return err(validationError('MIRROR_ZERO_NORMAL', 'Mirror plane normal cannot be zero', undefined, undefined, '镜像平面法向不能为零向量，传非零法向。'))
 
   const origin = (at ?? [0, 0, 0]) as Vec3
   let mirrored: BrepHandle | undefined
@@ -509,7 +509,7 @@ export function mirrorJoinBrep(...args: unknown[]): Result<BrepHandle> {
     return ok(kernel.fuse(s, mirrored))
   } catch (e) {
     const raw = e instanceof Error ? e.message : String(e)
-    return err(kernelError('MIRROR_JOIN_FAILED', `mirrorJoin failed: ${raw}`, e))
+    return err(kernelError('MIRROR_JOIN_FAILED', `mirrorJoin failed: ${raw}`, e, undefined, '镜像并融合失败：确认源实体有效，镜像后与原体有接触或重叠；也可先镜像再手动 union。'))
   } finally {
     if (mirrored !== undefined) kernel.release(mirrored)
   }

@@ -55,7 +55,7 @@ export function registerBrepEngine(id: string, provider: BrepEngineProvider): vo
     throw new FaijsError('E_ENGINE_REGISTRY_FROZEN', `[engine/registry] registry frozen — cannot register BREP engine '${id}' after assembly (R8)`, { hint: '引擎注册表在装配完成后已冻结：在创建 runtime 之前完成 registerBrepEngine/registerMeshEngine。' })
   }
   if (state.providers.has(id)) {
-    throw new FaijsError('E_BREP_ENGINE_ALREADY_REGISTERED', `[engine/registry] BREP engine '${id}' already registered`)
+    throw new FaijsError('E_BREP_ENGINE_ALREADY_REGISTERED', `[engine/registry] BREP engine '${id}' already registered`, { hint: '同 id 的 BREP 引擎已注册：不要重复 registerBrepEngine（测试中用 reset helper 清空）。' })
   }
   state.providers.set(id, provider)
   if (state.defaultBrepId === null) state.defaultBrepId = id
@@ -71,7 +71,7 @@ export function registerMeshEngine(id: string, engine: MeshEngine): void {
     throw new FaijsError('E_ENGINE_REGISTRY_FROZEN', `[engine/registry] registry frozen — cannot register mesh engine '${id}' after assembly (R8)`, { hint: '引擎注册表在装配完成后已冻结：在创建 runtime 之前完成 registerBrepEngine/registerMeshEngine。' })
   }
   if (state.meshEngines.has(id)) {
-    throw new FaijsError('E_MESH_ENGINE_ALREADY_REGISTERED', `[engine/registry] mesh engine '${id}' already registered`)
+    throw new FaijsError('E_MESH_ENGINE_ALREADY_REGISTERED', `[engine/registry] mesh engine '${id}' already registered`, { hint: '同 id 的网格引擎已注册：不要重复注册。' })
   }
   state.meshEngines.set(id, engine)
   if (state.defaultMeshId === null) state.defaultMeshId = id

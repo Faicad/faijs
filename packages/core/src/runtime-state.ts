@@ -153,10 +153,13 @@ export function assertContractVersion(lib: { contractVersion?: unknown }): void 
 export class BrepUnsupportedError extends Error {
   /** The statement that triggered the unsupported operation, when available. */
   readonly stmt?: ExecutionAnchor
-  constructor(message: string, stmt?: ExecutionAnchor) {
+  /** 场景化修复提示（运行时错误契约的 `hint` 字段）。 */
+  readonly hint?: string
+  constructor(message: string, stmt?: ExecutionAnchor, hint?: string) {
     super(message)
     this.name = 'BrepUnsupportedError'
     this.stmt = stmt
+    if (hint !== undefined) this.hint = hint
   }
 }
 
@@ -180,10 +183,13 @@ export class HostUnsupportedError extends Error {
   readonly stmt?: ExecutionAnchor
   /** 稳定错误码（落进 ExecutionResult.failedAt.code，供宿主程序化区分错误种类）。 */
   readonly code = 'E_HOST_UNSUPPORTED'
-  constructor(message: string, stmt?: ExecutionAnchor) {
+  /** 场景化修复提示（运行时错误契约的 `hint` 字段）。 */
+  readonly hint?: string
+  constructor(message: string, stmt?: ExecutionAnchor, hint?: string) {
     super(message)
     this.name = 'HostUnsupportedError'
     this.stmt = stmt
+    if (hint !== undefined) this.hint = hint
   }
 }
 

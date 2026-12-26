@@ -134,7 +134,7 @@ function chainEdges(
           'E_WIRE_FROM_EDGES_AMBIGUOUS_CHAIN',
           `ambiguous chain at endpoint (${point.x.toFixed(6)}, ${point.y.toFixed(6)}, ${point.z.toFixed(6)}): ` +
             `${pool.length} unused edges match (indices ${pool.map((c) => c.index).join(', ')})`,
-        )
+        { hint: "端点处有多条候选边可连接（分叉/重合）：指定 order:'chain'，或拆分/去重边后重试。" })
       }
       return pool[0]!
     }
@@ -149,13 +149,13 @@ function chainEdges(
 
   while (remaining > 0) {
     if (dist3(head, tail) <= CONNECT_EPS) {
-      throw faijsError('E_WIRE_FROM_EDGES_DISCONNECTED', `wireFromEdges: multiple disjoint loops/chains (${remaining} unused edge(s))`)
+      throw faijsError('E_WIRE_FROM_EDGES_DISCONNECTED', `wireFromEdges: multiple disjoint loops/chains (${remaining} unused edge(s))`, { hint: '边集分成多个不相连的环/链：只传同一闭合环的边，或分别构造多个 wire。' })
     }
     const tailCand = pick(tail, 'tail')
     if (tailCand !== null) {
       if (tailCand.gap > CONNECT_EPS) {
         if (!bridge) {
-          throw faijsError('E_WIRE_FROM_EDGES_DISCONNECTED', `wireFromEdges: gap ${tailCand.gap.toExponential(3)} mm exceeds exact endpoint match (set bridge: true to bridge)`)
+          throw faijsError('E_WIRE_FROM_EDGES_DISCONNECTED', `wireFromEdges: gap ${tailCand.gap.toExponential(3)} mm exceeds exact endpoint match (set bridge: true to bridge)`, { hint: '首尾间隙超过精确端点匹配：调大 tolerance，或设置 bridge:true 桥接。' })
         }
         ordered.push(bridgeLine(tail, tailCand.nearPoint))
       }
@@ -169,7 +169,7 @@ function chainEdges(
     if (headCand !== null) {
       if (headCand.gap > CONNECT_EPS) {
         if (!bridge) {
-          throw faijsError('E_WIRE_FROM_EDGES_DISCONNECTED', `wireFromEdges: gap ${headCand.gap.toExponential(3)} mm exceeds exact endpoint match (set bridge: true to bridge)`)
+          throw faijsError('E_WIRE_FROM_EDGES_DISCONNECTED', `wireFromEdges: gap ${headCand.gap.toExponential(3)} mm exceeds exact endpoint match (set bridge: true to bridge)`, { hint: '首尾间隙超过精确端点匹配：调大 tolerance，或设置 bridge:true 桥接。' })
         }
         ordered.unshift(bridgeLine(headCand.nearPoint, head))
       }
@@ -179,13 +179,13 @@ function chainEdges(
       remaining--
       continue
     }
-    throw faijsError('E_WIRE_FROM_EDGES_DISCONNECTED', `wireFromEdges: cannot chain all edges (${remaining} unused edge(s) are not connected within tolerance ${tolerance})`)
+    throw faijsError('E_WIRE_FROM_EDGES_DISCONNECTED', `wireFromEdges: cannot chain all edges (${remaining} unused edge(s) are not connected within tolerance ${tolerance})`, { hint: '存在未连接边：检查边之间是否真的首尾相连，或放宽容差/设 bridge:true。' })
   }
 
   if (closed && dist3(head, tail) > CONNECT_EPS) {
     const gap = dist3(head, tail)
     if (!bridge) {
-      throw faijsError('E_WIRE_FROM_EDGES_DISCONNECTED', `wireFromEdges: closed chain has a closing gap of ${gap.toExponential(3)} mm (set bridge: true to bridge)`)
+      throw faijsError('E_WIRE_FROM_EDGES_DISCONNECTED', `wireFromEdges: closed chain has a closing gap of ${gap.toExponential(3)} mm (set bridge: true to bridge)`, { hint: '闭合链收尾间隙过大：调大 tolerance，或设置 bridge:true 桥接。' })
     }
     ordered.push(bridgeLine(tail, head))
   }
@@ -200,7 +200,7 @@ function wireFromEdgesBrep(edges: Shape[], opts?: WireFromEdgesOptions): Shape {
   }
   const order = opts?.order ?? 'input'
   if (order !== 'input' && order !== 'chain') {
-    throw faijsError('E_WIRE_FROM_EDGES_BAD_ORDER', `wireFromEdges order must be 'input' or 'chain' (got ${JSON.stringify(order)})`)
+    throw faijsError('E_WIRE_FROM_EDGES_BAD_ORDER', `wireFromEdges order must be 'input' or 'chain' (got ${JSON.stringify(order)})`, { hint: "wireFromEdges.order 只能是 'input' 或 'chain'。" })
   }
   const handles = edges.map((s) => {
     const h = brepOf(s) as BrepHandle | undefined

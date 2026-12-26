@@ -162,19 +162,19 @@ function resolveFilletEdges(
     if (isShape(item)) {
       const eh = brepOf(item) as BrepHandle | undefined
       if (eh === undefined) {
-        throw faijsError('E_FILLET_BAD_EDGE_REF', 'fillet edge Shape has no BREP handle')
+        throw faijsError('E_FILLET_BAD_EDGE_REF', 'fillet edge Shape has no BREP handle', { hint: 'fillet 的边必须是带 BREP 句柄的 Edge 形状。' })
       }
       const t = String(kernel.shapeType(eh)).toLowerCase()
       if (t !== 'edge') {
-        throw faijsError('E_FILLET_BAD_EDGE_REF', `fillet edge entries must be Edge Shapes (got ${t || 'unknown'})`)
+        throw faijsError('E_FILLET_BAD_EDGE_REF', `fillet edge entries must be Edge Shapes (got ${t || 'unknown'})`, { hint: 'fillet 的边条目必须是 Edge 形状（不能是数组、编号或普通对象）。' })
       }
       if (targetHandle === undefined) {
-        throw faijsError('E_FILLET_NO_BREP', 'fillet input is not BREP')
+        throw faijsError('E_FILLET_NO_BREP', 'fillet input is not BREP', { hint: 'fillet 输入必须是 BREP 实体（cad 建模产物）。' })
       }
       const subEdges = kernel.getSubShapes(targetHandle, 'edge') as BrepHandle[]
       const owned = subEdges.some((se) => kernel.isSame(se, eh))
       if (!owned) {
-        throw faijsError('E_FILLET_EDGE_NOT_ON_SOLID', 'fillet edge Shape does not belong to the target solid')
+        throw faijsError('E_FILLET_EDGE_NOT_ON_SOLID', 'fillet edge Shape does not belong to the target solid', { hint: '选中的圆角边不属于目标实体：使用同一实体导出的边/选择器。' })
       }
       push(eh)
     } else if (typeof item === 'string') {

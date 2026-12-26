@@ -37,7 +37,7 @@ import { FaijsError, faijsError } from '../faijs-error'
 function handleOf(shape: Shape, op: string, which: string): BrepHandle {
   const h = brepOf(shape) as BrepHandle | undefined
   if (h === undefined) {
-    throw new FaijsError(`E_${op.toUpperCase()}_NO_BREP`, `E_${op.toUpperCase()}_NO_BREP: ${op} requires a BREP handle for ${which} (mesh-only shape has none)`)
+    throw new FaijsError(`E_${op.toUpperCase()}_NO_BREP`, `E_${op.toUpperCase()}_NO_BREP: ${op} requires a BREP handle for ${which} (mesh-only shape has none)`, { hint: '该曲面 op 需要 BREP 句柄（which）：传 cad 建模生成的几何形状。' })
   }
   return h
 }
@@ -314,12 +314,12 @@ const FILL_OPTION_KEYS: ReadonlySet<string> = new Set<string>([
 function normalizeFillOptions(options: unknown): KernelFillSurfaceOptions {
   if (options === undefined || options === null) return {}
   if (typeof options !== 'object' || Array.isArray(options)) {
-    throw faijsError('E_FILLSURFACE_BAD_OPTIONS', 'fillSurface: options must be an object')
+    throw faijsError('E_FILLSURFACE_BAD_OPTIONS', 'fillSurface: options must be an object', { hint: 'fillSurface 的 options 必须是对象。' })
   }
   const rec = options as Record<string, unknown>
   for (const k of Object.keys(rec)) {
     if (!FILL_OPTION_KEYS.has(k)) {
-      throw faijsError('E_FILLSURFACE_BAD_OPTIONS', `fillSurface: unknown option "${k}"`)
+      throw faijsError('E_FILLSURFACE_BAD_OPTIONS', `fillSurface: unknown option "${k}"`, { hint: 'fillSurface 选项含未知字段：只保留受支持的字段（tolerance/anisotropy/points/continuity 等）。' })
     }
   }
   const out: KernelFillSurfaceOptions = {}
@@ -327,27 +327,27 @@ function normalizeFillOptions(options: unknown): KernelFillSurfaceOptions {
     const v = rec[key]
     if (v === undefined) continue
     if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) {
-      throw faijsError('E_FILLSURFACE_BAD_OPTIONS', `fillSurface: options.${key} must be a positive finite number`)
+      throw faijsError('E_FILLSURFACE_BAD_OPTIONS', `fillSurface: options.${key} must be a positive finite number`, { hint: 'fillSurface 的该数值选项必须是正有限数。' })
     }
     if (FILL_INTEGER_OPTIONS.has(key) && !Number.isInteger(v)) {
-      throw faijsError('E_FILLSURFACE_BAD_OPTIONS', `fillSurface: options.${key} must be a positive integer`)
+      throw faijsError('E_FILLSURFACE_BAD_OPTIONS', `fillSurface: options.${key} must be a positive integer`, { hint: 'fillSurface 的该选项必须是正整数。' })
     }
     out[key] = v
   }
   if (rec.anisotropy !== undefined) {
     if (typeof rec.anisotropy !== 'boolean') {
-      throw faijsError('E_FILLSURFACE_BAD_OPTIONS', 'fillSurface: options.anisotropy must be a boolean')
+      throw faijsError('E_FILLSURFACE_BAD_OPTIONS', 'fillSurface: options.anisotropy must be a boolean', { hint: 'fillSurface.anisotropy 必须是布尔值。' })
     }
     out.anisotropy = rec.anisotropy
   }
   if (rec.points !== undefined) {
     if (!Array.isArray(rec.points)) {
-      throw faijsError('E_FILLSURFACE_BAD_OPTIONS', 'fillSurface: options.points must be an array of [x, y, z] points')
+      throw faijsError('E_FILLSURFACE_BAD_OPTIONS', 'fillSurface: options.points must be an array of [x, y, z] points', { hint: 'fillSurface.points 必须是 [x,y,z] 点数组。' })
     }
     const pts: { x: number; y: number; z: number }[] = []
     for (const p of rec.points) {
       if (!Array.isArray(p) || p.length !== 3 || p.some((c) => typeof c !== 'number' || !Number.isFinite(c))) {
-        throw faijsError('E_FILLSURFACE_BAD_OPTIONS', 'fillSurface: each options.points entry must be a finite [x, y, z] tuple')
+        throw faijsError('E_FILLSURFACE_BAD_OPTIONS', 'fillSurface: each options.points entry must be a finite [x, y, z] tuple', { hint: 'fillSurface.points 每项必须是有限 [x,y,z] 三元组。' })
       }
       pts.push({ x: p[0] as number, y: p[1] as number, z: p[2] as number })
     }
@@ -360,7 +360,7 @@ function normalizeFillOptions(options: unknown): KernelFillSurfaceOptions {
 function fillHandleOf(shape: Shape, which: string): BrepHandle {
   const h = brepOf(shape) as BrepHandle | undefined
   if (h === undefined) {
-    throw faijsError('E_FILLSURFACE_NO_BREP', `fillSurface: ${which} has no BREP handle (mesh-only shape)`)
+    throw faijsError('E_FILLSURFACE_NO_BREP', `fillSurface: ${which} has no BREP handle (mesh-only shape)`, { hint: 'fillSurface 的边界形状没有 BREP 句柄：传 BREP 边/线框，不要传纯网格。' })
   }
   return h
 }
@@ -372,7 +372,7 @@ function boundaryEdgesOf(shape: Shape, which: string): BrepHandle[] {
   const type = String(kernel.shapeType(handler)).toLowerCase()
   if (type === 'edge') return [handler]
   if (type !== 'wire') {
-    throw faijsError('E_FILLSURFACE_BAD_BOUNDARY', `fillSurface: ${which} must be an edge or wire Shape (got ${type})`)
+    throw faijsError('E_FILLSURFACE_BAD_BOUNDARY', `fillSurface: ${which} must be an edge or wire Shape (got ${type})`, { hint: 'fillSurface 的边界必须是 Edge 或 Wire 形状。' })
   }
   const raw = kernel.getSubShapes(handler, 'edge') as BrepHandle[]
   const edges: BrepHandle[] = []
@@ -380,7 +380,7 @@ function boundaryEdgesOf(shape: Shape, which: string): BrepHandle[] {
     if (!edges.some((prev) => kernel.isSame(prev, e))) edges.push(e)
   }
   if (edges.length === 0) {
-    throw faijsError('E_FILLSURFACE_BAD_BOUNDARY', `fillSurface: ${which} wire has no edges`)
+    throw faijsError('E_FILLSURFACE_BAD_BOUNDARY', `fillSurface: ${which} wire has no edges`, { hint: 'fillSurface 的 wire 不含边：确认 wire 由有效边构成。' })
   }
   return edges
 }
@@ -390,11 +390,11 @@ const CONTINUITIES: ReadonlySet<string> = new Set(['G0', 'G1', 'G2'])
 /** 边界输入 → 内核 `FillSurfaceBoundary[]`（边展开 + 支撑面/连续性校验）。 */
 function buildKernelBoundaries(boundary: FillSurfaceBoundaryInput | undefined): KernelFillSurfaceBoundary[] {
   if (boundary === undefined || boundary === null) {
-    throw faijsError('E_FILLSURFACE_EMPTY_BOUNDARY', 'fillSurface requires at least one boundary edge or wire')
+    throw faijsError('E_FILLSURFACE_EMPTY_BOUNDARY', 'fillSurface requires at least one boundary edge or wire', { hint: 'fillSurface 至少需要一条边界边或 wire。' })
   }
   const items: unknown[] = Array.isArray(boundary) ? boundary : [boundary]
   if (items.length === 0) {
-    throw faijsError('E_FILLSURFACE_EMPTY_BOUNDARY', 'fillSurface requires at least one boundary edge or wire')
+    throw faijsError('E_FILLSURFACE_EMPTY_BOUNDARY', 'fillSurface requires at least one boundary edge or wire', { hint: 'fillSurface 至少需要一条边界边或 wire。' })
   }
   const out: KernelFillSurfaceBoundary[] = []
   items.forEach((item, i) => {
@@ -405,30 +405,30 @@ function buildKernelBoundaries(boundary: FillSurfaceBoundaryInput | undefined): 
       return
     }
     if (typeof item !== 'object' || item === null) {
-      throw faijsError('E_FILLSURFACE_BAD_BOUNDARY', `fillSurface: boundary[${i}] must be a Shape or { edge, supportFace?, continuity? }`)
+      throw faijsError('E_FILLSURFACE_BAD_BOUNDARY', `fillSurface: boundary[${i}] must be a Shape or { edge, supportFace?, continuity? }`, { hint: 'fillSurface.boundary 每项必须是 Shape 或 { edge, supportFace?, continuity? } 对象。' })
     }
     const spec = item as Record<string, unknown>
     for (const k of Object.keys(spec)) {
       if (k !== 'edge' && k !== 'supportFace' && k !== 'continuity') {
-        throw faijsError('E_FILLSURFACE_BAD_BOUNDARY', `fillSurface: boundary[${i}] has unknown key "${k}"`)
+        throw faijsError('E_FILLSURFACE_BAD_BOUNDARY', `fillSurface: boundary[${i}] has unknown key "${k}"`, { hint: 'fillSurface.boundary 条目含未知字段：只保留 edge/supportFace/continuity。' })
       }
     }
     if (!isShape(spec.edge)) {
-      throw faijsError('E_FILLSURFACE_BAD_BOUNDARY', `fillSurface: boundary[${i}].edge must be an edge or wire Shape`)
+      throw faijsError('E_FILLSURFACE_BAD_BOUNDARY', `fillSurface: boundary[${i}].edge must be an edge or wire Shape`, { hint: 'boundary[i].edge 必须是 Edge 或 Wire 形状。' })
     }
     const continuity = spec.continuity
     if (continuity !== undefined && (typeof continuity !== 'string' || !CONTINUITIES.has(continuity))) {
-      throw faijsError('E_FILLSURFACE_BAD_CONTINUITY', `fillSurface: boundary[${i}].continuity must be 'G0', 'G1' or 'G2'`)
+      throw faijsError('E_FILLSURFACE_BAD_CONTINUITY', `fillSurface: boundary[${i}].continuity must be 'G0', 'G1' or 'G2'`, { hint: "boundary[i].continuity 只能是 'G0'、'G1' 或 'G2'。" })
     }
     let support: BrepHandle | undefined
     if (spec.supportFace !== undefined) {
       if (!isShape(spec.supportFace)) {
-        throw faijsError('E_FILLSURFACE_BAD_SUPPORT', `fillSurface: boundary[${i}].supportFace must be a face Shape`)
+        throw faijsError('E_FILLSURFACE_BAD_SUPPORT', `fillSurface: boundary[${i}].supportFace must be a face Shape`, { hint: 'boundary[i].supportFace 必须是 Face 形状。' })
       }
       const sh = fillHandleOf(spec.supportFace, `boundary[${i}].supportFace`)
       const st = String(getBrepApi().shapeType(sh)).toLowerCase()
       if (st !== 'face') {
-        throw faijsError('E_FILLSURFACE_BAD_SUPPORT', `fillSurface: boundary[${i}].supportFace must be a face Shape (got ${st})`)
+        throw faijsError('E_FILLSURFACE_BAD_SUPPORT', `fillSurface: boundary[${i}].supportFace must be a face Shape (got ${st})`, { hint: 'boundary[i].supportFace 必须是 Face 形状。' })
       }
       support = sh
     }
@@ -438,7 +438,7 @@ function buildKernelBoundaries(boundary: FillSurfaceBoundaryInput | undefined): 
         throw faijsError(
           'E_FILLSURFACE_SUPPORT_REQUIRED',
           `fillSurface: boundary[${i}].continuity='${continuity}' requires supportFace`,
-        )
+        { hint: '指定了 G1/G2 连续性但缺少 supportFace：同时提供支撑面。' })
       }
       for (const edge of edges) out.push(edge as never)
       return
@@ -447,7 +447,7 @@ function buildKernelBoundaries(boundary: FillSurfaceBoundaryInput | undefined): 
       throw faijsError(
         'E_FILLSURFACE_BAD_CONTINUITY',
         `fillSurface: boundary[${i}] has supportFace, so continuity must be 'G1' or 'G2' (got 'G0')`,
-      )
+      { hint: "提供了 supportFace 时 continuity 必须是 'G1' 或 'G2'，不能是 'G0'。" })
     }
     const level: 'G1' | 'G2' = continuity === 'G2' ? 'G2' : 'G1'
     for (const edge of edges) {
@@ -477,7 +477,7 @@ function fillSurfaceBrep(boundary: FillSurfaceBoundaryInput, options?: FillSurfa
     if (raw !== undefined) {
       try { kernel.release(raw) } catch { /* ignore */ }
     }
-    throw faijsError('E_FILLSURFACE_FAILED', `fillSurface: kernel did not produce a face (got ${type || '<none>'})`)
+    throw faijsError('E_FILLSURFACE_FAILED', `fillSurface: kernel did not produce a face (got ${type || '<none>'})`, { hint: '内核没有生成曲面：检查边界是否闭合/共面或连续性要求是否过高，放宽后重试。' })
   }
   return fromBrepFace(solidToShape(kernel, raw), { solid: raw })
 }

@@ -218,13 +218,13 @@ export function extrudeBrep(...args: unknown[]): Result<BrepHandle> {
   const f = brepHandleOf(face)
   const vec: Vec3 = typeof height === 'number' ? [0, 0, height] : (height as Vec3)
   if (vecLength(vec) < 1e-10) {
-    return err(validationError('EXTRUDE_ZERO_VECTOR', 'extrude: extrusion vector has zero length'))
+    return err(validationError('EXTRUDE_ZERO_VECTOR', 'extrude: extrusion vector has zero length', undefined, undefined, '拉伸向量长度不能为 0，传非零方向和长度。'))
   }
   try {
     return ok(kernel.extrude(f, vec[0], vec[1], vec[2]))
   } catch (e) {
     const raw = e instanceof Error ? e.message : String(e)
-    return err(kernelError('EXTRUDE_FAILED', `Extrusion operation failed: ${raw}`, e))
+    return err(kernelError('EXTRUDE_FAILED', `Extrusion operation failed: ${raw}`, e, undefined, '拉伸操作失败：检查轮廓闭合有效、方向不与轮廓共面。'))
   }
 }
 
@@ -257,7 +257,7 @@ export function revolveBrep(...args: unknown[]): Result<BrepHandle> {
     return ok(h)
   } catch (e) {
     const raw = e instanceof Error ? e.message : String(e)
-    return err(kernelError('REVOLVE_FAILED', `Revolution operation failed: ${raw}`, e))
+    return err(kernelError('REVOLVE_FAILED', `Revolution operation failed: ${raw}`, e, undefined, '旋转操作失败：检查轮廓、旋转轴（非零）与角度设置。'))
   }
 }
 
@@ -342,7 +342,7 @@ function toSweepFullOptions(
       throw validationError(
         `E_SWEEP_BAD_${field.toUpperCase()}`,
         `sweep ${field} '${String(v)}' is invalid (allowed: ${Object.keys(table).join(' / ')})`,
-      )
+      undefined, undefined, 'sweep 配置字段取值不合法：查阅该字段允许的枚举值后重传。')
     }
     opts[field === 'orientation' ? 'mode' : field] = code
   }
@@ -359,7 +359,7 @@ function toSweepFullOptions(
     const up = cfg['up'] as readonly number[] | undefined
     if (up !== undefined) {
       if (!Array.isArray(up) || up.length !== 3) {
-        throw validationError('E_SWEEP_BAD_UP', 'sweep up must be [x,y,z]')
+        throw validationError('E_SWEEP_BAD_UP', 'sweep up must be [x,y,z]', undefined, undefined, 'sweep.up 必须是三维向量 [x,y,z]。')
       }
       opts.up = { x: up[0], y: up[1], z: up[2] }
     }
@@ -379,7 +379,7 @@ function toSweepFullOptions(
       throw validationError(
         'E_SWEEP_LAW_NEEDS_LENGTH',
         'sweep law requires lawLength (the spine length the law spans)',
-      )
+      undefined, undefined, '使用 law 时必须同时提供 lawLength（law 覆盖的路径长度）。')
     }
     return ok(opts)
   } catch (e) {
@@ -408,7 +408,7 @@ export function sweepBrep(...args: unknown[]): Result<BrepHandle> {
       validationError(
         'SWEEP_SHELL_MODE_UNSUPPORTED',
         'sweep shellMode is not supported after core migration (cad 面不暴露壳元组 §2.4①)',
-      ),
+      undefined, undefined, 'cad 面不支持 shellMode：移除该选项，或改用 cad.shell 抽壳。'),
     )
   }
   const useFull = wantsSweepFull(cfg)
@@ -417,7 +417,7 @@ export function sweepBrep(...args: unknown[]): Result<BrepHandle> {
       validationError(
         'E_SWEEP_TRANSITION_UNSUPPORTED',
         `sweep transitionMode '${cfg.transitionMode}' is not supported (allowed: 'right' legacy alias, or 'transformed' / 'rightCorner' / 'roundCorner')`,
-      ),
+      undefined, undefined, 'transitionMode 不支持：改用 “right” 或 “transformed”。'),
     )
   }
   if (useFull && cfg.mode === 'simple') {
@@ -425,7 +425,7 @@ export function sweepBrep(...args: unknown[]): Result<BrepHandle> {
       validationError(
         'E_SWEEP_MODE_CONFLICT',
         "sweep mode:'simple' cannot be combined with sweepFull options (orientation / law / transition / support / auxSpine / tolerances)",
-      ),
+      undefined, undefined, "mode:'simple' 不能再同时传 orientation/law/transition/support/auxiliary 等完整选项，去掉其中一类。"),
     )
   }
   try {
@@ -440,7 +440,7 @@ export function sweepBrep(...args: unknown[]): Result<BrepHandle> {
     return ok(getOcctKernel().sweepPipeShell(w as never, sp as never, cfg.frenet === true, false) as unknown as BrepHandle)
   } catch (e) {
     const raw = e instanceof Error ? e.message : String(e)
-    return err(kernelError('SWEEP_FAILED', `Sweep operation failed: ${raw}`, e))
+    return err(kernelError('SWEEP_FAILED', `Sweep operation failed: ${raw}`, e, undefined, '扫掠操作失败：检查截面与路径均有效、路径无尖锐折角或自交。'))
   }
 }
 
@@ -462,14 +462,14 @@ export function complexExtrudeBrep(...args: unknown[]): Result<BrepHandle> {
   const n = (normal ?? [0, 0, 0]) as Vec3
 
   if (vecLength(n) < 1e-10) {
-    return err(validationError('ZERO_LENGTH_EXTRUSION', 'Extrusion vector cannot have zero length'))
+    return err(validationError('ZERO_LENGTH_EXTRUSION', 'Extrusion vector cannot have zero length', undefined, undefined, '拉伸向量长度不能为 0。'))
   }
   if (profile !== undefined && profile !== null) {
     return err(
       validationError(
         'COMPLEX_EXTRUDE_LAW_UNSUPPORTED',
         'complexExtrude ExtrusionProfile scaling law is not supported after core migration',
-      ),
+      undefined, undefined, 'complexExtrude 不支持 ExtrusionProfile scaling law：去掉该配置或改用其他拉伸方式。'),
     )
   }
   const endPoint: Vec3 = [c[0] + n[0], c[1] + n[1], c[2] + n[2]]
@@ -479,7 +479,7 @@ export function complexExtrudeBrep(...args: unknown[]): Result<BrepHandle> {
     return ok(h)
   } catch (e) {
     const raw = e instanceof Error ? e.message : String(e)
-    return err(kernelError('SWEEP_FAILED', `complexExtrude sweep failed: ${raw}`, e))
+    return err(kernelError('SWEEP_FAILED', `complexExtrude sweep failed: ${raw}`, e, undefined, 'complexExtrude 扫掠失败：检查截面轮廓及分段/缩放配置。'))
   } finally {
     kernel.release(spine)
   }
@@ -508,17 +508,17 @@ export function twistExtrudeBrep(...args: unknown[]): Result<BrepHandle> {
   const n = (normal ?? [0, 0, 0]) as Vec3
 
   if (Math.abs(angle) < 1e-10) {
-    return err(validationError('ZERO_TWIST_ANGLE', 'Twist angle cannot be zero'))
+    return err(validationError('ZERO_TWIST_ANGLE', 'Twist angle cannot be zero', undefined, undefined, '扭曲角度不能为 0：传非零弧度角（按度写用 DEGREE(x)）。'))
   }
   if (vecLength(n) < 1e-10) {
-    return err(validationError('ZERO_LENGTH_EXTRUSION', 'Extrusion vector cannot have zero length'))
+    return err(validationError('ZERO_LENGTH_EXTRUSION', 'Extrusion vector cannot have zero length', undefined, undefined, '拉伸向量长度不能为 0。'))
   }
   if (profile !== undefined && profile !== null) {
     return err(
       validationError(
         'TWIST_EXTRUDE_LAW_UNSUPPORTED',
         'twistExtrude ExtrusionProfile scaling law is not supported after core migration',
-      ),
+      undefined, undefined, 'twistExtrude 不支持 ExtrusionProfile scaling law，改用固定截面。'),
     )
   }
   const kind = String(kernel.shapeType(w)).toLowerCase()
@@ -527,7 +527,7 @@ export function twistExtrudeBrep(...args: unknown[]): Result<BrepHandle> {
       validationError(
         'TWIST_BAD_PROFILE',
         `twistExtrude profile must be a wire or a face (got ${kind || 'unknown'})`,
-      ),
+      undefined, undefined, 'twistExtrude 的 profile 必须是 wire 或 face 形状。'),
     )
   }
   const extrusionLength = vecLength(n)
@@ -597,7 +597,7 @@ export function twistExtrudeBrep(...args: unknown[]): Result<BrepHandle> {
         validationError(
           'TWIST_EMPTY_RESULT',
           'twistExtrude produced no solid after subtracting inner rings',
-        ),
+        undefined, undefined, 'twistExtrude 减去内环后没有产出实体：检查内环是否完全位于外轮廓内部且不触边。'),
       )
     }
     if (solids.length === 1 && solids[0] !== result) {
@@ -610,7 +610,7 @@ export function twistExtrudeBrep(...args: unknown[]): Result<BrepHandle> {
       try { kernel.release(outer) } catch { /* already released */ }
     }
     const raw = e instanceof Error ? e.message : String(e)
-    return err(kernelError('SWEEP_FAILED', `twistExtrude sweep failed: ${raw}`, e))
+    return err(kernelError('SWEEP_FAILED', `twistExtrude sweep failed: ${raw}`, e, undefined, 'twistExtrude 失败：检查轮廓闭合、扭转角与分段数。'))
   } finally {
     if (helix !== undefined) {
       try { getOcctKernel().release(helix as never) } catch { /* already released */ }

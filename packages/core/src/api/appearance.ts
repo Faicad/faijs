@@ -177,7 +177,7 @@ function parseHexColor(hex: string): { rgb: [number, number, number]; alpha?: nu
 
 function assertComponent01(v: number, label: string): void {
   if (v < 0 || v > 1 || !Number.isFinite(v)) {
-    throw new FaijsError('E_APPEARANCE_CHANNEL_RANGE', `[faijs/appearance] ${label} must be in 0..1, got ${v}`)
+    throw new FaijsError('E_APPEARANCE_CHANNEL_RANGE', `[faijs/appearance] ${label} must be in 0..1, got ${v}`, { hint: '外观通道值与透明度必须在 0..1 之间；颜色传 #hex 或 [r,g,b]。' })
   }
 }
 
@@ -192,7 +192,7 @@ export function normalizeColor(color: PbrColor): { rgb: [number, number, number]
     if (color.startsWith('#')) return parseHexColor(color)
     throw new FaijsError('E_APPEARANCE_UNSUPPORTED_COLOR',
       `[faijs/appearance] unsupported color "${color}" (P1: hex #rgb/#rrggbb/#rrggbbaa or [r,g,b] expected; CSS names not supported)`,
-    )
+    { hint: '颜色格式不支持：用 #rgb/#rrggbb/#rrggbbaa 十六进制、[r,g,b] 数组或受支持的 CSS 颜色名。' })
   }
   const [r, g, b, a] = color
   assertComponent01(r, 'color.r')
@@ -264,14 +264,14 @@ export function mergeFaceAppearance(shape: Shape, faceIds: number[], spec: PbrAp
       '[faijs/appearance] E_FACE_UNAVAILABLE: shape has no face structure — ' +
       'face-level methods only apply to parameterized primitives (box/cylinder/cone); ' +
       'boolean/combined/imported shapes have no CAD faces',
-    )
+    { hint: '该形状没有面结构：面级外观只适用于由 BREP 内核生成的面/实体，先建模出实体再设置面外观。' })
   }
   const targets: Array<{ start: number; count: number }> = []
   for (const id of faceIds) {
     if (!Number.isInteger(id) || id < 0 || id >= ranges.length) {
       throw new FaijsError('E_FACE_INDEX',
         `[faijs/appearance] E_FACE_INDEX: face index ${id} out of range 0..${ranges.length - 1}`,
-      )
+      { hint: '面索引超出范围：用 0..面数-1 的整数索引，或改用 faceRef/面选择器定位。' })
     }
     targets.push(ranges[id])
   }

@@ -121,7 +121,7 @@ export function validateSolid(shape: Shape, options?: ValidateSolidOptions): Sol
       'E_VALIDATE_NOT_TESSELATED: validateSolid needs a tessellated shape (triangles=0). ' +
         'BREP results are lazily tessellated in defer mode — call this on a terminal shape, ' +
         'or materialize it first.',
-    )
+    { hint: 'validateSolid 需要已三角化的形状：先三角化（tessellate）或由 cad 建模产出后再校验。' })
   }
 
   const kernel = getBrepApi()

@@ -106,7 +106,7 @@ export function buildSketchOnSurfaceWith(kernel: BrepEngineApi, params: SketchOn
   }
 
   const faces = placeContoursOnFace(kernel, host, mode, params.contours)
-  if (faces.length === 0) throw new FaijsError("E_SKETCH_ON_SURFACE_NO_CONTOURS", 'sketchOnSurface: no contours to place')
+  if (faces.length === 0) throw new FaijsError("E_SKETCH_ON_SURFACE_NO_CONTOURS", 'sketchOnSurface: no contours to place', { hint: 'sketchOnSurface 没有可放置的轮廓：先绘画闭合轮廓再调用。' })
   if (faces.length === 1) {
     const f = faces[0]!
     return fromBrepFace(solidToShape(kernel, f), { solid: f })

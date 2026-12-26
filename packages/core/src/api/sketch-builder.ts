@@ -37,7 +37,7 @@ function badArgs(detail: string): never {
       '(1) no argument, (2) a plane name: beginSketch("XY"), ' +
       '(3) an options object: beginSketch({ plane: "XY", as: "wire" }), ' +
       '(4) an explicit frame: beginSketch({ origin: [0, 0, 0], normal: [0, 0, 1] })',
-  )
+  { hint: "beginSketch 参数不合法：支持无参、平面名（如 'XY'/'XZ'/'YZ'）、平面对象或已算出的平面，按报错列出的形式传参。" })
 }
 
 /** 普通记录（不是数组、不是 null）。 */

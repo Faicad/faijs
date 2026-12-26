@@ -211,7 +211,7 @@ export function locateBrep(...args: unknown[]): Result<BrepHandle> {
   const [shape, placement] = resolveArgs(args, LOCATE_PARAMS)
   const isSingleOp = placement !== null && typeof placement === 'object' && !Array.isArray(placement) && 'type' in (placement as object)
   if (!isSingleOp && !Array.isArray(placement)) {
-    return err(validationError('E_LOCATE_INVALID_ARGS', 'locate: placement must be a TransformOp or an array of TransformOp'))
+    return err(validationError('E_LOCATE_INVALID_ARGS', 'locate: placement must be a TransformOp or an array of TransformOp', undefined, undefined, 'locate 的 placement 必须是 TransformOp 对象或其数组。'))
   }
   const ops: readonly TransformOp[] = isSingleOp
     ? [placement as TransformOp]

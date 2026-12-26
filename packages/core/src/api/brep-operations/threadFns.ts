@@ -183,7 +183,7 @@ const THREAD_PARAMS = { name: 'thread', params: ['options'], formClass: 'B1' as 
 export function threadBrepOp(...args: unknown[]): Result<BrepHandle> {
   const [options] = resolveArgs(args, THREAD_PARAMS)
   if (options === null || typeof options !== 'object' || Array.isArray(options)) {
-    return err(validationError('E_THREAD_INVALID_ARGS', 'thread: options must be an object with radius and pitch'))
+    return err(validationError('E_THREAD_INVALID_ARGS', 'thread: options must be an object with radius and pitch', undefined, undefined, 'thread 选项必须是包含 radius 与 pitch 的对象。'))
   }
   const kernel = getBrepApi()
   try {
@@ -192,8 +192,8 @@ export function threadBrepOp(...args: unknown[]): Result<BrepHandle> {
   } catch (e) {
     const raw = e instanceof Error ? e.message : String(e)
     if (raw.startsWith('[threadBrep]')) {
-      return err(validationError('THREAD_INVALID_ARGS', raw))
+      return err(validationError('THREAD_INVALID_ARGS', raw, undefined, undefined, 'thread 参数不合法：检查 radius、pitch 为正值且螺距/长度配置合理。'))
     }
-    return err(kernelError('THREAD_FAILED', `Thread generation failed: ${raw}`, e))
+    return err(kernelError('THREAD_FAILED', `Thread generation failed: ${raw}`, e, undefined, '螺纹生成失败：检查半径、螺距、长度及起止位置是否合理。'))
   }
 }

@@ -236,7 +236,7 @@ function writeAssemblyContainer(
 
   const leaves: Array<{ entry: StepExportEntry; world: number[] | null; nested: boolean }> = []
   collectAssemblyLeaves(entry.children ?? [], null, leaves)
-  if (leaves.length === 0) throw new FaijsError('E_STEP_EXPORT_EMPTY_ASSEMBLY', 'Assembly container has no leaf geometry')
+  if (leaves.length === 0) throw new FaijsError('E_STEP_EXPORT_EMPTY_ASSEMBLY', 'Assembly container has no leaf geometry', { hint: '装配容器没有叶子几何可导出：确认装配成员已包含有效实体。' })
 
   const [first, ...rest] = leaves
   const label = doc.addShape(bake(first!.entry, first!.world) as unknown as ShapeHandle, {
@@ -291,7 +291,7 @@ export function exportStepFromSolids(
   fileMeta?: FileMeta,
 ): ArrayBuffer {
   if (entries.length === 0) {
-    throw new FaijsError('E_STEP_EXPORT_NO_GEOMETRY', 'No exportable geometry')
+    throw new FaijsError('E_STEP_EXPORT_NO_GEOMETRY', 'No exportable geometry', { hint: '没有可导出的几何：确认输入非空且包含实体/网格/装配叶子。' })
   }
 
   const doc = getOcctKernel().createXCAFDocument()

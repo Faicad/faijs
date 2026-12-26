@@ -79,10 +79,10 @@ function assertShellParams(params: ShellParams): void {
     throw faijsError('E_SHELL_BAD_THICKNESS', 'shell.thickness must be a positive number', { hint: 'shell.thickness 必须为正有限数：请传入大于 0 的壁厚（mm）。' })
   }
   if (joinType !== undefined && joinType !== 'arc' && joinType !== 'intersection') {
-    throw faijsError('E_SHELL_BAD_JOIN_TYPE', "shell.joinType must be 'arc' or 'intersection'")
+    throw faijsError('E_SHELL_BAD_JOIN_TYPE', "shell.joinType must be 'arc' or 'intersection'", { hint: "shell.joinType 只能是 'arc' 或 'intersection'。" })
   }
   if (outward !== undefined && typeof outward !== 'boolean') {
-    throw faijsError('E_SHELL_BAD_OUTWARD', 'shell.outward must be a boolean')
+    throw faijsError('E_SHELL_BAD_OUTWARD', 'shell.outward must be a boolean', { hint: 'shell.outward 必须是布尔值。' })
   }
 }
 
@@ -96,6 +96,8 @@ function assertShellEngineForOptions(joinType: ShellJoinType, outward: boolean):
   if (current === 'occt') return
   throw new BrepUnsupportedError(
     `E_BREP_UNSUPPORTED: op 'shell' with joinType='${joinType}' / outward=${outward} requires engine occt (current=${current ?? '<none>'})`,
+    undefined,
+    '该 joinType/outward 组合只支持 OCCT 内核：切换到 OCCT 引擎，或改用默认的 joinType/outward。',
   )
 }
 

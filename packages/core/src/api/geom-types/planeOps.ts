@@ -44,7 +44,7 @@ export function createPlane(
   normal: Vec3 = [0, 0, 1]
 ): Plane {
   const zDir = vecNormalize(normal);
-  if (vecIsZero(zDir)) throw new FaijsError("E_PLANE_NORMAL_ZERO", 'Plane normal must be non-zero');
+  if (vecIsZero(zDir)) throw new FaijsError("E_PLANE_NORMAL_ZERO", 'Plane normal must be non-zero', { hint: '平面法向不能为零向量。' });
 
   let xDir: Vec3;
   if (!xDirection) {
@@ -68,7 +68,7 @@ export function createPlane(
     xDir = vecNormalize(xDirection);
   }
 
-  if (vecIsZero(xDir)) throw new FaijsError("E_PLANE_XDIR_ZERO", 'Plane xDir must be non-zero');
+  if (vecIsZero(xDir)) throw new FaijsError("E_PLANE_XDIR_ZERO", 'Plane xDir must be non-zero', { hint: '平面 xDir 不能为零向量。' });
 
   const yDir = vecNormalize(vecCross(zDir, xDir));
 
@@ -106,7 +106,7 @@ export function createNamedPlane(
   sourceOrigin: PointInput | number = [0, 0, 0]
 ): Result<Plane> {
   const config = PLANES_CONFIG[name] as { xDir: Vec3; normal: Vec3 } | undefined;
-  if (!config) return err(validationError('UNKNOWN_PLANE', `Could not find plane ${name}`));
+  if (!config) return err(validationError('UNKNOWN_PLANE', `Could not find plane ${name}`, undefined, undefined, '找不到指定名称的平面：使用内置平面名（xy/xz/yz 等），或直接传平面定义对象。'));
 
   let origin: Vec3;
   if (typeof sourceOrigin === 'number') {

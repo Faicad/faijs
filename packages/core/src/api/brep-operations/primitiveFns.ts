@@ -64,7 +64,7 @@ export function torusBrep(...args: unknown[]): Result<BrepHandle> {
     return ok(h)
   } catch (e) {
     return err(
-      kernelError('TORUS_FAILED', `torus: kernel failure: ${e instanceof Error ? e.message : String(e)}`, e),
+      kernelError('TORUS_FAILED', `torus: kernel failure: ${e instanceof Error ? e.message : String(e)}`, e, undefined, 'torus 构造失败：检查主半径/小半径均为正数且小半径不大于主半径，并确认内核可用。'),
     )
   }
 }
@@ -88,7 +88,7 @@ export function ellipsoidBrep(...args: unknown[]): Result<BrepHandle> {
     return ok(h)
   } catch (e) {
     return err(
-      kernelError('ELLIPSOID_FAILED', `ellipsoid: kernel failure: ${e instanceof Error ? e.message : String(e)}`, e),
+      kernelError('ELLIPSOID_FAILED', `ellipsoid: kernel failure: ${e instanceof Error ? e.message : String(e)}`, e, undefined, 'ellipsoid 构造失败：检查三个半轴长度均为正有限数。'),
     )
   }
 }
@@ -115,7 +115,7 @@ export function makeBaseBoxBrep(...args: unknown[]): Result<BrepHandle> {
     }
   } catch (e) {
     return err(
-      kernelError('MAKE_BASE_BOX_FAILED', `makeBaseBox: kernel failure: ${e instanceof Error ? e.message : String(e)}`, e),
+      kernelError('MAKE_BASE_BOX_FAILED', `makeBaseBox: kernel failure: ${e instanceof Error ? e.message : String(e)}`, e, undefined, 'makeBaseBox 构造失败：检查尺寸/原点/方向参数为有限非零值。'),
     )
   }
 }

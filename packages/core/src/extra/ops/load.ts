@@ -106,7 +106,11 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
     { hint: '参数形态不符合该 op 约定：按文档传位置参数或完整参数对象，并检查字段名与必填项。' })
   }
   if (!kernel) {
-    throw new BrepUnsupportedError('E_BREP_UNSUPPORTED: load op needs a BREP kernel to import this source')
+    throw new BrepUnsupportedError(
+      'E_BREP_UNSUPPORTED: load op needs a BREP kernel to import this source',
+      undefined,
+      '当前 load 源需要 BREP 内核才能导入：先初始化并注册 BREP 引擎，或改用可读的网格格式加载。',
+    )
   }
 
   // BREP 路径（直接执行，不包 try-catch！异常 = 未预期错误，冒泡上报）

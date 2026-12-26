@@ -90,7 +90,7 @@ export function resolvePnt(request: PntRequest): Vec3Tuple {
         `[faijs/args] ${op}: E_ARGS_DUP: \`pnt\` and \`${legacyName ?? 'legacy'}\` are the same ` +
           `parameter with different values (pnt=${JSON.stringify(p)}, ` +
           `${legacyName ?? 'legacy'}=${JSON.stringify(l)}). Keep \`pnt\` only.`,
-      )
+      { hint: '`pnt` 与旧别名 `point` 指向同一个参数，只传其中一个即可。' })
     }
     return p
   }

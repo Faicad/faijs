@@ -90,7 +90,7 @@ async function fromMeshImpl(
   const positions = Float32Array.from(meshArg.positions as ArrayLike<number>)
   const indices = Uint32Array.from(meshArg.indices as ArrayLike<number>)
   if (positions.length === 0 || indices.length === 0) {
-    throw new OpError('fromMesh', 'E_FROM_MESH_EMPTY', 'fromMesh: the mesh has no triangles')
+    throw new OpError('fromMesh', 'E_FROM_MESH_EMPTY', 'fromMesh: the mesh has no triangles', { hint: 'fromMesh 需要非空三角网格（positions/indices 不能为空）。' })
   }
 
   const kernel = (getBackends().kernel as { brep: BrepEngineApi | null }).brep
@@ -99,7 +99,7 @@ async function fromMeshImpl(
       'fromMesh',
       'E_FROM_MESH_NO_ENGINE',
       'fromMesh: no BREP engine registered — call initOcctWasm()/registerOcctBrepEngine() (or a brepkit engine) first',
-    )
+    { hint: 'fromMesh 需要可用的 BREP 内核引擎：确认 OCCT 引擎已初始化并注册。' })
   }
 
   const diag = bboxDiagonal(positions)
@@ -118,7 +118,7 @@ async function fromMeshImpl(
       'fromMesh',
       'E_FROM_MESH_FAILED',
       `fromMesh: mesh reconstruction failed (${welded.weldedVertices} vertices welded, tol=${tol}): ${err instanceof Error ? err.message : String(err)}`,
-    )
+    { hint: '网格转 BREP 失败：网格可能不闭合、自交或非流形，先修复为封闭流形网格再转换。' })
   }
 
   if (!kernel.isSolid(handle)) {
@@ -128,7 +128,7 @@ async function fromMeshImpl(
       'E_FROM_MESH_NOT_SOLID',
       `fromMesh: reconstructed shape is not a solid (open or non-manifold mesh; ` +
         `${welded.positions.length / 3} vertices after welding, ${welded.indices.length / 3} triangles, tol=${tol})`,
-    )
+    { hint: '网格转 BREP 未得到实体：确保网格是封闭流形（watertight）后再用 fromMesh。' })
   }
 
   const stmtId = String(getCurrentStmt()?.id ?? '')

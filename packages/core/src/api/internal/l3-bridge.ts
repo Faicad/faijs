@@ -65,7 +65,7 @@ function unregisterFromCleanup(_deletable: object): void {
  */
 export function adoptBrepjsProduct(product: unknown, segments?: number): Shape {
   if (product === null || typeof product !== 'object' || !('wrapped' in product)) {
-    throw new FaijsError("E_BAD_PRODUCT", '[faijs/l3-bridge] E_BAD_PRODUCT: expected a shape handle from the library engine')
+    throw new FaijsError("E_BAD_PRODUCT", '[faijs/l3-bridge] E_BAD_PRODUCT: expected a shape handle from the library engine', { hint: '库引擎返回的不是 Shape 句柄：检查该扩展库的返回值契约（应返回 faijs Shape）。' })
   }
   // library `wrapped` may be an OcctHandle (`{id}`) or a raw numeric id;
   // faijs' kernel meshShape expects the numeric shape id (fromHandle).
@@ -164,6 +164,8 @@ export function hostGate(opName: string, hosts: readonly string[]): 'run' | 'ski
   }
   throw new HostUnsupportedError(
     `E_HOST_UNSUPPORTED: op '${opName}' requires host ${hosts.join(' or ')} (current=${current ?? '<none>'})`,
+    undefined,
+    `该 op 只在 ${hosts.join(' / ')} 宿主可用：改用宿主入口触发，或把脚本运行在对应宿主环境里。`,
   )
 }
 
@@ -202,7 +204,7 @@ export function adoptEntity(product: unknown, opName: string, segments?: number)
       'E_SUBSHAPE_BOUNDARY',
       `[faijs/op] ${opName}: E_SUBSHAPE_BOUNDARY: sub-shape handle ('${type}') ` +
         'must not cross the library boundary; return entity solids or plain data',
-    )
+    { hint: '子形状边界读取失败：确认输入形状带有效 BREP 句柄且拓扑索引合法。' })
   }
   unregisterFromCleanup(h as object) // ★ R1: no-op（brepjs registry 已删除）
   const s = adoptBrepjsProduct(h, segments) // fromHandle: tessellation + identity + BREP slots

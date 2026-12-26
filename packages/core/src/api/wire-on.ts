@@ -36,7 +36,7 @@ export interface EdgeOnOptions {
 function handleOf(shape: Shape, op: string, which: string): BrepHandle {
   const h = brepOf(shape) as BrepHandle | undefined
   if (h === undefined) {
-    throw new FaijsError(`E_${op.toUpperCase()}_NO_BREP`, `E_${op.toUpperCase()}_NO_BREP: ${op} requires a BREP handle for ${which} (mesh-only shape has none)`)
+    throw new FaijsError(`E_${op.toUpperCase()}_NO_BREP`, `E_${op.toUpperCase()}_NO_BREP: ${op} requires a BREP handle for ${which} (mesh-only shape has none)`, { hint: '该 op 需要 BREP 句柄（which）：传 cad 建模生成的 BREP 形状。' })
   }
   return h
 }
@@ -49,14 +49,14 @@ function requireSingleHostFace(host: Shape, op: string): BrepHandle {
   if (faces.length !== 1) {
     throw new FaijsError(`E_${op.toUpperCase()}_HOST_NOT_SINGLE_FACE`,
       `E_${op.toUpperCase()}_HOST_NOT_SINGLE_FACE: ${op} requires exactly one host face, got ${faces.length}`,
-    )
+    { hint: '宿主必须是恰好一个面的形状（当前不是单面）：先选取单张面再调用。' })
   }
   return faces[0]!
 }
 
 function asList(input: Shape | Shape[], op: string, which: string): Shape[] {
   if (input === undefined || input === null) {
-    throw new FaijsError(`E_${op.toUpperCase()}_MISSING_${which.toUpperCase()}`, `E_${op.toUpperCase()}_MISSING_${which.toUpperCase()}: ${op} requires ${which}`)
+    throw new FaijsError(`E_${op.toUpperCase()}_MISSING_${which.toUpperCase()}`, `E_${op.toUpperCase()}_MISSING_${which.toUpperCase()}: ${op} requires ${which}`, { hint: '缺少必需参数 which：补上后再调用。' })
   }
   return Array.isArray(input) ? input : [input]
 }

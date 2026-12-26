@@ -57,7 +57,7 @@ function toVec3(v: Vec3, op: string, which: string): { x: number; y: number; z: 
     v.length !== 3 ||
     v.some((n) => typeof n !== 'number' || !Number.isFinite(n))
   ) {
-    throw new FaijsError(`E_${op.toUpperCase()}_BAD_${which.toUpperCase()}`, `E_${op.toUpperCase()}_BAD_${which.toUpperCase()}: ${which} must be [x,y,z] finite numbers`)
+    throw new FaijsError(`E_${op.toUpperCase()}_BAD_${which.toUpperCase()}`, `E_${op.toUpperCase()}_BAD_${which.toUpperCase()}: ${which} must be [x,y,z] finite numbers`, { hint: '参数必须是 [x,y,z] 有限数字三元组。' })
   }
   return { x: v[0], y: v[1], z: v[2] }
 }
@@ -66,7 +66,7 @@ function toVec3(v: Vec3, op: string, which: string): { x: number; y: number; z: 
 function toNonZeroVec3(v: Vec3, op: string, which: string): { x: number; y: number; z: number } {
   const out = toVec3(v, op, which)
   if (out.x === 0 && out.y === 0 && out.z === 0) {
-    throw new FaijsError(`E_${op.toUpperCase()}_BAD_${which.toUpperCase()}`, `E_${op.toUpperCase()}_BAD_${which.toUpperCase()}: ${which} must be a non-zero vector`)
+    throw new FaijsError(`E_${op.toUpperCase()}_BAD_${which.toUpperCase()}`, `E_${op.toUpperCase()}_BAD_${which.toUpperCase()}: ${which} must be a non-zero vector`, { hint: '方向/向量参数不能为零向量。' })
   }
   return out
 }
@@ -75,7 +75,7 @@ function toNonZeroVec3(v: Vec3, op: string, which: string): { x: number; y: numb
 function curveHandleOf(shape: Shape, op: string): BrepHandle {
   const h = brepOf(shape) as BrepHandle | undefined
   if (h === undefined) {
-    throw new FaijsError(`E_${op.toUpperCase()}_NO_BREP`, `E_${op.toUpperCase()}_NO_BREP: ${op} requires a BREP handle (mesh-only shape has none)`)
+    throw new FaijsError(`E_${op.toUpperCase()}_NO_BREP`, `E_${op.toUpperCase()}_NO_BREP: ${op} requires a BREP handle (mesh-only shape has none)`, { hint: '该 op 需要 BREP 句柄：改用 cad 面生成的曲线/形状，不要传纯网格形状。' })
   }
   return h
 }
@@ -349,13 +349,13 @@ export const circleArc = defineOp({
 /** 椭圆公共参数校验：两半径均正，且 major > minor（gp_Elips 约束）。 */
 function checkEllipseRadii(op: string, majorRadius: number, minorRadius: number): void {
   if (typeof majorRadius !== 'number' || !(majorRadius > 0)) {
-    throw new FaijsError(`E_${op.toUpperCase()}_BAD_MAJOR`, `E_${op.toUpperCase()}_BAD_MAJOR: majorRadius must be a positive number`)
+    throw new FaijsError(`E_${op.toUpperCase()}_BAD_MAJOR`, `E_${op.toUpperCase()}_BAD_MAJOR: majorRadius must be a positive number`, { hint: 'majorRadius 必须是正有限数。' })
   }
   if (typeof minorRadius !== 'number' || !(minorRadius > 0)) {
-    throw new FaijsError(`E_${op.toUpperCase()}_BAD_MINOR`, `E_${op.toUpperCase()}_BAD_MINOR: minorRadius must be a positive number`)
+    throw new FaijsError(`E_${op.toUpperCase()}_BAD_MINOR`, `E_${op.toUpperCase()}_BAD_MINOR: minorRadius must be a positive number`, { hint: 'minorRadius 必须是正有限数且不大于 majorRadius。' })
   }
   if (minorRadius > majorRadius) {
-    throw new FaijsError(`E_${op.toUpperCase()}_BAD_RADII`, `E_${op.toUpperCase()}_BAD_RADII: minorRadius must be <= majorRadius (gp_Elips constraint)`)
+    throw new FaijsError(`E_${op.toUpperCase()}_BAD_RADII`, `E_${op.toUpperCase()}_BAD_RADII: minorRadius must be <= majorRadius (gp_Elips constraint)`, { hint: '椭圆 minorRadius 不能大于 majorRadius。' })
   }
 }
 
@@ -561,7 +561,7 @@ export const tangentArc = defineOp({
 /** 点集校验（≥2 点）。 */
 function checkPoints(op: string, points: Vec3[]): void {
   if (!Array.isArray(points) || points.length < 2) {
-    throw new FaijsError(`E_${op.toUpperCase()}_BAD_POINTS`, `E_${op.toUpperCase()}_BAD_POINTS: ${op} requires at least 2 points`)
+    throw new FaijsError(`E_${op.toUpperCase()}_BAD_POINTS`, `E_${op.toUpperCase()}_BAD_POINTS: ${op} requires at least 2 points`, { hint: '该曲线至少需要 2 个点。' })
   }
   for (const p of points) toVec3(p, op, 'point')
 }
@@ -878,7 +878,7 @@ function nurbsCurveBrep(opts: NurbsCurveOptions): Shape {
     )
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
-    throw new FaijsError('E_NURBS_CURVE_CREATE', `E_NURBS_CURVE_CREATE: ${op} failed: ${message}`, { cause: err })
+    throw new FaijsError('E_NURBS_CURVE_CREATE', `E_NURBS_CURVE_CREATE: ${op} failed: ${message}`, { hint: 'NURBS 曲线构造失败：检查阶数/控制点数量/节点向量是否满足约束（控制点数 ≥ 阶数+1、权值非负）。', cause: err })
   }
   return adoptCurve(handle)
 }

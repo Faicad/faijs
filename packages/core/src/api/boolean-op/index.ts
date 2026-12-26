@@ -149,7 +149,7 @@ const KIND_CODE: Record<BooleanKind, number> = { fuse: 0, cut: 1, common: 2 }
 function handleOf(shape: Shape, op: string, which: string): BrepHandle {
   const h = brepOf(shape) as BrepHandle | undefined
   if (h === undefined) {
-    throw new FaijsError(`E_${op}_NO_BREP`, `E_${op}_NO_BREP: ${which} requires a BREP handle (mesh-only shape has none)`)
+    throw new FaijsError(`E_${op}_NO_BREP`, `E_${op}_NO_BREP: ${which} requires a BREP handle (mesh-only shape has none)`, { hint: '布尔运算需要 BREP 句柄：输入必须是 cad 面生成的实体/面，不能是纯网格形状。' })
   }
   return h
 }
@@ -192,7 +192,7 @@ export function booleanBrep(
       const m = /(E_[A-Z0-9_]+)/.exec(message)
       return m ? m[1]! : 'E_BOOLEAN_FAILED'
     })()
-    throw new FaijsError(code, message, {
+    throw new FaijsError(code, message, { hint: '布尔运算失败：检查两个实体是否有有效重叠、是否共面或相切退化；可先轻微偏移或修复几何（validateSolid/fixSelfIntersection）再重试。',
       cause: err,
       details: { boolean: collectBooleanDetails(operation, inputs, true) },
     })

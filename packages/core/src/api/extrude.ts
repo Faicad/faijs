@@ -612,11 +612,11 @@ function extrudeSymmetricUpTo(
     const tn = new Vec3C(...plane.normal).normalize()
     const denom = normal.dot(tn)
     if (Math.abs(denom) < 1e-9) {
-      throw faijsError('E_UP_TO_PARALLEL', `extrusion direction is parallel to the ${label} target face plane`)
+      throw faijsError('E_UP_TO_PARALLEL', `extrusion direction is parallel to the ${label} target face plane`, { hint: '拉伸方向与目标面平行：改用不平行于目标面的方向，或检查 upTo 面是否选错。' })
     }
     const s = new Vec3C(plane.point[0] - origin[0], plane.point[1] - origin[1], plane.point[2] - origin[2]).dot(tn) / denom
     if (!Number.isFinite(s)) {
-      throw faijsError('E_UP_TO_NO_INTERSECTION', `cannot intersect the ${label} target face plane`)
+      throw faijsError('E_UP_TO_NO_INTERSECTION', `cannot intersect the ${label} target face plane`, { hint: '拉伸方向无法与目标面求交：确认目标面位于拉伸范围内且不平行于拉伸方向。' })
     }
     return s
   }

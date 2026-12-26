@@ -59,7 +59,7 @@ function len2(x: number, y: number): number {
 function polyAt(poly: SkPoint2D[], i: number): SkPoint2D {
   const idx = ((i % poly.length) + poly.length) % poly.length;
   const p = poly[idx];
-  if (!p) throw new FaijsError("E_STRAIGHT_SKELETON_BAD_INDEX", `Invalid polygon index ${i} for length ${poly.length}`);
+  if (!p) throw new FaijsError("E_STRAIGHT_SKELETON_BAD_INDEX", `Invalid polygon index ${i} for length ${poly.length}`, { hint: '多边形索引越界：检查传入顶点数组与索引范围。' });
   return p;
 }
 
@@ -339,7 +339,9 @@ export function computeStraightSkeleton(polygon: SkPoint2D[]): Result<StraightSk
       computationError(
         BrepErrorCode.STRAIGHT_SKELETON_FAILED,
         e instanceof Error ? e.message : String(e),
-        e
+        e,
+        undefined,
+        '直骨架计算失败：检查轮廓是否为简单闭合多边形（无自交、无零长度边）。'
       )
     );
   }

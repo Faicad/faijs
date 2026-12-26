@@ -60,7 +60,7 @@ const DIRECTIONS: Record<string, Vec3> = {
 export function resolveDirection(d: Direction): Vec3 {
   if (typeof d === 'string') {
     const dir = DIRECTIONS[d];
-    if (!dir) throw new FaijsError('E_UNKNOWN_DIRECTION', `Unknown direction: ${d}`);
+    if (!dir) throw new FaijsError('E_UNKNOWN_DIRECTION', `Unknown direction: ${d}`, { hint: '未知方向名：使用 x/y/z、+x/-x 等受支持方向标识。' });
     return dir;
   }
   return d;

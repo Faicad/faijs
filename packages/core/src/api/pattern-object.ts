@@ -78,18 +78,18 @@ function ruleMode(obj: Record<string, unknown>): string {
     const v = obj[key]
     if (v === undefined) continue
     if (typeof v !== 'string') {
-      throw new FaiProfileError('E_PATTERN_MODE', `pattern.${key} must be a string, got ${JSON.stringify(v)}`)
+      throw new FaiProfileError('E_PATTERN_MODE', `pattern.${key} must be a string, got ${JSON.stringify(v)}`, { hint: "pattern 的字符串字段（如 mode/kind）必须传字符串，例如 mode: 'linear'。" })
     }
     seen.push(v.toLowerCase())
   }
   if (seen.length === 0) {
-    throw new FaiProfileError('E_PATTERN_MODE', 'pattern rule needs { mode: "linear" | "polar" | "grid" | "sites", … }')
+    throw new FaiProfileError('E_PATTERN_MODE', 'pattern rule needs { mode: "linear" | "polar" | "grid" | "sites", … }', { hint: "pattern 规则必须是对象并声明 mode: 'linear' | 'polar' | 'grid' | 'sites'。" })
   }
   if (new Set(seen).size > 1) {
     throw new FaiProfileError(
       'E_ARGS_CONFLICT',
       `pattern mode alias conflict: ${seen.join(' vs ')} — use one of mode/kind/type only (give one alias, or the same value twice)`,
-    )
+    { hint: 'pattern 的 mode/kind/type 是同一字段的别名，只保留其中一个，不要同时传。' })
   }
   return seen[0] as string
 }
@@ -104,7 +104,7 @@ function assertSolidRuleKeys(obj: Record<string, unknown>, mode: string): void {
   throw new FaiProfileError(
     'E_ARGS_UNKNOWN_KEY',
     `pattern.${unknown.join(', pattern.')} is not a key of a ${mode} pattern — allowed keys: ${[...allowed].join(', ')}. Fix the spelling, or drop the key.`,
-  )
+  { hint: 'pattern 规则含未定义字段：删除多余 key，只保留该 mode 支持的字段。' })
 }
 
 /** 取三维方向向量（缺省给主轴），长度归一由使用方负责。 */
@@ -118,7 +118,7 @@ function dirOf(value: unknown, fallback: Vec3, what = 'dir'): Vec3 {
     throw new FaiProfileError(
       'E_PATTERN_INVALID_STEP',
       `pattern.${what} must be [x, y, z], got ${JSON.stringify(value)}`,
-    )
+    { hint: 'pattern 的向量字段必须是 [x,y,z] 有限数字三元组。' })
   }
   return value as Vec3
 }
@@ -126,13 +126,13 @@ function dirOf(value: unknown, fallback: Vec3, what = 'dir'): Vec3 {
 function assertCount(value: unknown, what = 'count'): number {
   const n = Number(value)
   if (!Number.isInteger(n) || n < 1) {
-    throw new FaiProfileError('E_PATTERN_INVALID_COUNT', `pattern.${what} must be a positive integer, got ${String(value)}`)
+    throw new FaiProfileError('E_PATTERN_INVALID_COUNT', `pattern.${what} must be a positive integer, got ${String(value)}`, { hint: 'pattern 的数量字段必须是正整数。' })
   }
   if (n > MAX_PATTERN_INSTANCES) {
     throw new FaiProfileError(
       'E_PATTERN_TOO_LARGE',
       `pattern.${what}=${n} exceeds the limit ${MAX_PATTERN_INSTANCES} instances`,
-    )
+    { hint: 'pattern 实例数超过上限：减小 count，或改用 sites 分批建模。' })
   }
   return n
 }
@@ -140,7 +140,7 @@ function assertCount(value: unknown, what = 'count'): number {
 function assertSpacing(value: unknown, what = 'spacing'): number {
   const n = Number(value)
   if (!Number.isFinite(n)) {
-    throw new FaiProfileError('E_PATTERN_INVALID_STEP', `pattern.${what} must be a finite number, got ${String(value)}`)
+    throw new FaiProfileError('E_PATTERN_INVALID_STEP', `pattern.${what} must be a finite number, got ${String(value)}`, { hint: 'pattern 的步距/角度等字段必须是有限数字（角度用弧度或 DEGREE(x)）。' })
   }
   return n
 }
@@ -149,34 +149,34 @@ function assertSpacing(value: unknown, what = 'spacing'): number {
 function optionsAs(options: unknown): 'fuse' | 'shapes' {
   if (options === undefined) return 'fuse'
   if (options === null || typeof options !== 'object' || Array.isArray(options)) {
-    throw new FaiProfileError('E_PATTERN_INVALID_AS', 'pattern options must be an object, e.g. { as: "shapes" }')
+    throw new FaiProfileError('E_PATTERN_INVALID_AS', 'pattern options must be an object, e.g. { as: "shapes" }', { hint: "pattern 的第二个选项参数必须是对象，例如 { as: 'shapes' }。" })
   }
   const unknown = Object.keys(options as Record<string, unknown>).filter((k) => k !== 'as')
   if (unknown.length > 0) {
     throw new FaiProfileError(
       'E_ARGS_UNKNOWN_KEY',
       `pattern option${unknown.length === 1 ? '' : 's'} ${unknown.join(', ')} is not supported — allowed keys: as. Fix the spelling, or drop the key.`,
-    )
+    { hint: 'pattern 选项只支持 as，去掉未支持字段。' })
   }
   const as = (options as { as?: unknown }).as
   if (as === undefined || as === 'fuse') return 'fuse'
   if (as === 'shapes') return 'shapes'
-  throw new FaiProfileError('E_PATTERN_INVALID_AS', `pattern option "as" must be "fuse" or "shapes", got ${JSON.stringify(as)}`)
+  throw new FaiProfileError('E_PATTERN_INVALID_AS', `pattern option "as" must be "fuse" or "shapes", got ${JSON.stringify(as)}`, { hint: "pattern 的 as 只能是 'fuse' 或 'shapes'。" })
 }
 
 /** 解析 `sites` 三维位置表。 */
 function parseSites(raw: unknown): Vec3[] {
   if (!Array.isArray(raw)) {
-    throw new FaiProfileError('E_PATTERN_INVALID_COUNT', `pattern.sites must be an array of [x, y, z] points, got ${JSON.stringify(raw)}`)
+    throw new FaiProfileError('E_PATTERN_INVALID_COUNT', `pattern.sites must be an array of [x, y, z] points, got ${JSON.stringify(raw)}`, { hint: 'pattern.sites 必须是 [x,y,z] 点组成的数组。' })
   }
   if (raw.length === 0) {
-    throw new FaiProfileError('E_PATTERN_INVALID_COUNT', 'pattern.sites must contain at least one [x, y, z] point')
+    throw new FaiProfileError('E_PATTERN_INVALID_COUNT', 'pattern.sites must contain at least one [x, y, z] point', { hint: 'pattern.sites 至少需要一个点。' })
   }
   if (raw.length > MAX_PATTERN_INSTANCES) {
     throw new FaiProfileError(
       'E_PATTERN_TOO_LARGE',
       `pattern.sites has ${raw.length} points, exceeds the limit ${MAX_PATTERN_INSTANCES}`,
-    )
+    { hint: 'pattern.sites 点数超过上限：分几次 pattern 建模。' })
   }
   return raw.map((p, i) => {
     if (
@@ -187,7 +187,7 @@ function parseSites(raw: unknown): Vec3[] {
       throw new FaiProfileError(
         'E_PATTERN_INVALID_COUNT',
         `pattern.sites[${i}] must be [x, y, z] finite numbers, got ${JSON.stringify(p)}`,
-      )
+      { hint: 'pattern.sites 每项必须是有限 [x,y,z] 三元组。' })
     }
     return p as Vec3
   })
@@ -242,7 +242,7 @@ function buildInstanceHandles(input: Shape, rule: Record<string, unknown>, mode:
       throw new FaiProfileError(
         'E_PATTERN_INVALID_STEP',
         `pattern.step must be a non-zero angle with |step| < 2π when count > 1, got ${String(stepRaw)}`,
-      )
+      { hint: 'pattern.step 必须是弧度非零角且 |step| < 2π（count > 1 时）；按度写用 DEGREE(x)。' })
     }
     const step = stepRaw
     const handles: BrepHandle[] = []
@@ -278,7 +278,7 @@ function buildInstanceHandles(input: Shape, rule: Record<string, unknown>, mode:
       throw new FaiProfileError(
         'E_PATTERN_TOO_LARGE',
         `pattern grid ${xCount}x${yCount} exceeds the limit ${MAX_PATTERN_INSTANCES} instances`,
-      )
+      { hint: 'grid 阵列总实例数超过上限：减小两个方向的 count。' })
     }
     const xSpacing = assertSpacing(x.spacing, 'x.spacing')
     const ySpacing = assertSpacing(y.spacing, 'y.spacing')
@@ -334,7 +334,7 @@ function buildInstanceHandles(input: Shape, rule: Record<string, unknown>, mode:
     return handles
   }
 
-  throw new FaiProfileError('E_PATTERN_MODE', `unsupported pattern mode ${JSON.stringify(mode)} for solids`)
+  throw new FaiProfileError('E_PATTERN_MODE', `unsupported pattern mode ${JSON.stringify(mode)} for solids`, { hint: '实体 pattern 不支持该 mode：改用 linear/polar/grid/sites 中受支持的之一。' })
 }
 
 /** 按规则生成一批独立副本 Shape（`as: 'shapes'` 的公共实现）。 */
@@ -351,7 +351,7 @@ async function planSolidPattern(
   options?: PatternOptions,
 ): Promise<Shape | Shape[]> {
   if (!rule || typeof rule !== 'object' || Array.isArray(rule)) {
-    throw new FaiProfileError('E_PATTERN_MODE', 'pattern rule must be an object, e.g. { mode: "polar", axis: [0,0,1], count: 10 }')
+    throw new FaiProfileError('E_PATTERN_MODE', 'pattern rule must be an object, e.g. { mode: "polar", axis: [0,0,1], count: 10 }', { hint: "pattern 规则必须是对象，例如 { mode: 'polar', axis: [0,0,1], count: 10 }。" })
   }
   const obj = rule as Record<string, unknown>
   const as = optionsAs(options)
@@ -368,7 +368,7 @@ async function planSolidPattern(
       throw new FaiProfileError(
         'E_PATTERN_CONFLICT',
         `pattern rule has both sites and mode ${JSON.stringify(declared)} — use mode: "sites" for point-driven solids`,
-      )
+      { hint: "同时给了 sites 与 mode：点阵布局请写 mode: 'sites' 并删除其他 mode。" })
     }
     mode = hasSites ? 'sites' : declared
   }
@@ -407,7 +407,7 @@ async function planSolidPattern(
       throw new FaiProfileError(
         'E_PATTERN_TOO_LARGE',
         `pattern grid ${xCount}x${yCount} exceeds the limit ${MAX_PATTERN_INSTANCES} instances`,
-      )
+      { hint: 'grid 阵列实例数超过上限：减小 count。' })
     }
     // 单轴 → 退化成 linear（`gridPattern` 的单向副本与 linear 同一几何，但角色表标签
     // 会变成 replica[ix]/replica[iy]，与 linear 的 replica[k] 不同；退让给 linear 保持标签稳定）。
@@ -441,7 +441,7 @@ async function planSolidPattern(
     }
     return fromBrep(solidToShape(kernel, merged), { solid: merged })
   }
-  throw new FaiProfileError('E_PATTERN_MODE', `unsupported pattern mode ${JSON.stringify(mode)} for solids`)
+  throw new FaiProfileError('E_PATTERN_MODE', `unsupported pattern mode ${JSON.stringify(mode)} for solids`, { hint: '实体 pattern 不支持该 mode：改用 linear/polar/grid/sites。' })
 }
 
 interface PatternFn {

@@ -365,7 +365,7 @@ export function tryPlanarRuledLoft(
     }
     const vol = kernel.getVolume(solid)
     if (!(Math.abs(vol) > 1e-9)) {
-      throw new FaijsError("E_LOFT_PLANAR_RULED_INVALID_VOLUME", `invalid volume ${vol}`)
+      throw new FaijsError("E_LOFT_PLANAR_RULED_INVALID_VOLUME", `invalid volume ${vol}`, { hint: '直纹放样体积无效：检查各截面是否闭合、朝向一致且不自交。' })
     }
     if (vol < 0) solid = kernel.reverseShape(solid)
   } catch (e) {

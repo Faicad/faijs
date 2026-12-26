@@ -179,7 +179,7 @@ function projectPolylinesRaw(shape: Shape, cam: Camera): { visible: Point2d[][];
     throw new FaijsError("E_BREP_ONLY_INPUT",
       '[faijs/view-projection] E_BREP_ONLY_INPUT: operation requires a BREP-backed shape ' +
         '(mesh-only input cannot be projected)',
-    )
+    { hint: '视图投影需要带 BREP 句柄的形状，纯网格不支持。' })
   }
   const api = getOcctBrepApi()
   const engineId = getBackends().config.brepEngineId
@@ -397,7 +397,7 @@ export function projectViewPolylines(
   if (extent === undefined) {
     throw new FaijsError("E_PROJECTION_EMPTY_VIEW",
       '[faijs/view-projection] E_PROJECTION_EMPTY_VIEW: projection produced no visible or hidden polyline',
-    )
+    { hint: '投影结果为空：确认几何位于当前视图视野内且可见性设置正确。' })
   }
   const bbox: BBox2 = [extent.minX, extent.minY, extent.maxX, extent.maxY]
   return { viewBox: viewBoxOfExtent(extent, margin), bbox, visible, hidden }
