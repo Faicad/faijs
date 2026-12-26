@@ -90,10 +90,10 @@ export function checkKernelVersion(root = ROOT) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (process.argv.includes('--self-test')) {
     const ok =
-      satisfiesSemver('5.28.0', '^5.24.1') &&
-      !satisfiesSemver('6.0.0', '^5.24.1') &&
-      !satisfiesSemver('5.6.0', '^5.24.1') &&
-      satisfiesSemver('5.24.1', '^5.24.1')
+      satisfiesSemver('5.29.0', '^5.29.0') &&
+      satisfiesSemver('5.29.1', '^5.29.0') &&
+      !satisfiesSemver('6.0.0', '^5.29.0') &&
+      !satisfiesSemver('5.28.0', '^5.29.0')
     if (!ok) { process.stderr.write('self-test failed\n'); process.exit(1) }
     process.stdout.write('check-kernel-version: self-test OK\n')
   } else {
