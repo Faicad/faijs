@@ -15,7 +15,7 @@
  */
 
 import type { Shape } from '../shape/types'
-import { getActiveExecutionContext, getBackends, BrepUnsupportedError, getCurrentStmt, reportRuntimeNotice, withExecutionContext } from '../runtime-state'
+import { getActiveExecutionContext, getBackends, getDisplayMeshMode, BrepUnsupportedError, getCurrentStmt, reportRuntimeNotice, withExecutionContext } from '../runtime-state'
 import { OpError } from './internal/result-unwrap'
 import { loadBrep, loadBrepBinary } from '../brep/brep-ops'
 import { fromBrep } from '../shape'
@@ -91,10 +91,11 @@ export async function importBrepImpl(params: Record<string, unknown>): Promise<S
         { hint: 'handle 模式请传 { asset }（走宿主 resolveModelSource + kernelHandles.importModel）；内联 text/data 仅 arrays 模式支持。' })
     }
     const assetsH = inEntryCtx(() => getBackends().assets)
+    const mode = inEntryCtx(() => getDisplayMeshMode())
     const imported = await importModelViaHandlePort(handlePort, assetsH as Parameters<typeof importModelViaHandlePort>[1], assetName, 'import_brep', { allowedFormats: ['brep'] })
     return inEntryCtx(() => {
       const kernel = getBrepApi()
-      return finishModelImport(kernel, handleImportResultToData(imported)).shape as Shape
+      return finishModelImport(kernel, handleImportResultToData(kernel, imported, { mode })).shape as Shape
     })
   }
 

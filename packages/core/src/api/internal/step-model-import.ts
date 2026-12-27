@@ -3,7 +3,7 @@
  *
  * Single implementation behind both:
  * - `cad.import_step({ assembly: true })` (XCAF assembly import), and
- * - `cad.load({ file })` for STEP on non-handle OCCT hosts (forwards here).
+ * - `cad.load({ file })` for STEP on OCCT hosts (shared XCAF path).
  *
  * Output contract (`ModelImportResult`): `{ shape, parts, assembly, unit }`.
  * `parts` is the unified "model import result" structure every transport converges on
@@ -13,8 +13,10 @@
  * `meta.name` / `appearance.color`, and compound `behavior.memberNames/memberColors`
  * plus XCAF assembly metadata.
  *
- * XCAF parse results are cached per engine id + content SHA-256 (the cache moved here
- * from `load.ts` so both entry points share hits; see the cache note below).
+ * XCAF parse results are cached per raw OCCT kernel instance + content SHA-256. The cache
+ * only owns **master** solids (never shapes returned to the runtime): every import hands
+ * out fresh `kernel.copy(master)` handles, so runtime disposal can never invalidate a
+ * cache hit. See §4.5 of docs/plans/2026-12-27-cad-load-xcaf-assembly-path-plan.md.
  *
  * @platform occt — consumes the XCAF bridge re-exported by `brep/brep-ops` (same as
  * `api/import-step.ts`).
@@ -22,23 +24,24 @@
 
 import type { Shape } from '../../shape/types'
 import type { CompoundShape } from '../../shape'
+import type { DisplayMeshMode } from '../../cad-runtime/kernel-mesh-handles'
 import { compound, ensureSlot, fromBrep } from '../../shape'
 import type { ImportAssemblyNode } from '../../shape/import-model'
 import type { ShapeMeta } from '../meta'
 import type { BrepEngineApi } from '../../brep/engine/primitives'
 import type { BrepHandle } from '../../brep/engine/types'
 import {
-  collectLeafParts,
-  importAssemblyFromStep,
-  solidToShape,
+  importAssemblyFromStepWithKernel,
+  solidToShapeWithMode,
 } from '../../brep/brep-ops'
-import { getActiveBrepEngineId } from '../../brep/engine/registry'
+import { getOcctKernelForEngine, type OcctKernel } from '../../occt-kernel/occtKernel'
 import { detectStepUnit, STEP_UNIT_SCAN_PREFIX } from '../../brep/step/step-unit'
 import { HASH_UPPER_BOUND } from '../../brep/face-evolution'
 import {
   BrepUnsupportedError,
   getActiveExecutionContext,
   getCurrentStmt,
+  getDisplayMeshMode,
   withExecutionContext,
 } from '../../runtime-state'
 import { runtimeLineage } from '../../topology/naming/lineage'
@@ -65,9 +68,9 @@ export interface ModelImportPart {
   color: [number, number, number] | null
   /** Geometry handle (bound to the BREP chain by `fromBrep`). */
   solid: BrepHandle
-  /** Display tessellation (host handle transport passes empty positions/indices). */
+  /** Display tessellation (handle transport passes handle shells). */
   mesh: Shape
-  /** XCAF member descriptor (descriptive metadata; absent on handle/native transports). */
+  /** XCAF member descriptor (descriptive metadata; absent on non-XCAF transports). */
   assemblyMember?: StepAssemblyMemberInfo
 }
 
@@ -90,31 +93,71 @@ export interface ModelImportResult {
   unit: UnitName
 }
 
-// ── cache (moved from load.ts so load + import_step share hits) ──
+// ── cache (master solids per raw OCCT kernel instance, bounded LRU) ──
 
-/**
- * 文件级解析缓存（原 load.ts 的 loadCache，2026-10-06 P2）：按文件内容 SHA-256 缓存
- * XCAF 解析产物。
- *
- * 背景：execute 全量重放时同一文件会被反复解析（e2e 重放序列 3 次 execute × 2 条
- * load 语句 = 6 次 XCAF 解析）。occt-wasm 在 Web Worker 环境下每次 XCAF 解析都会
- * 累积 OCCT 资源，约第 6 次解析后 BOP（common/cut）整体挂死（node 环境不复现，
- * 内存充足）。缓存命中后同一文件全量重放只解析一次，既根治 worker BOP 挂死，
- * 也消除重复解析/三角化的成本。
- *
- * 缓存 key = **引擎 id + 内容 SHA-256**（不按文件名——同名文件内容可不同，内容指纹
- * 才可靠）。带上引擎 id 是因为缓存值持有**该内核的** BREP 句柄：换引擎（或换内核
- * 版本）后旧句柄对新内核无效。缓存只是优化：digest 计算失败时跳过缓存（功能等价）。
- */
+interface CachedPart {
+  index: number
+  name: string
+  color: [number, number, number] | null
+  /** Master solid owned by the cache; callers always receive a fresh `kernel.copy()`. */
+  masterSolid: BrepHandle
+  assemblyMember: StepAssemblyMemberInfo
+}
+
 interface StepAssemblyScan {
-  parts: ModelImportPart[]
+  parts: CachedPart[]
   assembly?: ImportAssemblyNode
   assemblyTree: unknown[]
   rootName: string
   unit: UnitName
 }
 
-const stepAssemblyCache = new Map<string, StepAssemblyScan>()
+/** Max cached files per raw OCCT kernel instance. */
+const STEP_ASSEMBLY_CACHE_LIMIT = 4
+const stepAssemblyCache = new WeakMap<object, Map<string, StepAssemblyScan>>()
+
+function cacheFor(rawKernel: object): Map<string, StepAssemblyScan> {
+  let m = stepAssemblyCache.get(rawKernel)
+  if (!m) {
+    m = new Map<string, StepAssemblyScan>()
+    stepAssemblyCache.set(rawKernel, m)
+  }
+  return m
+}
+
+function releaseScan(kernel: BrepEngineApi, scan: StepAssemblyScan): void {
+  for (const p of scan.parts) {
+    try { kernel.release(p.masterSolid) } catch { /* ignore */ }
+  }
+}
+
+function cacheGet(rawKernel: object, key: string): StepAssemblyScan | undefined {
+  const m = cacheFor(rawKernel)
+  const hit = m.get(key)
+  if (hit) {
+    // Refresh LRU position.
+    m.delete(key)
+    m.set(key, hit)
+  }
+  return hit
+}
+
+function cacheSet(kernel: BrepEngineApi, rawKernel: object, key: string, scan: StepAssemblyScan): void {
+  const m = cacheFor(rawKernel)
+  if (m.has(key)) {
+    const prev = m.get(key)!
+    m.delete(key)
+    releaseScan(kernel, prev)
+  }
+  m.set(key, scan)
+  while (m.size > STEP_ASSEMBLY_CACHE_LIMIT) {
+    const oldestKey = m.keys().next().value as string | undefined
+    if (oldestKey === undefined) break
+    const oldest = m.get(oldestKey)!
+    m.delete(oldestKey)
+    releaseScan(kernel, oldest)
+  }
+}
 
 /**
  * SHA-256 hex digest of a buffer; `null` when WebCrypto is unavailable (skip cache).
@@ -160,39 +203,17 @@ function toBrepHandle(h: unknown): BrepHandle {
   return h as unknown as BrepHandle
 }
 
-function nodeHasSolid(kernel: BrepEngineApi, handle: number): boolean {
-  const h = handle as BrepHandle
-  if (kernel.isSolid(h)) return true
-  const solids = kernel.getSubShapes(h, 'solid')
-  const n = solids.length
-  for (const s of solids) kernel.release(s)
-  return n > 0
-}
-
-/** XCAF assembly tree → `ImportAssemblyNode` (undefined when a single root leaf). */
-function toImportAssemblyNode(
-  nodes: ReadonlyArray<StepAssemblyNode>,
-  leafIndex: Map<StepAssemblyNode, number>,
-): ImportAssemblyNode | undefined {
-  if (nodes.length === 0) return undefined
-  const convert = (node: StepAssemblyNode): ImportAssemblyNode => {
-    if (node.children.length === 0) {
-      const idx = leafIndex.get(node)
-      return { name: node.name, ...(idx !== undefined ? { partIndex: idx } : {}) }
-    }
-    return { name: node.name, children: node.children.map(convert) }
-  }
-  if (nodes.length === 1) {
-    const root = convert(nodes[0]!)
-    if (root.partIndex !== undefined) return undefined
-    return root
-  }
-  return { name: 'imported', children: nodes.map(convert) }
-}
-
 type MemberMeasure = Pick<StepAssemblyMemberInfo, 'bbox' | 'volume' | 'centerOfMass' | 'faceCount'>
 
-function measureMember(kernel: BrepEngineApi, handle: BrepHandle): MemberMeasure {
+/**
+ * Measure one XCAF assembly member (bbox, volume, center of mass, face count).
+ * Any missing measurement capability yields null fields; temporary face handles are released.
+ *
+ * @param kernel - Active BREP engine whose arena owns the handle.
+ * @param handle - Solid shape handle to measure.
+ * @returns Measured member geometry metadata.
+ */
+export function measureMember(kernel: BrepEngineApi, handle: BrepHandle): MemberMeasure {
   const h = handle as never
   let bbox: MemberMeasure['bbox'] = null
   let volume: number | null = null
@@ -210,57 +231,59 @@ function measureMember(kernel: BrepEngineApi, handle: BrepHandle): MemberMeasure
 }
 
 /** Parse an XCAF STEP assembly into the shared model-import part list (no cache). */
-async function scanStepAssembly(kernel: BrepEngineApi, buffer: ArrayBuffer): Promise<StepAssemblyScan> {
-  const nodes = await importAssemblyFromStep(buffer)
-  const leaves = collectLeafParts(nodes)
-  const leafIndex = new Map<StepAssemblyNode, number>()
-  const parts: ModelImportPart[] = []
-  for (const leaf of leaves) {
-    if (!leaf.shapeHandle) continue
-    if (!nodeHasSolid(kernel, leaf.shapeHandle)) {
-      // Keep the legacy cleanup for empty/wireframe leaves (the bridge does not own them).
-      try { kernel.release(toBrepHandle(leaf.shapeHandle)) } catch { /* ignore */ }
-      continue
-    }
-    const idx = parts.length
-    leafIndex.set(leaf, idx)
-    const handle = toBrepHandle(leaf.shapeHandle)
-    const name = leaf.name || `imported:${idx}`
-    const color = leaf.color ?? null
-    parts.push({
-      index: idx,
-      name,
-      color,
-      solid: handle,
-      mesh: solidToShape(kernel, handle),
-      assemblyMember: {
+async function scanStepAssembly(
+  kernel: BrepEngineApi,
+  rawKernel: OcctKernel,
+  buffer: ArrayBuffer,
+): Promise<StepAssemblyScan> {
+  const nodes = await importAssemblyFromStepWithKernel(rawKernel, buffer)
+  // Flatten DFS leaves; walker already dropped non-solid leaves/groups.
+  const flatLeaves: StepAssemblyNode[] = []
+  const collect = (n: StepAssemblyNode): void => {
+    if (n.children.length === 0) flatLeaves.push(n)
+    else for (const c of n.children) collect(c)
+  }
+  for (const n of nodes) collect(n)
+
+  // Assign part indices to every surviving leaf, then create master solids in the same order.
+  const leafToPart = new Map<StepAssemblyNode, number>()
+  const parts: CachedPart[] = []
+  try {
+    for (const leaf of flatLeaves) {
+      if (!leaf.shapeHandle) continue // walker never produces this; defensive
+      const idx = parts.length
+      leafToPart.set(leaf, idx)
+      const handle = toBrepHandle(leaf.shapeHandle)
+      const name = leaf.name || `imported:${idx}`
+      const color = leaf.color ?? null
+      parts.push({
+        index: idx,
         name,
         color,
-        ...(leaf.location ? { location: leaf.location } : {}),
-        path: leaf.labelPath,
-        ...measureMember(kernel, handle),
-      },
-    })
+        masterSolid: handle,
+        assemblyMember: {
+          name,
+          color,
+          ...(leaf.location ? { location: leaf.location } : {}),
+          path: leaf.labelPath,
+          ...measureMember(kernel, handle),
+        },
+      })
+    }
+  } catch (err) {
+    for (const p of parts) {
+      try { kernel.release(p.masterSolid) } catch { /* ignore */ }
+    }
+    throw err
   }
+
   if (parts.length === 0) {
     throw new FaijsError('E_LOAD_BREP_ASSEMBLY_NO_SOLID', '[step-model-import] imported STEP contains no solid leaf parts', { hint: '导入的装配文件不含实体零件：确认 STEP 中包含可用 solid。' })
   }
-  const assembly = toImportAssemblyNode(nodes, leafIndex)
-  // Rebuild the JSON member tree with corrected member indices (same shape as the old
-  // importStepAssembly metadata contract).
-  const rebuild = (node: StepAssemblyNode): Record<string, unknown> => {
-    const idx = parts.findIndex((p) => p.assemblyMember?.path === node.labelPath)
-    return {
-      name: node.name,
-      path: node.labelPath,
-      ...(idx >= 0 ? { member: idx } : {}),
-      ...(node.color ? { color: node.color } : {}),
-      ...(node.location ? { location: node.location } : {}),
-      ...(node.children.length > 0 ? { children: node.children.map(rebuild) } : {}),
-    }
-  }
-  const assemblyTree = nodes.map(rebuild)
-  const rootName = nodes.length === 1 && !nodes[0]!.isAssembly ? nodes[0]!.name : 'imported'
+
+  // Build assembly metadata from the pruned tree with O(1) leaf→part mapping.
+  const { assembly, assemblyTree } = buildFromPrunedNodes(nodes, leafToPart)
+  const rootName = nodes.length === 1 ? nodes[0]!.name : 'imported'
   return {
     parts,
     ...(assembly ? { assembly } : {}),
@@ -270,16 +293,77 @@ async function scanStepAssembly(kernel: BrepEngineApi, buffer: ArrayBuffer): Pro
   }
 }
 
-/** Cached XCAF scan: key = engine id + content SHA-256. */
-async function scanStepAssemblyCached(kernel: BrepEngineApi, buffer: ArrayBuffer): Promise<StepAssemblyScan> {
+/** Build the `ImportAssemblyNode` + JSON tree from the pruned bridge tree. */
+function buildFromPrunedNodes(
+  nodes: ReadonlyArray<StepAssemblyNode>,
+  leafToPart: Map<StepAssemblyNode, number>,
+): { assembly?: ImportAssemblyNode; assemblyTree: unknown[] } {
+  const convertJson = (node: StepAssemblyNode): Record<string, unknown> | null => {
+    if (node.children.length === 0) {
+      const idx = leafToPart.get(node)
+      if (idx === undefined) return null
+      return {
+        name: node.name,
+        path: node.labelPath,
+        member: idx,
+        ...(node.color ? { color: node.color } : {}),
+        ...(node.location ? { location: node.location } : {}),
+      }
+    }
+    const children = node.children
+      .map(convertJson)
+      .filter((c): c is Record<string, unknown> => c !== null)
+    if (children.length === 0) return null
+    return {
+      name: node.name,
+      path: node.labelPath,
+      ...(node.color ? { color: node.color } : {}),
+      ...(node.location ? { location: node.location } : {}),
+      children,
+    }
+  }
+  const convert = (node: StepAssemblyNode): ImportAssemblyNode | null => {
+    if (node.children.length === 0) {
+      const idx = leafToPart.get(node)
+      return idx === undefined ? null : { name: node.name, partIndex: idx }
+    }
+    const children = node.children
+      .map(convert)
+      .filter((c): c is ImportAssemblyNode => c !== null)
+    if (children.length === 0) return null
+    return { name: node.name, children }
+  }
+  let assembly: ImportAssemblyNode | undefined
+  if (nodes.length === 1) {
+    const root = convert(nodes[0]!)
+    if (root && root.partIndex === undefined) assembly = root
+  } else if (nodes.length > 1) {
+    const children = nodes
+      .map(convert)
+      .filter((c): c is ImportAssemblyNode => c !== null)
+    if (children.length > 0) assembly = { name: 'imported', children }
+  }
+  return {
+    ...(assembly ? { assembly } : {}),
+    assemblyTree: nodes
+      .map(convertJson)
+      .filter((c): c is Record<string, unknown> => c !== null),
+  }
+}
+
+/** Cached XCAF scan: key = content SHA-256, cache isolated per raw OCCT kernel instance. */
+async function scanStepAssemblyCached(
+  kernel: BrepEngineApi,
+  rawKernel: OcctKernel,
+  buffer: ArrayBuffer,
+): Promise<StepAssemblyScan> {
   const hash = await contentHashHex(buffer)
-  const cacheKey = hash ? `${getActiveBrepEngineId() ?? '<none>'}:${hash}` : null
-  if (cacheKey) {
-    const hit = stepAssemblyCache.get(cacheKey)
+  if (hash) {
+    const hit = cacheGet(rawKernel, hash)
     if (hit) return hit
   }
-  const scanned = await scanStepAssembly(kernel, buffer)
-  if (cacheKey) stepAssemblyCache.set(cacheKey, scanned)
+  const scanned = await scanStepAssembly(kernel, rawKernel, buffer)
+  if (hash) cacheSet(kernel, rawKernel, hash, scanned)
   return scanned
 }
 
@@ -311,6 +395,29 @@ function xcafMetadata(data: ModelImportData): Record<string, string> | undefined
     'faijs:assembly': JSON.stringify(data.assemblyTree),
     'faijs:assemblyMembers': JSON.stringify(members),
   }
+}
+
+/**
+ * Deterministic dedupe for export member names (same index alignment as parts).
+ *
+ * @param rawNames - Display names of parts in index order.
+ * @returns Unique member names aligned with the input indices.
+ */
+export function dedupeMemberNames(rawNames: ReadonlyArray<string>): string[] {
+  const used = new Set<string>()
+  const out: string[] = []
+  for (let i = 0; i < rawNames.length; i++) {
+    const base = rawNames[i] && rawNames[i].length > 0 ? rawNames[i]! : `imported:${i}`
+    let candidate = base
+    let k = 2
+    while (used.has(candidate)) {
+      candidate = `${base} (${k})`
+      k++
+    }
+    used.add(candidate)
+    out.push(candidate)
+  }
+  return out
 }
 
 /** Attach leaf display identity (meta + appearance color) — single builder for all transports. */
@@ -381,10 +488,11 @@ export function finishModelImport(kernel: BrepEngineApi, data: ModelImportData):
     return child
   })
   const out = compound(children)
-  const memberNames = parts.map((p) => p.name)
+  const memberNames = dedupeMemberNames(parts.map((p) => p.name))
   const memberColors: Record<string, [number, number, number]> = {}
-  for (const p of parts) {
-    if (p.color) memberColors[p.name] = [p.color[0], p.color[1], p.color[2]]
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i]!
+    if (p.color) memberColors[memberNames[i]!] = [p.color[0], p.color[1], p.color[2]]
   }
   ensureSlot(out).behavior = {
     memberNames,
@@ -407,15 +515,17 @@ export function finishModelImport(kernel: BrepEngineApi, data: ModelImportData):
 
 /**
  * Import a STEP assembly file through the XCAF reader (the shared core behind
- * `cad.import_step({ assembly: true })` and non-handle `cad.load` for STEP).
+ * `cad.import_step({ assembly: true })` and `cad.load` for STEP on OCCT).
  *
  * @param kernel - OCCT kernel with XCAF support
  * @param buffer - STEP file content
+ * @param opts - optional explicit display mesh mode captured at entry (defaults to current)
  * @returns the assembled model result (single shape or compound)
  */
 export async function importStepAssemblyModel(
   kernel: BrepEngineApi,
   buffer: ArrayBuffer,
+  opts?: { mode?: DisplayMeshMode },
 ): Promise<ModelImportResult> {
   if (typeof kernel.makeCompound !== 'function') {
     throw new BrepUnsupportedError(
@@ -424,14 +534,47 @@ export async function importStepAssemblyModel(
       'import_step 的装配（XCAF）需要带 XCAF 的 OCCT 内核：切换 OCCT 引擎，或关闭 assembly 选项按普通实体导入。',
     )
   }
+  const rawKernel = getOcctKernelForEngine(kernel)
+  if (!rawKernel) {
+    throw new FaijsError(
+      'E_OP_FAILED',
+      '[step-model-import] active OCCT BrepEngineApi is not bound to its raw occt-wasm kernel instance; cannot run XCAF import without cross-arena handles',
+      { hint: '用 createOcctPrimitives / registerOcctBrepEngine 创建 OCCT 引擎（引擎创建时会绑定底层实例）。' },
+    )
+  }
+  const mode = opts?.mode ?? getDisplayMeshMode()
   const entryCtx = getActiveExecutionContext()
-  const scanned = await scanStepAssemblyCached(kernel, buffer)
-  const build = (): ModelImportResult => finishModelImport(kernel, {
-    parts: scanned.parts,
-    ...(scanned.assembly ? { assembly: scanned.assembly } : {}),
-    unit: scanned.unit,
-    assemblyTree: scanned.assemblyTree,
-    rootName: scanned.rootName,
-  })
+  const scanned = await scanStepAssemblyCached(kernel, rawKernel, buffer)
+  const build = (): ModelImportResult => {
+    // Hand out a fresh copy per part; the cache keeps only master solids.
+    const copiedSolids: BrepHandle[] = []
+    const parts: ModelImportPart[] = []
+    try {
+      for (const p of scanned.parts) {
+        const solid = kernel.copy(p.masterSolid)
+        copiedSolids.push(solid)
+        parts.push({
+          index: p.index,
+          name: p.name,
+          color: p.color,
+          solid,
+          mesh: solidToShapeWithMode(kernel, solid, undefined, undefined, mode),
+          assemblyMember: p.assemblyMember,
+        })
+      }
+    } catch (err) {
+      for (const s of copiedSolids) {
+        try { kernel.release(s) } catch { /* ignore */ }
+      }
+      throw err
+    }
+    return finishModelImport(kernel, {
+      parts,
+      ...(scanned.assembly ? { assembly: scanned.assembly } : {}),
+      unit: scanned.unit,
+      assemblyTree: scanned.assemblyTree,
+      rootName: scanned.rootName,
+    })
+  }
   return entryCtx ? withExecutionContext(entryCtx, build) : build()
 }

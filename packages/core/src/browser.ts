@@ -42,7 +42,7 @@ export type {
 // 外部资源注入点
 // 网格面（manifold / knurl / csg / sdf / mesh 图元）的导出已迁往 `@faicad/faijs-mesh`
 // （方案 2026-12-15-api-split-brep-mesh §6.6）：core 的浏览器入口只剩 BREP 与宿主装配面。
-export { setOcctWasmInitFn } from './occt-kernel/occtKernel'
+export { setOcctWasmInitFn, initOcctWasm, getOcctKernel } from './occt-kernel/occtKernel'
 export { setFontLoader, getFontLoader, loadFont, ensureDefaultFont, ensureFont, getFont, clearFonts } from './brep/text/fontRegistry'
 export type { FontLoader } from './brep/text/fontRegistry'
 

@@ -83,7 +83,13 @@ function makePort(opts: { withLayout?: boolean; meshTransport?: string; supports
   let meshCalls = 0
   const port: FakeHandlePort = {
     backend: 'occt-native',
-    capabilities: { meshTransport: (opts.meshTransport ?? 'native-buffer') as never, supportsModelSourceImport: true, limits: {} },
+    capabilities: {
+      meshTransport: (opts.meshTransport ?? 'native-buffer') as never,
+      supportsModelSourceImport: true,
+      xcafAssemblyImport: true,
+      importModelSourceKinds: ['nativeFile'] as const,
+      limits: {},
+    },
     supportedModelFormats: ['step', 'stp', 'brep'],
     supportsBrepEngine(k: BrepEngineApi) { return opts.supportsEngine ?? (k === kernel) },
     shapeHandleOf(h: BrepHandle): KernelHandle {
@@ -158,7 +164,7 @@ const stubAssets = {
   async resolveFile() { throw new Error('resolveFile must not be called') },
   async resolveUrl() { return new ArrayBuffer(0) },
   async resolveModelSource(key: string) {
-    return { kind: 'assetBytes' as const, assetKey: key, fileName: key, format: 'step' as const }
+    return { kind: 'nativeFile' as const, path: `/${key}`, fileName: key, format: 'step' as const }
   },
 }
 
@@ -454,7 +460,7 @@ describe('handle-mode cad.load alignment', () => {
     ;(noStepPort as { supportedModelFormats: ReadonlyArray<'brep'> }).supportedModelFormats = ['brep']
     const rt2 = makeRuntime(noStepPort)
     const unsupported = await rt2.execute("const q = cad.load({ file: 'part.step' })", { topology: 'off' })
-    expect(unsupported.failedAt?.code).toBe('E_IMPORT_FORMAT_UNSUPPORTED')
+    expect(unsupported.failedAt?.code).toBe('E_LOAD_XCAF_CHANNEL_UNAVAILABLE')
   })
 })
 describe('handle display mode coverage extensions', () => {
@@ -519,6 +525,8 @@ describe('handle display mode coverage extensions', () => {
 
     const rr = await rt.retessellateHandles([{ partName: 'm', density: { angularDeflection: 0.4, linearMode: 'absolute', linearDeflection: 0.2 } }])
     expect(rr['m']!.leaves).toHaveLength(2)
+    for (const ch of comp.children) expect(isHandleTessShape(ch as Shape)).toBe(false)
+    expect(() => rt.getCachedOutput('m' as PartName)).not.toThrow()
     const rr2 = await rt.retessellateHandles([{ partName: 'm', density: { angularDeflection: 0.4, linearMode: 'absolute', linearDeflection: 0.2 } }])
     expect(rr2['m']!.leaves?.every((l) => l.skipped === 'same-density')).toBe(true)
 
@@ -699,10 +707,10 @@ describe('handle display mode coverage extensions', () => {
     port.setImportResult({ unit: '', contentHash: 'h', rootIndices: [], parts: [] })
     await expect(importModelViaHandlePort(port, stubAssets as never, 'a.step', 'import_step')).rejects.toMatchObject({ code: 'E_LOAD_BREP_ASSEMBLY_NO_SOLID' })
     const solid = kernel.makeBox(1, 1, 1)
-    const data = handleImportResultToData({
+    const data = handleImportResultToData(kernel, {
       unit: '', contentHash: 'h', rootIndices: [0],
       parts: [{ leafIndex: 0, parentIndex: null, labelId: 'l', name: '', shape: { backend: 'occt-native', kind: 'shape', id: Number(solid), generation: 1 }, localTransform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] }] as never,
-    })
+    }, { mode: 'arrays' })
     expect(data.parts[0]!.name).toBe('imported:0')
     expect(data.unit).toBe('mm')
     kernel.release(solid)
@@ -716,7 +724,7 @@ describe('handle display mode coverage extensions', () => {
       parts: [{ leafIndex: 0, parentIndex: null, labelId: 'l1', name: 'A', shape: { backend: 'occt-native', kind: 'shape', id: Number(solid), generation: 1 }, localTransform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] }] as never,
     })
     const rt = makeRuntime(port)
-    const step = await rt.execute("const s = cad.import_step({ path: 'part.step' })", { topology: 'off' })
+    const step = await rt.execute("const s = cad.load({ file: 'part.step' })", { topology: 'off' })
     expect(step.failedAt).toBeUndefined()
     const inline = await rt.execute("const b = cad.import_brep({ text: 'BREP' })", { topology: 'off' })
     expect(inline.failedAt?.code).toBe('E_IMPORT_FORMAT_UNSUPPORTED')

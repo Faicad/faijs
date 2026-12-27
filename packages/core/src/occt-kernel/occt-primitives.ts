@@ -26,7 +26,7 @@ import type {
   SurfaceData,
   Vec3,
 } from 'occt-wasm'
-import { initOcctWasm } from './occtKernel'
+import { initOcctWasm, bindOcctEngineKernel } from './occtKernel'
 import { fuseAllInGroups } from '../brep/fuse-groups'
 import { occtEdgeLength } from './curve-length'
 import { hullFromPoints as hullFromPointsCore } from './hullOps'
@@ -877,6 +877,7 @@ export async function createOcctPrimitives(): Promise<OcctBrepEngineApi> {
       toEvolution(k.intersectWithHistory(asShape(a), asShape(b), inputFaceHashes, hashUpperBound)),
   }
 
+  bindOcctEngineKernel(primitives, k)
   return primitives
 }
 

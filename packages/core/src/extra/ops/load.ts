@@ -23,10 +23,11 @@ import {
 } from '../../brep/brep-ops'
 import { importBrepToMesh } from '../../occt-kernel/occtKernel'
 import { OCCT_BREP_ENGINE_ID } from '../../brep/engine/adapters/occt'
+import { getActiveBrepEngineId } from '../../brep/engine/registry'
 import type { BrepHandle } from '../../brep/engine/types'
 import { OpError } from '../../api/internal/result-unwrap'
 import {
-  getActiveExecutionContext, getBackends, BrepUnsupportedError, getCurrentStmt,
+  getActiveExecutionContext, getBackends, getDisplayMeshMode, BrepUnsupportedError, getCurrentStmt,
   setPendingDetectedUnit, setPendingImportModel, withExecutionContext,
 } from '../../runtime-state'
 import { UNIT_DIM, type UnitName } from '../../units'
@@ -156,31 +157,76 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
     return registerLoadedModel(result, data.unit)
   }
 
-  // Handle-mode model source import (static port presence check, never a runtime fallback):
-  // no resolveByKey byte copy, no TextDecoder, no JS unit/hash scan, no cross-runtime loadCache
-  // holding arena shape handles. Shape handles belong to runtime solidCache via fromBrep.
+  const mode = getDisplayMeshMode()
   const kernelHandles = getBackends().kernelHandles
-  if (kernelHandles) {
-    // Handle-mode static format gate: faijs has no SVG/DXF→BREP parser; such sources must
-    // be converted by the host (or declared unsupported). No runtime fallback to arrays.
-    if (fmt !== 'step' && fmt !== 'brep') {
-      throw new OpError('load', 'E_IMPORT_FORMAT_UNSUPPORTED',
-        `[extra/load] handle display mode does not support importing ${JSON.stringify(fmt)} sources (${JSON.stringify(file)}); only STEP/BREP are imported by kernelHandles`,
-        { hint: 'handle 宿主没有 SVG/DXF→BREP 解析器：先在宿主转 STEP，或保持 displayMeshMode:"arrays" 使用 JS 通道。' })
-    }
-    const imported = await importModelViaHandlePort(kernelHandles, assets, file, 'load')
-    return inEntryCtx(() => finishLoad(handleImportResultToData(imported)))
+  const activeEngineId = getActiveBrepEngineId() ?? config.brepEngineId ?? null
+  const isOcct = activeEngineId === OCCT_BREP_ENGINE_ID
+  /** Static capability predicate: native XCAF port that can ingest this source kind. */
+  const hasNativeXcafPort = (source: AssetSource): boolean => {
+    if (!kernelHandles) return false
+    const caps = kernelHandles.capabilities
+    if (caps.supportsModelSourceImport !== true) return false
+    if (caps.xcafAssemblyImport !== true) return false
+    if (!kernelHandles.supportedModelFormats.includes('step') && !kernelHandles.supportedModelFormats.includes('stp')) return false
+    if (!kernelHandles.supportsBrepEngine(kernel!)) return false
+    const kinds = caps.importModelSourceKinds
+    if (!kinds || !kinds.includes(source.kind)) return false
+    return true
   }
 
-  // Legacy byte path: STEP on OCCT hosts forwards to the same implementation as
-  // `cad.import_step({ assembly: true })` (XCAF scan + shared cache + shell builder).
+  if (fmt === 'step') {
+    // Resolve the source kind statically when the host supports it.
+    let source: AssetSource | null = null
+    if (typeof assets.resolveModelSource === 'function') {
+      source = await assets.resolveModelSource(file)
+    }
+    if (source?.kind === 'nativeFile') {
+      if (!isOcct) {
+        throw new OpError('load', 'E_LOAD_SOURCE_UNSUPPORTED',
+          `[extra/load] nativeFile source ${JSON.stringify(file)} requires the native OCCT XCAF channel; active engine is ${JSON.stringify(activeEngineId)}`,
+          { hint: '本机内核不能读宿主本地路径：保持源为 assetBytes，或切到原生 OCCT 内核。' })
+      }
+      if (!hasNativeXcafPort(source)) {
+        throw new OpError('load', 'E_LOAD_XCAF_CHANNEL_UNAVAILABLE',
+          `[extra/load] native OCCT cannot read nativeFile source ${JSON.stringify(file)}: no port with xcafAssemblyImport + importModelSourceKinds["nativeFile"] wrapping the active kernel`,
+          { hint: '宿主 kernelHandles 端口需声明 xcafAssemblyImport:true 与 importModelSourceKinds 含 "nativeFile"；不要退到无字节的扁平 importStep。' })
+      }
+      const imported = await importModelViaHandlePort(kernelHandles!, assets, file, 'load')
+      return inEntryCtx(() => finishLoad(handleImportResultToData(kernel!, imported, { mode })))
+    }
+    // assetBytes (or hosts without resolveModelSource): OCCT → shared XCAF on the active kernel;
+    // non-OCCT (smlib) → its own single-solid L1 importStep channel.
+    const assetKey = source?.kind === 'assetBytes' ? source.assetKey : file
+    const buffer = (await assets.resolveByKey(assetKey)).bytes
+    if (isOcct) {
+      assertStepNotZipped(buffer, file)
+      const model = await inEntryCtx(() => importStepAssemblyModel(kernel!, buffer, { mode }))
+      return inEntryCtx(() => registerLoadedModel(model, model.unit))
+    }
+    const text = new TextDecoder().decode(new Uint8Array(buffer))
+    const declared = detectStepUnit(text) ?? 'mm'
+    const read = loadBrepAssemblyNative(kernel!, buffer, { mode })
+    return inEntryCtx(() => finishLoad({
+      parts: read.parts.map((p) => ({ index: p.index, name: p.name, color: p.color, solid: p.solid, mesh: p.shape })),
+      unit: declared,
+    }))
+  }
+
+  // Non-STEP (BREP): handle port only when the runtime really runs in handle mode and the
+  // port wraps the active kernel + declares the format; otherwise the byte path below.
+  if (
+    fmt === 'brep' && mode === 'handle' && kernelHandles &&
+    kernelHandles.capabilities.supportsModelSourceImport === true &&
+    kernelHandles.supportedModelFormats.includes('brep') &&
+    kernelHandles.supportsBrepEngine(kernel)
+  ) {
+    const imported = await importModelViaHandlePort(kernelHandles, assets, file, 'load', { allowedFormats: ['brep'] })
+    return inEntryCtx(() => finishLoad(handleImportResultToData(kernel!, imported, { mode })))
+  }
+
   const buffer = (await assets.resolveByKey(file)).bytes
   assertFileMagic(fmt, buffer, file)
-  const hasXcafChannel = config.brepEngineId === OCCT_BREP_ENGINE_ID
-  if (fmt === 'step' && hasXcafChannel) {
-    const model = await inEntryCtx(() => importStepAssemblyModel(kernel!, buffer))
-    return inEntryCtx(() => registerLoadedModel(model, model.unit))
-  }
+  const hasXcafChannel = activeEngineId === OCCT_BREP_ENGINE_ID
   const text = new TextDecoder().decode(new Uint8Array(buffer))
   const declared = detectStepUnit(text) ?? 'mm'
   if (fmt === 'brep' && hasXcafChannel) {
@@ -195,13 +241,13 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
       unit: declared,
     }))
   }
-  // Native multi-part/entity channel（无 XCAF 的引擎，如 brepkit）与 occt 下的其他源。
+  // Native multi-part/entity channel（无 XCAF 的引擎，现行只有 smlib）与 occt 下的其他源。
   // 装配读取（无缓存）：原生通道 `loadBrepAssemblyNative` 无装配层级（引擎能力事实）。
   const hash = await contentHashHex(buffer)
   // key 带引擎 id（见 loadCache 注释）：缓存值持有该内核的 BREP 句柄。
-  const cacheKey = hash ? `${config.brepEngineId ?? '<none>'}:${hash}` : null
+  const cacheKey = hash ? `${activeEngineId ?? '<none>'}:${hash}` : null
   const readBrepParts = async (): Promise<{ parts: LoadBrepAssemblyPart[]; assembly?: ImportAssemblyNode }> =>
-    loadBrepAssemblyNative(kernel!, buffer)
+    loadBrepAssemblyNative(kernel!, buffer, { mode })
   let brepParts: LoadBrepAssemblyPart[]
   let assembly: ImportAssemblyNode | undefined
   if (cacheKey) {
@@ -276,6 +322,20 @@ function formatFromFile(file: string): string | undefined {
  * STL（文本/二进制歧义）、STEP/IGES/BREP（文本格式）不做魔数，由各解析器内部消歧/报错——
  * 遵循「解析外部数据必须宽容」红线：只有可靠判据才拒绝，不误伤正常文件。
  */
+/** A .stpz / gzip-zip STEP container must be decompressed by the host before import. */
+function assertStepNotZipped(buffer: ArrayBuffer, file: string): void {
+  if (buffer.byteLength < 4) return
+  const b = new Uint8Array(buffer, 0, 4)
+  const isZip = b[0] === 0x50 && b[1] === 0x4b && (b[2] === 0x03 || b[2] === 0x05 || b[2] === 0x07)
+  if (isZip) {
+    throw new OpError(
+      'load',
+      'E_LOAD_STPZ_NOT_DECOMPRESSED',
+      `[extra/load] file ${JSON.stringify(file)} is a ZIP/.stpz container, not STEP text — faijs never unzips implicitly`,
+      { hint: '宿主需先把 .stpz 解压为 .step 并以 STEP 字节（format:"step"）交给导入通道。' })
+  }
+}
+
 function assertFileMagic(fmt: string, buffer: ArrayBuffer, file: string): void {
   if (fmt !== '3mf') return
   const bytes = new Uint8Array(buffer.slice(0, 4))

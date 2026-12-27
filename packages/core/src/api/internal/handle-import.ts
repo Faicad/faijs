@@ -1,15 +1,18 @@
 /**
  * Shared handle-mode model import routing (`cad.load` handle branch, `import_step`,
  * `import_brep`). All entry points go through the same `HostPorts.kernelHandles.importModel`
- * transport and the same shell builder (`createHandleShapeShell`), preserving return-value
+ * transport and the same shell builder (`solidToShapeWithMode`), preserving return-value
  * semantics (single part → Shape, multi-part/assembly → CompoundShape).
  */
 
-import type { AssetSource, KernelMeshHandlePort, ModelImportFormat, ModelImportResult as PortImportResult } from '../../cad-runtime/kernel-mesh-handles'
+import type { AssetSource, DisplayMeshMode, KernelMeshHandlePort, ModelImportFormat, ModelImportResult as PortImportResult } from '../../cad-runtime/kernel-mesh-handles'
 import type { BrepHandle } from '../../brep/engine/types'
-import { createHandleShapeShell } from '../../brep/deferred-tess'
+import type { BrepEngineApi } from '../../brep/engine/primitives'
+import { solidToShapeWithMode } from '../../brep/brep-ops'
+import { getDisplayMeshMode } from '../../runtime-state'
 import { OpError } from './result-unwrap'
-import type { ModelImportData } from './step-model-import'
+import { measureMember, type ModelImportData, type ModelImportPart, type StepAssemblyMemberInfo } from './step-model-import'
+import type { ImportAssemblyNode } from '../../shape/import-model'
 import type { UnitName } from '../../units'
 
 /** Default linear display deflection for imported handle shapes (aligned with define-op wrapper defaults). */
@@ -19,25 +22,110 @@ export const IMPORTED_HANDLE_ANGULAR_DEFLECTION = (2 * Math.PI) / 32
 
 type ModelSourceResolver = { resolveModelSource?: (key: string) => Promise<AssetSource> }
 
+/** Convert a 16-element column-major transform to the 12-element row-major 3x4 form, or undefined. */
+function transformTo3x4(m: readonly number[] | undefined): number[] | undefined {
+  if (!Array.isArray(m) || m.length !== 16 || !m.every((n) => typeof n === 'number' && Number.isFinite(n))) return undefined
+  return [m[0]!, m[4]!, m[8]!, m[12]!, m[1]!, m[5]!, m[9]!, m[13]!, m[2]!, m[6]!, m[10]!, m[14]!]
+}
+
+function buildAssemblyColumns(
+  parts: ModelImportPart[],
+  occurrencePaths: Array<string | undefined>,
+  locations: Array<number[] | undefined>,
+  assembly: ImportAssemblyNode | undefined,
+): { assemblyTree: unknown[]; rootName: string; assemblyNode?: ImportAssemblyNode } {
+  let leafCounter = 0
+  const convertJson = (node: ImportAssemblyNode): Record<string, unknown> | null => {
+    if (!node.children || node.children.length === 0) {
+      const idx = node.partIndex
+      if (idx === undefined || idx < 0 || idx >= parts.length) return null
+      const path = occurrencePaths[idx] ?? `o${leafCounter}`
+      leafCounter++
+      const loc = locations[idx]
+      return {
+        name: node.name,
+        path,
+        member: idx,
+        ...(parts[idx]!.color ? { color: parts[idx]!.color } : {}),
+        ...(loc ? { location: loc } : {}),
+      }
+    }
+    const children = node.children
+      .map(convertJson)
+      .filter((c): c is Record<string, unknown> => c !== null)
+    if (children.length === 0) return null
+    return { name: node.name, path: occurrencePaths[node.partIndex ?? -1] ?? `o${leafCounter}`, children }
+  }
+  const tree = assembly ? [convertJson(assembly)].filter((c): c is Record<string, unknown> => c !== null) : []
+  if (tree.length === 0) {
+    // Flat parts: synthesize one explicit leaf node per part for the JSON tree.
+    const flat = parts.map((p, idx) => ({
+      name: p.name,
+      path: occurrencePaths[idx] ?? `o${idx}`,
+      member: idx,
+      ...(p.color ? { color: p.color } : {}),
+      ...(locations[idx] ? { location: locations[idx] } : {}),
+    }))
+    return {
+      assemblyTree: flat,
+      rootName: parts.length === 1 ? parts[0]!.name : 'imported',
+      ...(assembly ? { assemblyNode: assembly } : {}),
+    }
+  }
+  const singleRoot = tree.length === 1 ? tree[0]! : undefined
+  const rootName = singleRoot && typeof singleRoot.name === 'string' && singleRoot.name.length > 0
+    ? singleRoot.name
+    : 'imported'
+  return { assemblyTree: tree, rootName, ...(assembly ? { assemblyNode: assembly } : {}) }
+}
+
 /**
- * Convert a port import result into the shared `ModelImportData` part list (handle shells +
- * BREP handles). Used by every handle-mode import entry.
+ * Convert a port import result into the shared `ModelImportData` part list (BREP handles,
+ * display shells built via the explicit display mode, and assembly metadata measured by the
+ * active kernel). Used by every handle-mode import entry.
  *
+ * @param kernel - active BREP engine (measures member metadata)
  * @param result - port import result (`parts` + optional `assembly` + `unit`).
+ * @param opts - explicit display mesh mode captured at entry (defaults to current).
  * @returns unified model import data for `finishModelImport`.
  */
-export function handleImportResultToData(result: PortImportResult): ModelImportData {
+export function handleImportResultToData(
+  kernel: BrepEngineApi,
+  result: PortImportResult,
+  opts?: { mode?: DisplayMeshMode },
+): ModelImportData {
+  const mode = opts?.mode ?? getDisplayMeshMode()
+  const occurrencePaths: Array<string | undefined> = []
+  const locations: Array<number[] | undefined> = []
+  const parts: ModelImportPart[] = result.parts.map((p, idx) => {
+    const solid = p.shape.id as BrepHandle
+    const name = p.name || `imported:${idx}`
+    const color = p.color ?? null
+    const location = transformTo3x4(p.localTransform)
+    occurrencePaths.push(p.occurrencePath)
+    locations.push(location)
+    const assemblyMember: StepAssemblyMemberInfo = {
+      name,
+      color,
+      ...(location ? { location } : {}),
+      path: p.occurrencePath ?? `o${idx}`,
+      ...measureMember(kernel, solid),
+    }
+    return {
+      index: idx,
+      name,
+      color,
+      solid,
+      mesh: solidToShapeWithMode(kernel, solid, undefined, undefined, mode),
+      assemblyMember,
+    }
+  })
+  const { assemblyTree, rootName, assemblyNode } = buildAssemblyColumns(parts, occurrencePaths, locations, result.assembly)
   return {
-    parts: result.parts.map((p, idx) => {
-      const solid = p.shape.id as BrepHandle
-      const shell = createHandleShapeShell({
-        solid,
-        linearDeflection: IMPORTED_HANDLE_LINEAR_DEFLECTION,
-        angularDeflection: IMPORTED_HANDLE_ANGULAR_DEFLECTION,
-      })
-      return { index: idx, name: p.name || `imported:${idx}`, color: p.color ?? null, mesh: shell, solid }
-    }),
-    ...(result.assembly ? { assembly: result.assembly } : {}),
+    parts,
+    ...(assemblyNode ? { assembly: assemblyNode } : {}),
+    assemblyTree,
+    rootName,
     unit: ((result.unit || 'mm') as UnitName),
   }
 }

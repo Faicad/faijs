@@ -3321,6 +3321,30 @@ export class CadRuntime {
   }
 
   /**
+   * Public read-only view of the runtime's display mesh mode ('arrays' | 'handle').
+   *
+   * @returns The display mesh mode captured at runtime creation.
+   */
+  getDisplayMeshMode(): DisplayMeshMode {
+    return this.displayMeshMode
+  }
+
+  /**
+   * Whether the injected `ports.kernelHandles` port wraps the active BREP engine's kernel
+   * (same handle domain). Hosts use this together with `getDisplayMeshMode() === 'handle'`
+   * to decide whether handle-mode display finalization is allowed.
+   *
+   * @returns True when the port accepts the active BREP engine's kernel handle domain.
+   */
+  kernelHandlesMatchActiveEngine(): boolean {
+    const port = this.ports.kernelHandles
+    if (!port || typeof port.supportsBrepEngine !== 'function') return false
+    const active = peekActiveBrepEngine()?.primitives ?? null
+    if (active === null) return false
+    return port.supportsBrepEngine(active) === true
+  }
+
+  /**
    * Read-only BREP world bounding box `[xmin, ymin, zmin, xmax, ymax, zmax]` for a
    * cached solid part. Used by L1 handle-mode density calculation without meshing.
    * @param partName - Part name in the current execution context.
@@ -3408,6 +3432,7 @@ export class CadRuntime {
           record.linearDeflection === density.linearDeflection
         ) {
           shape.mesh = record.mesh
+          if (shape[BREP_HANDLE_TESS] !== undefined) delete shape[BREP_HANDLE_TESS]
           out[String(partName)] = {
             partName: String(partName),
             mesh: record.mesh,
@@ -3433,6 +3458,7 @@ export class CadRuntime {
         const prev = this.displayMeshHandles.get(partName)
         this.displayMeshHandles.set(partName, nextMesh)
         shape.mesh = nextMesh
+        if (shape[BREP_HANDLE_TESS] !== undefined) delete shape[BREP_HANDLE_TESS]
         if (shape.faceRanges) {
           shape.faceRanges = port.meshFaceRanges(nextMesh).map((r) => ({ start: r.start, count: r.count }))
         }
@@ -3510,6 +3536,7 @@ export class CadRuntime {
         record.linearDeflection === density.linearDeflection
       ) {
         ;(child as Shape).mesh = record.mesh
+        if ((child as Shape)[BREP_HANDLE_TESS] !== undefined) delete (child as Shape)[BREP_HANDLE_TESS]
         leaves.push({
           leafIndex: idx, name, color, appearance, mesh: record.mesh, meshInfo: record.meshInfo,
           triangleCount: record.meshInfo.triangleCount, skipped: 'same-density',
@@ -3530,6 +3557,7 @@ export class CadRuntime {
       const prev = this.displayMeshHandles.get(leafKey)
       this.displayMeshHandles.set(leafKey, nextMesh)
       ;(child as Shape).mesh = nextMesh
+      if ((child as Shape)[BREP_HANDLE_TESS] !== undefined) delete (child as Shape)[BREP_HANDLE_TESS]
       this.handleRefineCache.set(leafKey, {
         mesh: nextMesh,
         meshInfo,
@@ -3544,6 +3572,18 @@ export class CadRuntime {
       })
     }
     const triangleCount = leaves.reduce((sum, leaf) => sum + (leaf.triangleCount || 0), 0)
+    // Keep the compound's statement-cache entry in sync with the refined leaf meshes
+    // (content key = ordered leaf content keys; displayResolved reflects every leaf).
+    const cached = this.statementCache.get(partName)
+    if (cached) {
+      const keyParts = leaves.map((l) => (l.mesh ? port.meshInfo(l.mesh).contentKey : `unresolved:${l.leafIndex}`))
+      this.statementCache.set(partName, {
+        statementKey: cached.statementKey,
+        outputContentKey: `direct:compound:${String(partName)}:${keyParts.join('|')}`,
+        output: cached.output,
+        displayResolved: this.isHandleCompoundDisplayResolved(compound),
+      })
+    }
     return { partName: String(partName), mesh: null, triangleCount, leaves, topology: null, topologyLayoutStatus: this.topologyLayoutStatusForPort() }
   }
 
@@ -3554,11 +3594,16 @@ export class CadRuntime {
     return shape.mesh !== undefined
   }
 
+  /** Unified resolved predicate: no pending handle descriptor, or its mesh was materialized. */
+  private isHandleShapeResolved(shape: Shape): boolean {
+    return !isHandleTessShape(shape) || shape.mesh !== undefined
+  }
+
   /** Whether every handle-descriptor leaf of a compound has its display mesh resolved. */
   private isHandleCompoundDisplayResolved(compound: CompoundShape): boolean {
     const children = compound.children ?? []
     if (children.length === 0) return false
-    return children.every((ch) => !isShapeLike(ch) || !isHandleTessShape(ch as Shape) || (ch as Shape).mesh !== undefined)
+    return children.every((ch) => !isShapeLike(ch) || this.isHandleShapeResolved(ch as Shape))
   }
 
   /** Temporary locator key for an unmaterialized handle entry (never proves geometry reuse). */
@@ -3771,14 +3816,14 @@ export class CadRuntime {
     if (this.displayMeshMode === 'handle') {
       // Synchronous read only: resolved entries return as-is; unresolved handle shells throw
       // (never materialize here, never return an all-zero shell as complete geometry).
-      if (out && isShapeLike(out) && isHandleTessShape(out as Shape)) {
+      if (out && isShapeLike(out) && !this.isHandleShapeResolved(out as Shape)) {
         throw new FaijsError('E_DISPLAY_MESH_NOT_RESOLVED',
           `[faijs] getCachedOutput("${String(partName)}"): display mesh handle is not resolved yet in handle display mode`,
           { hint: `先 await runtime.ensureDisplayMesh("${String(partName)}") 物化显示网格句柄，再读取 Shape.mesh；同步 getter 不触发三角化。` })
       }
       if (out && isCompoundLike(out)) {
         const children = (out as CompoundShape).children ?? []
-        if (children.some((ch) => isShapeLike(ch) && isHandleTessShape(ch as Shape))) {
+        if (children.some((ch) => isShapeLike(ch) && !this.isHandleShapeResolved(ch as Shape))) {
           throw new FaijsError('E_DISPLAY_MESH_NOT_RESOLVED',
             `[faijs] getCachedOutput("${String(partName)}"): compound leaf display mesh handles are not resolved yet in handle display mode`,
             { hint: `先 await runtime.ensureDisplayMesh("${String(partName)}") 物化各叶子显示网格句柄，再读取各叶子 Shape.mesh。` })

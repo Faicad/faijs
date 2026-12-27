@@ -12,8 +12,7 @@ import type { ShapeMeta } from './meta'
 import { reportRuntimeNotice } from '../runtime-state'
 import { inspectShapeHealth, inspectTolerances, inspectTopologyCounts, type ToleranceReport } from './internal/shape-health'
 import { pickAliasedOption } from './internal/option-normalize'
-import { finishModelImport, importStepAssemblyModel } from './internal/step-model-import'
-import { handleImportResultToData, importModelViaHandlePort } from './internal/handle-import'
+import { importStepAssemblyModel } from './internal/step-model-import'
 import { FaijsError } from './faijs-error'
 
 /** Self-heal options accepted by `cad.import_step({ heal })`. */
@@ -154,18 +153,9 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
     throw new OpError('import_step', 'E_ARGS', "[api/import_step] assembly must be boolean (or runtime alias as:'assembly')", { hint: '参数校验未通过：检查必填字段、取值范围与类型，并核对当前 op 的参数说明。' })
   }
 
-  // Handle display mode: forward to the same kernelHandles.importModel port (STEP/STP only;
-// normalized assembly/single return shape semantics preserved via finishModelImport).
-if (getBackends().kernelHandles) {
-    const handlePort = getBackends().kernelHandles!
-    const assetsH = getBackends().assets
-    const imported = await importModelViaHandlePort(handlePort, assetsH as Parameters<typeof importModelViaHandlePort>[1], path, 'import_step', { allowedFormats: ['step', 'stp'] })
-    return inEntryCtx(() => {
-      const kernel = getBrepApi()
-      return finishModelImport(kernel, handleImportResultToData(imported)).shape
-    })
-  }
-
+  // STEP/STP always go through the XCAF assembly path on OCCT (arrays and handle alike),
+  // including hosts that inject HostPorts.kernelHandles (see cad.load for the shared route).
+  // Flat `kernelHandles.importModel` is not an XCAF reader and must not intercept STEP here.
   const assets = getBackends().assets as {
     resolveFile?(path: string): Promise<ArrayBuffer>
   } | undefined
@@ -496,9 +486,8 @@ if (getBackends().kernelHandles) {
 export const import_step = defineOp({
   name: 'import_step',
   brep: importStepImpl,
-  // 方案 docs/plans/2026-10-11-brepkit-step-io.md：不做引擎门禁。实现体走
-  // getBrepApi() 的 L1 契约（kernel.importStep / fromBREP），brepkit 适配器已实现，
-  // 各引擎行为同构；不支持的实体类型按 reader 自身行为处理，faijs 侧不抛错。
+  // 不做引擎门禁。实现体走 getBrepApi() 的 L1 契约（kernel.importStep / fromBREP），
+  // 各引擎行为按 reader 自身能力处理，faijs 侧不抛错。
   // `imported:0` 是 <i> 采样值（同 extrude 的 `wall:0`），与 import-brep 同构。
   naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [{ kind: 'imported', index: 0 }] } } as Provenance,
 

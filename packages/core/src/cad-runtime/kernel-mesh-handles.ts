@@ -213,6 +213,14 @@ export interface KernelMeshHandlePort {
   readonly capabilities: {
     meshTransport: 'native-buffer' | 'wasm-memory-view' | 'chunk'
     supportsModelSourceImport: boolean
+    /**
+     * Static capability: `importModel` reads STEP through XCAF with assembly hierarchy
+     * (`xcafImportSTEP` + label walk). Only the native OCCT port declares `true`;
+     * `wasm-handle-kernel` is a flat STEP reader and declares `false`/omits it.
+     */
+    xcafAssemblyImport?: boolean
+    /** Static capability: `AssetSource.kind`s this port's `importModel` accepts. */
+    importModelSourceKinds?: ReadonlyArray<'nativeFile' | 'assetBytes'>
     limits: {
       maxStepBytes?: number
       maxScriptLines?: number

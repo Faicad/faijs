@@ -98,9 +98,44 @@ function getOcctKernelSharedState(): OcctKernelSharedState {
  */
 export function setOcctWasmInitFn(fn: (() => Promise<OcctKernel>) | null): void {
   const s = getOcctKernelSharedState()
+  if (s.kernelInstance && fn !== s.customInitFn) {
+    throw new Error(
+      '[faijs] E_OCCT_INIT_AFTER_KERNEL: OCCT kernel is already initialized; replacing setOcctWasmInitFn while it is alive would create two kernel instances and cross-arena shape handles. Dispose it first (disposeOcctWasm / resetOcctWasmForTests).',
+    )
+  }
   s.customInitFn = fn
   // 挂点变化后丢弃进行中的初始化（下一次 init 用新挂点重来）。
   s.initPromise = null
+}
+
+/** Test-only reset of the OCCT kernel singleton state (clears kernel/init/injected hook). */
+export function resetOcctWasmForTests(): void {
+  const s = getOcctKernelSharedState()
+  s.kernelInstance = null
+  s.initPromise = null
+  s.customInitFn = null
+}
+
+const engineKernelMap = new WeakMap<object, OcctKernel>()
+
+/**
+ * Bind the raw occt-wasm kernel behind a BrepEngineApi primitives object (one kernel instance).
+ *
+ * @param engine - BrepEngineApi primitives object that wraps the kernel.
+ * @param kernel - The exact OcctKernel instance whose arena holds the handles.
+ */
+export function bindOcctEngineKernel(engine: object, kernel: OcctKernel): void {
+  engineKernelMap.set(engine, kernel)
+}
+
+/**
+ * Resolve the raw occt-wasm kernel backing a BrepEngineApi, or null for non-OCCT engines.
+ *
+ * @param engine - BrepEngineApi primitives object to look up.
+ * @returns The bound OcctKernel instance, or null if none is bound.
+ */
+export function getOcctKernelForEngine(engine: object): OcctKernel | null {
+  return engineKernelMap.get(engine) ?? null
 }
 
 /**
@@ -334,6 +369,22 @@ export async function importAssemblyFromStep(
   stepData: ArrayBuffer | Uint8Array,
 ): Promise<AssemblyPartNode[]> {
   const kernel = (await initOcctWasm()) as unknown as OcctKernel
+  return importAssemblyFromStepWithKernel(kernel, stepData)
+}
+
+/**
+ * Same as {@link importAssemblyFromStep} but on an explicit OCCT kernel instance.
+ * Callers that already hold a BrepEngineApi must pass the exact kernel instance
+ * behind it so XCAF shapes and BREP handles live in the same arena.
+ *
+ * @param kernel - Explicit OcctKernel instance used for XCAF parsing and shape handles.
+ * @param stepData - STEP file bytes or text-equivalent ArrayBuffer.
+ * @returns Root XCAF assembly nodes; caller owns and must release their shape handles.
+ */
+export async function importAssemblyFromStepWithKernel(
+  kernel: OcctKernel,
+  stepData: ArrayBuffer | Uint8Array,
+): Promise<AssemblyPartNode[]> {
   const stepText = stepData instanceof Uint8Array
     ? new TextDecoder().decode(stepData)
     : new TextDecoder().decode(new Uint8Array(stepData))
@@ -350,14 +401,13 @@ export async function importAssemblyFromStep(
     const nodes: AssemblyPartNode[] = []
     const cursor = { idx: 0 }
     for (let i = 0; i < rootTags.length; i++) {
-      nodes.push(walkLabel(kernel, doc, rootTags[i], `o${i}`, solidColors, cursor))
+      const node = walkLabel(kernel, doc, rootTags[i], `o${i}`, solidColors, cursor, {
+        parentAccum: IDENTITY_MATRIX.slice(),
+        ancestors: new Set<number>(),
+      })
+      if (node) nodes.push(node)
     }
     // P2 修复（2026-10-06）：文档关闭前把全部 leaf shapeHandle 提升为独立副本。
-    // getLabelInfo 返回的句柄生命周期绑定 XCAF 文档（doc.close() 释放文档资源），
-    // 直接返回会让调用方拿到悬空句柄——BOP（common/cut 等）在 worker 环境内存
-    // 复用后访问悬空句柄挂死（node 内存不复用侥幸通过；e2e/worker 必现）。
-    // BRepBuilderAPI_Copy 深拷贝独立于文档，release 原句柄后副本生命周期由调用方
-    // 掌控（releaseAssemblyTree / 各消费方的 release 路径）。
     for (const n of nodes) liftShapesFromDocument(kernel, n)
     return nodes
   } finally {
@@ -381,6 +431,84 @@ interface WalkCtx {
   idx: number
 }
 
+/** Accumulated placement context for one recursion branch. */
+interface WalkState {
+  /** Accumulated parent instance matrix (3x4 row-major) applied to this label. */
+  parentAccum: number[]
+  /** Prototype labelIds on the current recursion stack (cycle protection). */
+  ancestors: ReadonlySet<number>
+}
+
+function isIdentityMat(m: readonly number[]): boolean {
+  for (let i = 0; i < 12; i++) {
+    const want = i === 0 || i === 5 || i === 10 ? 1 : 0
+    if (Math.abs((m[i] ?? 0) - want) > 1e-12) return false
+  }
+  return true
+}
+
+/** Compose two 3x4 row-major affine matrices: returns a*b (apply b first, then a). */
+function composeMat(a: readonly number[], b: readonly number[]): number[] {
+  const out = new Array<number>(12)
+  for (let r = 0; r < 3; r++) {
+    for (let c = 0; c < 4; c++) {
+      let v = (a[r * 4] ?? 0) * (b[c] ?? 0) +
+        (a[r * 4 + 1] ?? 0) * (b[4 + c] ?? 0) +
+        (a[r * 4 + 2] ?? 0) * (b[8 + c] ?? 0)
+      if (c === 3) v += a[r * 4 + 3] ?? 0
+      out[r * 4 + c] = v
+    }
+  }
+  return out
+}
+
+function readDocLocation(doc: XCAFDocument, tag: LabelTag): number[] {
+  try {
+    const loc = doc.getLocation(tag) as unknown
+    if (Array.isArray(loc) && loc.length === 12 && loc.every((n) => typeof n === 'number' && Number.isFinite(n))) {
+      return loc.slice() as number[]
+    }
+    if (Array.isArray(loc) && loc.length === 16) {
+      // column-major 4x4 -> row-major 3x4
+      return [loc[0], loc[4], loc[8], loc[12], loc[1], loc[5], loc[9], loc[13], loc[2], loc[6], loc[10], loc[14]] as number[]
+    }
+  } catch { /* location optional */ }
+  return IDENTITY_MATRIX.slice()
+}
+
+function colorOf(info: LabelInfo): [number, number, number] | null {
+  return info.hasColor ? [info.color[0], info.color[1], info.color[2]] as [number, number, number] : null
+}
+
+function safeSolidsOf(kernel: OcctKernel, h: ShapeHandle): ShapeHandle[] {
+  try {
+    return kernel.getSubShapes(h, 'solid')
+  } catch {
+    return []
+  }
+}
+
+function releaseAll(kernel: OcctKernel, handles: readonly ShapeHandle[]): void {
+  for (const s of handles) {
+    try { kernel.release(s) } catch { /* ignore */ }
+  }
+}
+
+function protoKeyOf(kernel: OcctKernel, h: ShapeHandle): string | null {
+  try {
+    return String(kernel.hashCode(h, 2147483647))
+  } catch {
+    return null
+  }
+}
+
+function placeShape(kernel: OcctKernel, h: ShapeHandle, accum: readonly number[]): ShapeHandle {
+  if (isIdentityMat(accum)) return h
+  const placed = kernel.located(h, accum.slice())
+  kernel.release(h)
+  return placed
+}
+
 function walkLabel(
   kernel: OcctKernel,
   doc: XCAFDocument,
@@ -388,28 +516,88 @@ function walkLabel(
   path: string,
   solidColors: ([number, number, number] | null)[],
   ctx: WalkCtx,
-): AssemblyPartNode {
+  st: WalkState,
+): AssemblyPartNode | null {
   const info: LabelInfo = doc.getLabelInfo(tag)
+  const loc = readDocLocation(doc, tag)
   const name = info.name || path
-  const color = info.hasColor ? [info.color[0], info.color[1], info.color[2]] as [number, number, number] : null
-  let location: number[] | undefined
-  try {
-    const loc = doc.getLocation(tag) as unknown
-    if (Array.isArray(loc) && loc.length === 12) location = loc.slice() as number[]
-    else if (Array.isArray(loc) && loc.length === 16) {
-      // column-major 4x4 -> row-major 3x4
-      location = [loc[0], loc[4], loc[8], loc[12], loc[1], loc[5], loc[9], loc[13], loc[2], loc[6], loc[10], loc[14]]
+  const ownColor = colorOf(info)
+  const accum = composeMat(st.parentAccum, loc)
+  const referred = doc.getReferredLabel(tag)
+
+  if (referred !== null) {
+    // Component reference: the component itself never owns geometry; walk the prototype.
+    if (info.shapeHandle) kernel.release(info.shapeHandle)
+    const rInfo = doc.getLabelInfo(referred)
+    const protoColor = colorOf(rInfo)
+    if (rInfo.isAssembly) {
+      if (rInfo.shapeHandle) kernel.release(rInfo.shapeHandle)
+      if (st.ancestors.has(rInfo.labelId)) {
+        throw new Error(
+          `E_XCAF_ASSEMBLY_CYCLE: XCAF assembly cycle detected at ${path} (labelId=${rInfo.labelId}); refusing to recurse infinitely`,
+        )
+      }
+      const nextAnc = new Set(st.ancestors)
+      nextAnc.add(rInfo.labelId)
+      const childTags = doc.getChildren(referred)
+      const children: AssemblyPartNode[] = []
+      for (let i = 0; i < childTags.length; i++) {
+        const c = walkLabel(kernel, doc, childTags[i], `${path}.o${i}`, solidColors, ctx, {
+          parentAccum: accum, ancestors: nextAnc,
+        })
+        if (c) children.push(c)
+      }
+      if (children.length === 0) return null
+      return {
+        labelPath: path,
+        name: info.name || rInfo.name || path,
+        isAssembly: true,
+        isComponent: false,
+        shapeHandle: null,
+        prototypeKey: null,
+        color: ownColor ?? protoColor,
+        children,
+        location: loc,
+      }
     }
-  } catch { /* location optional */ }
+    // Leaf component: prototype geometry is unlocated; place it by the accumulated instance matrix.
+    const protoHandle = rInfo.shapeHandle
+    if (!protoHandle) return null
+    const solids = safeSolidsOf(kernel, protoHandle)
+    if (solids.length === 0) {
+      releaseAll(kernel, solids)
+      kernel.release(protoHandle)
+      return null
+    }
+    releaseAll(kernel, solids)
+    const placed = placeShape(kernel, protoHandle, accum)
+    const fallback = solidColors[ctx.idx] ?? null
+    ctx.idx++
+    const finalColor = ownColor ?? protoColor ?? fallback
+    return {
+      labelPath: path,
+      name: info.name || rInfo.name || path,
+      isAssembly: false,
+      isComponent: true,
+      shapeHandle: placed,
+      prototypeKey: protoKeyOf(kernel, placed),
+      color: finalColor,
+      children: [],
+      location: loc,
+    }
+  }
 
   if (info.isAssembly) {
+    if (info.shapeHandle) kernel.release(info.shapeHandle)
     const childTags = doc.getChildren(tag)
     const children: AssemblyPartNode[] = []
     for (let i = 0; i < childTags.length; i++) {
-      children.push(walkLabel(kernel, doc, childTags[i], `${path}.o${i}`, solidColors, ctx))
+      const c = walkLabel(kernel, doc, childTags[i], `${path}.o${i}`, solidColors, ctx, {
+        parentAccum: accum, ancestors: st.ancestors,
+      })
+      if (c) children.push(c)
     }
-    // Assembly nodes have no shape of their own; release if one was returned
-    if (info.shapeHandle) kernel.release(info.shapeHandle)
+    if (children.length === 0) return null
     return {
       labelPath: path,
       name,
@@ -417,93 +605,69 @@ function walkLabel(
       isComponent: false,
       shapeHandle: null,
       prototypeKey: null,
-      color,
+      color: ownColor,
       children,
-      ...(location ? { location } : {}),
+      location: loc,
     }
   }
 
-  // Leaf component — shapeHandle has location baked in (OCCT GetShape semantics)
-  // Check if this is a compound with multiple solids — if so, split into
-  // separate child nodes so each solid becomes its own mesh/scene-tree node.
-  // This handles STEP files that have a single PRODUCT containing a compound
-  // of multiple MANIFOLD_SOLID_BREP entities (common in NX/SolidWorks exports).
-  if (info.shapeHandle) {
-    const solids = kernel.getSubShapes(info.shapeHandle, 'solid')
-    if (solids.length > 1) {
-      // Multi-solid compound → split into virtual assembly children
-      // Each child gets its own solid shapeHandle (already at correct location
-      // because getSubShapes extracts from the located compound).
-      const children: AssemblyPartNode[] = []
-      for (let si = 0; si < solids.length; si++) {
-        const childPath = `${path}.s${si}`
-        const childName = `${name} [${si + 1}]`
-        let childProtoKey: string | null
-        try {
-          childProtoKey = String(kernel.hashCode(solids[si], 2147483647))
-        } catch {
-          childProtoKey = null
-        }
-        // Use STEP-parsed color if label has no color (sub-shape level color)
-        const childColor = color ?? (solidColors[ctx.idx] ?? null)
-        ctx.idx++
-        children.push({
-          labelPath: childPath,
-          name: childName,
-          isAssembly: false,
-          isComponent: true,
-          shapeHandle: solids[si],
-          prototypeKey: childProtoKey,
-          color: childColor,
-          children: [],
-        })
-      }
-      // Release the compound shape itself — children hold individual solids
-      kernel.release(info.shapeHandle)
-      return {
-        labelPath: path,
-        name,
-        isAssembly: true, // mark as assembly so it becomes a group node
-        syntheticGroup: true, // ...but it is NOT an assembly in the file
+  // Plain (non-component) leaf/root label.
+  const h = info.shapeHandle
+  if (!h) return null
+  const solids = safeSolidsOf(kernel, h)
+  if (solids.length === 0) {
+    releaseAll(kernel, solids)
+    kernel.release(h)
+    return null
+  }
+
+  if (solids.length > 1) {
+    const children: AssemblyPartNode[] = []
+    for (let si = 0; si < solids.length; si++) {
+      const placed = placeShape(kernel, solids[si]!, accum)
+      const fallback = solidColors[ctx.idx] ?? null
+      ctx.idx++
+      children.push({
+        labelPath: `${path}.s${si}`,
+        name: `${name} [${si + 1}]`,
+        isAssembly: false,
         isComponent: false,
-        shapeHandle: null,
-        prototypeKey: null,
-        color,
-        children,
-        ...(location ? { location } : {}),
-      }
+        shapeHandle: placed,
+        prototypeKey: protoKeyOf(kernel, placed),
+        color: ownColor ?? fallback,
+        children: [],
+      })
     }
-    // Single solid (or non-solid) — release the extra sub-shape handles
-    for (const s of solids) kernel.release(s)
-  }
-
-  let prototypeKey: string | null = null
-  if (info.shapeHandle) {
-    // Get un-located shape for dedup (located with identity = remove location)
-    try {
-      const unlocated = kernel.located(info.shapeHandle, IDENTITY_MATRIX)
-      prototypeKey = String(kernel.hashCode(unlocated, 2147483647))
-      kernel.release(unlocated)
-    } catch {
-      // Fallback: use shapeHandle hash directly (less accurate dedup)
-      prototypeKey = String(kernel.hashCode(info.shapeHandle, 2147483647))
+    kernel.release(h)
+    return {
+      labelPath: path,
+      name,
+      isAssembly: true,
+      syntheticGroup: true,
+      isComponent: false,
+      shapeHandle: null,
+      prototypeKey: null,
+      color: ownColor,
+      children,
+      location: loc,
     }
   }
 
-  // For single-solid leaf parts, also try STEP-parsed color as fallback
-  const finalColor = color ?? (solidColors[ctx.idx] ?? null)
+  // Single solid (or non-solid compound holding one solid): keep the label shape.
+  releaseAll(kernel, solids)
+  const placed = placeShape(kernel, h, accum)
+  const fallback = solidColors[ctx.idx] ?? null
   ctx.idx++
-
   return {
     labelPath: path,
     name,
     isAssembly: false,
     isComponent: info.isComponent,
-    shapeHandle: info.shapeHandle,
-    prototypeKey,
-    color: finalColor,
+    shapeHandle: placed,
+    prototypeKey: protoKeyOf(kernel, placed),
+    color: ownColor ?? fallback,
     children: [],
-    ...(location ? { location } : {}),
+    location: loc,
   }
 }
 

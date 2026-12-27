@@ -5,7 +5,7 @@
  * （BRepAlgoAPI_Section，occt-only，L1 只有 sectionByPlane）构造截面 → 守卫①
  * 要求平台 import 自证身份。本文件是内部工具面（非 op 文件），文件级标注即满足
  * 守卫；调用方 op 若经本文件触达 occt-only 能力，须在 defineOp 声明 kernel
- * （extrudeBrep 的 section 仅 occt 路径可达，brepkit 下由调用方引擎声明拦截）。
+ * （extrudeBrep 的 section 仅 occt 路径可达，非 OCCT 引擎由调用方引擎声明拦截）。
  *
  * See docs/api-contract.md §8 (BREP-only `cad` geometry contract; mesh lives in
  * the separate `cad_mesh` namespace).
@@ -34,10 +34,11 @@ export { isDeferredTessShape, materializeTessellation } from './deferred-tess'
 // 平台桥接转发：本文件已 @platform occt 自证（importAssemblyFromStep 是 XCAF 装配
 // 导入的 occt-only 入口），中立模块（api/import-step.ts）经此消费，避免直接
 // import 平台模块触发 check-platform-imports 规则 1。
-export { importAssemblyFromStep, collectLeafParts } from '../occt-kernel/occtKernel'
+export { importAssemblyFromStep, importAssemblyFromStepWithKernel, collectLeafParts } from '../occt-kernel/occtKernel'
 import {
   getOcctKernel,
-  importAssemblyFromStep,
+  getOcctKernelForEngine,
+  importAssemblyFromStepWithKernel,
   collectLeafParts,
   type ShapeHandle,
   type AssemblyPartNode,
@@ -76,6 +77,27 @@ export function solidToShape(
   segments?: number,
   defaultDeflection?: TessellationDensity,
 ): Shape {
+  return solidToShapeWithMode(kernel, solid, segments, defaultDeflection)
+}
+
+/**
+ * Same as {@link solidToShape} but with an explicit display mesh mode captured at entry.
+ * Used by async import paths whose await boundary sits outside the entry execution context.
+ *
+ * @param kernel - Active OCCT BREP engine.
+ * @param solid - Solid shape handle to convert.
+ * @param segments - Optional explicit tessellation segment count.
+ * @param defaultDeflection - Optional per-call tessellation density overrides.
+ * @param modeOverride - Explicit display mesh mode; defaults to the active runtime mode.
+ * @returns A Shape carrying either array geometry or a handle-mode descriptor.
+ */
+export function solidToShapeWithMode(
+  kernel: BrepEngineApi,
+  solid: BrepHandle,
+  segments?: number,
+  defaultDeflection?: TessellationDensity,
+  modeOverride?: 'arrays' | 'handle',
+): Shape {
   // Deflection precedence: explicit segments > per-call defaultDeflection > global
   // tessellation (host-tunable via createRuntime, proposal 2026-10-07).
   // 缺字段由全局档补齐（旋钮契约：missing fields fall back to the built-in default）。
@@ -93,10 +115,11 @@ export function solidToShape(
   const angularDeflection = segments
     ? (2 * Math.PI) / Math.max(3, segments)
     : density.angularDeflection
+  const mode = modeOverride ?? getDisplayMeshMode()
   // 句柄显示模式（kernel-handle display）：op 产出不三角化、不碰任何 JS typed array，
   // 只挂 BREP_HANDLE_TESS 描述符；由 runtime 在锁内收尾（或 ensureDisplayMesh 按需）
   // 经宿主 kernelHandles 端口物化为 shape.mesh。tessellationTiming 只服务 'arrays' 模式。
-  if (getDisplayMeshMode() === 'handle') {
+  if (mode === 'handle') {
     return createHandleShapeShell({
       solid,
       linearDeflection: density.linearDeflection,
@@ -1121,14 +1144,21 @@ export interface LoadBrepAssemblyPart {
  * @param kernel - the initialized OCCT kernel (L1 contract face).
  * @param buffer - the raw STEP file bytes (text-encoded ArrayBuffer; stpz
  *   unzipping is the caller's job — faijs never unzips implicitly).
+ * @param opts - optional display mesh mode override captured by the caller.
  * @returns 全部零件 + 装配层级（多叶时）+ 叶数（>1 时）。
  */
 export async function loadBrepAssembly(
   kernel: BrepEngineApi,
   buffer: ArrayBuffer,
+  opts?: { mode?: 'arrays' | 'handle' },
 ): Promise<{ parts: LoadBrepAssemblyPart[]; assembly?: ImportAssemblyNode; multiSolidCount?: number }> {
-  const nodes = await (importAssemblyFromStep(buffer))
+  const rawKernel = getOcctKernelForEngine(kernel)
+  if (!rawKernel) {
+    throw new FaijsError('E_OP_FAILED', '[loadBrepAssembly] active OCCT BrepEngineApi is not bound to its raw occt-wasm kernel instance', { hint: '用 createOcctPrimitives / registerOcctBrepEngine 创建 OCCT 引擎。' })
+  }
+  const nodes = await importAssemblyFromStepWithKernel(rawKernel, buffer)
   const leaves = collectLeafParts(nodes)
+  const mode = opts?.mode ?? getDisplayMeshMode()
 
   // DFS 声明序：leaf 序 = parts 序 = ImportModel.parts.index。
   // 实体校验（与 load op「要求导入物含实体」契约一致）：leaf 必须持有实体
@@ -1145,7 +1175,7 @@ export async function loadBrepAssembly(
       index: idx,
       name: leaf.name || `imported:${idx}`,
       color: leaf.color,
-      shape: solidToShape(kernel, h),
+      shape: solidToShapeWithMode(kernel, h, undefined, undefined, mode),
       solid: h,
     })
   }
@@ -1164,30 +1194,32 @@ export async function loadBrepAssembly(
 }
 
 /**
- * BREP-native 多零件 STEP 导入 —— **无 XCAF 的引擎**的装配读取通道。
+ * BREP-native STEP 导入 —— **无 XCAF 的引擎**（现行只有 `smlib`）的导入通道。
  *
  * 与 `loadBrepAssembly`（XCAF 装配树，occt-only）对照：本函数只用 L1 契约面
- * （`kernel.importStep` / `kernel.fromBREP` / `kernel.getSubShapes`），因此对任何
- * 实现了这两个方法的引擎成立（brepkit 即此路径）。代价是拿不到 XCAF 的零件名 /
- * 颜色 / 装配层级——零件身份退回 `imported:<index>`，`assembly` 不产出。这是
- * **引擎能力事实**，不是静默降级（调用方按引擎 id 静态分派，见下）。
+ * （`kernel.importStep` / `kernel.fromBREP` / `kernel.getSubShapes`）。smlib 的
+ * `importStep` 走 `SmApiImportStepEx` 单实体通道，拿不到 XCAF 的零件名 / 颜色 /
+ * 装配层级——零件身份退回 `imported:<index>`，`assembly` 不产出。这是**引擎能力
+ * 事实**，不是静默降级（调用方按引擎 id 静态分派，见下）。
  *
  * 分派规则（静态，无运行时回退）：XCAF（`STEPCAFControl_Reader`）是 occt 内核的
- * 装配读取器，brepkit 没有；调用方按当前引擎 id 选择本函数还是 XCAF 版本
+ * 装配读取器，smlib 没有；调用方按当前引擎 id 选择本函数还是 XCAF 版本
  * （`cad.load` 见 `packages/core/src/extra/ops/load.ts`），不靠 try-catch 探测。
  *
  * 句柄归属：返回的每个 `part.solid` 即内核枚举出的实体本身（生命周期交给调用方，
  * `fromBrep` 绑定后归 brepChain）。顶层包装句柄在本函数内释放——但**若顶层句柄
- * 就是枚举出的那个实体**（brepkit 的 `getSubShapes(solid,'solid')` 对单实体返回
- * 自身，见 brepkitKernel 的 `catch { list = [s] }`）则不释放，否则返回件被释放。
+ * 就是枚举出的那个实体**（smlib 的 `getSubShapes(solid,'solid')` 对单实体返回自身）
+ * 则不释放，否则返回件被释放。
  *
  * @param kernel - the initialized BREP kernel (L1 contract face).
  * @param buffer - the raw STEP (or CASCADE BREP text) file bytes.
+ * @param opts - optional explicit display mesh mode captured at entry.
  * @returns 全部实体零件（内核枚举序，index 连续）+ 实体数（>1 时）。
  */
 export function loadBrepAssemblyNative(
   kernel: BrepEngineApi,
   buffer: ArrayBuffer,
+  opts?: { mode?: 'arrays' | 'handle' },
 ): { parts: LoadBrepAssemblyPart[]; multiSolidCount?: number } {
   // 与 loadBrep 同一格式判别：CASCADE Topology 文本走 fromBREP，其余（STEP/STP）走 importStep。
   const decoder = new TextDecoder('utf-8')
@@ -1203,11 +1235,12 @@ export function loadBrepAssemblyNative(
   }
   if (!solids.some((s) => s === top)) kernel.release(top)
 
+  const mode = opts?.mode ?? getDisplayMeshMode()
   const parts: LoadBrepAssemblyPart[] = solids.map((solid, index) => ({
     index,
     name: `imported:${index}`,
     color: null,
-    shape: solidToShape(kernel, solid),
+    shape: solidToShapeWithMode(kernel, solid, undefined, undefined, mode),
     solid,
   }))
   return { parts, ...(parts.length > 1 ? { multiSolidCount: parts.length } : {}) }
