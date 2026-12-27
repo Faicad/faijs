@@ -6,7 +6,7 @@
  * `999` 注释头、HEADER 变量段时会游标错位，实体整段漏读 → "no wires"。
  */
 import { describe, expect, it } from 'vitest'
-import { parseDxfEntities, dxfEntitiesToWires, importDxf, importDxfProfiles } from '../src/brep/dxf/dxf-import'
+import { parseDxfEntities, dxfEntitiesToWires, importDxf, importDxfLayers, importDxfProfiles } from '../src/brep/dxf/dxf-import'
 import { dxfToSolid } from '../src/brep/dxf/dxf-to-solid'
 import type { BrepEngineApi, BrepHandle } from '../src/brep/engine/primitives'
 
@@ -445,5 +445,135 @@ describe('dxfToSolid（轮廓 → 面 → 拉伸 → 合并，真内核）', () 
 
   it('depth 非正数 → 抛错（不发一条必然失败的语句）', () => {
     expect(() => dxfToSolid({} as unknown as BrepEngineApi, L_SHAPE_DXF, { depth: 0 })).toThrow(/depth/)
+  })
+})
+
+describe('DXF 通用图层与实体补齐（大小写不敏感 / polyline 图层 / ELLIPSE / SPLINE / importDxfLayers）', () => {
+  const entity = (type: string, layer: string, pairs: string[]): string[] => [
+    '0', type, '8', layer, ...pairs,
+  ];
+  const dxf = (...entries: string[][]): string => [
+    '0', 'SECTION', '2', 'ENTITIES',
+    ...entries.flat(),
+    '0', 'ENDSEC', '0', 'EOF',
+  ].join('\n');
+
+  const square = (layer: string, x = 0, size = 4): string[] =>
+    entity('LWPOLYLINE', layer, [
+      '90', '4', '70', '1',
+      '10', String(x), '20', '0',
+      '10', String(x + size), '20', '0',
+      '10', String(x + size), '20', String(size),
+      '10', String(x), '20', String(size),
+    ]);
+
+  async function realKernel(): Promise<BrepEngineApi> {
+    const { initOcctWasm, getKernel } = await import('../src/occt-kernel/occtKernel')
+    await initOcctWasm()
+    return getKernel() as unknown as BrepEngineApi
+  }
+
+  it('GOTCHA: layer 过滤大小写不敏感且 polyline 按层过滤（旧版 polyline 完全不过滤）', async () => {
+    const k = await realKernel()
+    const text = dxf(square('OUTLINE', 0, 4), square('HOLES', 10, 2));
+    const res = importDxf(k, text, 'outline')
+    expect(res.ok).toBe(true)
+    if (!res.ok) return
+    expect(res.value).toHaveLength(1)
+    const face = k.makeFace(res.value[0]!)
+    expect(k.getSurfaceArea(face)).toBeCloseTo(16, 4)
+    k.release(face)
+    for (const w of res.value) k.release(w)
+  })
+
+  it('显式 70=0 的开放 polyline 不组闭合 wire；70=1 闭合', async () => {
+    const k = await realKernel()
+    const open = dxf(entity('LWPOLYLINE', '0', [
+      '90', '3', '70', '0',
+      '10', '0', '20', '0',
+      '10', '4', '20', '0',
+      '10', '4', '20', '4',
+    ]));
+    expect(importDxf(k, open).ok).toBe(false)
+    const closed = dxf(entity('LWPOLYLINE', '0', [
+      '90', '3', '70', '1',
+      '10', '0', '20', '0',
+      '10', '4', '20', '0',
+      '10', '4', '20', '4',
+    ]));
+    const res = importDxf(k, closed)
+    expect(res.ok).toBe(true)
+    if (res.ok) for (const w of res.value) k.release(w)
+  })
+
+  it('ELLIPSE 闭椭圆 → 精确解析 wire（面积 ≈ π·a·b）', async () => {
+    const k = await realKernel()
+    const text = dxf(entity('ELLIPSE', '0', [
+      '10', '0', '20', '0', '30', '0',
+      '11', '4', '21', '0', '31', '0',
+      '40', '0.5', '41', '0', '42', String(2 * Math.PI),
+    ]))
+    const res = importDxf(k, text)
+    expect(res.ok).toBe(true)
+    if (!res.ok) return
+    expect(res.value).toHaveLength(1)
+    const face = k.makeFace(res.value[0]!)
+    // major = 4, minor = 4 * 0.5 = 2 → π·a·b = 8π
+    expect(k.getSurfaceArea(face)).toBeCloseTo(8 * Math.PI, 2)
+    k.release(face)
+    for (const w of res.value) k.release(w)
+  })
+
+  it('SPLINE fit points → 采样组闭合 wire', async () => {
+    const k = await realKernel()
+    const text = dxf(entity('SPLINE', '0', [
+      '70', '1', '71', '3',
+      '11', '0', '21', '0',
+      '11', '6', '21', '0',
+      '11', '6', '21', '4',
+      '11', '0', '21', '4',
+      '11', '0', '21', '0',
+    ]))
+    const res = importDxf(k, text)
+    expect(res.ok).toBe(true)
+    if (res.ok) for (const w of res.value) k.release(w)
+  })
+
+  it('importDxfLayers: include/exclude 互斥、大小写不敏感、无层报错、逐层分组', async () => {
+    const k = await realKernel()
+    const text = dxf(square('Outer', 0, 4), square('Inner', 10, 2))
+    const both = importDxfLayers(k, text, { include: ['outer'], exclude: ['inner'] })
+    expect(both.ok).toBe(false)
+    if (!both.ok) expect(both.error.code).toBe('VALIDATION_FAILED')
+
+    const missing = importDxfLayers(k, text, { include: ['nope'] })
+    expect(missing.ok).toBe(false)
+    if (!missing.ok) expect(missing.error.code).toBe('DXF_IMPORT_FAILED')
+
+    const strict = importDxfLayers(k, text, { include: ['OUTER'], caseInsensitive: false })
+    expect(strict.ok).toBe(false)
+
+    const included = importDxfLayers(k, text, { include: ['outer'] })
+    expect(included.ok).toBe(true)
+    if (included.ok) {
+      expect(included.value.map((g) => g.layer)).toEqual(['Outer'])
+      expect(included.value[0]!.wires).toHaveLength(1)
+      for (const g of included.value) for (const w of g.wires) k.release(w)
+    }
+
+    const excluded = importDxfLayers(k, text, { exclude: ['INNER'] })
+    expect(excluded.ok).toBe(true)
+    if (excluded.ok) {
+      expect(excluded.value.map((g) => g.layer)).toEqual(['Outer'])
+      for (const g of excluded.value) for (const w of g.wires) k.release(w)
+    }
+  })
+
+  it('parseDxfEntities: polylineEntities carries layer and closed flag', () => {
+    const parsed = parseDxfEntities(dxf(square('WALL', 1, 3)))
+    expect(parsed.polylineEntities).toHaveLength(1)
+    expect(parsed.polylineEntities![0]!.layer).toBe('WALL')
+    expect(parsed.polylineEntities![0]!.closed).toBe(true)
+    expect(parsed.polylines).toHaveLength(1)
   })
 })

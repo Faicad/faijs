@@ -26,8 +26,12 @@ import { classifyNested, computeSignedArea } from '../../geometry2d/nesting';
 interface DxfEntity {
   readonly type: string;
   readonly layer: string;
-  /** 组码 → 值（同一组码多次出现时保留**最后一个**；polyline 顶点例外，见 DxfPolyline） */
+  /** 组码 → 值（同一组码多次出现时保留**最后一个**；polyline/spline 点例外） */
   readonly data: Map<number, string>;
+  /** SPLINE fit points (group code 11/21 pairs, order preserved). */
+  readonly splineFitPoints?: BrepVec3[];
+  /** SPLINE control points (group code 10/20 pairs, order preserved). */
+  readonly splineControlPoints?: BrepVec3[];
 }
 
 /** LWPOLYLINE / POLYLINE 的顶点序列（组码 10/20 成对重复出现）。 */
@@ -38,11 +42,35 @@ interface DxfPolylineVertex {
   readonly bulge: number;
 }
 
+/** A polyline with its DXF layer and closed flag (group code 70 bit 0). */
+export interface DxfPolylineEntity {
+  readonly layer: string;
+  readonly vertices: DxfPolylineVertex[];
+  /** True when DXF group code 70 has bit 0 set, or first/last vertices coincide. */
+  readonly closed: boolean;
+}
+
 interface DxfParsed {
   readonly lines: DxfEntity[];
   readonly circles: DxfEntity[];
   readonly arcs: DxfEntity[];
   readonly polylines: DxfPolylineVertex[][];
+  /** Layer-aware polylines; optional so hand-built `DxfParsed` literals stay valid. */
+  readonly polylineEntities?: DxfPolylineEntity[];
+  /** ELLIPSE entities; optional for backwards compatibility. */
+  readonly ellipses?: DxfEntity[];
+  /** SPLINE entities; optional for backwards compatibility. */
+  readonly splines?: DxfEntity[];
+}
+
+/** Layer selection options for {@link importDxfLayers}. */
+export interface DxfImportLayersOptions {
+  /** Layers to keep (case-insensitive by default). Mutually exclusive with `exclude`. */
+  readonly include?: readonly string[];
+  /** Layers to skip (case-insensitive by default). Mutually exclusive with `include`. */
+  readonly exclude?: readonly string[];
+  /** Case-insensitive layer matching (default true, matching CadQuery importDXF). */
+  readonly caseInsensitive?: boolean;
 }
 
 // ─── 解析器 ───
@@ -72,6 +100,7 @@ export function parseDxfEntities(text: string): DxfParsed {
   const collected: Array<{
     entity: DxfEntity;
     vertices?: DxfPolylineVertex[];
+    closed?: boolean;
     section: 'BLOCKS' | 'ENTITIES' | undefined;
     /** 实体落在哪个块定义内（BLOCK…ENDBLK 之间）；块定义自身（type BLOCK/ENDBLK）除外 */
     blockName?: string;
@@ -84,6 +113,11 @@ export function parseDxfEntities(text: string): DxfParsed {
   // polyline 顶点的 10/20/42 组码成组重复，Map 会覆盖——单独收集。
   let polylineVertices: DxfPolylineVertex[] | undefined;
   let pendingVertex: { x?: number; y?: number; bulge: number } | undefined;
+  // SPLINE 控制点 (10/20) 与拟合点 (11/21) 同样成组重复。
+  let splineControlPoints: BrepVec3[] | undefined;
+  let splineFitPoints: BrepVec3[] | undefined;
+  let pendingCtrlX: number | undefined;
+  let pendingFitX: number | undefined;
 
   const flushVertex = (): void => {
     if (pendingVertex && pendingVertex.x !== undefined && pendingVertex.y !== undefined) {
@@ -104,10 +138,21 @@ export function parseDxfEntities(text: string): DxfParsed {
   const flushEntity = (): void => {
     flushVertex();
     if (current) {
-      collected.push({ entity: current, vertices: polylineVertices, section, blockName: currentBlockName });
+      // Group code 70 missing → legacy DXF exports that imply closure by omitting
+      // the flag; treat as closed. Explicit 70 with bit 0 clear → open polyline.
+      const flag = current.data.get(70);
+      const closed = flag === undefined || (parseInt(flag, 10) & 1) === 1;
+      const entity: DxfEntity = current.type === 'SPLINE'
+        ? { ...current, splineControlPoints, splineFitPoints }
+        : current;
+      collected.push({ entity, vertices: polylineVertices, closed, section, blockName: currentBlockName });
     }
     current = undefined;
     polylineVertices = undefined;
+    splineControlPoints = undefined;
+    splineFitPoints = undefined;
+    pendingCtrlX = undefined;
+    pendingFitX = undefined;
   };
 
   for (let i = 0; i < lines.length - 1; i += 2) {
@@ -143,6 +188,10 @@ export function parseDxfEntities(text: string): DxfParsed {
       flushEntity();
       current = { type: value, layer: '0', data: new Map() };
       if (value === 'LWPOLYLINE' || value === 'POLYLINE') polylineVertices = [];
+      if (value === 'SPLINE') {
+        splineControlPoints = [];
+        splineFitPoints = [];
+      }
       // 进入/退出块定义：BLOCK 头本身记入 collected 前已跳过；用它的 data（下次
       // flush 时已填好）取块名——这里先把 currentBlockName 清掉，由 BLOCK 实体
       // 完成时（下一轮 flush）再设。简化：块定义内的实体打上「待定」标记，
@@ -171,13 +220,28 @@ export function parseDxfEntities(text: string): DxfParsed {
       continue;
     }
 
+    if (current.type === 'SPLINE' && (code === 10 || code === 20 || code === 11 || code === 21)) {
+      const x = Number(value);
+      if (code === 10) pendingCtrlX = x;
+      else if (code === 20 && pendingCtrlX !== undefined) {
+        splineControlPoints!.push(vec3(pendingCtrlX, x));
+        pendingCtrlX = undefined;
+      } else if (code === 11) pendingFitX = x;
+      else if (code === 21 && pendingFitX !== undefined) {
+        splineFitPoints!.push(vec3(pendingFitX, x));
+        pendingFitX = undefined;
+      }
+      continue;
+    }
+
     current.data.set(code, value);
   }
 
   // ── 块定义收集与 INSERT 展开 ──
-  interface BlockDef { base: { x: number; y: number }; members: Array<{ entity: DxfEntity; vertices?: DxfPolylineVertex[] }> }
+  interface DxfEntry { entity: DxfEntity; vertices?: DxfPolylineVertex[]; closed?: boolean }
+  interface BlockDef { base: { x: number; y: number }; members: DxfEntry[] }
   const blockDefs = new Map<string, BlockDef>();
-  const placedEntities: Array<{ entity: DxfEntity; vertices?: DxfPolylineVertex[] }> = [];
+  const placedEntities: DxfEntry[] = [];
   let hasInsert = false;
 
   // 先按顺序走一遍：BLOCK 实体（data 已含 2=块名、10/20=基点）开启一个块定义，
@@ -198,7 +262,7 @@ export function parseDxfEntities(text: string): DxfParsed {
         if (t === 'ENDBLK') { currentDef = undefined; continue; }
         if (currentDef && entry.blockName === undefined) {
           // BLOCK 与 ENDBLK 之间的成员——归属当前块定义
-          currentDef.members.push({ entity: entry.entity, vertices: entry.vertices });
+          currentDef.members.push({ entity: entry.entity, vertices: entry.vertices, closed: entry.closed });
           continue;
         }
         // 不在 BLOCK…ENDBLK 定义内的裸实体（部分导出器不写块头）——按图纸几何输出
@@ -216,7 +280,7 @@ export function parseDxfEntities(text: string): DxfParsed {
    * 支持行列阵列（70/71 行列数 × 44/45 间距）。旋转/缩放对 bulge 无损
    * （相似变换保持圆弧凸度）。
    */
-  const expandInsert = (insert: DxfEntity): Array<{ entity: DxfEntity; vertices?: DxfPolylineVertex[] }> => {
+  const expandInsert = (insert: DxfEntity): DxfEntry[] => {
     const name = insert.data.get(2);
     const def = name ? blockDefs.get(name) : undefined;
     if (!def) return [];
@@ -235,7 +299,7 @@ export function parseDxfEntities(text: string): DxfParsed {
       const dy = (y - oy) * sy;
       return { x: insertPt.x + dx * cos - dy * sin, y: insertPt.y + dx * sin + dy * cos };
     };
-    const out: Array<{ entity: DxfEntity; vertices?: DxfPolylineVertex[] }> = [];
+    const out: DxfEntry[] = [];
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         const off = { x: c * colSpacing, y: r * rowSpacing };
@@ -261,13 +325,35 @@ export function parseDxfEntities(text: string): DxfParsed {
               data.set(50, String(getNum(e.data, 50) + rotDeg));
               data.set(51, String(getNum(e.data, 51) + rotDeg));
             }
+          } else if (e.type === 'ELLIPSE') {
+            const c0 = T(getNum(e.data, 10), getNum(e.data, 20));
+            const major = T(getNum(e.data, 11), getNum(e.data, 21));
+            for (const [code, value] of e.data) data.set(code, value);
+            data.set(10, String(c0.x)); data.set(20, String(c0.y)); data.set(30, '0');
+            data.set(11, String(major.x)); data.set(21, String(major.y)); data.set(31, '0');
+          } else if (e.type === 'SPLINE') {
+            for (const [code, value] of e.data) data.set(code, value);
+            const txPoints = (pts?: BrepVec3[]): BrepVec3[] | undefined =>
+              pts === undefined ? undefined : pts.map((p) => {
+                const q = T(p.x, p.y);
+                return vec3(q.x, q.y);
+              });
+            out.push({
+              entity: {
+                type: 'SPLINE', layer: e.layer, data,
+                splineFitPoints: txPoints(e.splineFitPoints),
+                splineControlPoints: txPoints(e.splineControlPoints),
+              },
+            });
+            continue;
           } else if (e.type === 'LWPOLYLINE' || e.type === 'POLYLINE') {
             const vertices = (member.vertices ?? []).map((v) => {
               const p = T(v.x, v.y);
               return { x: p.x, y: p.y, bulge: v.bulge };
             });
             data.set(90, String(vertices.length));
-            out.push({ entity: { type: e.type, layer: e.layer, data }, vertices });
+            if (member.closed !== undefined) data.set(70, member.closed ? '1' : '0');
+            out.push({ entity: { type: e.type, layer: e.layer, data }, vertices, closed: member.closed });
             continue;
           } else {
             continue; // 其它类型暂不支持展开
@@ -283,15 +369,27 @@ export function parseDxfEntities(text: string): DxfParsed {
   const linesOut: DxfEntity[] = [];
   const circles: DxfEntity[] = [];
   const arcs: DxfEntity[] = [];
+  const ellipsesOut: DxfEntity[] = [];
+  const splinesOut: DxfEntity[] = [];
   const polylines: DxfPolylineVertex[][] = [];
+  const polylineEntities: DxfPolylineEntity[] = [];
 
-  const pushEntry = (entry: { entity: DxfEntity; vertices?: DxfPolylineVertex[] }): void => {
+  const pushEntry = (entry: DxfEntry): void => {
     const e = entry.entity;
     if (e.type === 'LINE') linesOut.push(e);
     else if (e.type === 'CIRCLE') circles.push(e);
     else if (e.type === 'ARC') arcs.push(e);
+    else if (e.type === 'ELLIPSE') ellipsesOut.push(e);
+    else if (e.type === 'SPLINE') splinesOut.push(e);
     else if ((e.type === 'LWPOLYLINE' || e.type === 'POLYLINE') && entry.vertices && entry.vertices.length > 0) {
-      polylines.push(entry.vertices);
+      const vertices = entry.vertices;
+      const first = vertices[0];
+      const last = vertices[vertices.length - 1];
+      const coincident = first !== undefined && last !== undefined
+        && Math.hypot(first.x - last.x, first.y - last.y) <= 1e-9;
+      const closed = entry.closed === true || coincident || e.data.get(70) === undefined;
+      polylines.push(vertices);
+      polylineEntities.push({ layer: e.layer, vertices, closed });
     }
   };
 
@@ -311,10 +409,134 @@ export function parseDxfEntities(text: string): DxfParsed {
     }
   }
 
-  return { lines: linesOut, circles, arcs, polylines };
+  return { lines: linesOut, circles, arcs, polylines, polylineEntities, ellipses: ellipsesOut, splines: splinesOut };
 }
 
 // ─── 实体 → edge ───
+
+/** Sample points of an ELLIPSE or SPLINE entity, plus its closed flag. */
+interface DxfCurveSamples {
+  readonly closed: boolean;
+  readonly points: BrepVec3[];
+  /** Exact analytic ellipse when available (closed full ellipse). */
+  readonly ellipse?: { center: BrepVec3; major: number; minor: number; phi: number };
+}
+
+/**
+ * ELLIPSE group codes: 10/20 center, 11/21 major-axis endpoint, 40 minor/major
+ * ratio, 41/42 start/end parameter (radians). A full ellipse uses an exact
+ * analytic edge; a partial ellipse is sampled into line segments.
+ */
+function ellipseSamples(data: Map<number, string>): DxfCurveSamples {
+  const cx = getNum(data, 10);
+  const cy = getNum(data, 20);
+  const mx = getNum(data, 11);
+  const my = getNum(data, 21);
+  const ratio = getNum(data, 40, 1);
+  const start = getNum(data, 41, 0);
+  const end = getNum(data, 42, 2 * Math.PI);
+  const majLen = Math.hypot(mx, my);
+  const phi = Math.atan2(my, mx);
+  const minLen = majLen * ratio;
+  if (Math.abs(end - start) >= 2 * Math.PI - 1e-9) {
+    return {
+      closed: true,
+      points: [],
+      ellipse: {
+        center: vec3(cx, cy),
+        major: Math.max(majLen, minLen),
+        minor: Math.min(majLen, minLen),
+        phi: majLen < minLen ? phi + Math.PI / 2 : phi,
+      },
+    };
+  }
+  const ccw = end > start;
+  const span = Math.abs(end - start);
+  const nSeg = Math.max(2, Math.ceil((span / Math.PI) * 16));
+  const ux = Math.cos(phi);
+  const uy = Math.sin(phi);
+  const points: BrepVec3[] = [];
+  for (let i = 0; i <= nSeg; i++) {
+    const t = start + (ccw ? 1 : -1) * (span * i) / nSeg;
+    const ct = majLen * Math.cos(t);
+    const st = minLen * Math.sin(t);
+    points.push(vec3(cx + ct * ux - st * uy, cy + ct * uy + st * ux));
+  }
+  return { closed: false, points };
+}
+
+/**
+ * SPLINE group codes: 11/21 fit points take precedence; otherwise evaluate the
+ * non-rational B-spline from 10/20 control points, 40 knots, 71 degree via de Boor.
+ */
+function splineSamples(e: DxfEntity): DxfCurveSamples {
+  const data = e.data;
+  const closed = (getNum(data, 70, 0) & 1) === 1;
+  const fit = e.splineFitPoints ?? repeatedPairPoints(data, 11, 21);
+  if (fit.length >= 2) return { closed, points: fit };
+  const ctrl = e.splineControlPoints ?? repeatedPairPoints(data, 10, 20);
+  if (ctrl.length < 2) return { closed, points: [] };
+  const knots: number[] = [];
+  // Knot values are stored as group code 40 in order; Map preserves insertion order.
+  for (const [code, value] of data) {
+    if (code === 40) knots.push(Number(value));
+  }
+  const degree = Math.max(1, Math.min(getNum(data, 71, 3), ctrl.length - 1));
+  const kv = knots.length === ctrl.length + degree + 1 ? knots : clampedKnots(ctrl.length, degree);
+  const u0 = kv[degree] ?? 0;
+  const u1 = kv[ctrl.length] ?? 1;
+  const nSeg = Math.max(8, (ctrl.length - degree) * 8);
+  const points: BrepVec3[] = [];
+  for (let i = 0; i <= nSeg; i++) {
+    const u = i === nSeg ? u1 - 1e-9 : u0 + ((u1 - u0) * i) / nSeg;
+    points.push(deBoor2d(ctrl, kv, degree, u));
+  }
+  return { closed, points };
+}
+
+function repeatedPairPoints(data: Map<number, string>, cx: number, cy: number): BrepVec3[] {
+  const out: BrepVec3[] = [];
+  let x: number | undefined;
+  for (const [code, raw] of data) {
+    if (code === cx) x = Number(raw);
+    else if (code === cy && x !== undefined) {
+      out.push(vec3(x, Number(raw)));
+      x = undefined;
+    }
+  }
+  return out;
+}
+
+function clampedKnots(n: number, p: number): number[] {
+  const kv: number[] = [];
+  for (let i = 0; i <= p; i++) kv.push(0);
+  for (let i = 1; i < n - p; i++) kv.push(i);
+  for (let i = 0; i <= p; i++) kv.push(n - p);
+  return kv;
+}
+
+function deBoor2d(ctrl: BrepVec3[], kv: number[], p: number, x: number): BrepVec3 {
+  let k = p;
+  for (let i = p; i < kv.length - p - 1; i++) {
+    if (x >= kv[i]! && x < kv[i + 1]!) {
+      k = i;
+      break;
+    }
+  }
+  const d: BrepVec3[] = [];
+  for (let j = 0; j <= p; j++) d.push(ctrl[k - p + j]!);
+  for (let r = 1; r <= p; r++) {
+    for (let j = p; j >= r; j--) {
+      const i = k - p + j;
+      const denom = kv[i + p - r + 1]! - kv[i]!;
+      const alpha = denom === 0 ? 0 : (x - kv[i + 1 - r]!) / denom;
+      const a = d[j]!;
+      const b = d[j - 1]!;
+      d[j] = vec3(alpha * a.x + (1 - alpha) * b.x, alpha * a.y + (1 - alpha) * b.y);
+    }
+  }
+  return d[p]!;
+}
 
 function getNum(data: Map<number, string>, code: number, fallback = 0): number {
   const v = data.get(code);
@@ -362,10 +584,47 @@ export function dxfEntitiesToWires(kernel: BrepEngineApi, parsed: DxfParsed): Re
     }
   }
 
+  // Full ELLIPSE: exact analytic edge, rotated onto the DXF major-axis direction.
+  for (const e of parsed.ellipses ?? []) {
+    const s = ellipseSamples(e.data);
+    if (!s.ellipse) continue;
+    try {
+      const { center, major, minor, phi } = s.ellipse;
+      let edge = kernel.makeEllipseEdge(center, vec3(0, 0, 1), major, minor);
+      if (Math.abs(phi) > 1e-12) {
+        edge = kernel.rotate(edge, { point: center, direction: vec3(0, 0, 1) }, phi);
+      }
+      circleWires.push(kernel.makeWire([edge]));
+    } catch {
+      // skip bad ellipse
+    }
+  }
+
   // LINE/ARC → 端点描述段（内核 edge 延迟到环确定后按链向创建——反向只是
   // 数据层面的方向翻转，不浪费内核调用，也避免 arc 反向时角度对调取到补弧）。
   interface DxfSeg { ax: number; ay: number; bx: number; by: number; entity: DxfEntity }
   const segs: DxfSeg[] = [];
+  const addSampledSegs = (samples: DxfCurveSamples, closed: boolean, layer: string): void => {
+    const pts = samples.points;
+    if (pts.length < 2) return;
+    const count = closed ? pts.length : pts.length - 1;
+    for (let i = 0; i < count; i++) {
+      const a = pts[i]!;
+      const b = pts[(i + 1) % pts.length]!;
+      segs.push({
+        ax: a.x, ay: a.y, bx: b.x, by: b.y,
+        entity: { type: 'LINE', layer, data: new Map() },
+      });
+    }
+  };
+  for (const e of parsed.ellipses ?? []) {
+    const s = ellipseSamples(e.data);
+    if (!s.ellipse) addSampledSegs(s, false, e.layer);
+  }
+  for (const e of parsed.splines ?? []) {
+    const s = splineSamples(e);
+    addSampledSegs(s, s.closed, e.layer);
+  }
   for (const e of parsed.lines) {
     segs.push({
       ax: getNum(e.data, 10), ay: getNum(e.data, 20),
@@ -464,7 +723,10 @@ export function dxfEntitiesToWires(kernel: BrepEngineApi, parsed: DxfParsed): Re
     chainEdges.length = 0;
   }
 
-  for (const vertices of parsed.polylines) {
+  const polylines: DxfPolylineEntity[] = parsed.polylineEntities
+    ?? parsed.polylines.map((vertices) => ({ vertices, closed: true, layer: '0' }));
+  for (const pl of polylines) {
+    const vertices = pl.vertices;
     // polyline → Curve2dObj 序列（bulge≠0 的段是真实三点圆弧，不退化成弦线），
     // 经 geometry2d 桥 assembleWire 在 XY 平面落成 wire——与 sketch/profile 同一管线。
     const curves: Curve2dObj[] = [];
@@ -508,7 +770,7 @@ export function dxfEntitiesToWires(kernel: BrepEngineApi, parsed: DxfParsed): Re
     // "本来就闭合"的轮廓补出一条零长边（assembleWire 会因此失败）。
     const first = vertices[0];
     const last = vertices[vertices.length - 1];
-    if (first && last && curves.length > 0) {
+    if (pl.closed && first && last && curves.length > 0) {
       const gap = Math.hypot(first.x - last.x, first.y - last.y);
       const diag = Math.max(1e-9, Math.hypot(first.x, first.y, last.x, last.y)) * 1e-9;
       if (gap > diag) {
@@ -516,7 +778,7 @@ export function dxfEntitiesToWires(kernel: BrepEngineApi, parsed: DxfParsed): Re
         if (curve !== undefined) curves.push(curve);
       }
     }
-    if (curves.length > 0) {
+    if (pl.closed && curves.length > 0) {
       try {
         polylineWires.push(assembleWire(kernel, 'XY', new Blueprint(curves)));
       } catch {
@@ -550,15 +812,91 @@ export function importDxf(
 ): Result<BrepHandle[], BrepError> {
   const parsed = parseDxfEntities(text);
   if (layer !== undefined) {
-    const filtered: DxfParsed = {
-      lines: parsed.lines.filter((e) => e.layer === layer),
-      circles: parsed.circles.filter((e) => e.layer === layer),
-      arcs: parsed.arcs.filter((e) => e.layer === layer),
-      polylines: parsed.polylines,
-    };
-    return dxfEntitiesToWires(kernel, filtered);
+    const match = (actual: string): boolean => actual.toLowerCase() === layer.toLowerCase();
+    return dxfEntitiesToWires(kernel, filterParsed(parsed, match));
   }
   return dxfEntitiesToWires(kernel, parsed);
+}
+
+/** Filter every entity family by its DXF layer (group code 8). */
+function filterParsed(parsed: DxfParsed, pred: (layer: string) => boolean): DxfParsed {
+  const polylineEntities = (parsed.polylineEntities
+    ?? parsed.polylines.map((vertices) => ({ vertices, closed: true, layer: '0' })))
+    .filter((pl) => pred(pl.layer));
+  return {
+    lines: parsed.lines.filter((e) => pred(e.layer)),
+    circles: parsed.circles.filter((e) => pred(e.layer)),
+    arcs: parsed.arcs.filter((e) => pred(e.layer)),
+    polylines: polylineEntities.map((pl) => pl.vertices),
+    polylineEntities,
+    ellipses: (parsed.ellipses ?? []).filter((e) => pred(e.layer)),
+    splines: (parsed.splines ?? []).filter((e) => pred(e.layer)),
+  };
+}
+
+/**
+ * Import DXF text layer by layer, returning one wire group per selected layer.
+ *
+ * Layer names match case-insensitively by default. `include` and `exclude` are
+ * mutually exclusive; when neither is given all layers are selected. Wires are
+ * grouped by layer so callers can apply per-layer face/extrusion semantics.
+ *
+ * @param kernel - BREP engine contract surface
+ * @param text - ASCII DXF file text
+ * @param opts - layer selection options
+ * @returns wires grouped by layer; `DXF_IMPORT_FAILED` when no layer is selected
+ *          or no closed wire can be produced
+ */
+export function importDxfLayers(
+  kernel: BrepEngineApi,
+  text: string,
+  opts?: DxfImportLayersOptions,
+): Result<Array<{ layer: string; wires: BrepHandle[] }>, BrepError> {
+  const include = opts?.include ?? [];
+  const exclude = opts?.exclude ?? [];
+  if (include.length > 0 && exclude.length > 0) {
+    return err(ioError(
+      BrepErrorCode.VALIDATION_FAILED,
+      'DXF import: specify either include or exclude, not both',
+    ));
+  }
+  const ci = opts?.caseInsensitive !== false;
+  const norm = (s: string): string => (ci ? s.toLowerCase() : s);
+  const parsed = parseDxfEntities(text);
+  const layers: string[] = [];
+  const seen = new Set<string>();
+  const addLayer = (name: string): void => {
+    const key = norm(name);
+    if (!seen.has(key)) {
+      seen.add(key);
+      layers.push(name);
+    }
+  };
+  for (const e of [...parsed.lines, ...parsed.circles, ...parsed.arcs, ...(parsed.ellipses ?? []), ...(parsed.splines ?? [])]) {
+    addLayer(e.layer);
+  }
+  for (const pl of parsed.polylineEntities ?? []) addLayer(pl.layer);
+
+  const includeSet = new Set(include.map(norm));
+  const excludeSet = new Set(exclude.map(norm));
+  const selected = layers.filter((name) => {
+    const key = norm(name);
+    return include.length > 0 ? includeSet.has(key) : !excludeSet.has(key);
+  });
+  if (selected.length === 0) {
+    return err(ioError(BrepErrorCode.DXF_IMPORT_FAILED, 'DXF import: no DXF layers selected'));
+  }
+
+  const groups: Array<{ layer: string; wires: BrepHandle[] }> = [];
+  for (const layer of selected) {
+    const key = norm(layer);
+    const result = dxfEntitiesToWires(kernel, filterParsed(parsed, (actual) => norm(actual) === key));
+    if (result.ok) groups.push({ layer, wires: result.value });
+  }
+  if (groups.length === 0) {
+    return err(ioError(BrepErrorCode.DXF_IMPORT_FAILED, 'DXF entities produced no closed wires'));
+  }
+  return ok(groups);
 }
 
 /** 每个 wire 的采样点数（嵌套分类用：bbox/质心判定足够，不需高密度）。 */
