@@ -2602,7 +2602,7 @@
         },
         "ModelImportResult": {
           "kind": "type",
-          "sig": "interface {assembly?: ImportAssemblyNode | undefined; contentHash: string; parts: ModelPartInfo[]; rootIndices: number[]; unit: string}"
+          "sig": "interface {assembly?: HandleImportAssemblyNode | undefined; contentHash: string; parts: ModelPartInfo[]; rootIndices: number[]; unit: string}"
         },
         "ModelPartInfo": {
           "kind": "type",
@@ -32886,7 +32886,7 @@
         },
         "ModelImportResult": {
           "kind": "type",
-          "sig": "interface {assembly?: ImportAssemblyNode | undefined; contentHash: string; parts: ModelPartInfo[]; rootIndices: number[]; unit: string}"
+          "sig": "interface {assembly?: HandleImportAssemblyNode | undefined; contentHash: string; parts: ModelPartInfo[]; rootIndices: number[]; unit: string}"
         },
         "ModelPartInfo": {
           "kind": "type",
