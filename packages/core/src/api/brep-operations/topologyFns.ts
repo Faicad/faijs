@@ -381,7 +381,7 @@ export function shellBrep(...args: unknown[]): Result<BrepHandle> {
     return err(validationError('E_INVALID_THICKNESS', 'Shell thickness must be positive', undefined, undefined, 'thickness 传正数（单位与模型一致），例如 1 或 0.5。'))
   }
   if (!Array.isArray(faces) || faces.length === 0) {
-    return err(validationError('E_NO_FACES', 'At least one face must be specified for shell', undefined, undefined, '至少给一个开口面（face 选择器或 FaceTopoRef）；闭口抽壳请改用完整面集约定。'))
+    return err(validationError('E_NO_FACES', 'At least one face must be specified for shell', undefined, undefined, '至少给一个开口面（面选择器字符串，或 cad.faceRef(...) / cad.topo(...) 得到的拓扑引用）；闭口抽壳请改用完整面集约定。'))
   }
   const faceHandles = (faces as unknown[]).map((f) => brepHandleOf(f))
   const tolerance = ((options ?? {}) as { tolerance?: number }).tolerance ?? 1e-3

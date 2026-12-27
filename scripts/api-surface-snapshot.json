@@ -707,6 +707,7 @@
         "keep",
         "keepHidden",
         "kernelError",
+        "legacyRoleToRole",
         "liftCurve2d",
         "line",
         "linearCenterOfMass",
@@ -738,6 +739,7 @@
         "meshToAsciiStl",
         "meshToStepBrep",
         "meshesToStep",
+        "migrateLegacyRefs",
         "migratePmiItem",
         "migratePmiSet",
         "migrateRole",
@@ -1193,6 +1195,8 @@
         "MeshShape",
         "MeshTransform",
         "MetricResult",
+        "MigrateLegacyRefsOptions",
+        "MigrateLegacyRefsResult",
         "ModelImportFormat",
         "ModelImportResult",
         "ModelPartInfo",
@@ -2580,6 +2584,14 @@
         "MetricResult": {
           "kind": "type",
           "sig": "interface {a: T; b: T; match: boolean}"
+        },
+        "MigrateLegacyRefsOptions": {
+          "kind": "type",
+          "sig": "interface {partNameToOrigin?: ReadonlyMap<string, string> | undefined; roleMap?: ReadonlyMap<string, Role> | undefined}"
+        },
+        "MigrateLegacyRefsResult": {
+          "kind": "type",
+          "sig": "interface {migrated: TopoKey[]; unmigrated: number[]}"
         },
         "ModelImportFormat": {
           "kind": "type",
@@ -4865,6 +4877,10 @@
           "kind": "value",
           "sig": "fn: (code: string, message: string, cause?: unknown, metadata?: Record<string, unknown> | undefined, suggestion?: string | undefined) => BrepError"
         },
+        "legacyRoleToRole": {
+          "kind": "value",
+          "sig": "fn: (text: string) => Role | undefined"
+        },
         "liftCurve2d": {
           "kind": "value",
           "sig": "val: ((points2d: [number, number][], planeOrigin: Vec3, planeZ: Vec3, planeX: Vec3) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
@@ -4988,6 +5004,10 @@
         "meshesToStep": {
           "kind": "value",
           "sig": "fn: (positions: Float32Array<ArrayBufferLike>, indices: Uint32Array<ArrayBufferLike>, tolerance?: number) => string"
+        },
+        "migrateLegacyRefs": {
+          "kind": "value",
+          "sig": "fn: (refs: readonly unknown[], sourceAtCapture: string | undefined, options?: MigrateLegacyRefsOptions) => MigrateLegacyRefsResult"
         },
         "migratePmiItem": {
           "kind": "value",
@@ -22365,6 +22385,7 @@
         "keep",
         "keepHidden",
         "kernelError",
+        "legacyRoleToRole",
         "liftCurve2d",
         "line",
         "linearCenterOfMass",
@@ -22394,6 +22415,7 @@
         "mergeRoleTables",
         "meshToAsciiStl",
         "meshToStepBrep",
+        "migrateLegacyRefs",
         "migratePmiItem",
         "migratePmiSet",
         "migrateRole",
@@ -22810,6 +22832,8 @@
         "MeshDeflectionOptions",
         "MeshEngine",
         "MetricResult",
+        "MigrateLegacyRefsOptions",
+        "MigrateLegacyRefsResult",
         "NamingEdgeRow",
         "NamingFaceRow",
         "NamingVertexRow",
@@ -24036,6 +24060,14 @@
         "MetricResult": {
           "kind": "type",
           "sig": "interface {a: T; b: T; match: boolean}"
+        },
+        "MigrateLegacyRefsOptions": {
+          "kind": "type",
+          "sig": "interface {partNameToOrigin?: ReadonlyMap<string, string> | undefined; roleMap?: ReadonlyMap<string, Role> | undefined}"
+        },
+        "MigrateLegacyRefsResult": {
+          "kind": "type",
+          "sig": "interface {migrated: TopoKey[]; unmigrated: number[]}"
         },
         "NAMED_VIEW": {
           "kind": "value",
@@ -26197,6 +26229,10 @@
           "kind": "value",
           "sig": "fn: (code: string, message: string, cause?: unknown, metadata?: Record<string, unknown> | undefined, suggestion?: string | undefined) => BrepError"
         },
+        "legacyRoleToRole": {
+          "kind": "value",
+          "sig": "fn: (text: string) => Role | undefined"
+        },
         "liftCurve2d": {
           "kind": "value",
           "sig": "val: ((points2d: [number, number][], planeOrigin: Vec3, planeZ: Vec3, planeX: Vec3) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
@@ -26312,6 +26348,10 @@
         "meshToStepBrep": {
           "kind": "value",
           "sig": "fn: (kernel: BrepEngineApi, positions: Float32Array<ArrayBufferLike>, indices: Uint32Array<ArrayBufferLike>) => string"
+        },
+        "migrateLegacyRefs": {
+          "kind": "value",
+          "sig": "fn: (refs: readonly unknown[], sourceAtCapture: string | undefined, options?: MigrateLegacyRefsOptions) => MigrateLegacyRefsResult"
         },
         "migratePmiItem": {
           "kind": "value",
@@ -30835,6 +30875,7 @@
         "keep",
         "keepHidden",
         "kernelError",
+        "legacyRoleToRole",
         "liftCurve2d",
         "line",
         "linearCenterOfMass",
@@ -30867,6 +30908,7 @@
         "meshToAsciiStl",
         "meshToStepBrep",
         "meshesToStep",
+        "migrateLegacyRefs",
         "migratePmiItem",
         "migratePmiSet",
         "migrateRole",
@@ -31337,6 +31379,8 @@
         "MeshShape",
         "MeshTransform",
         "MetricResult",
+        "MigrateLegacyRefsOptions",
+        "MigrateLegacyRefsResult",
         "ModelImportFormat",
         "ModelImportResult",
         "ModelPartInfo",
@@ -32773,6 +32817,14 @@
         "MetricResult": {
           "kind": "type",
           "sig": "interface {a: T; b: T; match: boolean}"
+        },
+        "MigrateLegacyRefsOptions": {
+          "kind": "type",
+          "sig": "interface {partNameToOrigin?: ReadonlyMap<string, string> | undefined; roleMap?: ReadonlyMap<string, Role> | undefined}"
+        },
+        "MigrateLegacyRefsResult": {
+          "kind": "type",
+          "sig": "interface {migrated: TopoKey[]; unmigrated: number[]}"
         },
         "ModelImportFormat": {
           "kind": "type",
@@ -35126,6 +35178,10 @@
           "kind": "value",
           "sig": "fn: (code: string, message: string, cause?: unknown, metadata?: Record<string, unknown> | undefined, suggestion?: string | undefined) => BrepError"
         },
+        "legacyRoleToRole": {
+          "kind": "value",
+          "sig": "fn: (text: string) => Role | undefined"
+        },
         "liftCurve2d": {
           "kind": "value",
           "sig": "val: ((points2d: [number, number][], planeOrigin: Vec3, planeZ: Vec3, planeX: Vec3) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
@@ -35253,6 +35309,10 @@
         "meshesToStep": {
           "kind": "value",
           "sig": "fn: (positions: Float32Array<ArrayBufferLike>, indices: Uint32Array<ArrayBufferLike>, tolerance?: number) => string"
+        },
+        "migrateLegacyRefs": {
+          "kind": "value",
+          "sig": "fn: (refs: readonly unknown[], sourceAtCapture: string | undefined, options?: MigrateLegacyRefsOptions) => MigrateLegacyRefsResult"
         },
         "migratePmiItem": {
           "kind": "value",
@@ -40140,9 +40200,11 @@
         "imported",
         "isHashEvolution",
         "isTopoRef",
+        "legacyRoleToRole",
         "makeRoleValue",
         "matchEdgeByHint",
         "mergeRoleTables",
+        "migrateLegacyRefs",
         "migrateRole",
         "migrateTopoRef",
         "newFaceRuleEquals",
@@ -40195,6 +40257,8 @@
         "LineageDraft",
         "LineageErrorCode",
         "LineageNode",
+        "MigrateLegacyRefsOptions",
+        "MigrateLegacyRefsResult",
         "NamingEdgeRow",
         "NamingFaceRow",
         "NamingVertexRow",
@@ -40332,6 +40396,14 @@
         "MIN_SCORE": {
           "kind": "value",
           "sig": "val: 0.5"
+        },
+        "MigrateLegacyRefsOptions": {
+          "kind": "type",
+          "sig": "interface {partNameToOrigin?: ReadonlyMap<string, string> | undefined; roleMap?: ReadonlyMap<string, Role> | undefined}"
+        },
+        "MigrateLegacyRefsResult": {
+          "kind": "type",
+          "sig": "interface {migrated: TopoKey[]; unmigrated: number[]}"
         },
         "NamingEdgeRow": {
           "kind": "type",
@@ -40549,6 +40621,10 @@
           "kind": "value",
           "sig": "fn: (v: unknown) => boolean"
         },
+        "legacyRoleToRole": {
+          "kind": "value",
+          "sig": "fn: (text: string) => Role | undefined"
+        },
         "makeRoleValue": {
           "kind": "value",
           "sig": "fn: (hashes?: readonly number[] | undefined, geomKeys?: readonly string[] | undefined) => RoleEntry"
@@ -40560,6 +40636,10 @@
         "mergeRoleTables": {
           "kind": "value",
           "sig": "fn: (targetTable: RoleTable, targetEvo: HashEvolution, toolTable: RoleTable, toolEvo: HashEvolution, outStmt: StmtId, seamCount: number) => RoleTable"
+        },
+        "migrateLegacyRefs": {
+          "kind": "value",
+          "sig": "fn: (refs: readonly unknown[], sourceAtCapture: string | undefined, options?: MigrateLegacyRefsOptions) => MigrateLegacyRefsResult"
         },
         "migrateRole": {
           "kind": "value",

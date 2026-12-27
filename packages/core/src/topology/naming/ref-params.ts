@@ -15,15 +15,18 @@ import { resolveTopoRef, type ResolutionContext } from './resolver'
 export type ContextLookup = (origin: string) => ResolutionContext | undefined
 
 /**
- * 结构判定：是否 TopoRef 四类之一。
+ * Structural test: a durable topology key (`TopoKey` or exported `ExportedTopoKey`),
+ * i.e. an object with a `face`/`edge`/`vertex` kind, a string `origin` and a `role`.
+ * Legacy `{ faces }` / `{ between }` shapes without `origin` are not topology keys.
  *
  * @param v - the value to test.
- * @returns true when the value is one of the four TopoRef kinds.
+ * @returns true when the value is a topology key.
  */
 export function isTopoRef(v: unknown): v is import('./resolver').TopoRefInput {
   if (typeof v !== 'object' || v === null) return false
-  const kind = (v as { kind?: unknown }).kind
-  return kind === 'face' || kind === 'edge' || kind === 'vertex' || kind === 'derived-face'
+  const rec = v as { kind?: unknown; origin?: unknown; role?: unknown }
+  if (rec.kind !== 'face' && rec.kind !== 'edge' && rec.kind !== 'vertex') return false
+  return typeof rec.origin === 'string' && rec.origin.length > 0 && rec.role !== undefined && rec.role !== null
 }
 
 /** 可递归的普通对象（非 TopoRef、非数组、非类实例）。 */
@@ -64,20 +67,14 @@ export function resolveTopoValue(value: unknown, lookup: ContextLookup): unknown
 }
 
 /**
- * 取 TopoRef 的 origin（§2.2）：
- * - face：ref.origin（单一链根）；
- * - edge/vertex/derived-face：无单一 origin 字段，取 faces/between[0].origin
- *   （faijs 扩展，多输入定位用）。
+ * Returns the `origin` of a durable topology key (`TopoKey` / exported `ExportedTopoKey`).
+ * Both forms carry `origin` on the key itself; nested role keys are not consulted.
  *
- * @param ref - the TopoRef.
+ * @param ref - the topology key.
  * @returns the origin string used for context lookup.
  */
 export function originOf(ref: import('./resolver').TopoRefInput): string {
-  if ('origin' in ref) return ref.origin
-  if (ref.kind === 'edge' || ref.kind === 'vertex') {
-    return ref.faces[0]?.origin ?? ''
-  }
-  return ref.between[0]?.origin ?? ''
+  return 'origin' in ref ? ref.origin : ''
 }
 
 /**

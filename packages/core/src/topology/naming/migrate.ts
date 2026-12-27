@@ -23,6 +23,7 @@
  * 结构守卫：输入需有合法 `kind` 字段，否则抛错——绝不静默透传残缺引用。
  */
 
+import { parse as acornParse } from 'acorn'
 import { parseRoleName } from './role-name'
 import type {
   DerivedFaceTopoRef,
@@ -32,6 +33,9 @@ import type {
   TopoRef,
   VertexTopoRef,
 } from './types'
+import type { Role, TopoKey, TopoKeyKind } from '../journal/types'
+import { indexedRole, namedRole, normalizeTopoKey } from '../journal/role'
+import { isRuntimeOrigin, isValidVariableName } from '../journal/origin-validation'
 
 /** 旧形态 op 前缀：`box:` / `cylinder:` / `extrude:` 等（字母/下划线 + 冒号）。 */
 const LEGACY_OP_PREFIX = /^[a-zA-Z_]+:/
@@ -95,4 +99,194 @@ export function migrateTopoRef(input: unknown): TopoRef {
     default:
       throw new Error(`migrateTopoRef: unknown kind ${String(ref.kind)}`)
   }
+}
+
+const LEGACY_NAMED_ROLE_RE = /^[A-Za-z][A-Za-z0-9_]*$/
+const LEGACY_INDEXED_ROLE_RE = /^([A-Za-z][A-Za-z0-9_]*):(\d+)$/
+const LEGACY_STMT_ORIGIN_RE = /^s(\d+)$/
+
+/**
+ * Converts an unambiguous legacy role string into a structured runtime `Role`.
+ *
+ * Only two legacy spellings are converted: a plain identifier (`'top'`) becomes
+ * `namedRole('top')`, and `'<base>:<non-negative integer>'` (`'wall:3'`) becomes
+ * `indexedRole('wall', 3)`. Anything else (for example `'box:top'`, `'replica[2]'`,
+ * `'face_3'` or hint-guessed shapes) returns `undefined` so the caller can record
+ * the reference as unmigrated instead of guessing.
+ *
+ * @param text - legacy role string.
+ * @returns the structured role, or undefined when the string is ambiguous.
+ */
+export function legacyRoleToRole(text: string): Role | undefined {
+  if (LEGACY_NAMED_ROLE_RE.test(text)) return namedRole(text)
+  const indexed = LEGACY_INDEXED_ROLE_RE.exec(text)
+  if (indexed !== null) {
+    const base = indexed[1]
+    const index = Number(indexed[2])
+    if (base !== undefined && Number.isSafeInteger(index) && index >= 0) return indexedRole(base, index)
+  }
+  return undefined
+}
+
+/**
+ * Options for the offline legacy-reference migration helper.
+ */
+export interface MigrateLegacyRefsOptions {
+  /** Maps legacy PartName origins (`'part0'`) to runtime origins (`'var:part0'` or an explicit originKey). */
+  readonly partNameToOrigin?: ReadonlyMap<string, string>
+  /** Maps legacy role strings to structured roles before the built-in unambiguous conversion. */
+  readonly roleMap?: ReadonlyMap<string, Role>
+}
+
+/**
+ * Result of `migrateLegacyRefs`.
+ */
+export interface MigrateLegacyRefsResult {
+  /** Successfully converted runtime topology keys, in input order. */
+  readonly migrated: TopoKey[]
+  /** Input indices of references that could not be converted without guessing. */
+  readonly unmigrated: number[]
+}
+
+interface AstNodeLike {
+  readonly type?: unknown
+  readonly loc?: { readonly start?: { readonly line?: unknown } }
+  readonly start?: unknown
+  readonly end?: unknown
+  readonly [key: string]: unknown
+}
+
+function collectNodesAtLine(node: unknown, line: number, out: AstNodeLike[]): void {
+  if (node === null || typeof node !== 'object') return
+  if (Array.isArray(node)) {
+    for (const item of node) collectNodesAtLine(item, line, out)
+    return
+  }
+  const rec = node as AstNodeLike
+  if (typeof rec.type === 'string') {
+    const startLine = rec.loc?.start?.line
+    if (startLine === line) out.push(rec)
+  }
+  for (const [key, value] of Object.entries(rec)) {
+    if (key === 'loc' || key === 'start' || key === 'end') continue
+    if (value !== null && typeof value === 'object') collectNodesAtLine(value, line, out)
+  }
+}
+
+function boundNameAtLine(sourceAtCapture: string, lineNo: number): string | undefined {
+  if (lineNo < 1) return undefined
+  let program: unknown
+  try {
+    program = acornParse(sourceAtCapture, {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+      locations: true,
+      allowAwaitOutsideFunction: true,
+      allowReturnOutsideFunction: true,
+    })
+  } catch {
+    return undefined
+  }
+  const nodes: AstNodeLike[] = []
+  collectNodesAtLine(program, lineNo, nodes)
+  for (const node of nodes) {
+    if (node.type === 'VariableDeclaration' && Array.isArray(node.declarations)) {
+      const decls = node.declarations as Array<{ id?: { type?: unknown; name?: unknown }; init?: unknown }>
+      if (decls.length === 1) {
+        const only = decls[0]
+        if (only?.init !== null && only?.init !== undefined && only.id?.type === 'Identifier' && typeof only.id.name === 'string') {
+          return only.id.name
+        }
+      }
+    }
+    if (node.type === 'ExpressionStatement') {
+      const expr = node.expression as { type?: unknown; operator?: unknown; left?: { type?: unknown; name?: unknown } } | undefined
+      if (expr?.type === 'AssignmentExpression' && expr.operator === '=' && expr.left?.type === 'Identifier' && typeof expr.left.name === 'string') {
+        return expr.left.name
+      }
+    }
+  }
+  return undefined
+}
+
+function resolveLegacyOrigin(
+  origin: string,
+  sourceAtCapture: string | undefined,
+  options: MigrateLegacyRefsOptions,
+): string | undefined {
+  const stmt = LEGACY_STMT_ORIGIN_RE.exec(origin)
+  if (stmt !== null) {
+    if (typeof sourceAtCapture !== 'string' || sourceAtCapture.length === 0) return undefined
+    const lineNo = Number(stmt[1])
+    const name = boundNameAtLine(sourceAtCapture, lineNo)
+    if (name === undefined || !isValidVariableName(name)) return undefined
+    return `var:${name}`
+  }
+  const mappedByPart = options.partNameToOrigin?.get(origin)
+  if (mappedByPart !== undefined) return isRuntimeOrigin(mappedByPart) ? mappedByPart : undefined
+  if (origin.startsWith('stmt:')) return undefined
+  return isRuntimeOrigin(origin) ? origin : undefined
+}
+
+/**
+ * Offline migration helper for legacy topology references. Not used by runtime
+ * resolution: `resolveTopoKey` and `resolveTopoRef` never call this function.
+ *
+ * Legacy `sN` origins are rewritten to `var:<name>` only when `sourceAtCapture`
+ * (the original script source captured at the time the legacy reference was
+ * produced) parses cleanly and the physical line `N` is a single left-hand
+ * binding statement (`let/const/var x = ...` or `x = <op>`). Missing or edited
+ * sources, out-of-range lines, anonymous statements, ambiguous roles and
+ * unmapped PartName origins are returned in `unmigrated`.
+ *
+ * @param refs - legacy references to convert.
+ * @param sourceAtCapture - original script source captured alongside the legacy refs, if any.
+ * @param options - explicit PartName/origin and role mappings.
+ * @returns converted runtime keys and the indices that stayed unmigrated.
+ */
+export function migrateLegacyRefs(
+  refs: readonly unknown[],
+  sourceAtCapture: string | undefined,
+  options: MigrateLegacyRefsOptions = {},
+): MigrateLegacyRefsResult {
+  const migrated: TopoKey[] = []
+  const unmigrated: number[] = []
+  for (let i = 0; i < refs.length; i++) {
+    const ref = refs[i]
+    if (ref === null || typeof ref !== 'object' || Array.isArray(ref)) {
+      unmigrated.push(i)
+      continue
+    }
+    const rec = ref as { kind?: unknown; origin?: unknown; role?: unknown }
+    if (rec.kind !== 'face' && rec.kind !== 'edge' && rec.kind !== 'vertex') {
+      unmigrated.push(i)
+      continue
+    }
+    const kind: TopoKeyKind = rec.kind
+    if (typeof rec.origin !== 'string') {
+      unmigrated.push(i)
+      continue
+    }
+    const origin = resolveLegacyOrigin(rec.origin, sourceAtCapture, options)
+    if (origin === undefined) {
+      unmigrated.push(i)
+      continue
+    }
+    let role: Role | undefined
+    if (typeof rec.role === 'string') {
+      role = options.roleMap?.get(rec.role) ?? legacyRoleToRole(rec.role)
+    } else if (rec.role !== null && typeof rec.role === 'object') {
+      role = rec.role as Role
+    }
+    if (role === undefined) {
+      unmigrated.push(i)
+      continue
+    }
+    try {
+      migrated.push(normalizeTopoKey({ kind, origin, role }, kind))
+    } catch {
+      unmigrated.push(i)
+    }
+  }
+  return { migrated, unmigrated }
 }

@@ -242,7 +242,7 @@
 - [ ] `fillet`/`chamfer` 前置门禁与 `resolveEdgeInputsToHandles` 放行 `TopoKey`/`ExportedTopoKey`、拒绝旧 `{faces}` 并删除 `{faces}` 运行期兼容分支；`test-d` 正负向与 L1/L2 覆盖通过。
 - [x] `cad.evolution` 只投影根 `journal.lastOp` 快照，且有测试证明空根 `lastOp` 不返回上一次旧 op；`lineage` 不在命名空间/符号表。
 - [ ] `LineageGraph` 解析反查与旁挂表、`slot.faceEvolution`/`evolutionSource`/`slot.evolution` 冗余写入、`lineage-resolve.ts` `?? [o]` 硬兜底、运行期 `migrateTopoRef`/`migrateRole` 自动调用、旧 `roleTable` 双写与 `*WithRoleTable` 内部调用链按方案删除（或仅保留纯离线工具 `migrateLegacyRefs`/`legacyRoleToRole`）；有静态测试防止 `topology/journal/**` 与 `resolve-topo-key.ts` 重新 import 旧 lineage/打分模块。
-- [ ] 已新建实现离线迁移工具 `migrateLegacyRefs` 与内部 `legacyRoleToRole`（原代码库 0 匹配），对无可靠原始源码快照、非单值左值绑定或无法精确转换的旧引用全部放入 `unmigrated`（专项单测覆盖且运行期解析链零调用）。
+- [x] 已新建实现离线迁移工具 `migrateLegacyRefs` 与内部 `legacyRoleToRole`（原代码库 0 匹配），对无可靠原始源码快照、非单值左值绑定或无法精确转换的旧引用全部放入 `unmigrated`（专项单测覆盖且运行期解析链零调用）。
 - [ ] `E_ORIGIN_MULTI_BIND`/`E_ORIGIN_STATIC_REBIND` 全词法分支按原方案优先级测试通过；同一绑定点多次执行（函数重复调用）「第 2 份起 `noTracking`、显式不同 `originKey` 正常发放、不抢占 `E_CONTROL_FLOW`」有集成测试；变量重命名源码与 refs 端到端测试通过。
 - [ ] 仓内硬编码 `origin:'sN'` 测试文件（除专门测 `E_TOPO_ORIGIN_LEGACY` 负向用例外）全部迁移为 `'var:'`/`originKey` + 结构化 `Role`。
 - [x] 真实 `node:worker_threads` `postMessage` 往返测试通过，`PartNaming` 中 `topoKey.role` 保持对象、嵌套 `TopoKey` 完整。

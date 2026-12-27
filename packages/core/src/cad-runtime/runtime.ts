@@ -779,7 +779,7 @@ const FALLBACK_HINTS: Readonly<Record<string, string>> = {
   E_FILLET_NO_EDGES: '至少选择一条边：传边选择器或 cad.edges(shape)。',
   E_INVALID_FILLET_RADIUS: '圆角半径必须为正有限数，且不能超过相邻面的可行尺寸。',
   E_INVALID_THICKNESS: 'thickness 必须为正有限数且小于零件最小尺寸的一半。',
-  E_NO_FACES: '至少给一个面（选择器或 FaceTopoRef）；闭口抽壳传全部外表面。',
+  E_NO_FACES: '至少给一个面（面选择器字符串，或 cad.faceRef(...) / cad.topo(...) 得到的拓扑引用）；闭口抽壳传全部外表面。',
   E_SHELL_FAILED: '抽壳失败：减小 thickness 或更换开口面，避免内壁自交。',
   E_INVALID_AXIS: 'axis 必须是非零有限向量，例如 [0, 0, 1]。',
   E_ROTATE_FAILED: '检查角度/轴是否为有限数，输入形状是否有效。',

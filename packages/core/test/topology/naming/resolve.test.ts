@@ -328,13 +328,17 @@ describe('resolveTopoArgs / originOf', () => {
       .toThrowError(/no input shape/)
   })
 
-  it('derives origin for edge refs from faces[0]', () => {
+  it('reads origin directly from durable edge keys', () => {
     const edgeRef = {
       kind: 'edge' as const,
-      faces: [{ origin: 's_box' as never, role: 'top' }, { origin: 's_box' as never, role: 'front' }] as const,
-      hint: { kind: 'edge' as const },
+      origin: 'var:box' as never,
+      role: { type: 'named' as const, name: 'e1' },
     }
-    expect(originOf(edgeRef as never)).toBe('s_box')
+    expect(originOf(edgeRef as never)).toBe('var:box')
+  })
+  it('legacy { faces } edge shapes without origin are not topology keys', () => {
+    const legacy = { kind: 'edge', faces: [{ origin: 's_box', role: 'top' }] }
+    expect(() => resolveTopoArgs({ edge: legacy }, () => undefined)).not.toThrow()
   })
 })
 
