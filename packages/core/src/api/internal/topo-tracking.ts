@@ -133,7 +133,7 @@ export function buildPrimitiveBirthJournal(
     }
 
     const vertexEntries: Array<{ role: Role; ordinal: number }> = []
-    if (op === 'box') {
+    if (op === 'box' || op === 'wedge') {
       for (let vi = 0; vi < vertexShapes.length; vi++) {
         const vertex = vertexShapes[vi]!
         const adjacentNames: string[] = []

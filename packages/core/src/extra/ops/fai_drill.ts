@@ -27,7 +27,7 @@ import type { ResolvedThreadSpec } from '../../primitives/screw/thread-spec'
 import { Vec3 as Vec3C, Mat4, Quat } from '../../math3d'
 import { getCurrentStmt } from '../../runtime-state'
 import { getBrepApi } from '../../brep/handle-bridge'
-import { attachJournal, historyFromFaceEvolution, propagateTrackedJournal } from '../../api/internal/topo-tracking'
+import { attachJournal, attachNoTracking, historyFromFaceEvolution, propagateTrackedJournal } from '../../api/internal/topo-tracking'
 import { resolveOpOrigin } from '../../topology/journal/origin-context'
 import { fromBrep, brepOf, inputRoleTable, resolveCompoundMember, replaceCompoundMember } from '../../shape'
 import { defineOp } from '../../sdk'
@@ -644,8 +644,13 @@ export function drillBrepPath(
       outputShape: shape,
       history: historyFromFaceEvolution(faceEvolution),
       ...(origin ? { origin } : {}),
+      lastOp: { op: 'fai_drill' },
     })
-    attachJournal(shape, journal)
+    if (journal !== undefined) attachJournal(shape, journal)
+    else attachNoTracking(shape)
+  } else {
+    // Screw holes have no face history today: be explicit about the missing track.
+    attachNoTracking(shape)
   }
   const target = roleTable === undefined
     ? undefined

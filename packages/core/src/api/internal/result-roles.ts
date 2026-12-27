@@ -33,6 +33,10 @@ import { runtimeLineage } from '../../topology/naming/lineage'
 import type { RoleTable, RoleValue } from '../../topology/naming/types'
 import { geomKeysOf, hashesOf, makeRoleValue } from '../../topology/naming/types'
 import { assignRoles, propagateAllOrigins } from '../../topology/naming/roles'
+import { buildPrimitiveBirthJournal } from './topo-tracking'
+import { resolveOpOrigin } from '../../topology/journal/origin-context'
+import { createNoTrackingJournal } from '../../topology/journal/overlay-journal'
+import { journalOfShape, setJournalOfShape } from '../../topology/journal/shape-journal'
 import {
   constructRoleTable,
   getFaceHashes,
@@ -222,6 +226,25 @@ function attachTable(shape: Shape, solid: BrepHandle, table: RoleTable): void {
   }
 }
 
+/** Construct ops whose semantic face vocabulary is fully determined at birth. */
+const CONSTRUCT_BIRTH_OPS = new Set(['torus', 'ellipsoid'])
+
+/**
+ * Builds the birth TopoJournal for a construct op (torus/ellipsoid) from the
+ * same semantic face roles that feed the legacy table. Marks the shape as
+ * no-tracking when the result is anonymous (no origin is available).
+ */
+function attachConstructBirthJournal(op: string, shape: Shape): void {
+  if (journalOfShape(shape) !== undefined) return
+  const solid = brepOf(shape) as BrepHandle | undefined
+  if (solid === undefined) return
+  const kernel = getBrepApi()
+  const roles = assignRoles(kernel, solid, op)
+  const journal = buildPrimitiveBirthJournal(op, kernel, solid, resolveOpOrigin(), roles)
+  if (journal.noTracking === true) setJournalOfShape(shape, createNoTrackingJournal())
+  else setJournalOfShape(shape, journal)
+}
+
 /** `{ ok: true, value }` 判定（Result 形态；与 define-op 的 unwrapResult 契约一致）。 */
 function resultOkValue(v: unknown): { matched: boolean; value?: unknown } {
   if (v === null || typeof v !== 'object') return { matched: false }
@@ -253,18 +276,24 @@ export function withResultRoles<F extends (...args: never[]) => unknown>(
       const outOrigin = stmt?.id !== undefined ? String(stmt.id) : op
 
       if (isShape(value)) {
-        if (runtimeLineage.tableOfShape(value) !== undefined) return settled
+        if (runtimeLineage.tableOfShape(value) !== undefined) {
+          if (CONSTRUCT_BIRTH_OPS.has(op)) attachConstructBirthJournal(op, value)
+          return settled
+        }
         const solid = brepOf(value) as BrepHandle | undefined
         if (solid === undefined) return settled
         const table = synthesizeRoleTable(op, mode, args, solid, outOrigin)
         if (table !== undefined) attachTable(value, solid, table)
+        if (CONSTRUCT_BIRTH_OPS.has(op)) attachConstructBirthJournal(op, value)
         return settled
       }
       if (typeof value === 'number') {
         const handle = value as BrepHandle
         const table = synthesizeRoleTable(op, mode, args, handle, outOrigin)
         if (table === undefined) return settled
-        return fromBrep(solidToShape(getBrepApi(), handle), { solid: handle, roleTable: table })
+        const shape = fromBrep(solidToShape(getBrepApi(), handle), { solid: handle, roleTable: table })
+        if (CONSTRUCT_BIRTH_OPS.has(op)) attachConstructBirthJournal(op, shape)
+        return shape
       }
       // `{ solid, faceEvolution }` 产物（brep-operations 兼容层 Result 值，如 offset）：
       // 补 roleTable 后原样交回 define-op 的 wrapBrepOne（它会 fromBrep(…, holder)）。

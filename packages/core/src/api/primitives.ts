@@ -329,6 +329,12 @@ function primitiveBrep(op: string, params: Record<string, unknown>): Shape {  co
     ? { ...global, linearMode: 'absolute' }
     : global
   const segments = clampNRad(rawSegments ?? (2 * Math.PI) / global.angularDeflection)
+  // TopoJournal birth for every primitive with a semantic face vocabulary
+  // (box / cylinder / cone / sphere / wedge). Sphere seam edges and wedge faces
+  // whose normal is not recognized are simply left without a role.
+  const supported = op === 'box' || op === 'cylinder' || op === 'cone' || op === 'sphere' || op === 'wedge'
+  const journalOrigin = supported ? resolveOpOrigin(undefined, params.originKey) : undefined
+  const birthJournal = supported ? buildPrimitiveBirthJournal(op, kernel, result.solid, journalOrigin, roles) : undefined
   // 句柄显示模式：基本体同样不三角化，只挂 BREP_HANDLE_TESS 描述符（带 primitiveOp，
   // handle 模式物化后按白名单补挂 faceRanges）。精度解析路径与下方 eager/defer 完全一致。
   if (getDisplayMeshMode() === 'handle') {
@@ -342,7 +348,10 @@ function primitiveBrep(op: string, params: Record<string, unknown>): Shape {  co
         ? { primitiveOp: op as 'box' | 'cylinder' | 'cone' }
         : {}),
     })
-    return fromBrep(shape, { solid: result.solid, roleTable: new Map([[asPartName(origin), roles]]) })
+    const handleBuilt = fromBrep(shape, { solid: result.solid, roleTable: new Map([[asPartName(origin), roles]]) })
+    if (birthJournal !== undefined && birthJournal.noTracking !== true) setJournalOfShape(handleBuilt, birthJournal)
+    else attachNoTracking(handleBuilt)
+    return handleBuilt
   }
   // P4 面级：brep 链基本体挂 faceRanges（编辑器默认 brep 链——setFaceColor 必须可用）。
   // faceRanges 直接取 meshShape 的 faceGroups（内核枚举序、索引单位 /3 → 三角形单位），
@@ -355,14 +364,8 @@ function primitiveBrep(op: string, params: Record<string, unknown>): Shape {  co
     shape,
     { solid: result.solid, roleTable: new Map([[asPartName(origin), roles]]) },
   )
-  const supported = op === 'box' || op === 'cylinder' || op === 'cone'
-  const journalOrigin = supported ? resolveOpOrigin(undefined, params.originKey) : undefined
-  if (supported) {
-    const journal = buildPrimitiveBirthJournal(op, kernel, result.solid, journalOrigin, roles)
-    if (journal.noTracking !== true) setJournalOfShape(built, journal)
-  } else {
-    attachNoTracking(built)
-  }
+  if (birthJournal !== undefined && birthJournal.noTracking !== true) setJournalOfShape(built, birthJournal)
+  else attachNoTracking(built)
   return built
 }
 

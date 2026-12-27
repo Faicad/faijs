@@ -30,6 +30,9 @@ import type { Provenance } from '../topology/naming/lineage'
 import { buildEdgeResolutionContext } from './topo-resolve'
 import { resolveSelectorToFaceRefs } from './selectors-to-refs'
 import { FaijsError, faijsError } from './faijs-error'
+import { journalOfShape } from '../topology/journal/shape-journal'
+import { resolveOpOrigin } from '../topology/journal/origin-context'
+import { attachJournal, attachNoTracking, historyFromFaceEvolution, propagateTrackedJournal } from './internal/topo-tracking'
 
 /**
  * 抽壳时移除的面选择器：精度链用 `FaceTopoRef`（UI 拾取产物）或 CadQuery 面选择器
@@ -163,11 +166,13 @@ function shellBrep(input: Shape, params: ShellParams): Shape {
         joinType,
         true,
       )
-      return fromBrep(solidToShape(kernel, r.result), {
+      const out = fromBrep(solidToShape(kernel, r.result), {
         solid: r.result,
         faceEvolution: r.faceEvolution,
         roleTable: r.roleTable,
       })
+      attachShellJournal(kernel, input, out, r.faceEvolution, 'shell')
+      return out
     }
     const { result, roleTable } = shellOutwardWithRoleTable(
       kernel,
@@ -179,7 +184,9 @@ function shellBrep(input: Shape, params: ShellParams): Shape {
       outStmt,
       joinType,
     )
-    return fromBrep(solidToShape(kernel, result), { solid: result, roleTable })
+    const out = fromBrep(solidToShape(kernel, result), { solid: result, roleTable })
+    attachShellJournal(kernel, input, out, undefined, 'shell')
+    return out
   }
   if (hasNativeHistory('shellWithHistory')) {
     if (faceHandles.length === 0) {
@@ -195,11 +202,13 @@ function shellBrep(input: Shape, params: ShellParams): Shape {
         outStmt,
         joinType,
       )
-      return fromBrep(solidToShape(kernel, r.result), {
+      const out = fromBrep(solidToShape(kernel, r.result), {
         solid: r.result,
         faceEvolution: r.faceEvolution,
         roleTable: r.roleTable,
       })
+      attachShellJournal(kernel, input, out, r.faceEvolution, 'shell')
+      return out
     }
     const r = shellWithRoleTable(
       kernel,
@@ -211,11 +220,13 @@ function shellBrep(input: Shape, params: ShellParams): Shape {
       outStmt,
       joinType,
     )
-    return fromBrep(solidToShape(kernel, r.result), {
+    const out = fromBrep(solidToShape(kernel, r.result), {
       solid: r.result,
       faceEvolution: r.faceEvolution,
       roleTable: r.roleTable,
     })
+    attachShellJournal(kernel, input, out, r.faceEvolution, 'shell')
+    return out
   }
   const result = kernel.shell(solid, faceHandles, thickness, tolerance ?? 1e-6)
   const roleTable = reconcileRoleTableByGeom(
@@ -226,7 +237,36 @@ function shellBrep(input: Shape, params: ShellParams): Shape {
     outStmt,
     'gen:shell',
   )
-  return fromBrep(solidToShape(kernel, result), { solid: result, roleTable })
+  const out = fromBrep(solidToShape(kernel, result), { solid: result, roleTable })
+  attachShellJournal(kernel, input, out, undefined, 'shell')
+  return out
+}
+
+/**
+ * Propagates the input TopoJournal through a shell result. Uses the OCCT face
+ * history when available; edges/vertices fall back to kernel hash matching.
+ * Engines without hash support degrade to an explicit no-tracking journal.
+ */
+function attachShellJournal(
+  kernel: ReturnType<typeof getBrepApi>,
+  input: Shape,
+  outputShape: Shape,
+  faceEvolution: ReadonlyMap<number, readonly number[]> | undefined,
+  op: string,
+): void {
+  const source = journalOfShape(input)
+  if (source === undefined) return
+  const origin = resolveOpOrigin()
+  const journal = propagateTrackedJournal({
+    kernel,
+    inputs: [input],
+    outputShape,
+    ...(faceEvolution !== undefined ? { history: historyFromFaceEvolution(faceEvolution) } : {}),
+    ...(origin ? { origin } : {}),
+    lastOp: { op },
+  })
+  if (journal !== undefined) attachJournal(outputShape, journal)
+  else attachNoTracking(outputShape)
 }
 
 /**

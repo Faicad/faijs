@@ -14,6 +14,8 @@ interface RoleRule {
 }
 
 const BOX_FACE_NAMES = new Set(['top', 'bottom', 'front', 'back', 'left', 'right'])
+const WEDGE_FACE_NAMES = new Set(['top', 'bottom', 'left', 'right', 'front', 'back'])
+const SPHERE_FACE_NAMES = new Set(['surface'])
 const PRIMITIVE_FACE_NAMES = new Set(['top', 'bottom', 'lateral', 'apex'])
 const EXTRUDE_FACE_NAMES = new Set(['cap-top', 'cap-bottom'])
 const EXTRUDE_EDGE_BASES = new Set(['prof-bottom', 'prof-top', 'side-edge'])
@@ -46,6 +48,31 @@ const RULES: Readonly<Record<string, Partial<Record<TopoKeyKind, RoleRule>>>> = 
     face: { types: ['named'], names: PRIMITIVE_FACE_NAMES },
     edge: { types: ['adjacent'] },
     vertex: { types: ['named'], names: new Set(['apex']) },
+  },
+  sphere: {
+    face: { types: ['named'], names: SPHERE_FACE_NAMES },
+    edge: { types: ['adjacent'] },
+  },
+  wedge: {
+    face: { types: ['named'], names: WEDGE_FACE_NAMES },
+    edge: { types: ['adjacent'] },
+    vertex: { types: ['adjacent'] },
+  },
+  torus: {
+    face: { types: ['named'], names: SPHERE_FACE_NAMES },
+  },
+  ellipsoid: {
+    face: { types: ['named'], names: SPHERE_FACE_NAMES },
+  },
+  shell: {
+    face: { types: INHERITING_TYPES },
+    edge: { types: INHERITING_TYPES },
+    vertex: { types: INHERITING_TYPES },
+  },
+  fai_drill: {
+    face: { types: INHERITING_TYPES },
+    edge: { types: INHERITING_TYPES },
+    vertex: { types: INHERITING_TYPES },
   },
   extrude: {
     face: { types: ['named', 'indexed'], names: EXTRUDE_FACE_NAMES, indexedBases: new Set(['wall']) },

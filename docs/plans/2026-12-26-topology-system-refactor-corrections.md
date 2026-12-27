@@ -39,10 +39,11 @@
 
 ## 4. 算子接入状态与过渡口径
 
-- 已接入 journal 出生或传播：`box` / `cylinder` / `cone`、`translate`/`rotate`/`scale`/`alignTo`/`locate`/`place`/`copy`/`clone`/`mirror` 的继承型自动传播、直拉伸 `extrude`/`pad`（含 upTo/backwardUpTo/both 的定长路径）、`revolve`、`union`/`subtract`/`intersect`、`fillet` / `chamfer`、`linearPattern` / `circularPattern` / `gridPattern` / `rectangularPattern` / `mirrorJoin`。
+- 已接入 journal 出生或传播：`box` / `cylinder` / `cone` / `sphere` / `wedge` / `torus` / `ellipsoid`、`translate`/`rotate`/`scale`/`alignTo`/`locate`/`place`/`copy`/`clone`/`mirror` 的继承型自动传播、直拉伸 `extrude`/`pad`（含 upTo/backwardUpTo/both 的定长路径）、`revolve`、`union`/`subtract`/`intersect`、`fillet` / `chamfer`、`linearPattern` / `circularPattern` / `gridPattern` / `rectangularPattern` / `mirrorJoin`、`shell`（open/closed/outward 三条路径均挂 journal：继承外表面保角色、新造面得语句绑定 origin 下的 `indexed` 面角色；OCCT `shellWithHistory` 把被移除的开口面报为 modified → 开口边缘环面，journal 按此继承）、`fai_drill`（simple/tapped 经 `faceEvolution` 传播；`holeType:'screw'` 无面历史，显式 `noTracking`）。
+- `sphere`：单球面面角色 `named('surface')`，相邻两面以上的边得 `adjacent`（seam 边无角色）；`torus`/`ellipsoid`：单面面角色 `named('surface')`；`wedge`：六向面 `named`、边/顶点 `adjacent`（顶点 ≥3 邻面）。支持表 `RULES` 已同步 `sphere`/`wedge`/`torus`/`ellipsoid`/`shell`/`fai_drill` 条目。
 - 布尔结果新增交线边 `xsect`（parent 两面 `TopoKey`）；新交点按 `incident` 关联可区分的非 seam 边 key（至少 2 条）。若邻面缺失 role，该新边不赋 role。
 - 圆角/倒角生成 `fillet-face(parentEdgeKey)`；新边界边按 §1 的 `fillet-rim` 规则赋 `'a'|'b'|'rim'`。当生成面数与父边 key 数不一一对应时不猜测配对，不生成 fillet 派生角色。
-- 尚未接入 journal 的算子（实测 22 个，包括 `shell`、`fai_drill`/`drill`/`pocket`、`loft`、`sweep`、`sphere`、`torus`、`wedge`、`splitByPlane` 等）当前不产出持久 `topoJournal` 或显式 `noTracking`：对其调用 `faceRef`/`edgeRef` 会抛 `E_TOPO_NO_ROLE_TABLE`。方案 L354 允许未支持 op 输出 `noTracking`，但这意味着 P3 下「所有 op 输出均可经 `faceRef` 持久寻址」尚未达成（见 §6 未完成项）。
+- 尚未接入 journal 的算子（实测仍无 journal / 显式 `noTracking`）：`drill`、`pocket`、`punchHole`、`loft`、`loftAdvanced`、`sweep`、`sweepRaw`、`offset`、`draft`、`splitByPlane`、`split`、`boss` 等；对其调用 `faceRef`/`edgeRef` 抛 `E_TOPO_NO_ROLE_TABLE`。实测依据：`drillBrep`/`pocketBrep` 走 `kernel.cut` 无历史通道，`splitByPlane`/`offset`/`draft` 走 `withResultRoles(..., 'reconcile')` 只产旧 `roleTable`，`journalOfShape` 为 `undefined`（尚未统一挂显式 `noTracking`，属后续波次待办）。`splitByPlane` 按原方案 L653 口径保持「即使解构也不发放持久 key」。
 - 为降低存量测试破坏，旧 `roleTable`/`lineage` 载体与 `{ kind:'edge', faces:[...] }` 边输入仍在运行期保留兼容读取；`fillet`/`chamfer` 优先消费运行时 `TopoKey` 与外部 `ExportedTopoKey`。`cad.history` 保留为 `cad.evolution` 的运行时非 JSDoc 别名；`cad.lineage` 已从命名空间与符号表删除。
 
 ## 5. 视图拾取桥（评审契约 12 与 P4）
@@ -67,7 +68,7 @@
 
 **明确未完成项（不谎报已完成）**：
 
-1. 22 个算子（见 §4）尚未接入 journal；`role-vocabulary-matrix.test.ts` 因此继续直接测旧 `roleTable` 命名行词汇与 `resolveFaceTopo`/`resolveEdgeTopo`（不借道已切换契约的 `faceRef`）。
+1. 其余算子（见 §4 下行清单：`drill`/`pocket`/`punchHole`/`loft`/`sweep`/`offset`/`draft`/`splitByPlane` 等）尚未接入 journal；`role-vocabulary-matrix.test.ts` 因此继续直接测旧 `roleTable` 命名行词汇与 `resolveFaceTopo`/`resolveEdgeTopo`（不借道已切换契约的 `faceRef`）。
 2. `cad.evolution` 只投影根 `journal.lastOp` 快照（`evolution-query.ts` 切换）未做。
 3. 方案 P3.4 的旧载体彻底删除未做：`naming/types.ts` 旧 `TopoRef`/`FaceTopoRef`（含 `hint`）类型、`roleTable`/`lineage` 运行期旁路、`resolveEdgeInputsToHandles` 中 `{faces}` 兼容分支仍保留作为兼容输入；`test-d` 断言锁定的是新 `faceRef`/`edgeRef` 返回 `TopoKey`。
 4. 方案 L625 提到的仓内存量硬编码 `origin: 'sN'` 测试文件批量改写为 `var:` origin + 结构化 `Role` 未做；`postMessage` 真实跨 worker 往返测试未做（已覆盖 `structuredClone`）。
@@ -76,6 +77,7 @@
 
 ## 7. 验证记录（本机 8G/2 核弱机，仅单步执行，未跑整条 CI profile）
 
+- 2026-12-27 Wave 1 增量：新增 `packages/core/test/topology-journal/wave1-birth-ops.test.ts`（sphere/wedge/torus/ellipsoid 出生账、shell open/closed/outward 传播与 `top` 面解析到实体外顶面、`fai_drill` 简单孔传播），`vitest run test/topology-journal --maxWorkers=1` 该文件 5/5 通过。
 - `tsc -p packages/core/tsconfig.json --noEmit --incremental false`：exit 0。
 - `tsc -p tsconfig.type-tests.json --noEmit`：exit 0（含 `test-d/topology-journal.test-d.ts` 新增 `edgeRef`/`faceRef` 返回 `TopoKey`、`TopoRefInput`、`JournalLastOp` 正向断言与旧 `FaceTopoRef` 负向断言）。
 - `npm run typecheck -w @faicad/faijs-tests`：exit 0。

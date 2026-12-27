@@ -49,7 +49,7 @@ const rebuilt = cad.translate(base, [1, 0, 0])
 
   it('returns undefined for untracked shapes and missing keys', async () => {
     const r = await run(`
-const imported = cad.sphere(5)
+const imported = cad.translate(cad.box(2, 2, 2), [0, 0, 0])
 const base = cad.box(2, 2, 2)
 const key = cad.topo('face', base, { type: 'named', name: 'top' })
 `)
