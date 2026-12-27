@@ -98,3 +98,21 @@ export function hasAuthoritativeHistory(kind: BrepEvolutionKind): boolean {
   if (SET_DIFF_HISTORY_ENGINES.has(engineId)) return false
   return NATIVE_HISTORY_BY_ENGINE[engineId]?.includes(kind) ?? false
 }
+
+/**
+ * True when the assembled engine's `subShapeHashes` are content hashes that may
+ * be used for unchanged-hash matching in journal propagation.
+ *
+ * Set-diff engines (`smlib`) and unassembled/mock engines return false: their
+ * hashes cannot identify surviving sub-shapes across ops, so propagation must
+ * take the explicit `noTracking` path instead of guessing by hash equality.
+ *
+ * @returns true when the assembled engine has authoritative content hashes.
+ */
+export function isAuthoritativeHashEngine(): boolean {
+  const engineId = getBackends().config.brepEngineId
+  if (engineId == null || SET_DIFF_HISTORY_ENGINES.has(engineId)) return false
+  // Unknown / mock engine ids have no demonstrated content-hash contract:
+  // do not use hash equality to propagate durable identities on them.
+  return Object.prototype.hasOwnProperty.call(NATIVE_HISTORY_BY_ENGINE, engineId)
+}

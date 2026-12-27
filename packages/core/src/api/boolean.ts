@@ -650,7 +650,9 @@ function booleanBrep(inputs: Shape[], operation: BooleanOperation, options?: Boo
     const result = booleanBrepImpl(inputs, operation, options)
     try {
       const kernel = getBrepApi()
-      if (kernel) attachBooleanJournal(kernel, inputs, result, operation)
+      // R1.3: unifySameDomain has no authoritative ordinal map; keep the explicit
+      // noTracking journal attached by unifyBooleanResult.
+      if (kernel && options?.unify !== true) attachBooleanJournal(kernel, inputs, result, operation)
     } catch { /* optional journal propagation must not break boolean */ }
     emitBooleanDiagnoseNotice(operation, inputs, options, result)
     return result

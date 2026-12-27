@@ -6,10 +6,10 @@ import type { BrepEngineApi } from '../../brep/engine/primitives'
 import type { Shape } from '../../shape/types'
 import type { TopoErrorCode } from '../../topology/naming/types'
 import type { Role, TopoJournal, TopoKey, TopoKeyKind } from '../../topology/journal/types'
-import { namedRole, normalizeRole, xsectRole, filletRimRole, incidentRole, roleIndexKey } from '../../topology/journal/role'
+import { namedRole, normalizeRole, xsectRole, filletRimRole, incidentRole, roleIndexKey, sameRole } from '../../topology/journal/role'
 import { resolveOpOrigin } from '../../topology/journal/origin-context'
 import { createBirthJournal, createNoTrackingJournal, listLiveEntries, propagateJournal } from '../../topology/journal/overlay-journal'
-import { journalOfShape, setJournalOfShape } from '../../topology/journal/shape-journal'
+import { journalOfShape, setJournalOfShape, setUntrackedJournal } from '../../topology/journal/shape-journal'
 import { brepOf } from '../../shape'
 
 const ALL_HASHES = 2147483647
@@ -62,7 +62,7 @@ export function attachJournal(shape: Shape | undefined, journal: TopoJournal | u
  * @param shape - shape value.
  */
 export function attachNoTracking(shape: Shape | undefined): void {
-  if (shape) setJournalOfShape(shape, createNoTrackingJournal())
+  if (shape) setUntrackedJournal(shape)
 }
 
 function roleNameOf(roleText: string): string | undefined {
@@ -591,11 +591,13 @@ export function computeBooleanXsectRoles(
       }
       const uniq: TopoKey[] = []
       for (const k of adjacent) {
-        if (!uniq.some((u) => u.origin === k.origin && u.role === k.role)) uniq.push(k)
+        if (!uniq.some((u) => u.origin === k.origin && sameRole(u.role, k.role))) uniq.push(k)
       }
       if (uniq.length !== 2) continue
       const [a, b] = uniq as [TopoKey, TopoKey]
-      if (a.origin === b.origin) continue
+      // R1.3: same origin with distinct roles is a legitimate intersection edge
+      // (e.g. two faces of one part meeting along a new seam).
+      if (a.origin === b.origin && sameRole(a.role, b.role)) continue
       const role = xsectRole(a, b)
       roles.push({ key: { kind: 'edge', origin: outOrigin, role }, ordinal: ei })
     }

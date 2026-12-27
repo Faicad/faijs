@@ -100,8 +100,17 @@ export function claimOriginKey(originKey: string, birthId: string, ancestry: Rea
     claimedOrigins.set(originKey, { birthId, lineage: new Set([birthId, ...ancestry]) })
     return
   }
-  if (existing.birthId === birthId || existing.lineage.has(birthId) || ancestry.has(existing.birthId)) {
+  // R1.3: sibling derivations of one birth lineage may share an explicit
+  // originKey (e.g. two branches split from the same root then re-unioned).
+  // Any shared ancestor birthId proves common lineage.
+  const sharesLineage =
+    existing.birthId === birthId ||
+    existing.lineage.has(birthId) ||
+    ancestry.has(existing.birthId) ||
+    [...ancestry].some((id) => existing.lineage.has(id))
+  if (sharesLineage) {
     existing.lineage.add(birthId)
+    for (const id of ancestry) existing.lineage.add(id)
     return
   }
   failTopo(

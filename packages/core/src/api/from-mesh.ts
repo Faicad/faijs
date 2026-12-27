@@ -26,6 +26,7 @@ import { reconstructSolidFromMesh } from '../occt-kernel/meshReconstruct'
 import type { BrepEngineApi, BrepHandle } from '../brep/engine/primitives'
 import { OpError } from './internal/result-unwrap'
 import { getBackends, getCurrentStmt } from '../runtime-state'
+import { setUntrackedJournal } from '../topology/journal/shape-journal'
 
 /** `fromMesh` 的选项（§6.2 签名）。 */
 export interface FromMeshOptions {
@@ -136,10 +137,13 @@ async function fromMeshImpl(
   const roles = new Map<string, number[]>()
   for (let i = 0; i < hashes.length; i++) roles.set(`imported:${i}`, [hashes[i]!])
 
-  return fromBrep({ positions: welded.positions, indices: welded.indices } as unknown as Shape, {
+  const out = fromBrep({ positions: welded.positions, indices: welded.indices } as unknown as Shape, {
     solid: handle,
     roleTable: new Map([[stmtId, roles]]),
   })
+  // R1.3: mesh reconstruction carries no durable causal face identity.
+  setUntrackedJournal(out)
+  return out
 }
 
 /**

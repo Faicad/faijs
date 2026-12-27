@@ -21,6 +21,7 @@ import { loadBrep, loadBrepBinary } from '../brep/brep-ops'
 import { fromBrep } from '../shape'
 import { getBrepApi } from '../brep/handle-bridge'
 import { finishModelImport } from './internal/step-model-import'
+import { setUntrackedJournal } from '../topology/journal/shape-journal'
 import { handleImportResultToData, importModelViaHandlePort } from './internal/handle-import'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
@@ -158,10 +159,12 @@ export async function importBrepImpl(params: Record<string, unknown>): Promise<S
     for (let i = 0; i < hashes.length; i++) {
       roles.set(`imported:${i}`, [hashes[i]!])
     }
-    return fromBrep(shape, {
+    const out = fromBrep(shape, {
       solid: solidHandle,
       roleTable: new Map([[stmtId, roles]]),
     })
+    setUntrackedJournal(out)
+    return out
   })
 }
 

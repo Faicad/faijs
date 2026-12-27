@@ -47,7 +47,7 @@ import { assertNonZeroSolidCount } from './internal/contour-closure'
 import { FaijsError, faijsError } from './faijs-error'
 import { buildExtrudeBirthJournal } from './internal/topo-tracking'
 import { resolveOpOrigin } from '../topology/journal/origin-context'
-import { journalOfShape, setJournalOfShape } from '../topology/journal/shape-journal'
+import { journalOfShape, setJournalOfShape, setUntrackedJournal } from '../topology/journal/shape-journal'
 
 /**
 
@@ -754,10 +754,14 @@ function attachExtrudeJournal(
   originKey: unknown,
 ): void {
   const origin = resolveOpOrigin(undefined, originKey)
-  if (origin === undefined) return
+  if (origin === undefined) {
+    setUntrackedJournal(shape)
+    return
+  }
   const roles = extrudeConstructRoles(kernel, solid, normal.toArray() as Vec3)
   const journal = buildExtrudeBirthJournal(kernel, solid, origin, roles, 'extrude')
   if (journal.noTracking !== true) setJournalOfShape(shape, journal)
+  else setUntrackedJournal(shape)
 }
 
 /** Wrap a BREP solid handle with the construct role table for downstream naming. */

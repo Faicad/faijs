@@ -11,8 +11,9 @@
   - edge：`named` / `indexed` / `instance` / `adjacent` / `xsect` / `fillet-rim`
   - vertex：`named` / `indexed` / `instance` / `adjacent` / `incident`
   - 基数约束：edge 的 `adjacent.faces` 恰为 2 个不同面；vertex 的 `adjacent.faces` 至少 3 个不同面；`incident.edges` 至少 2 条不同边；`xsect.faces` 恰为 2 个且按 `topoKeyIndexKey` 判定不同的面 `TopoKey`（规范化后按 `topoKeyIndexKey` 升序排列）。
-- 传播过程中任一 kind 的历史/hash 通道不可用或不确定性出现时，整次 `propagateJournal` 输出退化为 `noTracking`（即“整次降级”而非“仅该 kind 通道不产 key”）：不造墓碑、不透传 parent、不按序号猜测继承。
-- 传播中的刚性变换优先使用 `identityByOrdinal`，避免平移/旋转改变子形状 hash 后被误判为墓碑。
+- 传播过程中任一 kind 的历史/hash 通道不可用、截断或出现不确定性时，整次 `propagateJournal` 输出退化为**显式 `noTracking` 空 journal**（空三表、空 `removed`、无 `parent`、无 `lastOp`，即“整次降级”而非“仅该 kind 通道不产 key”）：不造墓碑、不透传 parent、不按序号猜测继承。按 `(kind, inputIndex, inOrdinal0)` 预建 Map 桶（消除 O(N²) `.find`），固定优先级为 ① `deleted` → 写本层 `removed`；② `modified` 同 kind 目标 0 基 position；③ 以上皆无时的 `unchanged` hash 匹配，且仅在权威内容 hash 引擎（`occt`/`brepkit`）且输入/输出 hash 数组长度与 `getSubShapes` 数量一致时启用；0 命中写墓碑、1 命中 `alive`、≥2 命中 `split`，**禁止 `?? [old]` 透传**。角色去重统一用 `sameRole` 结构相等，禁止 `===` 引用比较。
+- 传播中的刚性变换优先使用 `identityByOrdinal`，避免平移/旋转改变子形状 hash 后被误判为墓碑（R2/R3 将改由 `*Indexed` 原生历史提供精确映射）。
+- 多输入合并先物化为**唯一扁平 `parent`**（不保留多条并列 parent 链）：同源 birth 谱系同 `(origin, role)` 合并 ordinals（1→`alive`、≥2→`split`、0→`removed`）；`relatedBirths` 与 `claimOriginKey` 均按祖先 birthId 闭包判定同谱系（允许同一根的兄弟分支合流），无关谱系复用同一 `origin` 抛 `E_TOPO_ORIGIN_REBIND`。`createBirthJournal` 先做 `isRuntimeOrigin` 校验并规范化 entries，确认可产出有效追踪后才 `claimVariableBindingOrigin`/`claimOriginKey`——产出 `noTracking` 的分支不消耗绑定名额。
 - `rebaseJournalOrigin(journal, originKey)` 重定位契约（评审契约 7）：把 journal 内所有实体、嵌套 `Role` 内 `TopoKey.origin` 及墓碑 origin 统一映射到目标 `originKey`；映射后落入同一 `(originKey, normalizedRole)` 桶的多个原 key 合并 `ordinals`（去重并升序排序），合并后 `ordinals.length > 1` 置 `state='split'`，长度为 1 置 `'alive'`，不抛 `E_TOPO_ORIGIN_REBIND`。
 - `TopoJournal.lastOp` 类型收敛为 `JournalLastOp { readonly op: string }`（不再是 `unknown`），仅由根 journal 持有、不由子层继承。**实测更正（R0）**：当前 `lastOp` 仅作 `{ op }` 门禁，`evolutionOf`（`packages/core/src/topology/evolution-query.ts`）返回的全部 records 仍来自旧 `getSlot(shape).evolution` 快照（`buildEvolutionSnapshot` 依赖 `inputRoleTable`/`faceEvolution`/`minimalHint`），并非由 journal 独立提供；真正由 journal 提供快照在 **R4.4** 完成，完成前不得删除 `slot.evolution` 双写。
 - `fillet-rim.side` 的比较口径与方案 L284 字面不同（评审硬 4）：`roleIndexKey` 只接收 `Role` 参数，代码（`api/internal/topo-tracking.ts` `filletRimRoles`）比较的是两个邻面局部 `role` 的 `roleIndexKey`（不含 `origin` 和 `kind`，因此 origin 字符串不影响左右侧分配）；仅当恰好有 2 条候选边界边且 `k0 !== k1` 时字典序小者记 `'a'`、大者记 `'b'`，`k0 === k1` 或边界边数不为 2 时一律记 `'rim'`。
@@ -43,13 +44,13 @@
   - 已删除 `propagateJournal` 的 `defaultRoles` 选项及 `indexed(kind, ordinal)` 自动兜底分支；`fillet`/`chamfer`/`shell`/`fai_drill` 不再产出 `base:'face'|'edge'|'vertex'` 的序号伪角色，缺精确通道时按 §3 红线 2 整次降级为显式 `noTracking` journal。
   - 真实出生/继承可用：`box` / `cylinder` / `cone` / `sphere` / `wedge` / `torus` / `ellipsoid` 的语义出生账；`translate`/`rotate`/`scale`/`alignTo`/`locate`/`place`/`copy`/`clone`/`mirror` 的 `identityByOrdinal` 刚体继承（其中 `scale` 非均匀与显式 `originKey` rebase 待 R2 收口）。
   - 仍待 R3 实证构造序号基准：`extrude`/`pad`、`revolve` 的语义 `indexed` 角色（当前边/顶点序号源自输出枚举计数器，未证明与 0 基草图轮廓段号一致，见 `api/internal/topo-tracking.ts` `buildExtrudeBirthJournal`/`buildRevolveBirthJournal`）。
-  - 布尔：`union`/`subtract`/`intersect` 与 `cad.boolean` 共用 `attachBooleanJournal`（`lastOp.op = 'boolean'`）；`xsect`/`incident` 派生角色计算仍待 R3 修复（同 origin 误跳过、角色引用比较），`unify: true` 结果仍丢 journal。
+  - 布尔：`union`/`subtract`/`intersect` 与 `cad.boolean` 共用 `attachBooleanJournal`（`lastOp.op = 'boolean'`）；`xsect`/`incident` 中同 origin 不同 role 的合法交线误跳过与角色引用比较已按 R1.3 修复（改用 `sameRole`），`unify: true` 结果现挂显式 `noTracking` journal（无 `lastOp`；`boolean.ts` 不再在 unify 之后覆盖该 journal）。
   - **R0 主动撤除伪身份**：`loft`/`sweep`（原 `buildOrdinalBirthJournal` 按输出数组下标造 `<op>-face/edge/vertex:i`，已删除）、`linearPattern`/`circularPattern`/`gridPattern`/`rectangularPattern`/`mirrorJoin`（原 `buildPatternJournal` 用质心最近邻 + `label` 正则猜 replica/seed，已删除）——以上 7 个 op 在 R3 拿到精确构造/槽位映射前统一挂显式 `noTracking` journal。
   - `fillet`/`chamfer`/`shell`/`fai_drill`：仍以 `faceEvolution`（仅 face 通道）+ hash 匹配传播继承角色，边/顶点未按 `*Indexed` 原生历史精确传播；在 R1 完成 OCCT 历史 go/no-go 实证、R3.5/R3.6 接入前，相关非精确路径不得发持久角色。
 - `sphere`：单球面面角色 `named('surface')`，相邻两面以上的边得 `adjacent`（seam 边无角色）；`torus`/`ellipsoid`：单面面角色 `named('surface')`；`wedge`：六向面 `named`、边/顶点 `adjacent`（顶点 ≥3 邻面）。支持表 `RULES` 已同步 `sphere`/`wedge`/`torus`/`ellipsoid`/`shell`/`fai_drill` 条目。
 - 布尔结果新增交线边 `xsect`（parent 两面 `TopoKey`）；新交点按 `incident` 关联可区分的非 seam 边 key（至少 2 条）。若邻面缺失 role，该新边不赋 role。
 - 圆角/倒角生成 `fillet-face(parentEdgeKey)`；新边界边按 §1 的 `fillet-rim` 规则赋 `'a'|'b'|'rim'`。**实测更正（R0）**：`generatedFilletRoles`（`api/internal/topo-tracking.ts`）当前仅以 `parentEdgeKeys.length === generatedOrdinals.length` 作判据按下标配对，数量相等不能证明拓扑一一对应；R3.5 改为仅在内核精确因果通道（`*Indexed` 历史）支持时才赋 `fillet-face`，否则不生成派生角色。
-- 尚未接入 journal 的算子（实测仍无 journal / 显式 `noTracking`）：`drill`、`pocket`、`punchHole`、`loftAdvanced`、`sweepRaw`、`offset`、`draft`、`splitByPlane`、`split`、`boss` 等；对其调用 `faceRef`/`edgeRef` 抛 `E_TOPO_NO_ROLE_TABLE`。实测依据：`drillBrep`/`pocketBrep` 走 `kernel.cut` 无历史通道，`splitByPlane`/`offset`/`draft` 走 `withResultRoles(..., 'reconcile')` 只产旧 `roleTable`，`journalOfShape` 为 `undefined`（尚未统一挂显式 `noTracking`，属后续波次待办）。`splitByPlane` 按原方案 L653 口径保持「即使解构也不发放持久 key」。
+- 尚未接入 journal 的算子（实测仍无 journal / 显式 `noTracking`）：`drill`、`pocket`、`punchHole`、`loftAdvanced`、`sweepRaw`、`offset`、`draft`、`splitByPlane`、`split`、`boss` 等；对其调用 `faceRef`/`edgeRef` 抛 `E_TOPO_NO_ROLE_TABLE`。实测依据：`drillBrep`/`pocketBrep` 走 `kernel.cut` 无历史通道，`splitByPlane`/`offset`/`draft` 走 `withResultRoles(..., 'reconcile')` 只产旧 `roleTable`，`journalOfShape` 为 `undefined`（R1.3 已提供统一 `setUntrackedJournal(shape)` helper 并接入 `extrude`/`revolve`/`shell`/`boolean unify`/`import_brep`/`import_step`/`finishModelImport`/`fromMesh` 等路径；上述剩余算子仍待 R3 接入，属后续波次待办）。`splitByPlane` 按原方案 L653 口径保持「即使解构也不发放持久 key」。
 - **实测更正（R0）**：`fillet`/`chamfer` 的 `{ faces }` 边输入兼容分支与 `edgeRef`/`faceRef` 的 `legacyEdgeRef`/`legacyFaceRef` 回退**已删除**；仍在的是旧 `TopoRef`/`FaceTopoRef` 类型、`roleTable`/`LineageGraph` 内部消费链与 `slot.evolution` 双写（R4/R5 硬切）。`fillet`/`chamfer` 优先消费运行时 `TopoKey` 与外部 `ExportedTopoKey`。`cad.history` 保留为 `cad.evolution` 的运行时非 JSDoc 别名；`cad.lineage` 已从命名空间与符号表删除。
 
 ## 5. 视图拾取桥（评审契约 12 与 P4）
@@ -85,7 +86,7 @@
 
 - 2026-12-27 Wave 2 增量：`cad.evolution` 切根 `journal.lastOp`（`topology/evolution-query.ts`；根快照 `op` 与 `lastOp.op` 不一致返回 `emptyEvolution(lastOp.op)`），新增 `test/topology-journal/evolution-lastop.test.ts`；`cad.boolean` 补 `attachBooleanJournal`（`lastOp.op = 'boolean'`）；`extrude` 的 `originKey` 纳入已知选项并避免原生历史分支与 `finishLengthResult` 重复占用同一声明 originKey；`loft`/`sweep` 曾挂序号构造 journal（`buildOrdinalBirthJournal`，**R0 已删除并改为显式 `noTracking`**）；新增真实 `node:worker_threads` `postMessage` 往返测试 `test/topology-journal/worker-postmessage.test.ts`；迁移 `evolution-query.test.ts`、`evolution-boolean-history.test.ts`、`extrude-history.test.ts`、`loft-history.test.ts`、`sweep-history.test.ts` 到显式 `originKey`。
 - 实测偏差（Wave 4 未完成项）：`.faijs` 函数体内的 `const b = cad.box(...)` 当前拿不到 root origin 绑定——顶层 `const first = makeBox()` 只把 `first` 作为 root caller 标记传给用户函数，函数体内 `cad.box` 的 origin 为 undefined，因此重复调用两次均为匿名 `noTracking`（两份都 `journalOfShape(shape).noTracking === true`），而不是计划所写的「第 1 次 `var:b` 追踪、第 2 次 noTracking」。已落地测试 `test/topology-journal/origin-repeat-binding.test.ts` 钉死：`createBirthJournal({ origin: 'var:...' })` 同绑定点首次追踪、第二次 `noTracking`；函数体内绑定无 `originKey` 两次均 `noTracking`；显式不同 `originKey`（`ns:item-a` / `ns:item-b`）两次调用都发放且可 `lookupJournal`。要让函数体内绑定点也被追踪，需要 VM/direct-executor 把 root binding 传入函数体 op 调用（或按函数调用发放稳定 origin），属未完成功能项，如实保留。
-- 2026-12-27 Wave 3 去兜底：`topology/naming/lineage-resolve.ts` 删除逐节点推进时的 `node.evolution.get(o) ?? [o]` 未变更兜底，改为缺失即丢弃（`?? []`），不再假定未上报的序号原样保留。单步验证：`test/topology/naming/lineage-resolve.test.ts`、`resolve.test.ts`、`test/api/pmi/pmi-propagation.test.ts`、`pmi-transform.test.ts` 4 files / 67 tests 全过。
+- 2026-12-27 Wave 3 去兜底（**历史留档，R0 已作废**）：`topology/naming/lineage-resolve.ts` 曾把 `node.evolution.get(o) ?? [o]` 改成 `?? []`；该改动叠加 1-based/0-based 错位会把未上报的存活面静默变成空成功集，R0 已从生产路径摘除该回走器并删除 `lineage-resolve.ts` 与其专属死测试（不再是当前代码行为）。
 
 - 2026-12-27 Wave 4 重命名工具测试：新增 `test/topology-journal/rename-origin.test.ts`（3 tests）——`renameOriginInRefs` 递归改写嵌套 role（`filletRimRole` 父 edge key）中的 `var:pad` → `var:base` 并拒绝非法变量名；`renameOriginInExportedRefs` 经 import/rename/export 往返后导出串含 `var:base` 且不含 `var:pad`；`renameOriginInSource` 同步改写绑定名与引用、同名返回原文。
 
@@ -107,3 +108,26 @@
   - core：`test/topology-journal/`（含新增 `review-closure-and-p3.test.ts` 覆盖 8×3 矩阵、`assertValidOriginKey`/`isRuntimeOrigin` 与嵌套 origin、边槽 kind 参数错误码、rebase 撞键合并 split、`TopoKey` 解析与 `structuredClone`、view-bridge edge/vertex 显示行提取、split `E_TOPO_AMBIGUOUS`）、`test/topology/naming/`（含解耦后的 `role-vocabulary-matrix.test.ts` 44/44）、`face-ref` / `up-to` / `drill-up-to` / `fai-drill-up-to` / `fillet-chamfer-explicit-edges` / `extrude-upto` / `shell-offset-options` / `taper-extrude-draft` 等；
   - `packages/tests`：`faijs/edge-ref`（含改写为验证 `edgeRef` 不受 `roleTable` 损坏影响、`noTracking` journal 抛 `E_TOPO_NO_ROLE_TABLE` 的 `edge-ref-lineage-recovery.test.ts`）。
 - 生成与守卫（均单步通过）：`gen-api-dts.ts`（重生成 `src/api/api.d.ts`）、`api-surface-snapshot.mjs --write` 后 `--check` OK、`check-api-test-coverage.ts --package=core` L1/L2 通过、`verify-translation-pairing.ts --write docs/api-contract.md` 同步双语契约。
+
+## 8. OCCT 原生历史核对表与 R1 账本地基（2026-12-27 实测）
+
+常驻实证测试：`packages/core/test/topology-journal/occt-history-capability.test.ts`（9 tests，断言已核实内核事实，不伪造角色）。环境：`occt-wasm 5.28.0`。
+
+| 通道 | 实测事实 | go/no-go |
+|---|---|---|
+| face `modified/generated/deleted *Indexed` | 有填充（kind=4），source `input`/`ordinal` 与输入 `getSubShapes` 0 基同序，target `position` 与输出 0 基同序 | GO |
+| edge `modified/generated/deleted *Indexed` | 有填充（kind=6），同上同序 | GO |
+| `edgeGeneratedIndexed` → face target（kind=4） | fillet/chamfer 给出「输入边 ordinal → 生成面 ordinal」精确因果通道 | GO：`fillet-face` 在 OCCT 上具备无猜测因果证据（R3.5 接入） |
+| vertex `*Indexed` target（kind=7） | 仅布尔 `generatedIndexed`/`edgeGeneratedIndexed` 中的新顶点；无 vertex modified/deleted/unchanged 通道 | NO_GO：完整持久 vertex 身份不能由 OCCT 原生历史产出 |
+| 多输入 `(inputIndex, ordinal)` 分桶 | 0=A、1=B 互不串桶；同位置全等面导致同一 hash 命中多输出记 `split` | GO |
+| `extrudeWithHistory` / `sweepWithHistory` / `loftWithHistory` | `edgeGeneratedIndexed` 给出「轮廓边 0 基 ordinal → 生成壁面 ordinal」；`firstShapeIndexed`/`lastShapeIndexed` 给出端盖 | GO：推翻 R0「无内核面历史」前提，R3 必须改用这些通道而非输出数组下标 |
+| pattern 定义槽位映射 | `linearPattern` 返回逐槽实体，槽位面 hash 在 fuse 结果中 6/6 存活 | GO：可按 `(slot k, inOrdinal i)` 精确映射，无需质心/label 猜测（R3.4） |
+| `subShapeHashes` ↔ `getSubShapes` | 长度相等、下标一一对应、hash 唯一 | GO |
+
+**GOTCHA**：`edgeGeneratedIndexed` 与 `edgeDeletedIndexed` 可同时提及同一输入边（fillet 边 0 被生成面 2 取代）；不变匹配必须把「任一通道提及」视为权威，不能再仅凭 hash 相等推断存活。
+
+**R1.2 共享严格解码器**：`packages/core/src/brep/subshape-evolution.ts` 抽出 `decodeIndexedEntries`/`decodeIndexedPairs`，对数组截断、count 越界、负下标、非整数、跨 kind 一律显式 `decodeFailed`（抛内部错误），禁止静默 `slice` 截断；`face-evolution.ts` 删除 `catch { edges = undefined }`，边演化解码失败向上传播触发整次 `noTracking`。防回归测试：`test/brep/subshape-evolution-strict.test.ts`（5 tests）。
+
+**R1.3 账本地基**：`test/topology-journal/r1-ledger-hardening.test.ts`（13 tests）钉死固定优先级、按输入索引隔离、0 命中墓碑/多命中 `split`、`unavailableKinds` 与长度不一致整次显式 `noTracking`（无 `lastOp`/`parent`/墓碑）、同源兄弟合流唯一扁平 parent、无关谱系 `E_TOPO_ORIGIN_REBIND`、权威 hash 引擎白名单、`setUntrackedJournal` 规范无 `lastOp`、unify/pattern 输出 `faceRef` 失败。
+
+**R1 本机单步验证**：core `tsc --noEmit --incremental false` exit 0；定向 28 files / 147 tests 全过（`test/topology-journal` 全目录、`test/brep/subshape-evolution*.test.ts`、`face-evolution-impl.test.ts`、`topology/evolution-boolean-history.test.ts`、`evolution-query.test.ts`、`evolution-images-compose.test.ts`、`api/{boolean-unify,unify-same-domain-kinds,import-step,import-step-normalize,mesh-bridge-contract,load-import-step-shared}.test.ts`）。未跑整条 CI profile 或全量回归。

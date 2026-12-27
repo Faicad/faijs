@@ -673,16 +673,15 @@ export function booleanWithRoleTable(
   const hashEvolution = decodeHashEvolution(evo)
   // Edge-level evolution (inputs are kernel indices 0 = A, 1 = B). Skipped when the
   // engine supplied no edge history at all, so non-occt paths pay nothing.
+  // R1.2: corrupt or truncated `*Indexed` edge history must propagate as
+  // SubShapeDecodeError (history unavailable) — never be swallowed into a
+  // face-only propagation that silently drops edge identities.
   let edges: EdgeSubShapeEvolution | undefined
-  if (evo.edgeModifiedIndexed !== undefined || evo.edgeGeneratedIndexed !== undefined) {
-    try {
-      edges = decodeSubShapeEvolution(kernel, evo, [
-        { shape: a, inputIndex: 0 },
-        { shape: b, inputIndex: 1 },
-      ]).edges
-    } catch {
-      edges = undefined
-    }
+  if (evo.edgeModifiedIndexed !== undefined || evo.edgeGeneratedIndexed !== undefined || evo.edgeDeletedIndexed !== undefined) {
+    edges = decodeSubShapeEvolution(kernel, evo, [
+      { shape: a, inputIndex: 0 },
+      { shape: b, inputIndex: 1 },
+    ]).edges
   }
 
   // A/B 拆流 → 各自传播 → 合表（§3.4）

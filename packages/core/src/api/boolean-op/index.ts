@@ -29,6 +29,7 @@ import { BREP_HASH_BOUND } from '../../brep/engine/types'
 import { solidToShape } from '../../brep/brep-ops'
 import { decodeSubShapeEvolution } from '../../brep/subshape-evolution'
 import { getOcctBrepApi } from '../../brep/handle-bridge'
+import { setUntrackedJournal } from '../../topology/journal/shape-journal'
 import { brepOf, fromBrep, isShape } from '../../shape'
 import { defineOp } from '../../sdk'
 import type { Provenance } from '../../topology/naming/lineage'
@@ -433,7 +434,10 @@ function runBooleanOpOnce(shapes: Shape[], kind: BooleanKind, options?: BooleanO
 export function unifyBooleanResult(result: Shape): Shape {
   const kernel = getOcctBrepApi()
   const handle = brepOf(result) as BrepHandle | undefined
-  if (handle === undefined) return result
+  if (handle === undefined) {
+    setUntrackedJournal(result)
+    return result
+  }
   const countFaces = (h: BrepHandle): number | undefined => {
     try {
       return kernel.subShapeCount(h, 'face')
@@ -454,7 +458,11 @@ export function unifyBooleanResult(result: Shape): Shape {
       { code: 'I_BOOLEAN_UNIFIED', severity: 'info', op: 'boolean' },
     )
   }
-  return fromBrep(solidToShape(kernel, unified), { solid: unified })
+  const out = fromBrep(solidToShape(kernel, unified), { solid: unified })
+  // R1.3: unifySameDomain merges faces without an authoritative ordinal map;
+  // never carry the pre-unify journal forward.
+  setUntrackedJournal(out)
+  return out
 }
 
 /**

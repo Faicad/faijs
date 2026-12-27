@@ -35,8 +35,7 @@ import { geomKeysOf, hashesOf, makeRoleValue } from '../../topology/naming/types
 import { assignRoles, propagateAllOrigins } from '../../topology/naming/roles'
 import { buildPrimitiveBirthJournal } from './topo-tracking'
 import { resolveOpOrigin } from '../../topology/journal/origin-context'
-import { createNoTrackingJournal } from '../../topology/journal/overlay-journal'
-import { journalOfShape, setJournalOfShape } from '../../topology/journal/shape-journal'
+import { journalOfShape, setJournalOfShape, setUntrackedJournal } from '../../topology/journal/shape-journal'
 import {
   constructRoleTable,
   getFaceHashes,
@@ -237,11 +236,14 @@ const CONSTRUCT_BIRTH_OPS = new Set(['torus', 'ellipsoid'])
 function attachConstructBirthJournal(op: string, shape: Shape): void {
   if (journalOfShape(shape) !== undefined) return
   const solid = brepOf(shape) as BrepHandle | undefined
-  if (solid === undefined) return
+  if (solid === undefined) {
+    setUntrackedJournal(shape)
+    return
+  }
   const kernel = getBrepApi()
   const roles = assignRoles(kernel, solid, op)
   const journal = buildPrimitiveBirthJournal(op, kernel, solid, resolveOpOrigin(), roles)
-  if (journal.noTracking === true) setJournalOfShape(shape, createNoTrackingJournal())
+  if (journal.noTracking === true) setUntrackedJournal(shape)
   else setJournalOfShape(shape, journal)
 }
 

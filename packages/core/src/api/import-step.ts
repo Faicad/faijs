@@ -14,6 +14,7 @@ import { inspectShapeHealth, inspectTolerances, inspectTopologyCounts, type Tole
 import { pickAliasedOption } from './internal/option-normalize'
 import { importStepAssemblyModel } from './internal/step-model-import'
 import { FaijsError } from './faijs-error'
+import { setUntrackedJournal } from '../topology/journal/shape-journal'
 
 /** Self-heal options accepted by `cad.import_step({ heal })`. */
 export interface StepHealOptions {
@@ -444,7 +445,11 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
   for (let i = 0; i < hashes.length; i++) {
     roles.set(`imported:${i}`, [hashes[i]!])
   }
-  return fromBrep(shape, { solid, roleTable: new Map([[stmtId, roles]]) })
+  const out = fromBrep(shape, { solid, roleTable: new Map([[stmtId, roles]]) })
+  // R1.3: imported BREP faces have no durable causal origin; attach an explicit
+  // noTracking journal instead of leaving journalOfShape === undefined.
+  setUntrackedJournal(out)
+  return out
   }
   return inEntryCtx(runAfterBuffer)
 }

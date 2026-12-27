@@ -30,7 +30,7 @@ import { assertNonZeroSolidCount } from './internal/contour-closure'
 import { FaijsError, faijsError } from './faijs-error'
 import { buildRevolveBirthJournal } from './internal/topo-tracking'
 import { resolveOpOrigin } from '../topology/journal/origin-context'
-import { setJournalOfShape } from '../topology/journal/shape-journal'
+import { setJournalOfShape, setUntrackedJournal } from '../topology/journal/shape-journal'
 
 /**
  * revolve 的 construct 词汇表：`bottom` / `top`（旋转轴两端的平面端面）+ `wall:<i>`。
@@ -228,6 +228,9 @@ export const revolve = defineOp({
     if (topoOrigin !== undefined) {
       const journal = buildRevolveBirthJournal(kernel, revolved, topoOrigin, table.values().next().value as ReadonlyMap<string, unknown>)
       if (journal.noTracking !== true) setJournalOfShape(s, journal)
+      else setUntrackedJournal(s)
+    } else {
+      setUntrackedJournal(s)
     }
     return s
   },

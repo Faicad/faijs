@@ -40,51 +40,182 @@ export interface DecodedSubShapeEvolution {
   spineFaces: SpineGeneratedFaces[]
 }
 
-interface IndexedTarget {
-  kindNum: number
-  position: number
-}
-
-interface IndexedEntry {
-  input: number
-  ordinal: number
-  targets: IndexedTarget[]
-}
-
-function parseIndexedEntries(list: readonly number[] | undefined): IndexedEntry[] {
-  if (!list || list.length === 0) return []
-  const entries: IndexedEntry[] = []
-  let i = 0
-  while (i + 3 <= list.length) {
-    const input = list[i]!
-    const ordinal = list[i + 1]!
-    const count = list[i + 2]!
-    let j = i + 3
-    const targets: IndexedTarget[] = []
-    for (let k = 0; k < count && j + 1 < list.length; k++) {
-      targets.push({ kindNum: list[j]!, position: list[j + 1]! })
-      j += 2
-    }
-    entries.push({ input, ordinal, targets })
-    i = j
-  }
-  return entries
-}
-
-function parseIndexedPairs(list: readonly number[] | undefined): Array<[number, number]> {
-  if (!list || list.length === 0) return []
-  const pairs: Array<[number, number]> = []
-  for (let i = 0; i + 1 < list.length; i += 2) {
-    pairs.push([list[i]!, list[i + 1]!])
-  }
-  return pairs
-}
-
 function kindOf(kindNum: number): SubShapeKind | undefined {
   if (kindNum === 4) return 'face'
   if (kindNum === 6) return 'edge'
   if (kindNum === 7) return 'vertex'
   return undefined
+}
+
+/** Internal decode failure: corrupt native `*Indexed` data is never silently truncated or skipped. */
+export class SubShapeDecodeError extends Error {
+  /** Stable code identifying a corrupt or truncated native `*Indexed` payload. */
+  readonly code = 'E_TOPO_DECODE_FAILED'
+  constructor(message: string) {
+    super(message)
+    this.name = 'SubShapeDecodeError'
+  }
+}
+
+/** One decoded target of an indexed entry (kindNum preserved for strict kind filtering). */
+export interface IndexedTargetPosition {
+  readonly kindNum: number
+  readonly kind: SubShapeKind | undefined
+  readonly position: number
+}
+
+/** Shared strict decode result keyed by `(inputIndex, inOrdinal0)`. */
+export interface DecodedIndexedEvolution {
+  readonly modified: Map<number, Map<number, readonly IndexedTargetPosition[]>>
+  readonly generated: Map<number, Map<number, readonly IndexedTargetPosition[]>>
+  readonly deleted: Map<number, Set<number>>
+}
+
+/** Spec for the shared indexed decoder (internal to brep / topology/journal). */
+export interface IndexedDecodeSpec {
+  /** Keep only targets of this TopAbs kind (4=face, 6=edge, 7=vertex); other kinds are still validated. */
+  readonly targetKind?: 4 | 6 | 7
+  /** Source kind whose input counts are validated against `limits.inputCounts`. */
+  readonly sourceKind: 'face' | 'edge'
+}
+
+/** Bounds used to reject out-of-range source ordinals and target positions. */
+export interface IndexedDecodeLimits {
+  readonly inputCounts: ReadonlyMap<number, number>
+  readonly outputCounts: Readonly<Partial<Record<SubShapeKind, number>>>
+}
+
+function assertNonNegInt(value: number, label: string): void {
+  if (!Number.isInteger(value) || value < 0) {
+    throw new SubShapeDecodeError(`${label} must be a non-negative integer, got ${value}`)
+  }
+}
+
+function putDecoded(
+  map: Map<number, Map<number, readonly IndexedTargetPosition[]>>,
+  input: number,
+  ordinal: number,
+  targets: readonly IndexedTargetPosition[],
+): void {
+  let byOrdinal = map.get(input)
+  if (!byOrdinal) {
+    byOrdinal = new Map()
+    map.set(input, byOrdinal)
+  }
+  const prev = byOrdinal.get(ordinal)
+  byOrdinal.set(ordinal, prev ? [...prev, ...targets] : [...targets])
+}
+
+/**
+ * Shared strict decoder for native `*Indexed` sub-shape evolution.
+ *
+ * Format: `[input, ordinal, count, (kindNum, position)...] × N` for modified/generated,
+ * `[input, ordinal] × M` for deleted. Truncated headers, trailing pairs, out-of-range
+ * counts/ordinals/positions and non-integer values throw {@link SubShapeDecodeError}
+ * instead of silently slicing or skipping entries.
+ *
+ * @param lists - the three `*Indexed` arrays for one source kind.
+ * @param spec - target-kind filter and source kind.
+ * @param limits - authoritative input/output sub-shape counts.
+ * @returns strictly decoded `(inputIndex, inOrdinal0)` maps.
+ */
+export function decodeIndexedLists(
+  lists: {
+    readonly modifiedIndexed?: readonly number[]
+    readonly generatedIndexed?: readonly number[]
+    readonly deletedIndexed?: readonly number[]
+  },
+  spec: IndexedDecodeSpec,
+  limits: IndexedDecodeLimits,
+): DecodedIndexedEvolution {
+  const decodeEntries = (list: readonly number[] | undefined, field: string): Map<number, Map<number, readonly IndexedTargetPosition[]>> => {
+    const out = new Map<number, Map<number, readonly IndexedTargetPosition[]>>()
+    if (!list || list.length === 0) return out
+    let i = 0
+    while (i < list.length) {
+      if (i + 3 > list.length) {
+        throw new SubShapeDecodeError(`${field}: truncated entry header at ${i} (length ${list.length})`)
+      }
+      const input = list[i]!
+      const ordinal = list[i + 1]!
+      const count = list[i + 2]!
+      assertNonNegInt(input, `${field}[${i}] input`)
+      assertNonNegInt(ordinal, `${field}[${i + 1}] ordinal`)
+      assertNonNegInt(count, `${field}[${i + 2}] count`)
+      const inCount = limits.inputCounts.get(input)
+      if (inCount === undefined || ordinal >= inCount) {
+        throw new SubShapeDecodeError(`${field}: source (${input}, ${ordinal}) outside tracked input counts`)
+      }
+      const next = i + 3 + count * 2
+      if (next > list.length) {
+        throw new SubShapeDecodeError(`${field}: count ${count} exceeds remaining ${list.length - i - 3} slots at ${i}`)
+      }
+      const targets: IndexedTargetPosition[] = []
+      for (let c = 0; c < count; c++) {
+        const kindNum = list[i + 3 + c * 2]!
+        const position = list[i + 4 + c * 2]!
+        assertNonNegInt(kindNum, `${field} target kind`)
+        assertNonNegInt(position, `${field} target position`)
+        const kind = kindOf(kindNum)
+        if (kind !== undefined) {
+          const outCount = limits.outputCounts[kind]
+          if (outCount !== undefined && position >= outCount) {
+            throw new SubShapeDecodeError(`${field}: target ${kind} position ${position} >= output count ${outCount}`)
+          }
+        }
+        if (spec.targetKind === undefined || kindNum === spec.targetKind) {
+          targets.push({ kindNum, kind, position })
+        }
+      }
+      putDecoded(out, input, ordinal, targets)
+      i = next
+    }
+    return out
+  }
+  const decodePairs = (list: readonly number[] | undefined, field: string): Map<number, Set<number>> => {
+    const out = new Map<number, Set<number>>()
+    if (!list || list.length === 0) return out
+    if (list.length % 2 !== 0) {
+      throw new SubShapeDecodeError(`${field}: odd length ${list.length} (truncated pair)`)
+    }
+    for (let i = 0; i < list.length; i += 2) {
+      const input = list[i]!
+      const ordinal = list[i + 1]!
+      assertNonNegInt(input, `${field}[${i}] input`)
+      assertNonNegInt(ordinal, `${field}[${i + 1}] ordinal`)
+      const inCount = limits.inputCounts.get(input)
+      if (inCount === undefined || ordinal >= inCount) {
+        throw new SubShapeDecodeError(`${field}: source (${input}, ${ordinal}) outside tracked input counts`)
+      }
+      let set = out.get(input)
+      if (!set) {
+        set = new Set()
+        out.set(input, set)
+      }
+      set.add(ordinal)
+    }
+    return out
+  }
+  return {
+    modified: decodeEntries(lists.modifiedIndexed, 'modifiedIndexed'),
+    generated: decodeEntries(lists.generatedIndexed, 'generatedIndexed'),
+    deleted: decodePairs(lists.deletedIndexed, 'deletedIndexed'),
+  }
+}
+
+/**
+ * Convenience wrapper over a full {@link BrepEvolutionData} face-level indexed triple.
+ * @param evo - native evolution data containing the `*Indexed` arrays.
+ * @param spec - source/target ordinal limits for each sub-shape kind.
+ * @param limits - native `input` index bounds.
+ * @returns strictly decoded modified/generated/deleted indexed entries.
+ */
+export function decodeIndexedEvolution(
+  evo: Pick<BrepEvolutionData, 'modifiedIndexed' | 'generatedIndexed' | 'deletedIndexed'>,
+  spec: IndexedDecodeSpec,
+  limits: IndexedDecodeLimits,
+): DecodedIndexedEvolution {
+  return decodeIndexedLists(evo, spec, limits)
 }
 
 function decodeRle(list: readonly number[] | undefined): Map<number, number[]> {
@@ -158,37 +289,61 @@ export function decodeSubShapeEvolution(
     // leave empty; decoding degrades gracefully
   }
 
-  // ── Face-level HashEvolution ──
+  const outputCounts: Partial<Record<SubShapeKind, number>> = {
+    face: resultFaceHashes.length,
+    edge: resultEdgeHashes.length,
+    vertex: resultVertexHashes.length,
+  }
+  const faceLimits: IndexedDecodeLimits = {
+    inputCounts: new Map([...inputFaceHashes].map(([idx, hs]) => [idx, hs.length])),
+    outputCounts,
+  }
+  const edgeLimits: IndexedDecodeLimits = {
+    inputCounts: new Map([...inputEdgeHashes].map(([idx, hs]) => [idx, hs.length])),
+    outputCounts,
+  }
+  const hasIndexedFace =
+    (evo.modifiedIndexed?.length ?? 0) > 0 ||
+    (evo.generatedIndexed?.length ?? 0) > 0 ||
+    (evo.deletedIndexed?.length ?? 0) > 0
+  const hasIndexedEdge =
+    (evo.edgeModifiedIndexed?.length ?? 0) > 0 ||
+    (evo.edgeGeneratedIndexed?.length ?? 0) > 0 ||
+    (evo.edgeDeletedIndexed?.length ?? 0) > 0
+
+  // ── Face-level HashEvolution (shared strict decoder) ──
   const modified = new Map<number, number[]>()
-  if (evo.modifiedIndexed && evo.modifiedIndexed.length > 0) {
-    for (const entry of parseIndexedEntries(evo.modifiedIndexed)) {
-      const inHash = inputFaceHashes.get(entry.input)?.[entry.ordinal]
-      if (inHash === undefined) continue
-      const outs: number[] = []
-      for (const target of entry.targets) {
-        if (target.kindNum !== 4) continue
-        const outHash = resultFaceHashes[target.position]
-        if (outHash !== undefined) outs.push(outHash)
+  const deleted = new Set<number>()
+  if (hasIndexedFace) {
+    const faceDecoded = decodeIndexedEvolution(
+      evo, { targetKind: 4, sourceKind: 'face' }, faceLimits,
+    )
+    for (const [input, byOrdinal] of faceDecoded.modified) {
+      for (const [ordinal, targets] of byOrdinal) {
+        const inHash = inputFaceHashes.get(input)?.[ordinal]
+        if (inHash === undefined) continue
+        const outs: number[] = []
+        for (const target of targets) {
+          const outHash = resultFaceHashes[target.position]
+          if (outHash !== undefined) outs.push(outHash)
+        }
+        appendHash(modified, inHash, outs)
       }
-      appendHash(modified, inHash, outs)
+    }
+    for (const [input, ordinals] of faceDecoded.deleted) {
+      for (const ordinal of ordinals) {
+        const inHash = inputFaceHashes.get(input)?.[ordinal]
+        if (inHash !== undefined) deleted.add(inHash)
+      }
     }
   } else {
     for (const [k, v] of decodeRle(evo.modified)) modified.set(k, v)
-  }
-
-  const deleted = new Set<number>()
-  if (evo.deletedIndexed && evo.deletedIndexed.length > 0) {
-    for (const [input, faceOrdinal] of parseIndexedPairs(evo.deletedIndexed)) {
-      const inHash = inputFaceHashes.get(input)?.[faceOrdinal]
-      if (inHash !== undefined) deleted.add(inHash)
-    }
-  } else {
     for (const h of evo.deleted ?? []) deleted.add(h)
   }
 
   const hash: HashEvolution = { modified, deleted }
 
-  // ── Edge-level items ──
+  // ── Edge-level items (shared strict decoder) ──
   const generated: SubShapeEvolutionItem[] = []
   const edgeModified: SubShapeEvolutionItem[] = []
   const edgeDeleted: SubShapeEvolutionItem[] = []
@@ -197,27 +352,27 @@ export function decodeSubShapeEvolution(
   const resultByKind = (kind: SubShapeKind): number[] =>
     kind === 'face' ? resultFaceHashes : kind === 'edge' ? resultEdgeHashes : resultVertexHashes
 
-  const buildTargets = (entry: IndexedEntry): SubShapeTarget[] => {
-    const targets: SubShapeTarget[] = []
-    for (const target of entry.targets) {
-      const kind = kindOf(target.kindNum)
+  const buildTargets = (targets: readonly IndexedTargetPosition[]): SubShapeTarget[] => {
+    const out: SubShapeTarget[] = []
+    for (const target of targets) {
+      const kind = target.kind
       if (!kind) continue
       const outHash = resultByKind(kind)[target.position]
-      targets.push({
+      out.push({
         kind,
         outputOrdinal: target.position,
         ...(outHash !== undefined ? { hash: outHash } : {}),
       })
     }
-    return targets
+    return out
   }
 
-  const buildSource = (entry: IndexedEntry): SubShapeSource | undefined => {
-    const edgeHash = inputEdgeHashes.get(entry.input)?.[entry.ordinal]
+  const buildSource = (input: number, ordinal: number): SubShapeSource => {
+    const edgeHash = inputEdgeHashes.get(input)?.[ordinal]
     return {
-      inputIndex: entry.input,
+      inputIndex: input,
       kind: 'edge',
-      inputOrdinal: entry.ordinal,
+      inputOrdinal: ordinal,
       ...(edgeHash !== undefined ? { hash: edgeHash } : {}),
     }
   }
@@ -225,31 +380,36 @@ export function decodeSubShapeEvolution(
   const mentioned = new Set<string>()
   const keyOf = (input: number, ordinal: number): string => `${input}:${ordinal}`
 
-  for (const entry of parseIndexedEntries(evo.edgeGeneratedIndexed)) {
-    const input = buildSource(entry)
-    if (!input) continue
-    mentioned.add(keyOf(entry.input, entry.ordinal))
-    generated.push({ input, relation: 'generated', targets: buildTargets(entry) })
-  }
-
-  for (const entry of parseIndexedEntries(evo.edgeModifiedIndexed)) {
-    const input = buildSource(entry)
-    if (!input) continue
-    mentioned.add(keyOf(entry.input, entry.ordinal))
-    edgeModified.push({ input, relation: 'modified', targets: buildTargets(entry) })
-  }
-
-  for (const [inputIndex, edgeOrdinal] of parseIndexedPairs(evo.edgeDeletedIndexed)) {
-    const input: SubShapeSource = {
-      inputIndex,
-      kind: 'edge',
-      inputOrdinal: edgeOrdinal,
-      ...(inputEdgeHashes.get(inputIndex)?.[edgeOrdinal] !== undefined
-        ? { hash: inputEdgeHashes.get(inputIndex)![edgeOrdinal]! }
-        : {}),
+  if (hasIndexedEdge) {
+    const edgeDecoded = decodeIndexedLists(
+      {
+        modifiedIndexed: evo.edgeModifiedIndexed,
+        generatedIndexed: evo.edgeGeneratedIndexed,
+        deletedIndexed: evo.edgeDeletedIndexed,
+      },
+      { sourceKind: 'edge' },
+      edgeLimits,
+    )
+    for (const [input, byOrdinal] of edgeDecoded.generated) {
+      for (const [ordinal, targets] of byOrdinal) {
+        if (inputEdgeHashes.get(input)?.[ordinal] === undefined) continue
+        mentioned.add(keyOf(input, ordinal))
+        generated.push({ input: buildSource(input, ordinal), relation: 'generated', targets: buildTargets(targets) })
+      }
     }
-    mentioned.add(keyOf(inputIndex, edgeOrdinal))
-    edgeDeleted.push({ input, relation: 'deleted', targets: [] })
+    for (const [input, byOrdinal] of edgeDecoded.modified) {
+      for (const [ordinal, targets] of byOrdinal) {
+        if (inputEdgeHashes.get(input)?.[ordinal] === undefined) continue
+        mentioned.add(keyOf(input, ordinal))
+        edgeModified.push({ input: buildSource(input, ordinal), relation: 'modified', targets: buildTargets(targets) })
+      }
+    }
+    for (const [input, ordinals] of edgeDecoded.deleted) {
+      for (const ordinal of ordinals) {
+        mentioned.add(keyOf(input, ordinal))
+        edgeDeleted.push({ input: buildSource(input, ordinal), relation: 'deleted', targets: [] })
+      }
+    }
   }
 
   // Unchanged input edges: not mentioned by generated/modified/deleted and

@@ -255,7 +255,10 @@ function attachShellJournal(
   op: string,
 ): void {
   const source = journalOfShape(input)
-  if (source === undefined) return
+  if (source === undefined) {
+    attachNoTracking(outputShape)
+    return
+  }
   const origin = resolveOpOrigin()
   const journal = propagateTrackedJournal({
     kernel,

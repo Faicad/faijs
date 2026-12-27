@@ -29,6 +29,16 @@ export function setJournalOfShape(shape: object, journal: TopoJournal | undefine
 }
 
 /**
+ * Attaches an explicit empty no-tracking journal (no parent, no lastOp) to a shape.
+ * Every untracked / undecidable output must go through this single helper so
+ * `journalOfShape(shape)?.noTracking === true` holds uniformly.
+ * @param shape - shape value.
+ */
+export function setUntrackedJournal(shape: object): void {
+  setJournalOfShape(shape, createNoTrackingJournal())
+}
+
+/**
  *  Returns the shape's journal or a fresh no-tracking journal.
  * @param shape - shape value.
  * @returns TopoJournal
