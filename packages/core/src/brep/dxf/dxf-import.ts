@@ -858,6 +858,9 @@ export function importDxfLayers(
     return err(ioError(
       BrepErrorCode.VALIDATION_FAILED,
       'DXF import: specify either include or exclude, not both',
+      undefined,
+      undefined,
+      'DXF 图层筛选不能同时传 include 与 exclude：只保留其中一个条件。',
     ));
   }
   const ci = opts?.caseInsensitive !== false;
@@ -884,7 +887,7 @@ export function importDxfLayers(
     return include.length > 0 ? includeSet.has(key) : !excludeSet.has(key);
   });
   if (selected.length === 0) {
-    return err(ioError(BrepErrorCode.DXF_IMPORT_FAILED, 'DXF import: no DXF layers selected'));
+    return err(ioError(BrepErrorCode.DXF_IMPORT_FAILED, 'DXF import: no DXF layers selected', undefined, undefined, 'DXF 图层筛选结果为空：检查 include/exclude 与文件里的图层名。'));
   }
 
   const groups: Array<{ layer: string; wires: BrepHandle[] }> = [];
@@ -894,7 +897,7 @@ export function importDxfLayers(
     if (result.ok) groups.push({ layer, wires: result.value });
   }
   if (groups.length === 0) {
-    return err(ioError(BrepErrorCode.DXF_IMPORT_FAILED, 'DXF entities produced no closed wires'));
+    return err(ioError(BrepErrorCode.DXF_IMPORT_FAILED, 'DXF entities produced no closed wires', undefined, undefined, 'DXF 所选图层没有闭合轮廓：确认实体是闭合多段线、圆或闭合样条。'));
   }
   return ok(groups);
 }

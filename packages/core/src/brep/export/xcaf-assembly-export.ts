@@ -11,7 +11,7 @@
  * emitted at identity locations under the assembly root.
  */
 import type { ShapeHandle, XCAFDocument } from 'occt-wasm'
-import { initOcctWasm } from '../../occt-kernel/occtKernel'
+import { initOcctWasmForExport } from '../brep-ops'
 import { faijsError } from '../../api/faijs-error'
 
 /** One component of the exported XCAF assembly. */
@@ -46,9 +46,10 @@ export async function exportAssemblyToStep(
   if (entries.length === 0) {
     throw faijsError('E_XCAF_ASSEMBLY_EMPTY', 'cannot export an assembly with no components', {
       op: 'exportAssemblyToStep',
+      hint: '请传入至少一个已有零件句柄的 XcafAssemblyEntry 再导出 XCAF 装配 STEP。',
     })
   }
-  const rawKernel = (await initOcctWasm()) as unknown as {
+  const rawKernel = (await initOcctWasmForExport()) as unknown as {
     createXCAFDocument(): XCAFDocument
     makeCompound(shapes: ShapeHandle[]): ShapeHandle
   }
