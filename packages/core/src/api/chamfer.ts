@@ -32,7 +32,7 @@ import { hasNativeHistory } from '../brep/engine/native-history'
 import { fromBrep, brepOf, inputRoleTable, resolveCompoundMember, replaceCompoundMember, isShape } from '../shape'
 import { defineOp } from '../sdk'
 import type { OcctBrepEngineApi } from '../brep/engine/primitives'
-import type { BrepHandle } from '../brep/engine/types'
+import type { BrepHandle, BrepEvolutionData } from '../brep/engine/types'
 import type { EdgeTopoRef, ResolutionContext } from '../topology/naming'
 import { resolveTopoRef, facesForQualifier, TopoRefError } from '../topology/naming'
 import type { Provenance } from '../topology/naming/lineage'
@@ -45,7 +45,8 @@ import { angleBetweenNormals, materialDihedralFromNormalAngle, chamferAngleFromD
 import { measureOpEffect, recordOpEffect } from './internal/op-effect'
 import { FaijsError, faijsError } from './faijs-error'
 import { resolveEdgeInputsToHandles, topoKeyEdgeEntries, isTopoKeyEdgeEntry } from './internal/resolve-edge-inputs'
-import { attachJournal, attachNoTracking, computeFilletRimRoles, generatedFaceOrdinals, generatedFilletRoles, historyFromFaceEvolution, propagateTrackedJournal } from './internal/topo-tracking'
+import { attachJournal, attachNoTracking, computeFilletRimRoles, generatedFaceOrdinals, propagateTrackedJournal } from './internal/topo-tracking'
+import { decodeDirectEditHistory, filletFaceRolesFromHistory } from './internal/native-journal'
 import { journalOfShape } from '../topology/journal/shape-journal'
 import { resolveOpOrigin } from '../topology/journal/origin-context'
 
@@ -644,6 +645,7 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
   let resultSolid: BrepHandle
   let faceEvolution: Map<number, number[]> | undefined
   let roleTable: ReadonlyMap<unknown, unknown> | undefined
+  let nativeEvo: BrepEvolutionData | undefined
 
   switch (type) {
     case 'equal': {
@@ -661,6 +663,7 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
         resultSolid = r.result
         faceEvolution = r.faceEvolution
         roleTable = r.roleTable
+        nativeEvo = r.evolution
       } else {
         // 无原生历史的引擎走裸 kernel.chamfer。两个引擎的语义**并不相同**：
         // · brepkit：逐边倒角，几何正确，只是缺面演化/roleTable；
@@ -737,13 +740,27 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
     faceEvolution ? { solid: resultSolid, faceEvolution, roleTable } : { solid: resultSolid, roleTable },
   )
   const sourceJournal = journalOfShape(input)
-  if (sourceJournal !== undefined && sourceJournal.noTracking !== true) {
+  if (sourceJournal !== undefined && sourceJournal.noTracking !== true && nativeEvo !== undefined) {
     const origin = resolveOpOrigin(undefined, params.originKey)
-    const evolution = faceEvolution ?? new Map<number, number[]>()
-    const history = historyFromFaceEvolution(evolution)
-    const generated = generatedFaceOrdinals(kernel, solid, resultSolid, evolution)
-    const parentKeys = topoKeyEdgeEntries(params.edges)
-    const generatedRoles = generatedFilletRoles(generated, parentKeys, origin)
+    const generatedSet = new Set(generatedFaceOrdinals(kernel, solid, resultSolid, faceEvolution ?? new Map()))
+    const generatedRoles = filletFaceRolesFromHistory({
+      kernel,
+      inputSolid: solid,
+      inputJournal: sourceJournal,
+      evo: nativeEvo,
+      outOrigin: origin,
+      generatedFaceOrdinals: generatedSet,
+    })
+    const history = decodeDirectEditHistory({
+      kernel,
+      inputSolids: [solid],
+      outputSolid: resultSolid,
+      evo: nativeEvo,
+    })
+    if (history === undefined) {
+      attachNoTracking(out)
+      return out
+    }
     const provisional = propagateTrackedJournal({
       kernel,
       inputs: [input],

@@ -132,6 +132,15 @@
 
 **R1 本机单步验证**：core `tsc --noEmit --incremental false` exit 0；定向 28 files / 147 tests 全过（`test/topology-journal` 全目录、`test/brep/subshape-evolution*.test.ts`、`face-evolution-impl.test.ts`、`topology/evolution-boolean-history.test.ts`、`evolution-query.test.ts`、`evolution-images-compose.test.ts`、`api/{boolean-unify,unify-same-domain-kinds,import-step,import-step-normalize,mesh-bridge-contract,load-import-step-shared}.test.ts`）。未跑整条 CI profile 或全量回归。
 
+### 8.1 R3 算子真实映射落地（2026-12-28）
+
+- **R3.2 extrude**：`buildExtrudeJournalFromHistory` 以 `extrudeWithHistory` 的 `edgeGeneratedIndexed` 建立「0 基草图轮廓段 ordinal → `wall:i`」；`firstShapeIndexed`/`lastShapeIndexed` 按拉伸法向投影决定 `cap-bottom`/`cap-top`；输出边/顶点按面邻接与轮廓段序号结构推导 `prof-bottom:i`/`prof-top:i`/`side-edge:k`/`corner-bottom:k`/`corner-top:k`（重复/歧义一律不赋）。无 history 的 up-to/through/bidirectional 路径显式 `noTracking`（不再用旧几何角色表冒充）。
+- **R3.3 pattern**：`linearPattern`/`circularPattern`/`gridPattern`/`rectangularPattern`/`mirrorJoin` 在 fuse 前保留定义槽位句柄，`buildPatternJournalFromSlots` 以「槽位 k 子形状 hash → 输出唯一 ordinal」给出 `instance(baseRole, k)`；槽位数/哈希歧义时回退 `noTracking`。支持表同步放开这 5 个真实 op 名的 `instance` 角色。
+- **R3.4 boolean**：`xsect` 邻面去重改按 `topoKeyIndexKey`；`incident` 去重后同一结构键命中多个顶点则不赋单一 role。实测 OCCT 布尔无面改型历史，邻面缺 role 时**不伪造** `xsect`（`r3-operator-mapping.test.ts` 断言 union 输出 `xsect` 为 0，且 `xsectRole` 排序/退化拒绝成立）。
+- **R3.5 fillet/chamfer**：`face-evolution` 的 `directEditWithRoleTable`/`filletWithRoleTable`/`chamferWithRoleTable` 返回原生 `evolution`；`filletFaceRolesFromHistory` 仅凭 `edgeGeneratedIndexed` 的 kind=4 目标（唯一父输入边且父边有唯一活跃 key）建立 `fillet-face`；`fillet-rim` 继续按生成边界规则派生；`propagateDirectEdit` 用完整 `*Indexed` face+edge 解码（`edgeGeneratedIndexed`+`edgeDeletedIndexed` 合并视为权威提及）。chamfer 非 equal 分支无原生 evo → 显式 `noTracking`。
+- **R3.6 shell / fai_drill**：`shellWithRoleTable`/`closedShellWithRoleTable`/`drillBrepWithRoleTable` 返回 `evolution`（闭壳同时记录双输入计数，outward 闭壳映射 inputIndex=1）；`shell`/`fai_drill` 支持表放开 face+edge 通道并走 `decodeDirectEditHistory`；outward 开口 shell 与 screw 孔无权威历史 → 显式 `noTracking`；不伪造新造面序号角色。
+- **诚实 noTracking 清单（无精确映射的算子）**：`loft`/`sweep`/`unifySameDomain`/`heal`/`simplify`/`applyMatrix`/`generalTransform`/`splitByPlane`/`pocket`/`boss` 在支持表 `UNSUPPORTED_OPS` 拒绝角色；`pattern` 包装 op 自身不声明角色（fuse 形态委托真实 replicate op 产出 journal）；非 OCCT 引擎（brepkit/smlib）支持表一律 false；布尔无面改型历史不造 `xsect`；fillet/chamfer 非 equal 路径与 screw 孔显式 `noTracking`。证据测试：`test/topology-journal/r3-operator-mapping.test.ts`（5 tests）。
+
 ## 9. R2 origin / 支持表 / 根绑定机制（2026-12-27）
 
 本节更正 §6 第 5 条「`E_ORIGIN_MULTI_BIND` 未实现」与 §6 第 82 行「零发射点」：R2.5 已在 `lang/origin-rules.ts`（零 topology 依赖）实现 S2 并接入 `extractMetadata`，`docs/api-contract{,.zh}.md` 同步转为正式支持说明。

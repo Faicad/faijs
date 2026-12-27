@@ -32,7 +32,10 @@ import { resolveSelectorToFaceRefs } from './selectors-to-refs'
 import { FaijsError, faijsError } from './faijs-error'
 import { journalOfShape } from '../topology/journal/shape-journal'
 import { resolveOpOrigin } from '../topology/journal/origin-context'
-import { attachJournal, attachNoTracking, historyFromFaceEvolution, propagateTrackedJournal } from './internal/topo-tracking'
+import { attachJournal, attachNoTracking, propagateTrackedJournal } from './internal/topo-tracking'
+import { decodeDirectEditHistory } from './internal/native-journal'
+import type { SubShapeHistory } from '../topology/journal/overlay-journal'
+import type { BrepEvolutionData } from '../brep/engine/types'
 
 /**
  * 抽壳时移除的面选择器：精度链用 `FaceTopoRef`（UI 拾取产物）或 CadQuery 面选择器
@@ -173,7 +176,12 @@ function shellBrep(input: Shape, params: ShellParams): Shape {
         faceEvolution: r.faceEvolution,
         roleTable: r.roleTable,
       })
-      attachShellJournal(kernel, input, out, r.faceEvolution, 'shell', params.originKey)
+      attachShellJournal(kernel, input, out, 'shell', params.originKey, {
+        evo: r.evolution,
+        inputCounts: r.evolutionInputCounts,
+        journalInputIndex: 1,
+        solid,
+      })
       return out
     }
     const { result, roleTable } = shellOutwardWithRoleTable(
@@ -187,7 +195,7 @@ function shellBrep(input: Shape, params: ShellParams): Shape {
       joinType,
     )
     const out = fromBrep(solidToShape(kernel, result), { solid: result, roleTable })
-    attachShellJournal(kernel, input, out, undefined, 'shell', params.originKey)
+    attachShellJournal(kernel, input, out, 'shell', params.originKey, { solid })
     return out
   }
   if (hasNativeHistory('shellWithHistory')) {
@@ -209,7 +217,12 @@ function shellBrep(input: Shape, params: ShellParams): Shape {
         faceEvolution: r.faceEvolution,
         roleTable: r.roleTable,
       })
-      attachShellJournal(kernel, input, out, r.faceEvolution, 'shell', params.originKey)
+      attachShellJournal(kernel, input, out, 'shell', params.originKey, {
+        evo: r.evolution,
+        inputCounts: r.evolutionInputCounts,
+        journalInputIndex: 0,
+        solid,
+      })
       return out
     }
     const r = shellWithRoleTable(
@@ -227,7 +240,7 @@ function shellBrep(input: Shape, params: ShellParams): Shape {
       faceEvolution: r.faceEvolution,
       roleTable: r.roleTable,
     })
-    attachShellJournal(kernel, input, out, r.faceEvolution, 'shell', params.originKey)
+    attachShellJournal(kernel, input, out, 'shell', params.originKey, { evo: r.evolution, solid })
     return out
   }
   const result = kernel.shell(solid, faceHandles, thickness, tolerance ?? 1e-6)
@@ -240,34 +253,55 @@ function shellBrep(input: Shape, params: ShellParams): Shape {
     'gen:shell',
   )
   const out = fromBrep(solidToShape(kernel, result), { solid: result, roleTable })
-  attachShellJournal(kernel, input, out, undefined, 'shell', params.originKey)
+  attachShellJournal(kernel, input, out, 'shell', params.originKey, { solid })
   return out
 }
 
 /**
- * Propagates the input TopoJournal through a shell result. Uses the OCCT face
- * history when available; edges/vertices fall back to kernel hash matching.
- * Engines without hash support degrade to an explicit no-tracking journal.
+ * Propagates the input TopoJournal through a shell result.
+ *
+ * Uses native face + edge `*Indexed` history when available; engines without
+ * authoritative history emit explicit noTracking (never fabricated roles).
  */
 function attachShellJournal(
   kernel: ReturnType<typeof getBrepApi>,
   input: Shape,
   outputShape: Shape,
-  faceEvolution: ReadonlyMap<number, readonly number[]> | undefined,
   op: string,
   originKey?: unknown,
+  options?: {
+    solid?: BrepHandle
+    evo?: BrepEvolutionData
+    inputCounts?: readonly { face: number; edge: number }[]
+    journalInputIndex?: number
+  },
 ): void {
   const source = journalOfShape(input)
-  if (source === undefined) {
+  if (source === undefined || source.noTracking === true) {
     attachNoTracking(outputShape)
     return
   }
   const origin = resolveOpOrigin(undefined, originKey)
+  let history: SubShapeHistory | undefined
+  if (options?.evo !== undefined && options.solid !== undefined) {
+    history = decodeDirectEditHistory({
+      kernel,
+      inputSolids: [options.solid],
+      outputSolid: brepOf(outputShape) as BrepHandle,
+      evo: options.evo,
+      ...(options.journalInputIndex !== undefined ? { journalInputIndex: options.journalInputIndex } : {}),
+      ...(options.inputCounts !== undefined ? { inputCountOverrides: options.inputCounts } : {}),
+    })
+    if (history === undefined) {
+      attachNoTracking(outputShape)
+      return
+    }
+  }
   const journal = propagateTrackedJournal({
     kernel,
     inputs: [input],
     outputShape,
-    ...(faceEvolution !== undefined ? { history: historyFromFaceEvolution(faceEvolution) } : {}),
+    ...(history !== undefined ? { history } : {}),
     ...(origin ? { origin } : {}),
     explicitOriginKey: originKey,
     lastOp: { op },

@@ -94,10 +94,10 @@ const RULES: Readonly<Record<string, Partial<Record<TopoKeyKind, RoleRule>>>> = 
   ellipsoid: {
     face: { types: ['named'], names: SURFACE_FACE_NAMES },
   },
-  // R2.1: only the measured face channel is supported for shell / fai_drill;
-  // edge/vertex channels await the R3.6 native-history mapping.
-  shell: { face: INHERIT_RULE.face },
-  fai_drill: { face: INHERIT_RULE.face },
+  // R3.6: shell / fai_drill propagate face + edge channels through OCCT
+  // `*Indexed` history (`decodeDirectEditHistory`).
+  shell: { face: INHERIT_RULE.face, edge: INHERIT_RULE.edge },
+  fai_drill: { face: INHERIT_RULE.face, edge: INHERIT_RULE.edge },
   extrude: {
     face: { types: ['named', 'indexed'], names: EXTRUDE_FACE_NAMES, indexedBases: EXTRUDE_FACE_BASES },
     edge: { types: ['indexed'], indexedBases: EXTRUDE_EDGE_BASES },
@@ -113,13 +113,12 @@ const RULES: Readonly<Record<string, Partial<Record<TopoKeyKind, RoleRule>>>> = 
     edge: { types: ['indexed'], indexedBases: REVOLVE_EDGE_BASES },
     vertex: { types: ['indexed'], indexedBases: REVOLVE_VERTEX_BASES },
   },
-  // R2.1: pattern ops use their real runtime names; all remain false until
-  // R3.4 supplies deterministic (slot, inOrdinal) -> output ordinal mapping.
-  linearPattern: {},
-  circularPattern: {},
-  gridPattern: {},
-  rectangularPattern: {},
-  mirrorJoin: {},
+  // R3.3: pattern ops map definition slots k -> `instance(baseRole, k)`.
+  linearPattern: { face: { types: ['instance'] }, edge: { types: ['instance'] }, vertex: { types: ['instance'] } },
+  circularPattern: { face: { types: ['instance'] }, edge: { types: ['instance'] }, vertex: { types: ['instance'] } },
+  gridPattern: { face: { types: ['instance'] }, edge: { types: ['instance'] }, vertex: { types: ['instance'] } },
+  rectangularPattern: { face: { types: ['instance'] }, edge: { types: ['instance'] }, vertex: { types: ['instance'] } },
+  mirrorJoin: { face: { types: ['instance'] }, edge: { types: ['instance'] }, vertex: { types: ['instance'] } },
 }
 
 /** Inheriting transform ops (uniform `scale` only; non-uniform enforced at runtime). */

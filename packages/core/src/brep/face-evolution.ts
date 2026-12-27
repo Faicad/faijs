@@ -398,7 +398,7 @@ export function shellWithHashEvolution(
   thickness: number,
   tolerance: number,
   joinType: OcctJoinName = 'arc',
-): { result: BrepHandle; evolution: HashEvolution; faceEvolution: FaceEvolution } {
+): { result: BrepHandle; evolution: HashEvolution; faceEvolution: FaceEvolution; nativeEvolution: BrepEvolutionData } {
   const inputHashes = getFaceHashes(kernel, solid)
   const evo = getOcctKernel().shellWithHistory(
     solid as unknown as ShapeHandle,
@@ -413,6 +413,7 @@ export function shellWithHashEvolution(
     result: evo.result,
     evolution: decodeHashEvolution(evo),
     faceEvolution: decodeEvolution(kernel, evo, solid, evo.result),
+    nativeEvolution: evo,
   }
 }
 
@@ -444,8 +445,8 @@ export function shellWithRoleTable(
   inputRoleTable: ReadonlyMap<unknown, unknown>,
   outStmt: string,
   joinType: OcctJoinName = 'arc',
-): { result: BrepHandle; faceEvolution: FaceEvolution; roleTable: ReadonlyMap<unknown, unknown> } {
-  const { result, evolution: hashEvo, faceEvolution } = shellWithHashEvolution(
+): { result: BrepHandle; faceEvolution: FaceEvolution; roleTable: ReadonlyMap<unknown, unknown>; evolution: BrepEvolutionData } {
+  const { result, evolution: hashEvo, faceEvolution, nativeEvolution } = shellWithHashEvolution(
     kernel,
     solid,
     faces,
@@ -485,6 +486,7 @@ export function shellWithRoleTable(
     result,
     faceEvolution,
     roleTable: refreshRoleGeomKeys(kernel, result, roleTable, collectTouchedHashes(hashEvo)),
+    evolution: nativeEvolution,
   }
 }
 
@@ -524,7 +526,7 @@ export function closedShellWithRoleTable(
   outStmt: string,
   joinType: OcctJoinName = 'arc',
   outward = false,
-): { result: BrepHandle; faceEvolution: FaceEvolution; roleTable: ReadonlyMap<unknown, unknown> } {
+): { result: BrepHandle; faceEvolution: FaceEvolution; roleTable: ReadonlyMap<unknown, unknown>; evolution: BrepEvolutionData; evolutionInputCounts: [{ face: number; edge: number }, { face: number; edge: number }] } {
   const offsetShape = getOcctKernel().offset(
     solid as unknown as ShapeHandle,
     outward ? thickness : -thickness,
@@ -567,10 +569,20 @@ export function closedShellWithRoleTable(
         releaseFaces(kernel, resultFaces)
       }
     }
+    const baseCounts = {
+      face: kernel.getSubShapes(base, 'face').length,
+      edge: kernel.getSubShapes(base, 'edge').length,
+    }
+    const toolCounts = {
+      face: kernel.getSubShapes(tool, 'face').length,
+      edge: kernel.getSubShapes(tool, 'edge').length,
+    }
     return {
       result: evo.result,
       faceEvolution,
       roleTable: refreshRoleGeomKeys(kernel, evo.result, propagated, collectTouchedHashes(hashEvo)),
+      evolution: evo,
+      evolutionInputCounts: [baseCounts, toolCounts],
     }
   } finally {
     try { kernel.release(offsetShape) } catch { /* already released */ }
@@ -1174,7 +1186,7 @@ export function directEditWithRoleTable(
   radius: number,
   inputRoleTable: ReadonlyMap<unknown, unknown>,
   outPart: string,
-): { result: BrepHandle; faceEvolution: FaceEvolution; roleTable: ReadonlyMap<unknown, unknown> } {
+): { result: BrepHandle; faceEvolution: FaceEvolution; roleTable: ReadonlyMap<unknown, unknown>; evolution: BrepEvolutionData } {
   const inputHashes = getFaceHashes(kernel, solid)
   let evo: BrepEvolutionData
   if (op === 'fillet') {
@@ -1222,13 +1234,13 @@ export function directEditWithRoleTable(
       // 合并而非覆盖：内联调用的上游产物与本步同属一条语句（origin 相同）。
       mergeOriginRoles(roleTable, outPart, genRoles)
       // D3：`modifiedOutputHashes` 即触及集（本次改型的结果面 hash）。
-      return { result: evo.result, faceEvolution, roleTable: refreshRoleGeomKeys(kernel, evo.result, roleTable, modifiedOutputHashes) }
+      return { result: evo.result, faceEvolution, roleTable: refreshRoleGeomKeys(kernel, evo.result, roleTable, modifiedOutputHashes), evolution: evo }
     } finally {
       releaseFaces(kernel, resultFaces)
     }
   }
 
-  return { result: evo.result, faceEvolution, roleTable: refreshRoleGeomKeys(kernel, evo.result, propagated, modifiedOutputHashes) }
+  return { result: evo.result, faceEvolution, roleTable: refreshRoleGeomKeys(kernel, evo.result, propagated, modifiedOutputHashes), evolution: evo }
 }
 
 /**
@@ -1249,7 +1261,7 @@ export function filletWithRoleTable(
   radius: number,
   inputRoleTable: ReadonlyMap<unknown, unknown>,
   outPart: string,
-): { result: BrepHandle; faceEvolution: FaceEvolution; roleTable: ReadonlyMap<unknown, unknown> } {
+): { result: BrepHandle; faceEvolution: FaceEvolution; roleTable: ReadonlyMap<unknown, unknown>; evolution: BrepEvolutionData } {
   return directEditWithRoleTable(kernel, 'fillet', solid, edgeHandles, radius, inputRoleTable, outPart)
 }
 
@@ -1271,7 +1283,7 @@ export function chamferWithRoleTable(
   distance: number,
   inputRoleTable: ReadonlyMap<unknown, unknown>,
   outPart: string,
-): { result: BrepHandle; faceEvolution: FaceEvolution; roleTable: ReadonlyMap<unknown, unknown> } {
+): { result: BrepHandle; faceEvolution: FaceEvolution; roleTable: ReadonlyMap<unknown, unknown>; evolution: BrepEvolutionData } {
   return directEditWithRoleTable(kernel, 'chamfer', solid, edgeHandles, distance, inputRoleTable, outPart)
 }
 
@@ -1294,7 +1306,7 @@ export function drillBrepWithRoleTable(
   toolSolid: BrepHandle,
   inputRoleTable: ReadonlyMap<unknown, unknown>,
   outStmt: string,
-): { result: BrepHandle; faceEvolution: FaceEvolution; roleTable: ReadonlyMap<unknown, unknown> } {
+): { result: BrepHandle; faceEvolution: FaceEvolution; roleTable: ReadonlyMap<unknown, unknown>; evolution: BrepEvolutionData } {
   const inputHashes = getFaceHashes(kernel, solid)
   const evo = kernel.cutWithHistory(solid, toolSolid, inputHashes, HASH_UPPER_BOUND)
   const faceEvolution = decodeEvolution(kernel, evo, solid, evo.result)
@@ -1328,7 +1340,7 @@ export function drillBrepWithRoleTable(
     }
   }
   // D3：触及集 = 本次 cut 改型的结果面 hash（hashEvo.modified 值），hash 定向刷新。
-  return { result: evo.result, faceEvolution, roleTable: refreshRoleGeomKeys(kernel, evo.result, roleTable, collectTouchedHashes(hashEvo)) }
+  return { result: evo.result, faceEvolution, roleTable: refreshRoleGeomKeys(kernel, evo.result, roleTable, collectTouchedHashes(hashEvo)), evolution: evo }
 }
 
 /**

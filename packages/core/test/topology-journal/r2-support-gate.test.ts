@@ -41,9 +41,13 @@ describe('R2.1 support-table rule matrix', () => {
     expect(hasRoleSupport('revolve', 'edge', indexedRole('prof-bottom', 0), 'occt')).toBe(false)
   })
 
-  it('pattern real op names, loft/sweep, applyMatrix/generalTransform and non-OCCT engines are false', () => {
+  it('R3.3: replicate ops support definition-slot instance roles; pattern wrapper/loft/sweep/transform and non-OCCT engines are false', () => {
     const inst = instanceRole(namedRole('top'), 0)
-    for (const op of ['pattern', 'linearPattern', 'circularPattern', 'gridPattern', 'rectangularPattern', 'mirrorJoin', 'loft', 'sweep', 'splitByPlane', 'applyMatrix', 'generalTransform']) {
+    for (const op of ['linearPattern', 'circularPattern', 'gridPattern', 'rectangularPattern', 'mirrorJoin']) {
+      expect(hasRoleSupport(op, 'face', inst, 'occt'), op).toBe(true)
+      expect(hasRoleSupportForKind(op, 'face', 'occt'), op).toBe(true)
+    }
+    for (const op of ['pattern', 'loft', 'sweep', 'splitByPlane', 'applyMatrix', 'generalTransform']) {
       expect(hasRoleSupport(op, 'face', inst, 'occt'), op).toBe(false)
       expect(hasRoleSupportForKind(op, 'face', 'occt'), op).toBe(false)
     }

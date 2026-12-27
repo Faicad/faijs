@@ -25,23 +25,22 @@ import { getBrepApi } from '../brep/handle-bridge'
 import { getCurrentStmt, getDisplayMeshMode, nameOf, setName } from '../runtime-state'
 import { fromBrep, brepOf, inputRoleTable, isShape, resolveCompoundMember, replaceCompoundMember } from '../shape'
 import { defineOp } from '../sdk'
-import type { BrepHandle } from '../brep/engine/types'
+import type { BrepHandle, BrepEvolutionData } from '../brep/engine/types'
 import type { ResolutionContext } from '../topology/naming'
 import type { Provenance } from '../topology/naming/lineage'
 import { buildEdgeResolutionContext } from './topo-resolve'
 import { isSelection } from './selection'
 import { measureOpEffect, recordOpEffect } from './internal/op-effect'
 import { faijsError } from './faijs-error'
-import { resolveEdgeInputsToHandles, topoKeyEdgeEntries } from './internal/resolve-edge-inputs'
+import { resolveEdgeInputsToHandles } from './internal/resolve-edge-inputs'
 import {
   attachJournal,
   attachNoTracking,
   computeFilletRimRoles,
   generatedFaceOrdinals,
-  generatedFilletRoles,
-  historyFromFaceEvolution,
   propagateTrackedJournal,
 } from './internal/topo-tracking'
+import { decodeDirectEditHistory, filletFaceRolesFromHistory } from './internal/native-journal'
 import { journalOfShape } from '../topology/journal/shape-journal'
 import { resolveOpOrigin } from '../topology/journal/origin-context'
 
@@ -169,6 +168,7 @@ function filletBrep(input: Shape, params: Record<string, unknown>): Shape {
   let resultSolid: BrepHandle
   let faceEvolution: Map<number, number[]> | undefined
   let roleTable: ReadonlyMap<unknown, unknown> | undefined
+  let evolution: BrepEvolutionData | undefined
 
   try {
     const r = filletWithRoleTable(
@@ -182,6 +182,7 @@ function filletBrep(input: Shape, params: Record<string, unknown>): Shape {
     resultSolid = r.result
     faceEvolution = r.faceEvolution
     roleTable = r.roleTable
+    evolution = r.evolution
   } catch (err) {
     const e = translateOcctError(err)
     let faces = 0
@@ -226,11 +227,30 @@ function filletBrep(input: Shape, params: Record<string, unknown>): Shape {
   )
   const sourceJournal = journalOfShape(input)
   if (sourceJournal !== undefined && sourceJournal.noTracking !== true) {
-    const history = historyFromFaceEvolution(faceEvolution ?? new Map())
     const origin = resolveOpOrigin(undefined, params.originKey)
-    const generated = generatedFaceOrdinals(kernel, solid, resultSolid, faceEvolution ?? new Map())
-    const parentKeys = topoKeyEdgeEntries(params.edges)
-    const generatedRoles = generatedFilletRoles(generated, parentKeys, origin)
+    if (evolution === undefined) {
+      attachNoTracking(out)
+      return out
+    }
+    const generatedSet = new Set(generatedFaceOrdinals(kernel, solid, resultSolid, faceEvolution ?? new Map()))
+    const generatedRoles = filletFaceRolesFromHistory({
+      kernel,
+      inputSolid: solid,
+      inputJournal: sourceJournal,
+      evo: evolution,
+      outOrigin: origin,
+      generatedFaceOrdinals: generatedSet,
+    })
+    const history = decodeDirectEditHistory({
+      kernel,
+      inputSolids: [solid],
+      outputSolid: resultSolid,
+      evo: evolution,
+    })
+    if (history === undefined) {
+      attachNoTracking(out)
+      return out
+    }
     const provisional = propagateTrackedJournal({
       kernel,
       inputs: [input],

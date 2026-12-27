@@ -19,7 +19,9 @@ import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
 import type { BrepHandle } from '../brep/engine/types'
 import { buildReplicaRoleTable, type ReplicaTransform } from './internal/replica-role-table'
-import { attachNoTracking } from './internal/topo-tracking'
+import { attachJournal, attachNoTracking } from './internal/topo-tracking'
+import { buildPatternJournalFromSlots } from './internal/native-journal'
+import { resolveOpOrigin } from '../topology/journal/origin-context'
 import { assertSlotIsNotOptionsObject } from './assert'
 import { FaijsError, faijsError } from './faijs-error'
 
@@ -71,8 +73,18 @@ function linearPatternBrep(input: Shape, direction: Vec3, count: number, spacing
   // 分组分层归并（与 circularPattern 同因同源：大 count 一次 fuseAll 会耗尽 wasm
   // 内存，见 docs/bugs/2026-12-22-circular-pattern-fuseall-oom.md）。
   let resultSolid: BrepHandle
+  let journal
   try {
     resultSolid = fuseAllInGroups(kernel, raw)
+    journal = buildPatternJournalFromSlots({
+      kernel,
+      input,
+      inputSolid,
+      slots: raw,
+      outputSolid: resultSolid,
+      origin: resolveOpOrigin(undefined, undefined),
+      opKind: 'linearPattern',
+    })
   } finally {
     for (const c of raw) kernel.release(c)
   }
@@ -89,9 +101,10 @@ function linearPatternBrep(input: Shape, direction: Vec3, count: number, spacing
   const roleTable = buildReplicaRoleTable(kernel, input, resultSolid, replicas, outStmt)
 
   const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid, roleTable })
-  // R0 stop-loss: replica↔seed pairing used geometric nearest-neighbour matching
-  // and label regex; until exact definition-slot mapping lands in R3.3, no journal.
-  attachNoTracking(out)
+  // R3.3: exact slot mapping from kernel per-slot handles; ambiguous or
+  // unavailable slot hashes degrade to explicit noTracking.
+  if (journal && journal.noTracking !== true) attachJournal(out, journal)
+  else attachNoTracking(out)
   return out
 }
 

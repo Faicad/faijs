@@ -27,7 +27,10 @@ import type { ResolvedThreadSpec } from '../../primitives/screw/thread-spec'
 import { Vec3 as Vec3C, Mat4, Quat } from '../../math3d'
 import { getCurrentStmt } from '../../runtime-state'
 import { getBrepApi } from '../../brep/handle-bridge'
-import { attachJournal, attachNoTracking, historyFromFaceEvolution, propagateTrackedJournal } from '../../api/internal/topo-tracking'
+import { attachJournal, attachNoTracking, propagateTrackedJournal } from '../../api/internal/topo-tracking'
+import { decodeDirectEditHistory } from '../../api/internal/native-journal'
+import { journalOfShape } from '../../topology/journal/shape-journal'
+import type { BrepEvolutionData } from '../../brep/engine/types'
 import { resolveOpOrigin } from '../../topology/journal/origin-context'
 import { fromBrep, brepOf, inputRoleTable, resolveCompoundMember, replaceCompoundMember } from '../../shape'
 import { defineOp } from '../../sdk'
@@ -609,6 +612,8 @@ export function drillBrepPath(
   let resultSolid: BrepHandle
   let roleTable: ReadonlyMap<unknown, unknown> | undefined
   let faceEvolution: ReadonlyMap<number, readonly number[]> | undefined
+  let nativeEvo: BrepEvolutionData | undefined
+  let inputCounts: readonly { face: number; edge: number }[] | undefined
   if (holeType === 'screw') {
     const r = screwHoleBrep(
       kernel, inputSolid, params, direction, faceNormal, localPosition,
@@ -628,28 +633,58 @@ export function drillBrepPath(
       tolerance: params.tolerance as number | undefined,
     })
     const toolSolid = buildDrillToolSolid(kernel, geom)
+    const toolCounts = {
+      face: kernel.getSubShapes(toolSolid, 'face').length,
+      edge: kernel.getSubShapes(toolSolid, 'edge').length,
+    }
     const r = drillBrepWithRoleTable(kernel, inputSolid, toolSolid, inputTable ?? new Map(), outStmt)
     kernel.release(toolSolid)
     resultSolid = r.result
     roleTable = r.roleTable
     faceEvolution = r.faceEvolution
+    nativeEvo = r.evolution
+    inputCounts = [
+      {
+        face: kernel.getSubShapes(inputSolid, 'face').length,
+        edge: kernel.getSubShapes(inputSolid, 'edge').length,
+      },
+      toolCounts,
+    ]
   }
 
   const shape = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid, roleTable })
-  if (faceEvolution !== undefined) {
+  const sourceJournal = journalOfShape(input)
+  if (
+    faceEvolution !== undefined &&
+    nativeEvo !== undefined &&
+    inputCounts !== undefined &&
+    sourceJournal !== undefined &&
+    sourceJournal.noTracking !== true
+  ) {
     const origin = resolveOpOrigin(undefined, params.originKey as string | undefined)
-    const journal = propagateTrackedJournal({
+    const history = decodeDirectEditHistory({
       kernel,
-      inputs: [input],
-      outputShape: shape,
-      history: historyFromFaceEvolution(faceEvolution),
-      ...(origin ? { origin } : {}),
-      lastOp: { op: 'fai_drill' },
+      inputSolids: [inputSolid],
+      outputSolid: resultSolid,
+      evo: nativeEvo,
+      inputCountOverrides: inputCounts,
     })
-    if (journal !== undefined) attachJournal(shape, journal)
-    else attachNoTracking(shape)
+    if (history === undefined) {
+      attachNoTracking(shape)
+    } else {
+      const journal = propagateTrackedJournal({
+        kernel,
+        inputs: [input],
+        outputShape: shape,
+        history,
+        ...(origin ? { origin } : {}),
+        lastOp: { op: 'fai_drill' },
+      })
+      if (journal !== undefined) attachJournal(shape, journal)
+      else attachNoTracking(shape)
+    }
   } else {
-    // Screw holes have no face history today: be explicit about the missing track.
+    // Screw holes / paths without authoritative history: explicit noTracking.
     attachNoTracking(shape)
   }
   const target = roleTable === undefined

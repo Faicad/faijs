@@ -45,7 +45,8 @@ import type { BrepEngineApi } from '../brep/engine/primitives'
 import type { FaceTopoRef } from '../topology/naming'
 import { assertNonZeroSolidCount } from './internal/contour-closure'
 import { FaijsError, faijsError } from './faijs-error'
-import { buildExtrudeBirthJournal } from './internal/topo-tracking'
+import { buildExtrudeJournalFromHistory } from './internal/native-journal'
+import type { BrepEvolutionData } from '../brep/engine/types'
 import { resolveOpOrigin } from '../topology/journal/origin-context'
 import { journalOfShape, setJournalOfShape, setUntrackedJournal } from '../topology/journal/shape-journal'
 
@@ -752,14 +753,28 @@ function attachExtrudeJournal(
   solid: BrepHandle,
   normal: Vec3C,
   originKey: unknown,
+  exact?: { profile: BrepHandle; evo: BrepEvolutionData },
 ): void {
   const origin = resolveOpOrigin(undefined, originKey)
   if (origin === undefined) {
     setUntrackedJournal(shape)
     return
   }
-  const roles = extrudeConstructRoles(kernel, solid, normal.toArray() as Vec3)
-  const journal = buildExtrudeBirthJournal(kernel, solid, origin, roles, 'extrude')
+  if (exact === undefined) {
+    // R3.2 fallback: paths without an authoritative profile-segment history
+    // (up-to / through / bidirectional bare kernel calls) emit explicit noTracking.
+    setUntrackedJournal(shape)
+    return
+  }
+  const journal = buildExtrudeJournalFromHistory({
+    kernel,
+    solid,
+    profile: exact.profile,
+    evo: exact.evo,
+    origin,
+    normal: normal.toArray() as [number, number, number],
+    op: 'extrude',
+  })
   if (journal.noTracking !== true) setJournalOfShape(shape, journal)
   else setUntrackedJournal(shape)
 }
@@ -1022,7 +1037,10 @@ export const extrude = defineOp({
           roleTable: new Map([[origin, extrudeConstructRoles(kernel, solid, normal.toArray() as Vec3)]]),
           evolutionSource: { hash: decoded.hash, edges: decoded.edges, caps: decoded.caps },
         })
-        attachExtrudeJournal(kernel, result, solid, normal, explicitOriginKey)
+        attachExtrudeJournal(kernel, result, solid, normal, explicitOriginKey, {
+          profile: profileHandle,
+          evo,
+        })
       } else if (engineId === 'brepkit') {
         if (profileHandle === undefined) throw new FaijsError('E_EXTRUDE_NO_BREP', '[api/extrude] brepkit path: input is not BREP', { hint: 'extrude 需要 BREP 面/轮廓；请传草图、wire/face 或由 BREP 内核生成的形状，不要传纯网格形状。' })
         const solid = kernel.extrude(profileHandle, v[0]!, v[1]!, v[2]!)

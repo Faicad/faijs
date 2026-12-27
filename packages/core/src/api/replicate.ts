@@ -40,7 +40,9 @@ import type { Provenance } from '../topology/naming/lineage'
 import type { BrepHandle, BrepVec3 } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import { buildReplicaRoleTable, type ReplicaTransform } from './internal/replica-role-table'
-import { attachNoTracking } from './internal/topo-tracking'
+import { attachJournal, attachNoTracking } from './internal/topo-tracking'
+import { buildPatternJournalFromSlots } from './internal/native-journal'
+import { resolveOpOrigin } from '../topology/journal/origin-context'
 import { assertSlotIsNotOptionsObject } from './assert'
 import { FaijsError, faijsError } from './faijs-error'
 import { mirrorAffine } from './pmi/affine'
@@ -206,8 +208,18 @@ export const circularPattern = defineOp({
     // 小份数（≤ FUSE_GROUP_SIZE）退化为原单次调用。`raw` 是本次调用自己生成的副本，
     // 融合后在此统一释放。
     let resultSolid: BrepHandle
+    let journal
     try {
       resultSolid = fuseAllInGroups(kernel, raw)
+      journal = buildPatternJournalFromSlots({
+        kernel,
+        input,
+        inputSolid: solid,
+        slots: raw,
+        outputSolid: resultSolid,
+        origin: resolveOpOrigin(undefined, undefined),
+        opKind: 'circularPattern',
+      })
     } finally {
       for (const c of raw) kernel.release(c)
     }
@@ -222,8 +234,8 @@ export const circularPattern = defineOp({
     }
     const roleTable = buildReplicaRoleTable(kernel, input, resultSolid, replicas, outStmt)
 const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid, roleTable })
-    // R0 stop-loss: no exact definition-slot mapping yet; attach explicit noTracking.
-    attachNoTracking(out)
+    if (journal && journal.noTracking !== true) attachJournal(out, journal)
+    else attachNoTracking(out)
     return out
   },
   // 中立 op（D11）：实现只用 L1 核心面（kernel.circularPattern/fuseAll）。
@@ -294,9 +306,37 @@ export const gridPattern = defineOp({
       }
     }
     const roleTable = buildReplicaRoleTable(kernel, input, resultSolid, replicas, outStmt)
-const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid, roleTable })
-    // R0 stop-loss: no exact definition-slot mapping yet; attach explicit noTracking.
-    attachNoTracking(out)
+    // Definition slots are (ix, iy) translated copies matching kernel.gridPattern order.
+    const slots: BrepHandle[] = []
+    let journal
+    try {
+      for (let ix = 0; ix < countX; ix++) {
+        for (let iy = 0; iy < countY; iy++) {
+          const ox = ix * spacingX
+          const oy = iy * spacingY
+          slots.push(kernel.translate(
+            solid,
+            ox * dx[0] + oy * dy[0],
+            ox * dx[1] + oy * dy[1],
+            ox * dx[2] + oy * dy[2],
+          ))
+        }
+      }
+      journal = buildPatternJournalFromSlots({
+        kernel,
+        input,
+        inputSolid: solid,
+        slots,
+        outputSolid: resultSolid,
+        origin: resolveOpOrigin(undefined, undefined),
+        opKind: 'gridPattern',
+      })
+    } finally {
+      for (const c of slots) kernel.release(c)
+    }
+    const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid, roleTable })
+    if (journal && journal.noTracking !== true) attachJournal(out, journal)
+    else attachNoTracking(out)
     return out
   },
   // 中立 op（D11）：实现只用 L1 核心面（kernel.gridPattern/translate/fuseAll）。
@@ -348,6 +388,15 @@ export const rectangularPattern = defineOp({
       }
       // 同 circularPattern：分组分层归并，避免大阵列一次 fuseAll 耗尽 wasm 内存。
       const resultSolid = fuseAllInGroups(kernel, copies)
+      const journal = buildPatternJournalFromSlots({
+        kernel,
+        input,
+        inputSolid: solid,
+        slots: copies,
+        outputSolid: resultSolid,
+        origin: resolveOpOrigin(undefined, undefined),
+        opKind: 'rectangularPattern',
+      })
 
       const replicas: ReplicaTransform[] = []
       for (let ix = 0; ix < xCount; ix++) {
@@ -365,10 +414,10 @@ export const rectangularPattern = defineOp({
         }
       }
       const roleTable = buildReplicaRoleTable(kernel, input, resultSolid, replicas, outStmt)
-const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid, roleTable })
-    // R0 stop-loss: no exact definition-slot mapping yet; attach explicit noTracking.
-    attachNoTracking(out)
-    return out
+      const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid, roleTable })
+      if (journal && journal.noTracking !== true) attachJournal(out, journal)
+      else attachNoTracking(out)
+      return out
     } finally {
       for (const c of copies) kernel.release(c)
     }
@@ -411,18 +460,28 @@ export const mirrorJoin = defineOp({
     // `mirror`；`mirrorWithHistory` 不参与本 op，与引擎身份无关）。
     // 面演化由 mirrorBrep（topologyFns.ts）双轨接入，replicate 不重复消费。
     const mirrored = kernel.mirror(solid, o, toBrepVec(n))
+    let journal
     try {
       const resultSolid = kernel.fuse(solid, mirrored)
+      journal = buildPatternJournalFromSlots({
+        kernel,
+        input,
+        inputSolid: solid,
+        slots: [solid, mirrored],
+        outputSolid: resultSolid,
+        origin: resolveOpOrigin(undefined, undefined),
+        opKind: 'mirrorJoin',
+      })
 
       const replicas: ReplicaTransform[] = [
         { label: 'replica[0]', inverse: (c) => ({ x: c.x, y: c.y, z: c.z }) },
         { label: 'replica[1]', inverse: (c) => reflectAcrossPlane(c, o, n) },
       ]
       const roleTable = buildReplicaRoleTable(kernel, input, resultSolid, replicas, outStmt)
-const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid, roleTable })
-    // R0 stop-loss: no exact definition-slot mapping yet; attach explicit noTracking.
-    attachNoTracking(out)
-    return out
+      const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid, roleTable })
+      if (journal && journal.noTracking !== true) attachJournal(out, journal)
+      else attachNoTracking(out)
+      return out
     } finally {
       kernel.release(mirrored)
     }

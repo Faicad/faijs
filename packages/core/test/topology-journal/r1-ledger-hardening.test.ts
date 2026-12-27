@@ -10,6 +10,7 @@ import {
   createNoTrackingJournal,
   journalBucketKey,
   journalRemovedKey,
+  listLiveEntries,
   lookupJournal,
   propagateJournal,
   resetJournalBirthCounter,
@@ -238,7 +239,7 @@ describe('R1.3 propagateJournal fixed priority and poisoning', () => {
 })
 
 describe('R1.3 real op outputs attach explicit noTracking', () => {
-  it('unify:true and pattern outputs carry canonical noTracking journals and reject faceRef', async () => {
+  it('unify:true carries canonical noTracking and rejects faceRef', async () => {
     const r = await executeScript(`
 const a = cad.box(10, 10, 10)
 const b = cad.box(10, 10, 10, { pnt: [4, 0, 0] })
@@ -246,12 +247,15 @@ const u = cad.union(a, b, { unify: true })
 const p = cad.linearPattern(a, [20, 0, 0], 2, 30)
 `, { includeOutputs: true })
     expect(r.failedAt).toBeUndefined()
-    for (const name of ['u', 'p']) {
-      const s = r.outputs!.get(name) as Shape
-      const j = journalOfShape(s)
-      expect(j?.noTracking, name).toBe(true)
-      expect(j?.lastOp, name).toBeUndefined()
-    }
+    const u = r.outputs!.get('u') as Shape
+    const ju = journalOfShape(u)
+    expect(ju?.noTracking).toBe(true)
+    expect(ju?.lastOp).toBeUndefined()
+    const p = r.outputs!.get('p') as Shape
+    const jp = journalOfShape(p)!
+    expect(jp.noTracking).toBeUndefined()
+    expect(jp.lastOp?.op).toBe('linearPattern')
+    expect(listLiveEntries(jp, 'face').length).toBeGreaterThan(0)
     const bad = await executeScript(`
 const a = cad.box(10, 10, 10)
 const u = cad.union(a, cad.box(10, 10, 10, { pnt: [4, 0, 0] }), { unify: true })

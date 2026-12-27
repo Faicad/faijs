@@ -6,7 +6,7 @@ import type { BrepEngineApi } from '../../brep/engine/primitives'
 import type { Shape } from '../../shape/types'
 import type { TopoErrorCode } from '../../topology/naming/types'
 import { TopoKeyError, type Role, type TopoJournal, type TopoKey, type TopoKeyKind } from '../../topology/journal/types'
-import { namedRole, normalizeRole, xsectRole, filletRimRole, incidentRole, roleIndexKey, sameRole } from '../../topology/journal/role'
+import { namedRole, normalizeRole, xsectRole, filletRimRole, incidentRole, roleIndexKey, sameRole, topoKeyIndexKey } from '../../topology/journal/role'
 import { resolveOpOrigin, validateExplicitOriginKey } from '../../topology/journal/origin-context'
 import { createBirthJournal, createNoTrackingJournal, listLiveEntries, propagateJournal, rebaseJournalOrigin } from '../../topology/journal/overlay-journal'
 import type { EngineId } from '../../topology/journal/support-table'
@@ -633,8 +633,13 @@ export function computeBooleanXsectRoles(
         }
       }
       const uniq: TopoKey[] = []
+      const seenKeys = new Set<string>()
       for (const k of adjacent) {
-        if (!uniq.some((u) => u.origin === k.origin && sameRole(u.role, k.role))) uniq.push(k)
+        const idx = topoKeyIndexKey(k)
+        if (!seenKeys.has(idx)) {
+          seenKeys.add(idx)
+          uniq.push(k)
+        }
       }
       if (uniq.length !== 2) continue
       const [a, b] = uniq as [TopoKey, TopoKey]
@@ -688,18 +693,32 @@ export function computeBooleanIncidentRoles(
     const edgeVerts: BrepHandle[][] = edgeShapes.map((e) => kernel.getSubShapes(e, 'vertex'))
     try {
       const roles: Array<{ key: TopoKey; ordinal: number }> = []
+      const candidates: Array<{ key: TopoKey; ordinal: number; roleKey: string }> = []
       for (let vi = 0; vi < vertexShapes.length; vi++) {
         if (trackedVertices.has(vi)) continue
         const vertex = vertexShapes[vi]!
-        const incident: TopoKey[] = []
+        const incidentSet: TopoKey[] = []
+        const seen = new Set<string>()
         for (let ei = 0; ei < edgeShapes.length; ei++) {
           if (!edgeVerts[ei]!.some((v) => kernel.isSame(v, vertex))) continue
           const key = edgeKeyByOrdinal.get(ei)
-          if (key !== undefined) incident.push(key)
+          if (key === undefined) continue
+          const idx = topoKeyIndexKey(key)
+          if (seen.has(idx)) continue
+          seen.add(idx)
+          incidentSet.push(key)
         }
-        if (incident.length < 2) continue
-        const role = incidentRole(incident)
-        roles.push({ key: { kind: 'vertex', origin: outOrigin, role }, ordinal: vi })
+        if (incidentSet.length < 2) continue
+        const role = incidentRole(incidentSet)
+        const key: TopoKey = { kind: 'vertex', origin: outOrigin, role }
+        candidates.push({ key, ordinal: vi, roleKey: topoKeyIndexKey(key) })
+      }
+      const counts = new Map<string, number>()
+      for (const c of candidates) counts.set(c.roleKey, (counts.get(c.roleKey) ?? 0) + 1)
+      for (const c of candidates) {
+        // A structural incident key that matches multiple vertices is ambiguous:
+        // do not claim a single identity (records may still merge into split later).
+        if (counts.get(c.roleKey) === 1) roles.push({ key: c.key, ordinal: c.ordinal })
       }
       return roles
     } finally {
