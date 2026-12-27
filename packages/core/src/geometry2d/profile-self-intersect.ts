@@ -60,7 +60,10 @@ export function findContourSelfIntersection(
       scale = Math.max(scale, Math.abs(q[0]), Math.abs(q[1]))
     }
   }
-  const jointTol = Math.max(JOINT_TOL, JOINT_REL_TOL * scale)
+  // Adjacent-segment candidate points are re-solved with a tight residual
+  // below, so only genuinely converged intersections survive; retain the
+  // numerical acceptance radius as joint fuzz for the joint itself.
+  const jointTol = Math.max(JOINT_TOL, JOINT_REL_TOL * scale, tol * 1000)
   for (let i = 0; i < n; i++) {
     const a = curves[i]!
     const ea = ends[i]!
@@ -70,7 +73,22 @@ export function findContourSelfIntersection(
       const adjacentNext = j === i + 1
       const adjacentWrap = i === 0 && j === n - 1
       const adjacent = adjacentNext || adjacentWrap
-      const res = intersectCurves2dFn(a, b, tol)
+      const pairJointTol = adjacent
+        ? Math.max(
+            jointTol,
+            // A near-tangent join can intersect a few 1e-4 mm from the shared
+            // endpoint because the reconstructed spline deviates by ~1e-9 mm
+            // along the contact stretch (bench/15 trimmed-spline joins).  A
+            // sliver shorter than 0.1% of either segment is joint contact, not
+            // a real contour self-intersection.
+            1e-3 *
+              Math.max(
+                Math.hypot(ea.end[0] - ea.start[0], ea.end[1] - ea.start[1]),
+                Math.hypot(eb.end[0] - eb.start[0], eb.end[1] - eb.start[1]),
+              ),
+          )
+        : jointTol
+      let res = intersectCurves2dFn(a, b, tol)
 
       if (res.segments.length > 0) {
         // Any positive-length collinear overlap is a duplicate edge, adjacent or not.
@@ -78,12 +96,20 @@ export function findContourSelfIntersection(
         const [x, y] = evaluateCurve2d(seg, (curveBounds(seg).first + curveBounds(seg).last) / 2)
         return { contourIndex, segA: i, segB: j, point: [x, y], overlap: true }
       }
+      if (adjacent && res.points.length > 0) {
+        // A near-tangent adjacent join only shares its joint. The numerical
+        // solver accepts candidates whose residual is up to 1000*tol, so it
+        // can report a false point along the tangent contact region (bench/15
+        // spline joins).  Re-solve tightly: a real second crossing still
+        // converges below this residual, while the tangent artifact drops out.
+        res = intersectCurves2dFn(a, b, tol * 1e-4)
+      }
       for (const p of res.points) {
         if (adjacent) {
           // Adjacent segments share their joint endpoint; a two-segment closed
           // contour shares BOTH endpoints, so check every endpoint pair.
           const shared = [ea.start, ea.end, eb.start, eb.end]
-          const nearJoint = shared.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= jointTol)
+          const nearJoint = shared.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= pairJointTol)
           if (nearJoint) continue
         }
         return { contourIndex, segA: i, segB: j, point: p, overlap: false }
