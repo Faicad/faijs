@@ -65,6 +65,13 @@ export function renameOriginInExportedRefs(
 const claimedOrigins = new Map<string, { birthId: string; lineage: Set<string> }>()
 const claimedBindings = new Set<string>()
 
+/** Runtime binding-site coordinates for one variable-origin claim. */
+export interface VariableBindingSite {
+  readonly scriptSourceId: string
+  readonly bindingSiteId: string
+  readonly origin: FeatureOrigin
+}
+
 /**
  *  Clears runtime origin claims (called when a new script run starts).
  */
@@ -74,15 +81,19 @@ export function clearOriginClaims(): void {
 }
 
 /**
- * Claims a variable-derived origin for its binding point. The first birth at a
- * binding point is tracked; repeat instantiation of the same binding point is
- * not re-issued the same identity (returns false so callers mark no-tracking).
- * @param origin - `var:<name>` origin.
+ * Claims a variable-derived origin for its exact binding point. The first birth
+ * at `(scriptSourceId, bindingSiteId, origin)` is tracked; repeat instantiation
+ * of the same binding point without a distinct explicit originKey is not
+ * re-issued the same identity (returns false so callers mark no-tracking).
+ * Different functions' same-named local `b` have distinct bindingSiteIds and
+ * therefore never抢占 each other.
+ * @param site - binding-site coordinates and `var:<name>` origin.
  * @returns true when this birth may use the origin.
  */
-export function claimVariableBindingOrigin(origin: FeatureOrigin): boolean {
-  if (claimedBindings.has(origin)) return false
-  claimedBindings.add(origin)
+export function claimVariableBindingOrigin(site: VariableBindingSite): boolean {
+  const key = `${site.scriptSourceId}\0${site.bindingSiteId}\0${site.origin}`
+  if (claimedBindings.has(key)) return false
+  claimedBindings.add(key)
   return true
 }
 

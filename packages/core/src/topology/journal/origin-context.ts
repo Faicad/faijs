@@ -8,11 +8,43 @@
 import type { FeatureOrigin } from './types'
 import { failTopo, isPlainRecord } from './types'
 import { assertValidOriginKey, isValidVariableName } from './origin'
+import { clearRootOriginFrames } from '../../runtime-state'
 
 /** Root RHS bindings: single name, destructuring map, or ordered outputs. */
 export type RootOriginBindings = string | readonly string[] | Readonly<Record<string, string>>
 
+/** R2.2: source/binding-site coordinates attached to one root-call origin frame. */
+export interface RootBindingSite {
+  readonly scriptSourceId: string
+  readonly bindingSiteId: string
+}
+
+const DEFAULT_BINDING_SITE: RootBindingSite = { scriptSourceId: 'default', bindingSiteId: 'unknown' }
+const siteStack: Array<RootBindingSite | undefined> = []
 const stack: Array<RootOriginBindings | undefined> = []
+
+/**
+ * Pushes the AST binding-site coordinates for one root call.
+ * @param site - scriptSourceId + bindingSiteId.
+ */
+export function pushRootBindingSite(site: RootBindingSite | undefined): void {
+  siteStack.push(site)
+}
+
+/**
+ * Pops the current AST binding-site frame.
+ */
+export function popRootBindingSite(): void {
+  siteStack.pop()
+}
+
+/**
+ * Returns the current AST binding-site coordinates (default for direct unit calls).
+ * @returns RootBindingSite
+ */
+export function currentRootBindingSite(): RootBindingSite {
+  return siteStack[siteStack.length - 1] ?? DEFAULT_BINDING_SITE
+}
 
 /**
  *  Pushes root bindings for one op invocation.
@@ -62,7 +94,12 @@ export function readRootOriginMarker(value: unknown): RootOriginBindings | undef
 function bindingsForOutput(bindings: RootOriginBindings | undefined, outputKey?: string): string | undefined {
   if (bindings === undefined) return undefined
   if (typeof bindings === 'string') return outputKey === undefined || outputKey === bindings ? bindings : undefined
-  if (Array.isArray(bindings)) return bindings[0]
+  if (Array.isArray(bindings)) {
+    if (outputKey === undefined) return bindings[0]
+    // R2.3: ordinal-indexed multi-output bindings (0-based output ordinal).
+    const idx = /^\d+$/.test(outputKey) ? Number(outputKey) : -1
+    return idx >= 0 ? bindings[idx] : undefined
+  }
   return outputKey !== undefined ? (bindings as Readonly<Record<string, string>>)[outputKey] : Object.values(bindings)[0]
 }
 
@@ -102,4 +139,6 @@ export function resolveOpOrigin(outputKey?: string, explicit?: unknown): Feature
  */
 export function resetRootOriginBindings(): void {
   stack.length = 0
+  siteStack.length = 0
+  clearRootOriginFrames()
 }

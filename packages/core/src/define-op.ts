@@ -32,10 +32,13 @@ import {
   setName,
   getActiveExecutionContext,
   withExecutionContext,
-  takeCurrentRootOrigin,
+  consumeCurrentRootOriginFrame,
+  type RootOriginFrame,
 } from './runtime-state'
 import {
+  popRootBindingSite,
   popRootOriginBindings,
+  pushRootBindingSite,
   pushRootOriginBindings,
   readRootOriginMarker,
   validateExplicitOriginKey,
@@ -50,7 +53,8 @@ import { positionalToObject, type SlotMap } from './api/internal/dual-form-args'
 import { findNonFinite } from './api/internal/finite-guard'
 import { toOpFailure, unwrapResult, OpError, type ResultLike } from './api/internal/result-unwrap'
 import { getBrepApi } from './brep/handle-bridge'
-import { attachJournal, propagateIdentityJournal } from './api/internal/topo-tracking'
+import { attachJournal, propagateIdentityJournal, rebaseIfExplicitOriginKey } from './api/internal/topo-tracking'
+import { TopoKeyError } from './topology/journal/types'
 import { journalOfShape } from './topology/journal/shape-journal'
 import { getShapeKind, isVolumetric } from './shape-kind'
 import type { Shape } from './shape/types'
@@ -68,8 +72,25 @@ const AUTO_INHERIT_TOPOLOGY_OPS = new Set([
   'translate', 'rotate', 'scale', 'alignTo', 'locate', 'place', 'copy', 'clone', 'mirror',
 ])
 
-function autoPropagateInheritedJournal(opName: string | undefined, inputs: readonly Shape[], out: unknown): void {
-  if (!opName || !AUTO_INHERIT_TOPOLOGY_OPS.has(opName)) return
+function explicitOriginKeyOfArgs(args: readonly unknown[]): unknown {
+  for (const arg of args) {
+    if (arg && typeof arg === 'object' && !Array.isArray(arg) && 'originKey' in (arg as Record<string, unknown>)) {
+      return (arg as Record<string, unknown>).originKey
+    }
+  }
+  return undefined
+}
+
+function autoPropagateInheritedJournal(
+  opName: string | undefined,
+  inputs: readonly Shape[],
+  out: unknown,
+  explicitOriginKey?: unknown,
+): void {
+  const isInheritOp = opName !== undefined && AUTO_INHERIT_TOPOLOGY_OPS.has(opName)
+  // Explicit originKey must be honoured even on thin override ops without a
+  // `name` (e.g. replicate.clone delegating to generated/topology.clone).
+  if (explicitOriginKey === undefined && !isInheritOp) return
   if (inputs.length !== 1) return
   const input = inputs[0]!
   const output = Array.isArray(out) ? out[0] : out
@@ -77,13 +98,28 @@ function autoPropagateInheritedJournal(opName: string | undefined, inputs: reado
   // Multi-output ops return a record; handled by the op implementation itself.
   if (output instanceof Map) return
   if (!('positions' in (output as Record<string, unknown>))) return
-  if (journalOfShape(output as object) !== undefined) return
   const kernel = getBrepApi()
   if (!kernel) return
   try {
-    const journal = propagateIdentityJournal(kernel, input, output as Shape, opName)
+    const existing = journalOfShape(output as object)
+    if (explicitOriginKey !== undefined) {
+      // An op implementation may already have attached an inherited journal
+      // (e.g. thin override delegating to a generated defineOp). Rebase that
+      // journal too so explicit originKey has one consistent semantic.
+      const rebased = rebaseIfExplicitOriginKey(existing, explicitOriginKey)
+      if (rebased !== existing && rebased !== undefined) {
+        attachJournal(output as Shape, rebased)
+        return
+      }
+    }
+    if (existing !== undefined || !isInheritOp) return
+    const journal = propagateIdentityJournal(kernel, input, output as Shape, opName!, explicitOriginKey)
     if (journal) attachJournal(output as Shape, journal)
-  } catch {
+  } catch (err) {
+    // Identity invariant violations are never optional.
+    if (err instanceof TopoKeyError && (
+      err.code === 'E_TOPO_ORIGIN_REBIND' || err.code === 'E_TOPO_ORIGIN_INVALID'
+    )) throw err
     // Never break geometry execution from optional journal propagation.
   }
 }
@@ -657,7 +693,13 @@ export function defineOp<A extends unknown[]>(
     const lastRaw = rawArgs[rawArgs.length - 1]
     const marker = readRootOriginMarker(lastRaw)
     if (marker !== undefined) rawArgs = rawArgs.slice(0, -1)
-    const rootOriginBindings = marker ?? takeCurrentRootOrigin()
+    const markerSite = marker !== undefined && typeof lastRaw === 'object' && lastRaw !== null
+      ? (lastRaw as Record<string, unknown>).__faijsRootBindingSite as RootOriginFrame['site']
+      : undefined
+    const frame = marker !== undefined
+      ? { bindings: marker, ...(markerSite ? { site: markerSite } : {}) }
+      : consumeCurrentRootOriginFrame()
+    const rootOriginBindings = marker ?? frame?.bindings
     for (const rawArg of rawArgs) {
       if (rawArg && typeof rawArg === 'object' && !Array.isArray(rawArg) && 'originKey' in rawArg) {
         validateExplicitOriginKey((rawArg as Record<string, unknown>).originKey)
@@ -679,9 +721,11 @@ export function defineOp<A extends unknown[]>(
     const opDepth = st.opDepth ?? 0
     st.opDepth = opDepth + 1
     pushRootOriginBindings(rootOriginBindings)
+    pushRootBindingSite(frame?.site)
     let settled = false
     const cleanup = (): void => {
       st.opDepth = Math.max(0, (st.opDepth ?? 0) - 1)
+      popRootBindingSite()
       popRootOriginBindings()
     }
     const settle = (out: unknown): void => {
@@ -859,7 +903,7 @@ export function defineOp<A extends unknown[]>(
 
     const proceed = (r: unknown): Shape | Record<string, Shape> | Promise<Shape | Record<string, Shape>> => {
       const out = meta.outputs ? wrapByKeys(r, meta.outputs, wrapBrepOne) : wrapBrepOne(r)
-      autoPropagateInheritedJournal(meta.name, inputs, out)
+      autoPropagateInheritedJournal(meta.name, inputs, out, explicitOriginKeyOfArgs(callArgs))
       inheritInputAppearance(out, inputs)
       inheritInputMeta(out, inputs)
       if (anchor == null) inheritInputPmiWhenAnonymous(out, inputs)

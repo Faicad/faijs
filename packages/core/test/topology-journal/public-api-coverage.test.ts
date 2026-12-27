@@ -15,7 +15,14 @@ import {
   topo,
 } from '../../src/topology/journal/index'
 import type { TopoKey } from '../../src/topology/journal/index'
-import { setCurrentRootOrigin, takeCurrentRootOrigin } from '../../src/runtime-state'
+import {
+  setCurrentRootOrigin,
+  takeCurrentRootOrigin,
+  pushRootOriginFrame,
+  removeRootOriginFrame,
+  consumeCurrentRootOriginFrame,
+  clearRootOriginFrames,
+} from '../../src/runtime-state'
 
 describe('topology journal public API coverage', () => {
   it('constructs and compares every structured role variant', () => {
@@ -54,5 +61,14 @@ describe('topology journal public API coverage', () => {
     setCurrentRootOrigin('x')
     expect(takeCurrentRootOrigin()).toBe('x')
     expect(takeCurrentRootOrigin()).toBeUndefined()
+
+    // R2.3 identity-paired root origin frames.
+    const frame = { bindings: 'y' }
+    pushRootOriginFrame(frame)
+    expect(consumeCurrentRootOriginFrame()).toBe(frame)
+    pushRootOriginFrame(frame)
+    removeRootOriginFrame(frame)
+    clearRootOriginFrames()
+    expect(consumeCurrentRootOriginFrame()).toBeUndefined()
   })
 })

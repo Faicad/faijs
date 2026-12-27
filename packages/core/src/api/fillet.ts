@@ -35,6 +35,7 @@ import { faijsError } from './faijs-error'
 import { resolveEdgeInputsToHandles, topoKeyEdgeEntries } from './internal/resolve-edge-inputs'
 import {
   attachJournal,
+  attachNoTracking,
   computeFilletRimRoles,
   generatedFaceOrdinals,
   generatedFilletRoles,
@@ -237,6 +238,7 @@ function filletBrep(input: Shape, params: Record<string, unknown>): Shape {
       history,
       ...(origin ? { origin } : {}),
       ...(generatedRoles.length > 0 ? { generatedRoles } : {}),
+      explicitOriginKey: params.originKey,
       lastOp: { op: 'fillet' },
     })
     let journal = provisional
@@ -250,11 +252,15 @@ function filletBrep(input: Shape, params: Record<string, unknown>): Shape {
           history,
           ...(origin ? { origin } : {}),
           generatedRoles: [...generatedRoles, ...rimRoles],
+          explicitOriginKey: params.originKey,
           lastOp: { op: 'fillet' },
         }) ?? provisional
       }
     }
     if (journal) attachJournal(out, journal)
+    else attachNoTracking(out)
+  } else {
+    attachNoTracking(out)
   }
   return out
 }

@@ -43,6 +43,8 @@ export interface TransformedUnit {
   keepDirective?: { verb: 'keep' | 'keepHidden' | 'hide'; target: string }
   /** Root RHS bindings for persistent topology origin (interpreter backend). */
   rootOriginBindings?: string | readonly string[] | Readonly<Record<string, string>>
+  /** R2.3: AST binding-site coordinates for the root-origin frame. */
+  rootBindingSite?: { readonly scriptSourceId: string; readonly bindingSiteId: string }
   /** Root RHS call node (interpreter backend only; never nested argument calls). */
   rootCall?: ASTNode
 }

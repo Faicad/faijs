@@ -41,4 +41,33 @@ describe('renameOrigin helpers (Wave 4)', () => {
     expect(renamed).not.toContain('pad')
     expect(renameOriginInSource(source, 'pad', 'pad')).toBe(source)
   })
+
+  it('renameOriginInSource respects shadowed locals, object keys and string literals', () => {
+    const source = [
+      'const pad = cad.box(10, 10, 10)',
+      'const label = "pad"',
+      'const opt = { pad: pad }',
+      'function helper(pad) {',
+      '  return cad.translate(pad, [1, 0, 0])',
+      '}',
+      'const moved = cad.translate(pad, [1, 0, 0])',
+    ].join('\n')
+    const renamed = renameOriginInSource(source, 'pad', 'base')
+    expect(renamed).toContain('const base = cad.box(10, 10, 10)')
+    expect(renamed).toContain('const label = "pad"')
+    expect(renamed).toContain('{ pad: base }')
+    expect(renamed).toContain('function helper(pad)')
+    expect(renamed).toContain('cad.translate(pad, [1, 0, 0])\n}')
+    expect(renamed).toContain('const moved = cad.translate(base, [1, 0, 0])')
+  })
+
+  it('renameOriginInRefs / renameOriginInExportedRefs never touch similar originKeys', () => {
+    const face: TopoKey = { kind: 'face', origin: 'var:pad', role: namedRole('top') }
+    const other: TopoKey = { kind: 'face', origin: 'ns:pad', role: namedRole('top') }
+    const padding: TopoKey = { kind: 'face', origin: 'var:padding', role: namedRole('top') }
+    const renamed = renameOriginInRefs([face, other, padding], 'pad', 'base')
+    expect(renamed.map((k) => k.origin)).toEqual(['var:base', 'ns:pad', 'var:padding'])
+    const exported = renameOriginInExportedRefs([exportTopoKey(other), exportTopoKey(padding)], 'pad', 'base')
+    expect(exported.map((k) => k.origin)).toEqual(['ns:pad', 'var:padding'])
+  })
 })

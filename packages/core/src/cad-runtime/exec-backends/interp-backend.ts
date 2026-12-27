@@ -48,6 +48,7 @@ export class InterpBackend implements ExecBackend {
       execBody: (body: ASTNode[], env: InterpEnv) => execBody(body, env, state),
       rootCallNode: unit.rootCall,
       rootOriginBindings: unit.rootOriginBindings,
+      rootBindingSite: unit.rootBindingSite,
     }
     const env = new InterpEnv('root', host.ctx, host.namespaces)
 

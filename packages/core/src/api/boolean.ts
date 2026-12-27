@@ -21,7 +21,7 @@ import { getBrepApi } from '../brep/handle-bridge'
 import { fromBrep, brepOf, inputRoleTable, isShape } from '../shape'
 import { getActiveBrepEngineId } from '../brep/engine/registry'
 import { OpError } from './internal/result-unwrap'
-import { attachBooleanJournal } from './internal/topo-tracking'
+import { attachBooleanJournalSafely } from './internal/topo-tracking'
 import { defineOp } from '../sdk'
 import { hasNativeHistory } from '../brep/engine/native-history'
 import type { Provenance } from '../topology/naming/lineage'
@@ -648,12 +648,10 @@ function booleanBrepImpl(inputs: Shape[], operation: BooleanOperation, options?:
 function booleanBrep(inputs: Shape[], operation: BooleanOperation, options?: BooleanOptions): Shape {
   try {
     const result = booleanBrepImpl(inputs, operation, options)
-    try {
-      const kernel = getBrepApi()
-      // R1.3: unifySameDomain has no authoritative ordinal map; keep the explicit
-      // noTracking journal attached by unifyBooleanResult.
-      if (kernel && options?.unify !== true) attachBooleanJournal(kernel, inputs, result, operation)
-    } catch { /* optional journal propagation must not break boolean */ }
+    const kernel = getBrepApi()
+    // R1.3: unifySameDomain has no authoritative ordinal map; keep the explicit
+    // noTracking journal attached by unifyBooleanResult.
+    if (kernel && options?.unify !== true) attachBooleanJournalSafely(kernel, inputs, result, operation)
     emitBooleanDiagnoseNotice(operation, inputs, options, result)
     return result
   } catch (err) {

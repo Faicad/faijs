@@ -18,12 +18,15 @@ function codeOf(fn: () => unknown): string | undefined {
 }
 
 describe('origin claims (Wave 4)', () => {
-  it('first var: binding claim wins, repeat claim is rejected', () => {
+  it('first var: binding claim wins at the same binding site; distinct sites do not collide', () => {
     clearOriginClaims()
-    expect(claimVariableBindingOrigin('var:box')).toBe(true)
-    expect(claimVariableBindingOrigin('var:box')).toBe(false)
+    const site = { scriptSourceId: 'src:main', bindingSiteId: 'site:1', origin: 'var:box' as const }
+    expect(claimVariableBindingOrigin(site)).toBe(true)
+    expect(claimVariableBindingOrigin(site)).toBe(false)
+    // Different functions' same-named local `b` use distinct bindingSiteIds.
+    expect(claimVariableBindingOrigin({ ...site, bindingSiteId: 'site:2' })).toBe(true)
     clearOriginClaims()
-    expect(claimVariableBindingOrigin('var:box')).toBe(true)
+    expect(claimVariableBindingOrigin(site)).toBe(true)
   })
 
   it('claimOriginKey allows same lineage and descendants, rejects unrelated lineage with E_TOPO_ORIGIN_REBIND', () => {

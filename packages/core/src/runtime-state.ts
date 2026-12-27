@@ -300,6 +300,14 @@ export interface FaijsRuntimeState {
   pmiState?: unknown
   /** One-shot root RHS variable bindings installed by the interpreter backend. */
   currentRootOrigin?: string | readonly string[] | Readonly<Record<string, string>>
+  /** R2.3: identity-paired root-origin frames for nested user function calls. */
+  rootOriginFrames?: readonly RootOriginFrame[]
+}
+
+/** One root-call origin frame; identity is used to pop only its own frame. */
+export interface RootOriginFrame {
+  readonly bindings: string | readonly string[] | Readonly<Record<string, string>> | undefined
+  readonly site?: { readonly scriptSourceId: string; readonly bindingSiteId: string }
 }
 
 /**
@@ -1334,11 +1342,12 @@ export function setCurrentStmt(stmt: ExecutionAnchor | undefined): void {
 export function setCurrentRootOrigin(
   bindings: string | readonly string[] | Readonly<Record<string, string>> | undefined,
 ): void {
+  pushRootOriginFrame({ bindings })
   getRuntimeState().currentRootOrigin = bindings
 }
 
 /**
- *  Takes and clears the one-shot root RHS binding.
+ *  Takes and clears the most recent root RHS binding.
  * @returns | string
   | readonly string[]
   | Readonly<Record<string, string>>
@@ -1349,10 +1358,61 @@ export function takeCurrentRootOrigin():
   | readonly string[]
   | Readonly<Record<string, string>>
   | undefined {
+  const frame = consumeCurrentRootOriginFrame()
+  if (frame !== undefined) {
+    getRuntimeState().currentRootOrigin = undefined
+    return frame.bindings
+  }
   const st = getRuntimeState()
   const b = st.currentRootOrigin
   st.currentRootOrigin = undefined
   return b
+}
+
+/**
+ * Pushes one root-call origin frame (never clears outer frames).
+ * @param frame - identity-paired frame.
+ */
+export function pushRootOriginFrame(frame: RootOriginFrame): void {
+  const st = getRuntimeState()
+  const frames = st.rootOriginFrames ? [...st.rootOriginFrames] : []
+  frames.push(frame)
+  st.rootOriginFrames = frames
+}
+
+/**
+ * Removes exactly the given frame by object identity.
+ * @param frame - frame to remove.
+ */
+export function removeRootOriginFrame(frame: RootOriginFrame): void {
+  const st = getRuntimeState()
+  if (!st.rootOriginFrames) return
+  const i = st.rootOriginFrames.lastIndexOf(frame)
+  if (i < 0) return
+  const frames = [...st.rootOriginFrames]
+  frames.splice(i, 1)
+  st.rootOriginFrames = frames
+}
+
+/**
+ * Consumes (pops) the most recent root-call origin frame.
+ * @returns RootOriginFrame | undefined
+ */
+export function consumeCurrentRootOriginFrame(): RootOriginFrame | undefined {
+  const st = getRuntimeState()
+  if (!st.rootOriginFrames || st.rootOriginFrames.length === 0) return undefined
+  const frames = [...st.rootOriginFrames]
+  const frame = frames.pop()!
+  st.rootOriginFrames = frames
+  return frame
+}
+
+/**
+ * Clears all root-origin frames (new script run / test recovery).
+ */
+export function clearRootOriginFrames(): void {
+  getRuntimeState().rootOriginFrames = []
+  getRuntimeState().currentRootOrigin = undefined
 }
 
 /**

@@ -24,6 +24,8 @@ import {
 } from './role'
 import { assertValidOriginKey, claimOriginKey, claimVariableBindingOrigin } from './origin'
 import { isRuntimeOrigin } from './origin-validation'
+import { currentRootBindingSite } from './origin-context'
+import { hasRoleSupport, hasRoleSupportForKind, type EngineId } from './support-table'
 import { isAuthoritativeHashEngine } from '../../brep/engine/native-history'
 
 const KINDS: readonly TopoKeyKind[] = ['face', 'edge', 'vertex']
@@ -317,6 +319,9 @@ export interface CreateBirthJournalInput {
   readonly edges?: readonly BirthEntityInput[]
   readonly vertices?: readonly BirthEntityInput[]
   readonly lastOp?: JournalLastOp
+  /** R2.1: when set, every born role is gated through hasRoleSupport. */
+  readonly opKind?: string
+  readonly engineId?: EngineId
 }
 
 /**
@@ -334,10 +339,12 @@ export function createBirthJournal(input: CreateBirthJournalInput): TopoJournal 
   }
   if (!isVar) assertValidOriginKey(origin)
 
+  const engine = input.engineId ?? 'occt'
   const build = (kind: TopoKeyKind, entries: readonly BirthEntityInput[] | undefined): Map<string, TrackedEntity> => {
     const map = new Map<string, TrackedEntity>()
     for (const entry of entries ?? []) {
       const role = normalizeRole(entry.role, kind)
+      if (input.opKind !== undefined && !hasRoleSupport(input.opKind, kind, role, engine)) continue
       const ordinals = entry.ordinals ?? (entry.ordinal !== undefined ? [entry.ordinal] : [])
       if (ordinals.length === 0 || ordinals.some((o) => !Number.isInteger(o) || o < 0)) {
         failTopo('E_TOPO_ROLE_INVALID', `${kind} birth entry requires non-negative integer ordinal(s)`)
@@ -368,7 +375,10 @@ export function createBirthJournal(input: CreateBirthJournalInput): TopoJournal 
   if (faceDeltas.size + edgeDeltas.size + vertexDeltas.size === 0) return createNoTrackingJournal()
   const birthId = nextBirthId()
   if (isVar) {
-    if (!claimVariableBindingOrigin(origin)) return createNoTrackingJournal()
+    const site = currentRootBindingSite()
+    if (!claimVariableBindingOrigin({ scriptSourceId: site.scriptSourceId, bindingSiteId: site.bindingSiteId, origin })) {
+      return createNoTrackingJournal()
+    }
   } else {
     claimOriginKey(origin, birthId, new Set())
   }
@@ -434,6 +444,9 @@ export interface PropagateJournalInput {
   readonly lastOp?: JournalLastOp
   /** Whether unchanged matching uses kernel hashes (disable for smlib-like engines). */
   readonly hashMatching?: boolean
+  /** R2.1: when set, inherited/generated roles are gated through hasRoleSupport. */
+  readonly opKind?: string
+  readonly engineId?: EngineId
 }
 
 function isJournal(value: unknown): value is TopoJournal {
@@ -465,6 +478,27 @@ export function propagateJournal(input: PropagateJournalInput): TopoJournal {
   const historiesModified = input.history?.modified ?? []
   const historiesDeleted = input.history?.deleted ?? []
   const unavailable = new Set(input.history?.unavailableKinds ?? [])
+
+  // R2.1: operator-level hasRoleSupport gate. If the op has no supported role
+  // family on this engine, emit an explicit empty noTracking journal without
+  // parent, tombstones, lastOp or origin claim.
+  const gateOp = input.opKind
+  const gateEngine = input.engineId ?? 'occt'
+  const supportedKinds = gateOp === undefined
+    ? new Set<TopoKeyKind>(KINDS)
+    : new Set<TopoKeyKind>(KINDS.filter((k) => hasRoleSupportForKind(gateOp, k, gateEngine)))
+  const rawAncestryForNoTracking = new Set<string>()
+  for (const j of inputJournals) {
+    if (!j) continue
+    const m = metaOf(j)
+    rawAncestryForNoTracking.add(m.birthId)
+    for (const a of m.ancestry) rawAncestryForNoTracking.add(a)
+  }
+  if (supportedKinds.size === 0) {
+    const empty: TopoJournal = createNoTrackingJournal()
+    setMeta(empty, { birthId: nextBirthId(), ancestry: rawAncestryForNoTracking })
+    return empty
+  }
 
   // R1.3: pre-bucket history by (kind, inputIndex, inOrdinal0) to eliminate O(N²)
   // linear `.find(...)` scans in the propagation loop.
@@ -547,7 +581,7 @@ export function propagateJournal(input: PropagateJournalInput): TopoJournal {
   }
 
   for (const kind of KINDS) {
-    if (unavailable.has(kind)) continue
+    if (!supportedKinds.has(kind) || unavailable.has(kind)) continue
     const total = kindCount(input.output, kind)
     const outHashes = input.output.hashes?.[kind]
     const outCountExplicit = input.output.counts?.[kind]
@@ -580,6 +614,8 @@ export function propagateJournal(input: PropagateJournalInput): TopoJournal {
         uncertain = true
       }
       for (const { origin, entity } of listLiveEntries(journal, kind)) {
+        // R2.1: unsupported roles are dropped, never written as fake tombstones.
+        if (gateOp !== undefined && !hasRoleSupport(gateOp, kind, entity.role, gateEngine)) continue
         for (const inOrdinal of entity.ordinals) {
           // Fixed priority per (inputIndex, inOrdinal0): ① deleted → ② modified → ③ unchanged hash.
           // No `?? [old]` passthrough: an unmatched hash yields zero targets (tombstone).
@@ -659,12 +695,14 @@ export function propagateJournal(input: PropagateJournalInput): TopoJournal {
         const spec = raw as GeneratedRoleSpec
         if (spec.key.kind !== kind) continue
         const key = normalizeTopoKey(spec.key, kind)
+        if (gateOp !== undefined && !hasRoleSupport(gateOp, kind, key.role, gateEngine)) continue
         const ords = spec.ordinals ?? (spec.ordinal !== undefined ? [spec.ordinal] : [])
         if (spec.assignAllMatch === true) generatedAll.push(key)
         for (const o of ords) explicitByOrdinal.set(o, key)
       } else {
         if ((raw as TopoKey).kind !== kind) continue
         const key = normalizeTopoKey(raw as TopoKey, kind)
+        if (gateOp !== undefined && !hasRoleSupport(gateOp, kind, key.role, gateEngine)) continue
         const k = key as TopoKey & { ordinal?: number; outputOrdinal?: number }
         const o = k.ordinal ?? k.outputOrdinal
         if (o !== undefined) explicitByOrdinal.set(o, key)
@@ -705,19 +743,23 @@ export function propagateJournal(input: PropagateJournalInput): TopoJournal {
     return empty
   }
 
-  const hasLive = deltas.face.size + deltas.edge.size + deltas.vertex.size > 0 ||
-    (parent !== undefined && listLiveEntries(parent, 'face').length + listLiveEntries(parent, 'edge').length + listLiveEntries(parent, 'vertex').length > 0)
+  const hasLive = KINDS.some((kind) =>
+    supportedKinds.has(kind) &&
+    (deltas[kind].size > 0 ||
+      (parent !== undefined && listLiveEntries(parent, kind).some(({ entity }) =>
+        gateOp === undefined || hasRoleSupport(gateOp, kind, entity.role, gateEngine)))))
+  const noTracking = !hasLive
   const journal: TopoJournal = {
     ...(parent !== undefined ? { parent } : {}),
     faceDeltas: deltas.face,
     edgeDeltas: deltas.edge,
     vertexDeltas: deltas.vertex,
     removed,
-    ...(input.lastOp !== undefined ? { lastOp: input.lastOp } : {}),
-    ...(!hasLive ? { noTracking: true } : {}),
+    ...(input.lastOp !== undefined && !noTracking ? { lastOp: input.lastOp } : {}),
+    ...(noTracking ? { noTracking: true } : {}),
   }
   setMeta(journal, { birthId: newBirth, ancestry })
-  if (outOrigin !== undefined && !outOrigin.startsWith('var:')) {
+  if (!noTracking && outOrigin !== undefined && !outOrigin.startsWith('var:')) {
     claimOriginKey(outOrigin, newBirth, ancestry)
   }
   return chainDepth(journal) > 16 ? compactJournal(journal) : journal

@@ -257,7 +257,7 @@ async function evalCall(node: ASTNode, env: InterpEnv, state: InterpState): Prom
     !(fn instanceof InterpClosure)
   ) {
     const mark = state.rootOriginBindings
-    return await (callWithRootOrigin(fn as (...a: unknown[]) => unknown, thisArg, args, mark) as Promise<unknown>)
+    return await (callWithRootOrigin(fn as (...a: unknown[]) => unknown, thisArg, args, mark, state.rootBindingSite) as Promise<unknown>)
   }
   return await (fn as (...a: unknown[]) => unknown).apply(thisArg, args)
 }

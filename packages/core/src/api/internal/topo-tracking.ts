@@ -5,10 +5,11 @@ import type { BrepHandle } from '../../brep/engine/types'
 import type { BrepEngineApi } from '../../brep/engine/primitives'
 import type { Shape } from '../../shape/types'
 import type { TopoErrorCode } from '../../topology/naming/types'
-import type { Role, TopoJournal, TopoKey, TopoKeyKind } from '../../topology/journal/types'
+import { TopoKeyError, type Role, type TopoJournal, type TopoKey, type TopoKeyKind } from '../../topology/journal/types'
 import { namedRole, normalizeRole, xsectRole, filletRimRole, incidentRole, roleIndexKey, sameRole } from '../../topology/journal/role'
-import { resolveOpOrigin } from '../../topology/journal/origin-context'
-import { createBirthJournal, createNoTrackingJournal, listLiveEntries, propagateJournal } from '../../topology/journal/overlay-journal'
+import { resolveOpOrigin, validateExplicitOriginKey } from '../../topology/journal/origin-context'
+import { createBirthJournal, createNoTrackingJournal, listLiveEntries, propagateJournal, rebaseJournalOrigin } from '../../topology/journal/overlay-journal'
+import type { EngineId } from '../../topology/journal/support-table'
 import { journalOfShape, setJournalOfShape, setUntrackedJournal } from '../../topology/journal/shape-journal'
 import { brepOf } from '../../shape'
 
@@ -176,6 +177,7 @@ export function buildPrimitiveBirthJournal(
       edges: edgeEntries,
       vertices: vertexEntries,
       lastOp: { op },
+      opKind: op,
     })
     // Release derived per-face edge arrays.
     for (const fe of faceEdges) {
@@ -200,11 +202,40 @@ export function buildPrimitiveBirthJournal(
  * @param op - op value.
  * @returns TopoJournal | undefined
  */
+/**
+ * Rebases every origin in a propagated journal when an explicit originKey is
+ * supplied (including nested Role trees and tombstones); inherits source
+ * origins otherwise.
+ * @param journal - propagated journal.
+ * @param originKey - raw explicit originKey option (may be undefined).
+ * @returns rebased or unchanged journal.
+ */
+export function rebaseIfExplicitOriginKey(
+  journal: TopoJournal | undefined,
+  originKey: unknown,
+): TopoJournal | undefined {
+  if (journal === undefined || journal.noTracking === true) return journal
+  const key = validateExplicitOriginKey(originKey)
+  if (key === undefined) return journal
+  return rebaseJournalOrigin(journal, key)
+}
+
+/**
+ * Propagates a journal through a rigid/identity transform and optionally rebases
+ * it to an explicit originKey.
+ * @param kernel - BREP engine API.
+ * @param input - source Shape.
+ * @param output - transformed Shape.
+ * @param op - op name recorded as lastOp.
+ * @param originKey - raw explicit originKey option (may be undefined).
+ * @returns propagated TopoJournal or undefined when unavailable.
+ */
 export function propagateIdentityJournal(
   kernel: BrepEngineApi,
   input: Shape,
   output: Shape,
   op: string,
+  originKey?: unknown,
 ): TopoJournal | undefined {
   const source = journalOfShape(input)
   if (source === undefined) return undefined
@@ -213,12 +244,14 @@ export function propagateIdentityJournal(
   if (inputSolid === undefined || outputSolid === undefined) return undefined
   const inSnapshot = subShapeSnapshot(kernel, inputSolid)
   const outSnapshot = subShapeSnapshot(kernel, outputSolid)
-  return propagateJournal({
+  const journal = propagateJournal({
     inputs: [{ journal: source, counts: inSnapshot.counts, hashes: inSnapshot.hashes }],
     output: { counts: outSnapshot.counts, hashes: outSnapshot.hashes },
     identityByOrdinal: true,
     lastOp: { op },
+    opKind: op,
   })
+  return rebaseIfExplicitOriginKey(journal, originKey)
 }
 
 /**
@@ -234,6 +267,9 @@ export function propagateTrackedJournal(input: {
   origin?: string
   generatedRoles?: Parameters<typeof propagateJournal>[0]['output']['generatedRoles']
   lastOp?: import('../../topology/journal/types').JournalLastOp
+  opKind?: string
+  engineId?: EngineId
+  explicitOriginKey?: unknown
 }): TopoJournal | undefined {
   const { kernel, inputs, outputShape } = input
   const inputJournals = inputs.map((s) => journalOfShape(s))
@@ -249,7 +285,7 @@ export function propagateTrackedJournal(input: {
       ...(snap ? { counts: snap.counts, hashes: snap.hashes } : {}),
     }
   })
-  return propagateJournal({
+  const journal = propagateJournal({
     inputs: inputSpecs,
     output: {
       counts: outSnapshot.counts,
@@ -259,7 +295,12 @@ export function propagateTrackedJournal(input: {
     ...(input.history ? { history: input.history } : {}),
     ...(input.origin ? { origin: input.origin } : {}),
     ...(input.lastOp !== undefined ? { lastOp: input.lastOp } : {}),
+    ...(input.opKind !== undefined || input.lastOp !== undefined
+      ? { opKind: input.opKind ?? input.lastOp!.op }
+      : {}),
+    ...(input.engineId !== undefined ? { engineId: input.engineId } : {}),
   })
+  return rebaseIfExplicitOriginKey(journal, input.explicitOriginKey)
 }
 
 /**
@@ -446,6 +487,7 @@ export function buildExtrudeBirthJournal(
       edges: edgeEntries,
       vertices: vertexEntries,
       lastOp: { op },
+      opKind: op,
     })
   } finally {
     for (const fv of faceVerts) for (const v of fv.verts) { try { kernel.release(v) } catch { /* ignore */ } }
@@ -539,6 +581,7 @@ export function buildRevolveBirthJournal(
       edges: edgeEntries,
       vertices: vertexEntries,
       lastOp: { op },
+      opKind: op,
     })
   } finally {
     for (const fv of faceVerts) for (const v of fv.verts) { try { kernel.release(v) } catch { /* ignore */ } }
@@ -783,9 +826,15 @@ export function attachBooleanJournal(
   operation: string,
 ): void {
   const resultSolid = brepOf(result) as BrepHandle | undefined
-  if (resultSolid === undefined) return
+  if (resultSolid === undefined) {
+    setUntrackedJournal(result)
+    return
+  }
   const sourceJournals = inputs.map((s) => journalOfShape(s))
-  if (sourceJournals.every((j) => j === undefined)) return
+  if (sourceJournals.every((j) => j === undefined)) {
+    setUntrackedJournal(result)
+    return
+  }
   const origin = resolveOpOrigin()
   const provisional = propagateTrackedJournal({
     kernel,
@@ -794,7 +843,10 @@ export function attachBooleanJournal(
     ...(origin ? { origin } : {}),
     lastOp: { op: operation },
   })
-  if (!provisional) return
+  if (!provisional) {
+    setUntrackedJournal(result)
+    return
+  }
   const xsect = computeBooleanXsectRoles(kernel, resultSolid, provisional, origin)
   const incident = computeBooleanIncidentRoles(kernel, resultSolid, provisional, origin, xsect)
   const generatedRoles = [...xsect, ...incident]
@@ -809,6 +861,31 @@ export function attachBooleanJournal(
       })
     : provisional
   if (finalJournal) attachJournal(result, finalJournal)
+  else setUntrackedJournal(result)
+}
+
+/**
+ * Boolean journal propagation boundary: unrelated lineages carrying one origin
+ * are a hard identity invariant violation and must surface as E_TOPO_ORIGIN_REBIND;
+ * all other optional propagation failures degrade explicitly to noTracking so no
+ * Shape ever returns with a dangling undefined journal.
+ * @param kernel - BREP engine API.
+ * @param inputs - boolean operand shapes.
+ * @param result - boolean output shape.
+ * @param operation - op name recorded as lastOp.
+ */
+export function attachBooleanJournalSafely(
+  kernel: BrepEngineApi,
+  inputs: readonly Shape[],
+  result: Shape,
+  operation: string,
+): void {
+  try {
+    attachBooleanJournal(kernel, inputs, result, operation)
+  } catch (err) {
+    if (err instanceof TopoKeyError && err.code === 'E_TOPO_ORIGIN_REBIND') throw err
+    setUntrackedJournal(result)
+  }
 }
 
 export { attachJournal as attachTopoJournal }

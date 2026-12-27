@@ -45,7 +45,7 @@ import { angleBetweenNormals, materialDihedralFromNormalAngle, chamferAngleFromD
 import { measureOpEffect, recordOpEffect } from './internal/op-effect'
 import { FaijsError, faijsError } from './faijs-error'
 import { resolveEdgeInputsToHandles, topoKeyEdgeEntries, isTopoKeyEdgeEntry } from './internal/resolve-edge-inputs'
-import { attachJournal, computeFilletRimRoles, generatedFaceOrdinals, generatedFilletRoles, historyFromFaceEvolution, propagateTrackedJournal } from './internal/topo-tracking'
+import { attachJournal, attachNoTracking, computeFilletRimRoles, generatedFaceOrdinals, generatedFilletRoles, historyFromFaceEvolution, propagateTrackedJournal } from './internal/topo-tracking'
 import { journalOfShape } from '../topology/journal/shape-journal'
 import { resolveOpOrigin } from '../topology/journal/origin-context'
 
@@ -751,6 +751,7 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
       history,
       ...(origin ? { origin } : {}),
       ...(generatedRoles.length > 0 ? { generatedRoles } : {}),
+      explicitOriginKey: params.originKey,
       lastOp: { op: 'chamfer' },
     })
     let journal = provisional
@@ -764,11 +765,15 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
           history,
           ...(origin ? { origin } : {}),
           generatedRoles: [...generatedRoles, ...rimRoles],
+          explicitOriginKey: params.originKey,
           lastOp: { op: 'chamfer' },
         }) ?? provisional
       }
     }
     if (journal) attachJournal(out, journal)
+    else attachNoTracking(out)
+  } else {
+    attachNoTracking(out)
   }
   return out
 }

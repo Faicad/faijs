@@ -37,6 +37,7 @@ import type { ImportModel } from '../shape/import-model'
 import { getBrepApi } from '../brep/handle-bridge'
 import { clearOriginClaims } from '../topology/journal/origin'
 import { resetRootOriginBindings } from '../topology/journal/origin-context'
+import type { RootCallSite } from '../topology/journal/root-origin-call'
 import { runtimeLineage } from '../topology/naming/lineage'
 import { resetPmiRegistry } from '../api/pmi/registry'
 import { ExecutionLimitError } from './execution-limit-error'
@@ -941,6 +942,9 @@ export class DirectExecutor {
       // PMI 注册表与血缘图同生命周期：聚合靠回溯血缘，图清了表也必须清，
       // 否则上一轮执行的标注会挂到同名的 part 上串味。
       resetPmiRegistry()
+      // R2.2: each script run owns fresh origin claims and root-binding stack.
+      clearOriginClaims()
+      resetRootOriginBindings()
     })
     // 逐单元耗时只描述**本轮**：上一轮的条目不能冒充这一轮的（增量执行只重放
     // 后缀，留着旧行号会让宿主把"这次没跑的行"也当成耗时来源）。
@@ -1897,8 +1901,14 @@ export class DirectExecutor {
     // 缺此注入时 vm 对 `fib(n-1) + fib(n-2)` 之类组合运算拿到 Promise（既有缺陷，
     // 旧测试只断言不失败未暴露）；interp 的 evalExpr 原生 await 无此问题。
     // 编辑点分两区：参数默认值（签名区）与函数体（体区），右→左插入保持偏移有效。
+    // R2.3: inject one-shot root origin frames on statement-level RHS root
+    // calls inside user function bodies (including `const b = cad.box(...)`).
+    // Nested calls in argument positions are emitted without rootBindings.
+    const rootCallEdits = this.collectFnRootCallEdits(node, code, declared, lineNo, params)
     const awaitCalls = this.collectFnAwaitEdits(node, allCtxNames, nsNames)
+      .filter((c) => !rootCallEdits.some((e) => c.start >= e.start && c.start < e.end))
     awaitCalls.sort((a, b) => b.start - a.start)
+    rootCallEdits.sort((a, b) => b.start - a.start)
     const bodyStart = node.body.start + 1
     const paramsStart = (node.params?.[0]?.start ?? bodyStart)
     for (const c of awaitCalls) {
@@ -1909,6 +1919,10 @@ export class DirectExecutor {
         const rel = c.start - bodyStart
         bodyText = `${bodyText.slice(0, rel)}await ${bodyText.slice(rel)}`
       }
+    }
+    for (const e of rootCallEdits) {
+      const rel = e.start - bodyStart
+      bodyText = `${bodyText.slice(0, rel)}${e.text}${bodyText.slice(rel + (e.end - e.start))}`
     }
     const binds = nsNames.map((n) => `  const ${n} = __ns.${n}`).join('\n')
     // 约束 1：函数体读顶层变量——把函数体引用到的顶层名注入 call-time 守卫 + let 解构。
@@ -1931,6 +1945,96 @@ export class DirectExecutor {
     declared.add(name)
     this.fnParams.set(name, params)
     return { lineNo, body, writes: [name], refs: [], callee: name, endLine: 0, isFnDecl: true }
+  }
+
+  /** Stable per-call AST binding-site coordinates. */
+  private rootSiteFor(node: ASTNode | undefined, code: string, lineNo: number): RootCallSite {
+    return {
+      scriptSourceId: `src:${code.length.toString(36)}:${node?.start ?? lineNo}`,
+      bindingSiteId: `site:${node?.start ?? lineNo}`,
+    }
+  }
+
+  /**
+   * R2.3: collect source edits that wrap statement-level RHS root calls inside
+   * a user function body with `__rootCall(..., bindings, site)`. The site key is
+   * the AST node offset, so different functions' same-named locals never collide.
+   */
+  private collectFnRootCallEdits(
+    fnNode: ASTNode,
+    code: string,
+    declared: Set<string>,
+    lineNo: number,
+    params: readonly string[],
+  ): Array<{ start: number; end: number; text: string }> {
+    const locals = new Set<string>(params)
+    const collectLocalNames = (n: unknown): void => {
+      if (!n || typeof n !== 'object') return
+      if (Array.isArray(n)) { for (const item of n) collectLocalNames(item); return }
+      const node = n as ASTNode
+      if (node.type === 'FunctionDeclaration' || node.type === 'FunctionExpression' || node.type === 'ArrowFunctionExpression') return
+      if (node.type === 'VariableDeclarator' && node.id?.type === 'Identifier') locals.add(node.id.name)
+      for (const k of Object.keys(node)) {
+        if (k === 'loc' || k === 'start' || k === 'end' || k === 'range' || k === 'parent' || k === 'type') continue
+        collectLocalNames(node[k])
+      }
+    }
+    collectLocalNames(fnNode.body)
+    const sourceId = `src:${code.length.toString(36)}:${fnNode.start ?? 0}`
+    const edits: Array<{ start: number; end: number; text: string }> = []
+    const visit = (stmt: ASTNode | undefined): void => {
+      if (!stmt || typeof stmt !== 'object') return
+      if (stmt.type === 'BlockStatement') {
+        for (const s of stmt.body ?? []) visit(s as ASTNode)
+        return
+      }
+      if (stmt.type === 'IfStatement') {
+        visit(stmt.consequent as ASTNode | undefined)
+        visit(stmt.alternate as ASTNode | undefined)
+        return
+      }
+      const emitRoot = (call: ASTNode, bindings: string | Readonly<Record<string, string>>): string =>
+        this.emitCall(call, code, declared, lineNo, locals, bindings, {
+          scriptSourceId: sourceId,
+          bindingSiteId: `site:${call.start ?? lineNo}`,
+        })
+      if (stmt.type === 'VariableDeclaration') {
+        const decls = (stmt.declarations ?? []) as ASTNode[]
+        if (decls.length !== 1) return
+        const d = decls[0]!
+        let init = d.init
+        if (init?.type === 'AwaitExpression') init = init.argument
+        if (init?.type !== 'CallExpression' || !d.id) return
+        let bindings: string | Readonly<Record<string, string>>
+        if (d.id.type === 'Identifier') {
+          bindings = d.id.name
+        } else if (d.id.type === 'ObjectPattern') {
+          const map: Record<string, string> = {}
+          for (const p of d.id.properties ?? []) {
+            if (p?.type === 'Property' && p.value?.type === 'Identifier') {
+              const key = p.key?.type === 'Identifier' ? p.key.name : p.key?.type === 'Literal' ? String(p.key.value) : undefined
+              if (key !== undefined) map[key] = p.value.name
+            }
+          }
+          bindings = map
+        } else {
+          return
+        }
+        const idText = code.slice(d.id.start, d.id.end)
+        edits.push({ start: stmt.start!, end: stmt.end!, text: `${stmt.kind} ${idText} = ${emitRoot(init, bindings)}` })
+        return
+      }
+      if (stmt.type === 'ExpressionStatement' && stmt.expression?.type === 'AssignmentExpression'
+        && stmt.expression.operator === '=' && stmt.expression.left?.type === 'Identifier') {
+        let init = stmt.expression.right
+        if (init?.type === 'AwaitExpression') init = init.argument
+        if (init?.type !== 'CallExpression') return
+        const name = stmt.expression.left.name as string
+        edits.push({ start: stmt.start!, end: stmt.end!, text: `${name} = ${emitRoot(init, name)}` })
+      }
+    }
+    for (const s of fnNode.body?.body ?? []) visit(s as ASTNode)
+    return edits
   }
 
   /**
@@ -2189,7 +2293,14 @@ export class DirectExecutor {
       if (!isSimpleCallee) {
         throw new ParseError('destructuring is only allowed for <ns>.<op>(...) or local function calls', dLine, 'E_STATEMENT')
       }
-      const call = this.emitCall(init, code, declared, dLine, undefined, Object.fromEntries(keys.map((k, i) => [k, binds[i]!])))
+      const destructBindings = Object.fromEntries([
+        ...keys.map((k, i) => [k, binds[i]!]),
+        ...binds.map((b, i) => [String(i), b]),
+      ])
+      const call = this.emitCall(init, code, declared, dLine, undefined, destructBindings, {
+        scriptSourceId: `src:${code.length.toString(36)}:${init.start ?? lineNo}`,
+        bindingSiteId: `site:${init.start ?? lineNo}`,
+      })
       const writes = binds.map((b) => `__ctx.${b} = ${b}`)
       const pair = keys.map((k, i) => `${k}: ${binds[i]}`).join(', ')
       const body = [`const { ${pair} } = ${call}`, ...writes].join('\n')
@@ -2202,7 +2313,8 @@ export class DirectExecutor {
         callee: this.calleeOf(init),
         endLine: 0,
         rootCall: init,
-        rootOriginBindings: Object.fromEntries(keys.map((k, i) => [k, binds[i]!])),
+        rootOriginBindings: destructBindings,
+        rootBindingSite: this.rootSiteFor(init, code, lineNo),
       }
     }
     if (d?.id?.type !== 'Identifier') {
@@ -2213,7 +2325,10 @@ export class DirectExecutor {
     if (init?.type === 'AwaitExpression') init = init.argument
 
     if (init?.type === 'CallExpression') {
-      const call = this.emitCall(init, code, declared, dLine, undefined, name)
+      const call = this.emitCall(init, code, declared, dLine, undefined, name, {
+        scriptSourceId: `src:${code.length.toString(36)}:${init.start ?? lineNo}`,
+        bindingSiteId: `site:${init.start ?? lineNo}`,
+      })
       declared.add(name)
       return {
         lineNo,
@@ -2224,6 +2339,7 @@ export class DirectExecutor {
         endLine: 0,
         rootCall: init,
         rootOriginBindings: name,
+        rootBindingSite: this.rootSiteFor(init, code, lineNo),
       }
     }
     if (init) {
@@ -2266,7 +2382,10 @@ export class DirectExecutor {
       let init = expr.right
       if (init?.type === 'AwaitExpression') init = init.argument
       if (init?.type === 'CallExpression') {
-        const call = this.emitCall(init, code, declared, lineNo, undefined, varName)
+        const call = this.emitCall(init, code, declared, lineNo, undefined, varName, {
+          scriptSourceId: `src:${code.length.toString(36)}:${init.start ?? lineNo}`,
+          bindingSiteId: `site:${init.start ?? lineNo}`,
+        })
         return {
           lineNo,
           body: `__ctx.${varName} = ${call}`,
@@ -2276,6 +2395,7 @@ export class DirectExecutor {
           endLine: 0,
           rootCall: init,
           rootOriginBindings: varName,
+          rootBindingSite: this.rootSiteFor(init, code, lineNo),
         }
       }
       // 变量→变量重赋值 / 表达式重赋值（`bp = bp2` / `x = a + b`）：合法 JS，
@@ -2290,7 +2410,10 @@ export class DirectExecutor {
       // 双条件守卫兜底（__isGeom(__r) && __isGeom(__ctx.<target>)）——projectView/
       // volume 等返回非几何的调用永不写回。
       const target = this.writebackTarget(expr, declared)
-      const call = this.emitCall(expr, code, declared, lineNo, undefined, target)
+      const call = this.emitCall(expr, code, declared, lineNo, undefined, target, target !== undefined ? {
+        scriptSourceId: `src:${code.length.toString(36)}:${expr.start ?? lineNo}`,
+        bindingSiteId: `site:${expr.start ?? lineNo}`,
+      } : undefined)
       if (target !== undefined) {
         const body =
           `const __r = await ${call}; ` +
@@ -2305,6 +2428,7 @@ export class DirectExecutor {
           endLine: 0,
           rootCall: expr,
           rootOriginBindings: target,
+          rootBindingSite: this.rootSiteFor(expr, code, lineNo),
         }
       }
       // 命名空间裸调用 / 成员方法 / 本机函数副作用调用：都 await（无写入）
@@ -2343,6 +2467,7 @@ export class DirectExecutor {
     lineNo: number,
     locals?: ReadonlySet<string>,
     rootBindings?: string | Readonly<Record<string, string>>,
+    rootSite?: RootCallSite,
   ): string {
     if (callNode?.type !== 'CallExpression') {
       throw new ParseError('expected call expression', lineNo, 'E_STATEMENT')
@@ -2406,13 +2531,18 @@ export class DirectExecutor {
         // Evaluate the receiver expression exactly once, then invoke the method
         // with one-shot root origin bindings so chained calls (`cad.box(...).shell(...)`)
         // resolve the assignment binding just like the nested functional form.
-        return `await (async (__r) => __rootCall(__r.${callee.property.name}, __r, [${args.join(', ')}], ${JSON.stringify(rootBindings)}))(${recv})`
+        return `await (async (__r) => __rootCall(__r.${callee.property.name}, __r, [${args.join(', ')}], ${JSON.stringify(rootBindings)}, ${JSON.stringify(rootSite ?? null)}))(${recv})`
       }
       return `await (${recv}).${callee.property.name}(${args.join(', ')})`
     } else {
       throw new ParseError('expected <ns>.<op>(...) or local function call', lineNo, 'E_STATEMENT')
     }
     const args = this.emitCallArgs(callNode, code, declared, lineNo, locals)
+    if (rootBindings !== undefined && callee?.type === 'Identifier') {
+      const fnGuard = (target: string, labelText: string): string =>
+        `(function (v) { if (typeof v !== 'function') throw new TypeError(${JSON.stringify(labelText)} + ' is not a function'); return v })(${target})`
+      return `await __rootCall(${fnGuard(head.replace(/^await\s+/, ''), callee.name)}, undefined, [${args.join(', ')}], ${JSON.stringify(rootBindings)}, ${JSON.stringify(rootSite ?? null)})`
+    }
     if (rootBindings !== undefined && callee?.type === 'MemberExpression'
       && callee.object?.type === 'Identifier' && callee.property?.type === 'Identifier') {
       const objName = callee.object.name
@@ -2420,10 +2550,10 @@ export class DirectExecutor {
       const fnGuard = (target: string, labelText: string): string =>
         `(function (v) { if (typeof v !== 'function') throw new TypeError(${JSON.stringify(labelText)} + ' is not a function'); return v })(${target})`
       if (declared.has(objName) || this.ctxHas(objName)) {
-        return `await __rootCall(${fnGuard(`(__ctx.${objName}).${memberName}`, `__ctx.${objName}.${memberName}`)}, __ctx.${objName}, [${args.join(', ')}], ${JSON.stringify(rootBindings)})`
+        return `await __rootCall(${fnGuard(`(__ctx.${objName}).${memberName}`, `__ctx.${objName}.${memberName}`)}, __ctx.${objName}, [${args.join(', ')}], ${JSON.stringify(rootBindings)}, ${JSON.stringify(rootSite ?? null)})`
       }
       if (Object.hasOwn(this.namespaces, objName)) {
-        return `await __rootCall(${fnGuard(`__ns.${objName}.${memberName}`, `${objName}.${memberName}`)}, undefined, [${args.join(', ')}], ${JSON.stringify(rootBindings)})`
+        return `await __rootCall(${fnGuard(`__ns.${objName}.${memberName}`, `${objName}.${memberName}`)}, undefined, [${args.join(', ')}], ${JSON.stringify(rootBindings)}, ${JSON.stringify(rootSite ?? null)})`
       }
     }
     return `${head}(${args.join(', ')})`

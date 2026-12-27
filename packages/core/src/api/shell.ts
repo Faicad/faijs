@@ -61,6 +61,8 @@ export interface ShellParams {
    * 仅 occt 引擎支持 `true`。
    */
   outward?: boolean
+  /** 显式持久身份键（R2.4；不传则继承源 origin）。 */
+  originKey?: string
 }
 
 /** 参数共校验（两条路径共用；`openFaces` 为空数组合法 = 全封闭薄壁）。 */
@@ -171,7 +173,7 @@ function shellBrep(input: Shape, params: ShellParams): Shape {
         faceEvolution: r.faceEvolution,
         roleTable: r.roleTable,
       })
-      attachShellJournal(kernel, input, out, r.faceEvolution, 'shell')
+      attachShellJournal(kernel, input, out, r.faceEvolution, 'shell', params.originKey)
       return out
     }
     const { result, roleTable } = shellOutwardWithRoleTable(
@@ -185,7 +187,7 @@ function shellBrep(input: Shape, params: ShellParams): Shape {
       joinType,
     )
     const out = fromBrep(solidToShape(kernel, result), { solid: result, roleTable })
-    attachShellJournal(kernel, input, out, undefined, 'shell')
+    attachShellJournal(kernel, input, out, undefined, 'shell', params.originKey)
     return out
   }
   if (hasNativeHistory('shellWithHistory')) {
@@ -207,7 +209,7 @@ function shellBrep(input: Shape, params: ShellParams): Shape {
         faceEvolution: r.faceEvolution,
         roleTable: r.roleTable,
       })
-      attachShellJournal(kernel, input, out, r.faceEvolution, 'shell')
+      attachShellJournal(kernel, input, out, r.faceEvolution, 'shell', params.originKey)
       return out
     }
     const r = shellWithRoleTable(
@@ -225,7 +227,7 @@ function shellBrep(input: Shape, params: ShellParams): Shape {
       faceEvolution: r.faceEvolution,
       roleTable: r.roleTable,
     })
-    attachShellJournal(kernel, input, out, r.faceEvolution, 'shell')
+    attachShellJournal(kernel, input, out, r.faceEvolution, 'shell', params.originKey)
     return out
   }
   const result = kernel.shell(solid, faceHandles, thickness, tolerance ?? 1e-6)
@@ -238,7 +240,7 @@ function shellBrep(input: Shape, params: ShellParams): Shape {
     'gen:shell',
   )
   const out = fromBrep(solidToShape(kernel, result), { solid: result, roleTable })
-  attachShellJournal(kernel, input, out, undefined, 'shell')
+  attachShellJournal(kernel, input, out, undefined, 'shell', params.originKey)
   return out
 }
 
@@ -253,19 +255,21 @@ function attachShellJournal(
   outputShape: Shape,
   faceEvolution: ReadonlyMap<number, readonly number[]> | undefined,
   op: string,
+  originKey?: unknown,
 ): void {
   const source = journalOfShape(input)
   if (source === undefined) {
     attachNoTracking(outputShape)
     return
   }
-  const origin = resolveOpOrigin()
+  const origin = resolveOpOrigin(undefined, originKey)
   const journal = propagateTrackedJournal({
     kernel,
     inputs: [input],
     outputShape,
     ...(faceEvolution !== undefined ? { history: historyFromFaceEvolution(faceEvolution) } : {}),
     ...(origin ? { origin } : {}),
+    explicitOriginKey: originKey,
     lastOp: { op },
   })
   if (journal !== undefined) attachJournal(outputShape, journal)

@@ -48,6 +48,7 @@ import { scaleHint } from './internal/plane-normal-hint'
 import type { BrepHandle } from '../brep/engine/types'
 import { FaijsError, faijsError } from './faijs-error'
 import { attachJournal, propagateIdentityJournal } from './internal/topo-tracking'
+import { setUntrackedJournal } from '../topology/journal/shape-journal'
 
 /**
  * Validate translate parameters: `offset` must be a vec3.
@@ -237,7 +238,12 @@ function transformBrep(op: string, input: Shape, params: Record<string, unknown>
     roleTable,
     ...(planeNormal ? { planeNormal } : {}),
   })
-  const journal = propagateIdentityJournal(kernel, input, out, op)
+  // R2.1: non-uniform scale has no authoritative identity channel — explicit noTracking.
+  if (op === 'scale' && !normalizeScaleFactor(params.factor).uniform) {
+    setUntrackedJournal(out)
+    return out
+  }
+  const journal = propagateIdentityJournal(kernel, input, out, op, params.originKey)
   if (journal) attachJournal(out, journal)
   return out
 }
