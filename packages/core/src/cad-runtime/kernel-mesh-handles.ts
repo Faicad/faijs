@@ -156,13 +156,31 @@ export interface ModelPartInfo {
   color?: [number, number, number] | null
 }
 
+/**
+ * Assembly-tree node carried by handle-mode import ports. Extends the public
+ * `ImportAssemblyNode` with the per-node metadata the XCAF walker records
+ * (`path`, `color`, `location`, `syntheticGroup`), so the handle-mode import data
+ * can rebuild the same `faijs:assembly` JSON tree and member list as the shared
+ * JS XCAF path. Non-native ports omit these fields and fall back to the flat shape.
+ */
+export interface HandleImportAssemblyNode extends ImportAssemblyNode {
+  /** XCAF label path (`o0.o1...`, synthetic children `.sN`). */
+  path?: string
+  /** Node display colour (own/prototype/STYLED_ITEM fallback per walker rules). */
+  color?: [number, number, number] | null
+  /** Local label placement (12-element row-major 3x4); omitted on synthetic leaves. */
+  location?: number[]
+  syntheticGroup?: boolean
+  children?: HandleImportAssemblyNode[]
+}
+
 /** Result of a model import containing BREP shape handles and assembly metadata. */
 export interface ModelImportResult {
   unit: string
   contentHash: string
   parts: ModelPartInfo[]
   rootIndices: number[]
-  assembly?: ImportAssemblyNode
+  assembly?: HandleImportAssemblyNode
 }
 
 /**

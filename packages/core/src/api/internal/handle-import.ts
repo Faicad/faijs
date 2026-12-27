@@ -5,7 +5,7 @@
  * semantics (single part → Shape, multi-part/assembly → CompoundShape).
  */
 
-import type { AssetSource, DisplayMeshMode, KernelMeshHandlePort, ModelImportFormat, ModelImportResult as PortImportResult } from '../../cad-runtime/kernel-mesh-handles'
+import type { AssetSource, DisplayMeshMode, HandleImportAssemblyNode, KernelMeshHandlePort, ModelImportFormat, ModelImportResult as PortImportResult } from '../../cad-runtime/kernel-mesh-handles'
 import type { BrepHandle } from '../../brep/engine/types'
 import type { BrepEngineApi } from '../../brep/engine/primitives'
 import { solidToShapeWithMode } from '../../brep/brep-ops'
@@ -29,54 +29,107 @@ function transformTo3x4(m: readonly number[] | undefined): number[] | undefined 
 }
 
 function buildAssemblyColumns(
-  parts: ModelImportPart[],
+  parts: ReadonlyArray<{ name: string; color: [number, number, number] | null }>,
   occurrencePaths: Array<string | undefined>,
   locations: Array<number[] | undefined>,
-  assembly: ImportAssemblyNode | undefined,
-): { assemblyTree: unknown[]; rootName: string; assemblyNode?: ImportAssemblyNode } {
+  assembly: HandleImportAssemblyNode | undefined,
+): {
+  assemblyTree: unknown[]
+  rootName: string
+  assemblyNode?: ImportAssemblyNode
+  leafLocations: Map<number, number[] | undefined>
+} {
+  const leafLocations = new Map<number, number[] | undefined>()
+  const flatTree = (): unknown[] => parts.map((p, idx) => ({
+    name: p.name,
+    path: occurrencePaths[idx] ?? `o${idx}`,
+    member: idx,
+    ...(p.color ? { color: p.color } : {}),
+    ...(locations[idx] ? { location: locations[idx] } : {}),
+  }))
+  if (!assembly) {
+    // Single leaf root (public `assembly` omitted) or flat port without tree metadata.
+    return {
+      assemblyTree: flatTree(),
+      rootName: parts.length === 1 ? parts[0]!.name : 'imported',
+      leafLocations,
+    }
+  }
+
+  // Mirrors step-model-import.buildFromPrunedNodes on the shared JS XCAF path:
+  // - rich nodes (native port, `path` present) carry their own path/color/location
+  //   (synthetic leaves deliberately have no location);
+  // - legacy nodes fall back to parts[].occurrencePath / color / localTransform.
   let leafCounter = 0
-  const convertJson = (node: ImportAssemblyNode): Record<string, unknown> | null => {
-    if (!node.children || node.children.length === 0) {
+  const convertJson = (node: HandleImportAssemblyNode): Record<string, unknown> | null => {
+    const children = node.children ?? []
+    const rich = typeof node.path === 'string'
+    if (children.length === 0) {
       const idx = node.partIndex
       if (idx === undefined || idx < 0 || idx >= parts.length) return null
-      const path = occurrencePaths[idx] ?? `o${leafCounter}`
-      leafCounter++
-      const loc = locations[idx]
+      const path = node.path ?? occurrencePaths[idx] ?? `o${leafCounter}`
+      if (!rich) leafCounter++
+      const color = (rich ? node.color : parts[idx]!.color) ?? null
+      const loc = rich ? node.location : locations[idx]
+      leafLocations.set(idx, loc)
       return {
         name: node.name,
         path,
         member: idx,
-        ...(parts[idx]!.color ? { color: parts[idx]!.color } : {}),
+        ...(color ? { color } : {}),
         ...(loc ? { location: loc } : {}),
       }
     }
-    const children = node.children
+    const converted = children
       .map(convertJson)
       .filter((c): c is Record<string, unknown> => c !== null)
-    if (children.length === 0) return null
-    return { name: node.name, path: occurrencePaths[node.partIndex ?? -1] ?? `o${leafCounter}`, children }
-  }
-  const tree = assembly ? [convertJson(assembly)].filter((c): c is Record<string, unknown> => c !== null) : []
-  if (tree.length === 0) {
-    // Flat parts: synthesize one explicit leaf node per part for the JSON tree.
-    const flat = parts.map((p, idx) => ({
-      name: p.name,
-      path: occurrencePaths[idx] ?? `o${idx}`,
-      member: idx,
-      ...(p.color ? { color: p.color } : {}),
-      ...(locations[idx] ? { location: locations[idx] } : {}),
-    }))
+    if (converted.length === 0) return null
+    const path = node.path ?? occurrencePaths[node.partIndex ?? -1] ?? `o${leafCounter}`
+    if (!rich) leafCounter++
+    const color = rich ? (node.color ?? null) : null
+    const loc = rich ? node.location : undefined
     return {
-      assemblyTree: flat,
-      rootName: parts.length === 1 ? parts[0]!.name : 'imported',
-      ...(assembly ? { assemblyNode: assembly } : {}),
+      name: node.name,
+      path,
+      ...(color ? { color } : {}),
+      ...(loc ? { location: loc } : {}),
+      children: converted,
     }
   }
-  const singleRoot = tree.length === 1 ? tree[0]! : undefined
-  const rootName = singleRoot && typeof singleRoot.name === 'string' && singleRoot.name.length > 0
-    ? singleRoot.name
-    : 'imported'
-  return { assemblyTree: tree, rootName, ...(assembly ? { assemblyNode: assembly } : {}) }
+  const tree = [convertJson(assembly)].filter((c): c is Record<string, unknown> => c !== null)
+  if (tree.length === 0) {
+    leafLocations.clear()
+    return {
+      assemblyTree: flatTree(),
+      rootName: parts.length === 1 ? parts[0]!.name : 'imported',
+      leafLocations,
+    }
+  }
+
+  const convertPublic = (node: HandleImportAssemblyNode): ImportAssemblyNode | null => {
+    const children = node.children ?? []
+    if (children.length === 0) {
+      const idx = node.partIndex
+      if (idx === undefined || idx < 0 || idx >= parts.length) return null
+      return { name: node.name, partIndex: idx }
+    }
+    const converted = children
+      .map(convertPublic)
+      .filter((c): c is ImportAssemblyNode => c !== null)
+    if (converted.length === 0) return null
+    return { name: node.name, children: converted }
+  }
+  const root = convertPublic(assembly)
+  // Public `assembly` matches the shared XCAF path: a single leaf root is omitted
+  // (only the shape + parts are exposed); group roots (incl. `{name:'imported'}` wrappers) are kept.
+  const assemblyNode = root && root.partIndex === undefined ? root : undefined
+  const rootName = assembly.name.length > 0 ? assembly.name : 'imported'
+  return {
+    assemblyTree: tree,
+    rootName,
+    ...(assemblyNode ? { assemblyNode } : {}),
+    leafLocations,
+  }
 }
 
 /**
@@ -97,13 +150,29 @@ export function handleImportResultToData(
   const mode = opts?.mode ?? getDisplayMeshMode()
   const occurrencePaths: Array<string | undefined> = []
   const locations: Array<number[] | undefined> = []
-  const parts: ModelImportPart[] = result.parts.map((p, idx) => {
-    const solid = p.shape.id as BrepHandle
+  const partSummaries: Array<{ name: string; color: [number, number, number] | null }> = []
+  const names: string[] = []
+  const colors: Array<[number, number, number] | null> = []
+  for (let idx = 0; idx < result.parts.length; idx++) {
+    const p = result.parts[idx]!
     const name = p.name || `imported:${idx}`
     const color = p.color ?? null
     const location = transformTo3x4(p.localTransform)
     occurrencePaths.push(p.occurrencePath)
     locations.push(location)
+    names.push(name)
+    colors.push(color)
+    partSummaries.push({ name, color })
+  }
+  const { assemblyTree, rootName, assemblyNode, leafLocations } = buildAssemblyColumns(
+    partSummaries, occurrencePaths, locations, result.assembly)
+  const parts: ModelImportPart[] = result.parts.map((p, idx) => {
+    const solid = p.shape.id as BrepHandle
+    const name = names[idx]!
+    const color = colors[idx]!
+    // Rich native tree leaves carry their own location (synthetic leaves omit it, matching
+    // the shared XCAF walker); fall back to part.localTransform for legacy/flat ports.
+    const location = leafLocations.has(idx) ? leafLocations.get(idx) : locations[idx]
     const assemblyMember: StepAssemblyMemberInfo = {
       name,
       color,
@@ -120,7 +189,6 @@ export function handleImportResultToData(
       assemblyMember,
     }
   })
-  const { assemblyTree, rootName, assemblyNode } = buildAssemblyColumns(parts, occurrencePaths, locations, result.assembly)
   return {
     parts,
     ...(assemblyNode ? { assembly: assemblyNode } : {}),
