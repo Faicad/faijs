@@ -1,23 +1,30 @@
 /**
  * @internal
- * Snapshot-token guarded bridge between runtime topology keys and display ReferenceIds.
+ * Snapshot-token and occurrence guarded bridge between runtime topology keys and display ReferenceIds.
+ *
+ * Records hold a WeakRef to the owning Shape (never a strong reference) and a
+ * bounded LRU map; both reads and writes refresh recency. Keying isolates
+ * occurrenceId + snapshotToken so two snapshots sharing the same ReferenceId
+ * string never overwrite or cross-resolve each other.
  */
 import type { ReferenceId } from '../../identity'
-import type { TopoKey, TopoKeyKind } from './types'
+import type { TopoKey, Role, TopoKeyKind } from './types'
 import { lookupJournal, findByOrdinal } from './overlay-journal'
 import { journalOfShape } from './shape-journal'
 import { normalizeRole } from './role'
-import type { Role } from './types'
 
 const snapshotTokens = new WeakMap<object, string>()
 let snapshotCounter = 0
 const MAX_BRIDGE_ENTRIES = 4096
 
 interface BridgeRecord {
+  readonly occurrenceId: string
   readonly snapshotToken: string
-  readonly ownerShape: object
+  readonly ownerShapeWeakRef: WeakRef<object>
   readonly kind: TopoKeyKind
   readonly ordinal0: number
+  readonly key: TopoKey
+  readonly refId: string
 }
 
 const records = new Map<string, BridgeRecord>()
@@ -32,7 +39,23 @@ function snapshotTokenOf(shape: object): string {
   return token
 }
 
+function recordKey(occurrenceId: string, snapshotToken: string, refId: string): string {
+  return `${occurrenceId}\u0000${snapshotToken}\u0000${refId}`
+}
+
+function touchRecord(key: string, rec: BridgeRecord): void {
+  records.delete(key)
+  records.set(key, rec)
+}
+
+function pruneDeadRecords(): void {
+  for (const [key, rec] of records) {
+    if (rec.ownerShapeWeakRef.deref() === undefined) records.delete(key)
+  }
+}
+
 function trimRecords(): void {
+  pruneDeadRecords()
   while (records.size > MAX_BRIDGE_ENTRIES) {
     const oldest = records.keys().next()
     if (oldest.done === true) break
@@ -113,10 +136,14 @@ export function topoKeyToReferenceId(
   key: TopoKey,
 ): ReferenceId | undefined {
   if (shape === undefined || shape === null) return undefined
-  void occurrenceId
   const journal = journalOfShape(shape)
   if (journal === undefined || journal.noTracking === true) return undefined
-  const normalizedRole = normalizeRole(key.role, key.kind)
+  let normalizedRole: Role
+  try {
+    normalizedRole = normalizeRole(key.role, key.kind)
+  } catch {
+    return undefined
+  }
   const entry = lookupJournal(journal, key.kind, key.origin, normalizedRole)
   if (entry.status !== 'found') return undefined
   if (entry.entity.state !== 'alive' || entry.entity.ordinals.length !== 1) return undefined
@@ -124,34 +151,57 @@ export function topoKeyToReferenceId(
   const refId = displayReferenceId(shape, key.kind, ordinal0)
   if (refId === undefined) return undefined
   const token = snapshotTokenOf(shape)
-  records.set(refId, { snapshotToken: token, ownerShape: shape, kind: key.kind, ordinal0 })
+  const rec: BridgeRecord = {
+    occurrenceId,
+    snapshotToken: token,
+    ownerShapeWeakRef: new WeakRef(shape),
+    kind: key.kind,
+    ordinal0,
+    key: { kind: key.kind, origin: key.origin, role: normalizedRole },
+    refId: String(refId),
+  }
+  const k = recordKey(occurrenceId, token, rec.refId)
+  const existing = records.get(k)
+  if (existing !== undefined) records.delete(k)
+  records.set(k, rec)
   trimRecords()
   return refId
 }
 
 /**
  * Resolves a display ReferenceId back to the runtime TopologyKey, but only when
- * the ReferenceId was issued for the exact same Shape snapshot object.
+ * the ReferenceId was issued for the exact same Shape snapshot object (and,
+ * when provided, the same occurrenceId).
  * @param shape - immutable Shape snapshot to validate against.
  * @param refId - display ReferenceId.
+ * @param occurrenceId - optional occurrence label to disambiguate multi-occurrence shapes.
  * @returns the runtime topology key, or undefined when stale/ambiguous/untracked.
  */
 export function referenceIdToTopoKey(
   shape: object | undefined | null,
   refId: ReferenceId | string,
+  occurrenceId?: string,
 ): TopoKey | undefined {
   if (shape === undefined || shape === null) return undefined
-  const record = records.get(String(refId))
-  if (record === undefined) return undefined
-  if (record.ownerShape !== shape) return undefined
-  if (record.snapshotToken !== snapshotTokenOf(shape)) return undefined
+  const token = snapshotTokenOf(shape)
+  const refText = String(refId)
+  const matches: Array<{ mapKey: string; rec: BridgeRecord }> = []
+  for (const [mapKey, rec] of records) {
+    if (rec.refId !== refText) continue
+    if (rec.ownerShapeWeakRef.deref() !== shape) continue
+    if (rec.snapshotToken !== token) continue
+    if (occurrenceId !== undefined && rec.occurrenceId !== occurrenceId) continue
+    matches.push({ mapKey, rec })
+  }
+  if (matches.length !== 1) return undefined
+  const match = matches[0]!
   const journal = journalOfShape(shape)
   if (journal === undefined || journal.noTracking === true) return undefined
-  const match = findByOrdinal(journal, record.kind, record.ordinal0)
-  if (match === undefined || 'ambiguous' in match) return undefined
-  return {
-    kind: record.kind,
-    origin: match.origin,
-    role: match.entity.role as Role,
-  }
+  const ordinalHit = findByOrdinal(journal, match.rec.kind, match.rec.ordinal0)
+  if (ordinalHit === undefined || 'ambiguous' in ordinalHit) return undefined
+  const keyHit = lookupJournal(journal, match.rec.kind, match.rec.key.origin, match.rec.key.role)
+  if (keyHit.status !== 'found' || keyHit.entity.state !== 'alive' || keyHit.entity.ordinals.length !== 1) return undefined
+  if (keyHit.entity.ordinals[0] !== match.rec.ordinal0) return undefined
+  touchRecord(match.mapKey, match.rec)
+  return match.rec.key
 }

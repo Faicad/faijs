@@ -36,12 +36,19 @@ const vertexKey: TopoKey = {
 const naming = {
   source: 'brep',
   faceNaming: [
-    { origin: null, role: null, hint: {}, topoKey: faceRimKey },
-    { origin: null, role: null, hint: {}, topoKey: topFace },
+    { topoKey: faceRimKey, hint: { kind: 'face' } },
+    { topoKey: null, hint: { kind: 'face' } },
+    { topoKey: topFace, hint: { kind: 'face' } },
   ],
-  edgeNaming: [{ faces: null, hint: {}, topoKey: edgeKey }],
-  vertexNaming: [{ hint: {}, topoKey: vertexKey }],
-} as unknown as PartNaming
+  edgeNaming: [
+    { topoKey: edgeKey, hint: { kind: 'edge' } },
+    { topoKey: null, hint: { kind: 'edge' } },
+  ],
+  vertexNaming: [
+    { topoKey: vertexKey, hint: { kind: 'vertex' } },
+    { topoKey: null, hint: { kind: 'vertex' } },
+  ],
+} satisfies PartNaming
 
 describe('TopoKey / Role trees across node:worker_threads postMessage', () => {
   it('worker structuredClone round-trip keeps nested roles as objects and export/import consistent', async () => {
@@ -71,7 +78,11 @@ describe('TopoKey / Role trees across node:worker_threads postMessage', () => {
     expect((transition.parent.role as unknown as { name: string }).name).toBe('front-top')
 
     // xsect is an edge role whose nested face keys must arrive as intact objects.
-    expect(received.faceNaming[1]!.topoKey).toEqual(topFace)
+    expect(received.faceNaming[1]!.topoKey).toBeNull()
+    expect(Object.keys(received.faceNaming[0]!).sort()).toEqual(['hint', 'topoKey'])
+    expect(received.faceNaming[2]!.topoKey).toEqual(topFace)
+    expect(received.edgeNaming[1]!.topoKey).toBeNull()
+    expect(received.vertexNaming[1]!.topoKey).toBeNull()
     const xsect = edgeKey.role as unknown as { type: string; faces: TopoKey[] }
     expect(xsect.type).toBe('xsect')
     expect(xsect.faces).toHaveLength(2)

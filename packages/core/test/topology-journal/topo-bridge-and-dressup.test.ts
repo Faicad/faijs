@@ -88,6 +88,29 @@ const rebuilt = cad.translate(base, [1, 0, 0])
     expect(referenceIdToTopoKey(shape, firstRef)).toBeUndefined()
   })
 
+  it('refreshes LRU order on read (old key read once survives while second-oldest is evicted)', () => {
+    const shape = {}
+    const capacity = 4096
+    const origin = 'ns:lru-refresh'
+    const faces = Array.from({ length: capacity + 1 }, (_, i) => ({ role: namedRole(`f${i}`), ordinal: i }))
+    setJournalOfShape(shape, createBirthJournal({ origin, faces }))
+    const rows = new Map<number, { id: ReturnType<typeof asReferenceId> }>()
+    for (let i = 0; i <= capacity; i++) rows.set(i, { id: asReferenceId(`topology|face|o1.f${i}`) })
+    registerSelectorRuntimeDisplayRows(shape, {
+      faceReferenceByRowIndex: rows,
+      edgeReferenceByRowIndex: new Map(),
+      vertexReferenceByRowIndex: new Map(),
+    })
+    const keyOf = (i: number): TopoKey => ({ kind: 'face', origin, role: namedRole(`f${i}`) })
+    for (let i = 0; i < capacity; i++) expect(topoKeyToReferenceId(shape, 'o1', keyOf(i))).toBeDefined()
+    const firstRef = topoKeyToReferenceId(shape, 'o1', keyOf(0))!
+    // Read key 0 again: refresh its recency so key 1 is now the LRU victim.
+    expect(referenceIdToTopoKey(shape, firstRef)).toEqual(keyOf(0))
+    expect(topoKeyToReferenceId(shape, 'o1', keyOf(capacity))).toBeDefined()
+    expect(referenceIdToTopoKey(shape, firstRef)).toEqual(keyOf(0))
+    expect(referenceIdToTopoKey(shape, asReferenceId(`topology|face|o1.f1`))).toBeUndefined()
+  })
+
   it('returns undefined for untracked shapes and missing keys', async () => {
     const r = await run(`
 const imported = cad.translate(cad.box(2, 2, 2), [0, 0, 0])
