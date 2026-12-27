@@ -2475,7 +2475,7 @@
         },
         "LoftOptions": {
           "kind": "type",
-          "sig": "interface {as?: \"solid\" | \"surface\" | undefined; closed?: boolean | undefined; diagnose?: boolean | undefined; endPoint?: readonly [number, number, number] | { x: number; y: number; z: number; } | undefined; ruled?: boolean | undefined}"
+          "sig": "interface {as?: \"solid\" | \"surface\" | undefined; closed?: boolean | undefined; diagnose?: boolean | undefined; endPoint?: readonly [number, number, number] | { x: number; y: number; z: number; } | undefined; originKey?: string | undefined; ruled?: boolean | undefined}"
         },
         "LoweredConstraint": {
           "kind": "type",
@@ -3519,7 +3519,7 @@
         },
         "SweepOptions": {
           "kind": "type",
-          "sig": "interface {autoPlace?: boolean | undefined; strategy?: \"auto\" | \"closed\" | \"miter\" | \"segments\" | \"single\" | undefined; strict?: boolean | undefined; volumeTolerance?: number | undefined}"
+          "sig": "interface {autoPlace?: boolean | undefined; originKey?: string | undefined; strategy?: \"auto\" | \"closed\" | \"miter\" | \"segments\" | \"single\" | undefined; strict?: boolean | undefined; volumeTolerance?: number | undefined}"
         },
         "SweepOrientation": {
           "kind": "type",
@@ -6686,7 +6686,7 @@
         },
         "LoftOptions": {
           "kind": "type",
-          "sig": "interface {as?: \"solid\" | \"surface\" | undefined; closed?: boolean | undefined; diagnose?: boolean | undefined; endPoint?: readonly [number, number, number] | { x: number; y: number; z: number; } | undefined; ruled?: boolean | undefined}"
+          "sig": "interface {as?: \"solid\" | \"surface\" | undefined; closed?: boolean | undefined; diagnose?: boolean | undefined; endPoint?: readonly [number, number, number] | { x: number; y: number; z: number; } | undefined; originKey?: string | undefined; ruled?: boolean | undefined}"
         },
         "LoweredConstraint": {
           "kind": "type",
@@ -7078,7 +7078,7 @@
         },
         "SweepOptions": {
           "kind": "type",
-          "sig": "interface {autoPlace?: boolean | undefined; strategy?: \"auto\" | \"closed\" | \"miter\" | \"segments\" | \"single\" | undefined; strict?: boolean | undefined; volumeTolerance?: number | undefined}"
+          "sig": "interface {autoPlace?: boolean | undefined; originKey?: string | undefined; strategy?: \"auto\" | \"closed\" | \"miter\" | \"segments\" | \"single\" | undefined; strict?: boolean | undefined; volumeTolerance?: number | undefined}"
         },
         "SweepOrientation": {
           "kind": "type",
@@ -11741,7 +11741,7 @@
       "signatures": {
         "ExtrudeOptions": {
           "kind": "type",
-          "sig": "interface {backwardLength?: number | undefined; backwardUpTo?: ExtrudeUpTo | undefined; baseFeature?: Shape | undefined; both?: boolean | undefined; combine?: \"cut\" | \"union\" | undefined; diagnose?: boolean | undefined; length?: number | undefined; mode?: \"backward\" | \"forward\" | undefined; normal?: Vec3 | undefined; offset?: number | undefined; through?: boolean | \"backward\" | \"both\" | \"forward\" | { direction?: \"backward\" | \"both\" | \"forward\"; margin?: number; } | undefined; upTo?: ExtrudeUpTo | undefined; upToOffset?: number | undefined}"
+          "sig": "interface {backwardLength?: number | undefined; backwardUpTo?: ExtrudeUpTo | undefined; baseFeature?: Shape | undefined; both?: boolean | undefined; combine?: \"cut\" | \"union\" | undefined; diagnose?: boolean | undefined; length?: number | undefined; mode?: \"backward\" | \"forward\" | undefined; normal?: Vec3 | undefined; offset?: number | undefined; originKey?: string | undefined; through?: boolean | \"backward\" | \"both\" | \"forward\" | { direction?: \"backward\" | \"both\" | \"forward\"; margin?: number; } | undefined; upTo?: ExtrudeUpTo | undefined; upToOffset?: number | undefined}"
         },
         "ExtrudeUpTo": {
           "kind": "type",
@@ -13939,7 +13939,7 @@
         },
         "LoftOptions": {
           "kind": "type",
-          "sig": "interface {as?: \"solid\" | \"surface\" | undefined; closed?: boolean | undefined; diagnose?: boolean | undefined; endPoint?: readonly [number, number, number] | { x: number; y: number; z: number; } | undefined; ruled?: boolean | undefined}"
+          "sig": "interface {as?: \"solid\" | \"surface\" | undefined; closed?: boolean | undefined; diagnose?: boolean | undefined; endPoint?: readonly [number, number, number] | { x: number; y: number; z: number; } | undefined; originKey?: string | undefined; ruled?: boolean | undefined}"
         },
         "LoweredConstraint": {
           "kind": "type",
@@ -14331,7 +14331,7 @@
         },
         "SweepOptions": {
           "kind": "type",
-          "sig": "interface {autoPlace?: boolean | undefined; strategy?: \"auto\" | \"closed\" | \"miter\" | \"segments\" | \"single\" | undefined; strict?: boolean | undefined; volumeTolerance?: number | undefined}"
+          "sig": "interface {autoPlace?: boolean | undefined; originKey?: string | undefined; strategy?: \"auto\" | \"closed\" | \"miter\" | \"segments\" | \"single\" | undefined; strict?: boolean | undefined; volumeTolerance?: number | undefined}"
         },
         "SweepOrientation": {
           "kind": "type",
@@ -16739,6 +16739,7 @@
         "attachNoTracking",
         "attachTopoJournal",
         "buildExtrudeBirthJournal",
+        "buildOrdinalBirthJournal",
         "buildPatternJournal",
         "buildPrimitiveBirthJournal",
         "buildRevolveBirthJournal",
@@ -16781,6 +16782,10 @@
         "buildExtrudeBirthJournal": {
           "kind": "value",
           "sig": "fn: (kernel: BrepEngineApi, solid: BrepHandle, origin: string | undefined, legacyRoles: ReadonlyMap<string, unknown>, op?: string) => TopoJournal"
+        },
+        "buildOrdinalBirthJournal": {
+          "kind": "value",
+          "sig": "fn: (kernel: BrepEngineApi, solid: BrepHandle, origin: string | undefined, op: string) => TopoJournal"
         },
         "buildPatternJournal": {
           "kind": "value",
@@ -16867,7 +16872,7 @@
       "signatures": {
         "LoftOptions": {
           "kind": "type",
-          "sig": "interface {as?: \"solid\" | \"surface\" | undefined; closed?: boolean | undefined; diagnose?: boolean | undefined; endPoint?: readonly [number, number, number] | { x: number; y: number; z: number; } | undefined; ruled?: boolean | undefined}"
+          "sig": "interface {as?: \"solid\" | \"surface\" | undefined; closed?: boolean | undefined; diagnose?: boolean | undefined; endPoint?: readonly [number, number, number] | { x: number; y: number; z: number; } | undefined; originKey?: string | undefined; ruled?: boolean | undefined}"
         },
         "loft": {
           "kind": "value",
@@ -19626,7 +19631,7 @@
       "signatures": {
         "SweepOptions": {
           "kind": "type",
-          "sig": "interface {autoPlace?: boolean | undefined; strategy?: \"auto\" | \"closed\" | \"miter\" | \"segments\" | \"single\" | undefined; strict?: boolean | undefined; volumeTolerance?: number | undefined}"
+          "sig": "interface {autoPlace?: boolean | undefined; originKey?: string | undefined; strategy?: \"auto\" | \"closed\" | \"miter\" | \"segments\" | \"single\" | undefined; strict?: boolean | undefined; volumeTolerance?: number | undefined}"
         },
         "sweep": {
           "kind": "value",
@@ -23982,7 +23987,7 @@
         },
         "LoftOptions": {
           "kind": "type",
-          "sig": "interface {as?: \"solid\" | \"surface\" | undefined; closed?: boolean | undefined; diagnose?: boolean | undefined; endPoint?: readonly [number, number, number] | { x: number; y: number; z: number; } | undefined; ruled?: boolean | undefined}"
+          "sig": "interface {as?: \"solid\" | \"surface\" | undefined; closed?: boolean | undefined; diagnose?: boolean | undefined; endPoint?: readonly [number, number, number] | { x: number; y: number; z: number; } | undefined; originKey?: string | undefined; ruled?: boolean | undefined}"
         },
         "LoweredConstraint": {
           "kind": "type",
@@ -24934,7 +24939,7 @@
         },
         "SweepOptions": {
           "kind": "type",
-          "sig": "interface {autoPlace?: boolean | undefined; strategy?: \"auto\" | \"closed\" | \"miter\" | \"segments\" | \"single\" | undefined; strict?: boolean | undefined; volumeTolerance?: number | undefined}"
+          "sig": "interface {autoPlace?: boolean | undefined; originKey?: string | undefined; strategy?: \"auto\" | \"closed\" | \"miter\" | \"segments\" | \"single\" | undefined; strict?: boolean | undefined; volumeTolerance?: number | undefined}"
         },
         "SweepOrientation": {
           "kind": "type",
@@ -32663,7 +32668,7 @@
         },
         "LoftOptions": {
           "kind": "type",
-          "sig": "interface {as?: \"solid\" | \"surface\" | undefined; closed?: boolean | undefined; diagnose?: boolean | undefined; endPoint?: readonly [number, number, number] | { x: number; y: number; z: number; } | undefined; ruled?: boolean | undefined}"
+          "sig": "interface {as?: \"solid\" | \"surface\" | undefined; closed?: boolean | undefined; diagnose?: boolean | undefined; endPoint?: readonly [number, number, number] | { x: number; y: number; z: number; } | undefined; originKey?: string | undefined; ruled?: boolean | undefined}"
         },
         "LoweredConstraint": {
           "kind": "type",
@@ -33731,7 +33736,7 @@
         },
         "SweepOptions": {
           "kind": "type",
-          "sig": "interface {autoPlace?: boolean | undefined; strategy?: \"auto\" | \"closed\" | \"miter\" | \"segments\" | \"single\" | undefined; strict?: boolean | undefined; volumeTolerance?: number | undefined}"
+          "sig": "interface {autoPlace?: boolean | undefined; originKey?: string | undefined; strategy?: \"auto\" | \"closed\" | \"miter\" | \"segments\" | \"single\" | undefined; strict?: boolean | undefined; volumeTolerance?: number | undefined}"
         },
         "SweepOrientation": {
           "kind": "type",

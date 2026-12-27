@@ -75,8 +75,8 @@ function assertEdgeTargetsValid(out: Shape, edges: NonNullable<ReturnType<typeof
 describe('F11 boolean evolution coverage', () => {
   it('two-input union has exact coverage and non-empty edge evolution with valid targets', async () => {
     const api = cad()
-    const a = (await api.box(10, 10, 10)) as Shape
-    const b = (await api.box(4, 4, 4, { pnt: [6, 3, 3] })) as Shape
+    const a = (await api.box(10, 10, 10, { originKey: 'evb:u2-a' })) as Shape
+    const b = (await api.box(4, 4, 4, { pnt: [6, 3, 3], originKey: 'evb:u2-b' })) as Shape
     const out = (await api.union(a, b)) as Shape
     const evo = evolutionOf(out)
     expect(evo.coverage).toBe('exact')
@@ -93,9 +93,9 @@ describe('F11 boolean evolution coverage', () => {
 
   it('multi-input union attributes inputIndex 2 and carries edge evolution', async () => {
     const api = cad()
-    const a = (await api.box(10, 10, 10)) as Shape
-    const b = (await api.box(4, 4, 4, { pnt: [12, 0, 0] })) as Shape
-    const c = (await api.box(4, 4, 4, { pnt: [0, 12, 0] })) as Shape
+    const a = (await api.box(10, 10, 10, { originKey: 'evb:un-a' })) as Shape
+    const b = (await api.box(4, 4, 4, { pnt: [12, 0, 0], originKey: 'evb:un-b' })) as Shape
+    const c = (await api.box(4, 4, 4, { pnt: [0, 12, 0], originKey: 'evb:un-c' })) as Shape
     const out = (await api.union(a, b, c)) as Shape
     const evo = evolutionOf(out)
     expect(evo.coverage).toBe('exact')
@@ -107,8 +107,8 @@ describe('F11 boolean evolution coverage', () => {
 
   it('cad.boolean array operands with explicit options expose evolution for both inputs', async () => {
     const api = cad()
-    const a = (await api.box(1, 1, 1)) as Shape
-    const b = (await api.box(0.5, 0.5, 0.5, { pnt: [0.6, 0.5, 0.9] })) as Shape
+    const a = (await api.box(1, 1, 1, { originKey: 'evb:bool-a' })) as Shape
+    const b = (await api.box(0.5, 0.5, 0.5, { pnt: [0.6, 0.5, 0.9], originKey: 'evb:bool-b' })) as Shape
     const out = (await api.boolean([a], [b], 'unite', { fuzzyValue: 1e-6 })) as Shape
     const evo = evolutionOf(out)
     expect(evo.coverage).toBe('exact')
@@ -121,8 +121,8 @@ describe('F11 boolean evolution coverage', () => {
 
   it('imprint-style union yields face images for every face of both operands', async () => {
     const api = cad()
-    const a = (await api.box(1, 1, 1)) as Shape
-    const b = (await api.box(0.5, 0.5, 0.5, { pnt: [0.6, 0.5, 0.9] })) as Shape
+    const a = (await api.box(1, 1, 1, { originKey: 'evb:imp-a' })) as Shape
+    const b = (await api.box(0.5, 0.5, 0.5, { pnt: [0.6, 0.5, 0.9], originKey: 'evb:imp-b' })) as Shape
     const out = (await api.union(a, b)) as Shape
     const evo = evolutionOf(out)
     expect(evo.coverage).toBe('exact')

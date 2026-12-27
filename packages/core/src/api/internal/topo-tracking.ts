@@ -192,6 +192,40 @@ export function buildPrimitiveBirthJournal(
 }
 
 /**
+ * Builds a deterministic ordinal birth journal for construct ops without
+ * kernel-level face history (loft / sweep): every face / edge / vertex gets an
+ * `indexed` role keyed by its ordinal in the output solid.
+ * @param kernel - BREP kernel used to enumerate sub-shapes.
+ * @param solid - output solid handle.
+ * @param origin - durable origin for the new roles (undefined → noTracking).
+ * @param op - public op name recorded as `lastOp.op`.
+ * @returns TopoJournal
+ */
+export function buildOrdinalBirthJournal(
+  kernel: BrepEngineApi,
+  solid: BrepHandle,
+  origin: string | undefined,
+  op: string,
+): TopoJournal {
+  if (origin === undefined) return createNoTrackingJournal()
+  const entriesOf = (kind: TopoKeyKind): Role[] => {
+    const shapes = kernel.getSubShapes(solid, kind)
+    try {
+      return shapes.map((_, i) => normalizeRole({ type: 'indexed', base: `${op}-${kind}`, index: i }, kind))
+    } finally {
+      for (const h of shapes) { try { kernel.release(h) } catch { /* ignore */ } }
+    }
+  }
+  return createBirthJournal({
+    origin,
+    faces: entriesOf('face').map((role, ordinal) => ({ role, ordinal })),
+    edges: entriesOf('edge').map((role, ordinal) => ({ role, ordinal })),
+    vertices: entriesOf('vertex').map((role, ordinal) => ({ role, ordinal })),
+    lastOp: { op },
+  })
+}
+
+/**
  * Propagates an input journal through an identity-preserving transform.
  * Returns the output journal, or undefined when the input has no journal.
  * @param kernel - kernel value.

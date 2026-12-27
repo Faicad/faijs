@@ -47,7 +47,7 @@ describe('extrude native history (M3)', () => {
   it('pure unidirectional extrude yields exact face/edge/caps evolution', async () => {
     const api = cad()
     const profile = await squareProfile(api)
-    const out = (await api.extrude(profile, 7)) as Shape
+    const out = (await api.extrude(profile, { length: 7, originKey: 'ext:part' })) as Shape
     const evo = evolutionOf(out)
 
     expect(evo.op).toBe('extrude')

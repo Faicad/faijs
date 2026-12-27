@@ -16,6 +16,7 @@ import { hashesOf } from './naming/types'
 import type { StmtId } from '../identity'
 import { asStmtId } from '../identity'
 import { brepOf, inputRoleTable, getSlot } from '../shape'
+import { journalOfShape } from './journal/shape-journal'
 import { getBrepApi } from '../brep/handle-bridge'
 import type {
   CapsEvolution,
@@ -455,11 +456,23 @@ export function evolutionImages(
 
 /**
  * Public `cad.evolution(shape)` implementation.
+ *
+ * The root journal's `lastOp` is the single source of truth: a snapshot is
+ * returned only when the shape's own journal layer carries a `lastOp` that
+ * matches the captured snapshot's op. An empty root `lastOp` (an op that writes
+ * no `lastOp`, an untracked shape, or a `noTracking` journal) never falls back
+ * to an older captured snapshot.
+ *
  * @param shape - a BREP shape produced in the current execution.
  * @returns evolution snapshot (pure JSON-safe data).
  */
 export function evolutionOf(shape: Shape): ShapeEvolution {
   if (shape === null || typeof shape !== 'object') return emptyEvolution(null)
+  const journal = journalOfShape(shape)
+  const lastOp = journal !== undefined && journal.noTracking !== true ? journal.lastOp : undefined
+  if (lastOp === undefined) return emptyEvolution(null)
   const slot = getSlot(shape as object) as { evolution?: ShapeEvolution } | undefined
-  return slot?.evolution ?? emptyEvolution(null)
+  const snapshot = slot?.evolution
+  if (snapshot === undefined || snapshot.op !== lastOp.op) return emptyEvolution(lastOp.op)
+  return snapshot
 }

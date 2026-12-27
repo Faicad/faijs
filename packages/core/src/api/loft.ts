@@ -17,12 +17,14 @@ import type { Shape } from '../shape/types'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
 import { getBackends, getCurrentStmt } from '../runtime-state'
-import { getOcctBrepApi } from '../brep/handle-bridge'
+import { getBrepApi, getOcctBrepApi } from '../brep/handle-bridge'
 import { BREP_HASH_BOUND, type BrepEvolutionData, type BrepHandle } from '../brep/engine/types'
 import { hasNativeHistory } from '../brep/engine/native-history'
+import { resolveOpOrigin } from '../topology/journal/origin-context'
+import { attachJournal, buildOrdinalBirthJournal } from './internal/topo-tracking'
 import { decodeSubShapeEvolution, type TrackedSubShapeInput } from '../brep/subshape-evolution'
 import { formatRoleName, generated } from '../topology/naming/role-name'
-import { fromBrep, hasBrep } from '../shape'
+import { brepOf, fromBrep, hasBrep } from '../shape'
 import { assertArray } from './assert'
 import { recordConstructRoles } from './construct-roles'
 import { occtLoftWithHistory, occtMakeVertex } from './brep-operations/sweepFns'
@@ -48,6 +50,8 @@ export interface LoftOptions {
   closed?: boolean
   /** 输出 I_LOFT_INPUT 截面诊断（截面数/顶点/边/绕向/是否线性排列）。 */
   diagnose?: boolean
+  /** 显式出生拓扑 originKey（直接 API 调用用；脚本面缺省取变量绑定名）。 */
+  originKey?: string
 }
 
 /** PointInput → BrepVec3（旧 toVec3 同口径）。 */
@@ -228,7 +232,15 @@ export const loft = defineOp({
   name: 'loft',
   partial: true,
   brep(sections: Shape[], opts?: LoftOptions) {
-    return loftBrep(sections, opts)
+    const out = loftBrep(sections, opts)
+    const origin = resolveOpOrigin(undefined, opts?.originKey)
+    if (origin !== undefined) {
+      const solid = brepOf(out) as BrepHandle | undefined
+      if (solid !== undefined) {
+        try { attachJournal(out, buildOrdinalBirthJournal(getBrepApi(), solid, origin, 'loft')) } catch { /* optional */ }
+      }
+    }
+    return out
   },
   naming: { kind: 'unmodeled', reason: 'lofted-body face vocabulary not defined' } as Provenance,
 

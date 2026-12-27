@@ -49,7 +49,7 @@ describe('loft native history (M3)', () => {
     const api = cad()
     const bottom = await squareProfile(api, 5)
     const top = (await api.translate(await squareProfile(api, 3), [0, 0, 10])) as Shape
-    const out = (await api.loft([bottom, top], { ruled: false })) as Shape
+    const out = (await api.loft([bottom, top], { ruled: false, originKey: 'loft:part' })) as Shape
     const evo = evolutionOf(out)
 
     expect(evo.op).toBe('loft')

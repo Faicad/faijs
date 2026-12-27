@@ -24,6 +24,8 @@ import { defineOp } from '@faicad/faijs/sdk'
 import { box } from '@faicad/faijs/api'
 import { segLine, slotSegments, type ProfileSegData } from '@faicad/faijs/api/profile-segments'
 import type { ExtrudeOptions } from '@faicad/faijs/api/extrude'
+import type { LoftOptions } from '@faicad/faijs/api/loft'
+import type { SweepOptions } from '@faicad/faijs/api/sweep'
 import type { ProfileParams } from '@faicad/faijs/api/profile'
 import type { AnglePair, AnglePairs } from '@faicad/faijs'
 import type { Shape, WedgeParams, RotateTransform, DovetailSplitParams } from '@faicad/faijs/shape/types'
@@ -164,6 +166,16 @@ const profileOpts: ProfileParams = { contours: [], close: true, closeMaxGap: 1 }
 // @ts-expect-error closeMaxGap 必须是 number
 const badProfileOpts: ProfileParams = { contours: [], closeMaxGap: '1' }
 void [extrudeOpts, badExtrudeOpts, profileOpts, badProfileOpts]
+
+// 直接 API 调用显式 originKey：extrude / loft / sweep 选项均接受 string originKey。
+const extrudeOriginOpts: ExtrudeOptions = { length: 5, originKey: 'ext:part' }
+const loftOriginOpts: LoftOptions = { ruled: false, originKey: 'loft:part' }
+const sweepOriginOpts: SweepOptions = { originKey: 'sweep:part' }
+// @ts-expect-error originKey 必须是 string
+const badLoftOriginOpts: LoftOptions = { originKey: 1 }
+// @ts-expect-error originKey 必须是 string
+const badSweepOriginOpts: SweepOptions = { originKey: 1 }
+void [extrudeOriginOpts, loftOriginOpts, sweepOriginOpts, badLoftOriginOpts, badSweepOriginOpts]
 
 // defineOp 只收 brep 实现槽：内联字面量声明 mesh 槽在类型层即被拒绝（2026-12-15 分面契约）。
 // GOTCHA: TS 超额属性检查只对直接传入的「新鲜对象字面量」生效，先把带 mesh 的对象存成变量再传参会被结构类型放过（运行期 defineOp 仍会拒绝非 brep 槽）。

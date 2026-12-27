@@ -56,6 +56,7 @@ import {
 import { OpError } from '../internal/result-unwrap'
 import { normalizeBooleanOpInputs } from '../internal/option-normalize'
 import { stampResultRolesFromShapes } from '../internal/result-roles'
+import { attachBooleanJournal } from '../internal/topo-tracking'
 
 /** 内核口径的布尔算子（内部规范化后只剩这三个；映射到 occt-wasm 的 `BooleanOp` 枚举值）。 */
 export type BooleanKind = 'fuse' | 'cut' | 'common'
@@ -555,6 +556,11 @@ export const boolean = defineOp({
     const tools = norm.tools
     const kind = norm.kind as BooleanKindInput
     const result = booleanBrep(args, tools, kind, opts)
+    try {
+      // Journal propagation mirrors `api/boolean` (union/subtract/intersect); the
+      // public op name is `boolean`, which is what the evolution snapshot records.
+      attachBooleanJournal(getOcctBrepApi(), [...args, ...tools], result, 'boolean')
+    } catch { /* optional journal propagation must not break boolean */ }
     const out = opts.unify === true ? unifyBooleanResult(result) : result
     emitBooleanDiagnoseNotice('boolean', [...args, ...tools], opts, out)
     return out

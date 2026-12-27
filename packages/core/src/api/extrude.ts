@@ -47,7 +47,7 @@ import { assertNonZeroSolidCount } from './internal/contour-closure'
 import { FaijsError, faijsError } from './faijs-error'
 import { buildExtrudeBirthJournal } from './internal/topo-tracking'
 import { resolveOpOrigin } from '../topology/journal/origin-context'
-import { setJournalOfShape } from '../topology/journal/shape-journal'
+import { journalOfShape, setJournalOfShape } from '../topology/journal/shape-journal'
 
 /**
 
@@ -234,6 +234,8 @@ export interface ExtrudeOptions {
   through?: boolean | 'forward' | 'backward' | 'both' | { direction?: 'forward' | 'backward' | 'both'; margin?: number }
   /** true 时输出 I_EXTRUDE_FRAME（输入坐标系、解析方向、最终拉伸范围）。 */
   diagnose?: boolean
+  /** 显式出生拓扑 originKey（直接 API 调用用；脚本面缺省取变量绑定名）。 */
+  originKey?: string
 }
 
 interface NormalizedThrough {
@@ -356,7 +358,7 @@ function resolveFaceNormal(kernel: BrepEngineApi, shape: Shape): Vec3 | undefine
 /** All accepted keys of {@link ExtrudeOptions} (unknown keys are rejected). */
 const EXTRA_KNOWN_OPTION_KEYS: ReadonlySet<string> = new Set([
   'length', 'normal', 'mode', 'backwardLength', 'upTo', 'baseFeature', 'offset', 'upToOffset',
-  'combine', 'backwardUpTo', 'both', 'through', 'diagnose',
+  'combine', 'backwardUpTo', 'both', 'through', 'diagnose', 'originKey',
 ])
 
 /** Optimal string alignment distance (for "did you mean" hints). */
@@ -968,7 +970,9 @@ export const extrude = defineOp({
         const table = new Map([[origin, roles]])
         const part = getCurrentStmt()?.outputs?.[0]
         runtimeLineage.recordOutput(origin as never, table, solid as never, part as never)
-        attachExtrudeJournal(kernel, result, solid, normal, explicitOriginKey)
+        // Branches that already attached a journal (native history / bidirectional
+        // wrap) must not claim the same originKey a second time.
+        if (journalOfShape(result) === undefined) attachExtrudeJournal(kernel, result, solid, normal, explicitOriginKey)
       }
       return result
     }

@@ -100,6 +100,8 @@ import { occtSweepWithHistory } from './brep-operations/sweepFns'
 import { solidToShape } from '../brep/brep-ops'
 import { unifyOrientation, weldByPosition } from '../shape/weld'
 import { OpError, unwrapResult } from './internal/result-unwrap'
+import { resolveOpOrigin } from '../topology/journal/origin-context'
+import { attachJournal, buildOrdinalBirthJournal } from './internal/topo-tracking'
 import {
   areaOfProfileFace,
   areaOfProfileWire,
@@ -151,6 +153,8 @@ export interface SweepOptions {
   volumeTolerance?: number
   /** 默认 `true`；`false` 时端面法向（C2）与包围盒（C3）判据降为通知，体积（C1）仍抛。 */
   strict?: boolean
+  /** 显式出生拓扑 originKey（直接 API 调用用；脚本面缺省取变量绑定名）。 */
+  originKey?: string
 }
 
 /** 每个引擎能正确执行的策略。**这是引擎能力的唯一判定点**（实测见文件头）。 */
@@ -951,7 +955,15 @@ export const sweep = defineOp({
   // 能力差异在本文件 STRATEGIES_BY_ENGINE 判定，并在扫掠前拒绝不支持的组合。
   kernel: 'common',
   brep(section: Shape, spine: Shape, opts?: SweepOptions) {
-    return sweepBrep(section, spine, opts)
+    const out = sweepBrep(section, spine, opts)
+    const origin = resolveOpOrigin(undefined, opts?.originKey)
+    if (origin !== undefined) {
+      const solid = brepOf(out) as BrepHandle | undefined
+      if (solid !== undefined) {
+        try { attachJournal(out, buildOrdinalBirthJournal(getBrepApi(), solid, origin, 'sweep')) } catch { /* optional */ }
+      }
+    }
+    return out
   },
   naming: { kind: 'unmodeled', reason: 'swept-body face vocabulary not defined' } as Provenance,
 

@@ -74,8 +74,8 @@ function ordinalOfRef(out: Shape, ref: FaceTopoRef): number | undefined {
 describe('evolution snapshot (M0)', () => {
   it('direct API subtract (no anchor) returns exact mapping with tool B attribution', async () => {
     const api = cad()
-    const a = (await api.box(10, 10, 10)) as Shape
-    const b = (await api.cylinder(2, 12, { pnt: [5, 5, -1] })) as Shape
+    const a = (await api.box(10, 10, 10, { originKey: 'eq:sub-a' })) as Shape
+    const b = (await api.cylinder(2, 12, { pnt: [5, 5, -1], originKey: 'eq:sub-b' })) as Shape
     const out = (await api.subtract(a, b)) as Shape
 
     const evo = evolutionOf(out)
@@ -153,8 +153,8 @@ let part1 = cad.subtract(a, b)
 
   it('multi-input fuse attributes surviving/modified B faces to inputIndex 1 and does not delete them', async () => {
     const api = cad()
-    const a = (await api.box(10, 10, 10)) as Shape
-    const b = (await api.box(4, 4, 4, { pnt: [20, 0, 0] })) as Shape
+    const a = (await api.box(10, 10, 10, { originKey: 'eq:fuse-a' })) as Shape
+    const b = (await api.box(4, 4, 4, { pnt: [20, 0, 0], originKey: 'eq:fuse-b' })) as Shape
     const out = (await api.fuse(a, b)) as Shape
     const evo = evolutionOf(out)
     expect(['fuse', 'union']).toContain(evo.op)
@@ -171,7 +171,7 @@ let part1 = cad.subtract(a, b)
 
   it('primitive box (no inputs) reports coverage none and no records', async () => {
     const api = cad()
-    const b = (await api.box(10, 10, 10)) as Shape
+    const b = (await api.box(10, 10, 10, { originKey: 'eq:prim-box' })) as Shape
     const evo = evolutionOf(b)
     expect(evo.op).toBe('box')
     expect(evo.coverage).toBe('none')

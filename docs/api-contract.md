@@ -1189,6 +1189,8 @@ Returns the evolution snapshot `ShapeEvolution` of the latest feature operation:
 
 Optional edge-level data is attached when native subshape history is available: `edges` groups `modified`, `generated`, `deleted`, and `unchanged` edge entries with `inputIndex`, `inputOrdinal`, and `targets[]` (`kind: 'face' | 'edge' | 'vertex'`, `hash`, `outputOrdinal`, and `ref`); `caps` carries `first` / `last` cap face references; `spineFaces` lists sweep faces generated jointly by a `(spineEdgePos, profileEdgePos)` pair. Empty edge/cap groups are omitted rather than emitted as empty arrays.
 
+`cad.evolution` projects only the root journal's `lastOp`: when the latest op wrote no `lastOp` (or produced a `noTracking` journal) the query returns `op: null`, `coverage: 'none'`, and empty `records` — never the snapshot of an earlier op. Direct (non-script) calls expose evolution only when they pass an explicit `originKey` (primitives, `extrude`, `loft`, `sweep`); `cad.boolean` attaches the same journal propagation as `union` / `subtract` / `intersect`.
+
 `cad.evolutionImages(snapshot, { inputIndex?, kind, ordinals })` maps input face/edge ordinals to result topology references. Face queries return the `to` face references of `modified` and `unchanged` records only; edge queries return the target references of `edges.modified` and `edges.unchanged` only. `generated` and `deleted` are excluded, and `inputIndex` defaults to `0`.
 
 ### 20.4 Health and STEP import/export diagnostics

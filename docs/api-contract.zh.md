@@ -1192,6 +1192,8 @@ cad.exportStep(shape: Shape | CompoundShape, options?: {
 
 存在原生子形状历史时附带可选边级数据：`edges` 分组给出 `modified`、`generated`、`deleted`、`unchanged` 边条目，含 `inputIndex`、`inputOrdinal` 与 `targets[]`（`kind: 'face' | 'edge' | 'vertex'`、`hash`、`outputOrdinal` 与 `ref`）；`caps` 给出 `first` / `last` 端盖面引用；`spineFaces` 列出由 `(spineEdgePos, profileEdgePos)` 联合生成的扫掠面。空的边组与端盖组直接省略，不输出空数组。
 
+`cad.evolution` 只投影根 journal 的 `lastOp`：最近一次 op 未写 `lastOp`（或产出 `noTracking` journal）时返回 `op: null`、`coverage: 'none'` 与空 `records`，绝不回退到上一次 op 的快照。直接（非脚本）调用仅当显式传入 `originKey` 时才暴露演化（基本体、`extrude`、`loft`、`sweep`）；`cad.boolean` 与 `union` / `subtract` / `intersect` 走同一套 journal 传播。
+
 `cad.evolutionImages(snapshot, { inputIndex?, kind, ordinals })` 把输入面/边序号映射到结果拓扑引用：面查询只返回 `modified` 与 `unchanged` 记录的 `to` 面引用；边查询只返回 `edges.modified` 与 `edges.unchanged` 的目标引用。`generated` 与 `deleted` 被排除，`inputIndex` 缺省为 `0`。
 
 ### 20.4 体检与导入导出诊断

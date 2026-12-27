@@ -82,7 +82,7 @@ describe('sweep native history (M3)', () => {
     const api = cad()
     const profile = await squareProfile(api, 4)
     const spine = (await api.wire([[0, 0, 0], [0, 0, 30]])) as Shape
-    const out = (await api.sweep(profile, spine)) as Shape
+    const out = (await api.sweep(profile, spine, { originKey: 'sweep:part' })) as Shape
     const kernel = getBrepApi()
     expect(kernel.getVolume(brepOf(out) as BrepHandle)).toBeCloseTo(8 * 8 * 30, 3)
 
