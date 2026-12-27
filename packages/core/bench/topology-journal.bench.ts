@@ -28,7 +28,6 @@ const deep64 = nestedRim(64)
 
 const COUNTS = { face: 2, edge: 1, vertex: 0 } as const
 const TOP_ROLE = namedRole('top')
-const TOP_KEY: TopoKey = { kind: 'face', origin: 'var:pad', role: TOP_ROLE }
 
 function identityChain(depth: number): TopoJournal {
   let journal = createBirthJournal({
