@@ -130,7 +130,7 @@ export function resolveViaLineage(
       const g = graph.node(node.stmt)
       return { reason: 'no-evolution', stmt: node.stmt, op: g?.op ?? '?' }
     }
-    ordinals = ordinals.flatMap((o) => node.evolution!.get(o) ?? [o])
+    ordinals = ordinals.flatMap((o) => node.evolution!.get(o) ?? [])
   }
 
   // ── 落地：目标 part 上 ordinal → hash ──
