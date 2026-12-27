@@ -2402,6 +2402,12 @@ export class DirectExecutor {
       // 双后端可观察行为保持一致。computed 成员（`x[k](...)`）仍拒绝。
       const recv = this.transformArg(callee.object, code, declared, lineNo, locals)
       const args = this.emitCallArgs(callNode, code, declared, lineNo, locals)
+      if (rootBindings !== undefined) {
+        // Evaluate the receiver expression exactly once, then invoke the method
+        // with one-shot root origin bindings so chained calls (`cad.box(...).shell(...)`)
+        // resolve the assignment binding just like the nested functional form.
+        return `await (async (__r) => __rootCall(__r.${callee.property.name}, __r, [${args.join(', ')}], ${JSON.stringify(rootBindings)}))(${recv})`
+      }
       return `await (${recv}).${callee.property.name}(${args.join(', ')})`
     } else {
       throw new ParseError('expected <ns>.<op>(...) or local function call', lineNo, 'E_STATEMENT')
