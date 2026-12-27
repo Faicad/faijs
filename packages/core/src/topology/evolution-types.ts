@@ -6,7 +6,7 @@
  * from `topology/evolution-query.ts` and `api/evolution.ts`.
  */
 
-import type { FaceTopoRef, EdgeTopoRef, VertexTopoRef } from './naming/types'
+import type { TopoKey } from './journal/types'
 
 /**
  * Hash-keyed face evolution: input face hash → output face hashes.
@@ -31,7 +31,7 @@ export interface SubShapeTarget {
   /** Kernel hash with the same subShapeHashes bound, for handle-free comparison. */
   hash?: number
   /** Public TopoRef when one can be constructed. */
-  ref?: FaceTopoRef | EdgeTopoRef | VertexTopoRef
+  ref?: TopoKey
 }
 
 /** Input-side sub-shape reference: inputIndex + kind + inputOrdinal identifies it. */
@@ -45,7 +45,7 @@ export interface SubShapeSource {
   /** Kernel hash of the source sub-shape when available. */
   hash?: number
   /** Public TopoRef when one can be constructed. */
-  ref?: FaceTopoRef | EdgeTopoRef | VertexTopoRef
+  ref?: TopoKey
 }
 
 /** One sub-shape evolution item (source → targets). */
@@ -103,27 +103,29 @@ export interface EvolutionRecord {
   /** Parent side faces (empty for generated without a known parent). */
   from: EvolutionRef[]
   /** Result faces inside this shape (empty for deleted). */
-  to: FaceTopoRef[]
-  /** Source role name when coverage is role-based (e.g. `wall:3`). */
-  fromRole?: string
+  to: TopoKey[]
   /** Index of the input Shape (in the op's inputs) that owns the parent face. */
   inputIndex?: number
   /** 0-based face ordinal of the parent face inside that input Shape. */
   inputOrdinal?: number
+  /** 0-based input face ordinals for shapes without a persistent key. */
+  inputOrdinals?: number[]
+  /** 0-based output face ordinals (always populated with the mapping). */
+  outputOrdinals?: number[]
 }
 
 /** TopoRef subset used as evolution endpoint (faces; edges/vertices reserved). */
-export type EvolutionRef = FaceTopoRef | EdgeTopoRef | VertexTopoRef
+export type EvolutionRef = TopoKey
 
 /** Public shape-evolution report returned by `cad.evolution(shape)`. */
 export interface ShapeEvolution {
   /** Op name that produced this shape (`subtract` / `fillet` / `extrude` …), or null. */
   op: string | null
   /** Coverage: exact = kernel history face map; roles = role table only; none = no record. */
-  coverage: 'exact' | 'roles' | 'none'
+  coverage: 'exact' | 'none'
   records: EvolutionRecord[]
   /** Result faces with no predecessor record. */
-  unattributed: FaceTopoRef[]
+  unattributed: TopoKey[]
   /** Derived views grouped by relation (CadQuery History intuition). */
   generated: EvolutionRecord[]
   modified: EvolutionRecord[]

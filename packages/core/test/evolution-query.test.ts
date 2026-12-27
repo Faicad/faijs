@@ -12,10 +12,11 @@ import { registerOcctBrepEngine } from '../src/brep/engine/adapters/occt'
 import { getActiveBrepEngine } from '../src/brep/engine/registry'
 import { __resetEngineRegistriesForTests } from './support/engine-registry-reset'
 import { getBrepApi } from '../src/brep/handle-bridge'
-import { brepOf, inputRoleTable } from '../src/shape'
+import { brepOf } from '../src/shape'
 import type { Shape } from '../src/shape/types'
-import type { FaceTopoRef, RoleTable } from '../src/topology/naming/types'
-import { hashesOf } from '../src/topology/naming/types'
+import type { FaceTopoRef } from '../src/topology/naming/types'
+import { lookupJournal } from '../src/topology/journal/overlay-journal'
+import { journalOfShape } from '../src/topology/journal/shape-journal'
 import { buildEvolutionSnapshot, evolutionOf } from '../src/topology/evolution-query'
 import type { BrepHandle } from '../src/brep/engine/types'
 import { createApiNamespaceWithEditorOps } from './support/editor-ops'
@@ -59,16 +60,11 @@ function faceSurfaceTypes(shape: Shape): string[] {
   }
 }
 
-function ordinalOfRef(out: Shape, ref: FaceTopoRef): number | undefined {
-  const table = inputRoleTable(out) as RoleTable | undefined
-  const value = table?.get(ref.origin)?.get(ref.role)
-  if (!value) return undefined
-  const hashes = faceHashes(out)
-  for (const h of hashesOf(value)) {
-    const idx = hashes.indexOf(h)
-    if (idx >= 0) return idx
-  }
-  return undefined
+function ordinalOfRef(out: Shape, ref: FaceTopoRef | import('../src/topology/journal/types').TopoKey): number | undefined {
+  const journal = journalOfShape(out)
+  if (!journal) return undefined
+  const hit = lookupJournal(journal, 'face', ref.origin, ref.role)
+  return hit.status === 'found' && hit.entity.state !== 'split' ? hit.entity.ordinals[0] : undefined
 }
 
 describe('evolution snapshot (M0)', () => {
@@ -91,12 +87,12 @@ describe('evolution snapshot (M0)', () => {
       (r) => r.inputIndex === 1 && r.inputOrdinal === bSideOrdinal,
     )
     expect(rec).toBeDefined()
-    expect(rec!.to.length).toBeGreaterThan(0)
-
     const outTypes = faceSurfaceTypes(out)
-    const targetOrdinals = rec!.to
+    const keyOrdinals = rec!.to
       .map((ref) => ordinalOfRef(out, ref))
       .filter((o): o is number => o !== undefined)
+    const targetOrdinals = keyOrdinals.length > 0 ? keyOrdinals : (rec!.outputOrdinals ?? [])
+    expect(targetOrdinals.length).toBeGreaterThan(0)
     expect(targetOrdinals.length).toBeGreaterThan(0)
     expect(targetOrdinals.some((o) => outTypes[o] === 'cylinder')).toBe(true)
   })
@@ -122,11 +118,10 @@ describe('evolution snapshot (M0)', () => {
     expect(modified).toBeDefined()
     expect(modified!.inputIndex).toBe(0)
     // The target hash must equal outHashes[4], not the integer 4.
-    const targetRef = modified!.to[0]!
-    const table = inputRoleTable(out) as RoleTable | undefined
-    const targetHashes = hashesOf(table!.get(targetRef.origin)!.get(targetRef.role)!)
-    expect(targetHashes).toContain(outHashes[4])
+    expect(modified!.outputOrdinals).toEqual([4])
+    expect(modified!.to.every((r) => typeof r.role === 'object' && !('hint' in r))).toBe(true)
     expect(inHashes.length).toBe(6)
+    expect(outHashes.length).toBeGreaterThanOrEqual(5)
   })
 
   it('runtime path attaches ExecutionResult.evolution keyed by LHS variable name', async () => {

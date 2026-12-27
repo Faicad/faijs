@@ -183,7 +183,7 @@ describe('P3 faceRef/edgeRef, resolveTopoRef and naming rows (OCCT)', () => {
     const ctx = buildShapeResolutionContext(kernel, shape)!
     expect(resolveTopoRef(fk, ctx).ordinal).toBe(1)
     const exported = exportTopoKey(ek)
-    expect(resolveTopoRef(exported, ctx).ordinal).toBe(1)
+    expect(resolveTopoRef(importTopoKey(exported), ctx).ordinal).toBe(1)
     expectCode(
       () => resolveTopoKey({ kind: 'face', origin: fk.origin, role: 'top' } as unknown as TopoKey, { shape, journal, kernel }),
       'E_TOPO_ROLE_INVALID',

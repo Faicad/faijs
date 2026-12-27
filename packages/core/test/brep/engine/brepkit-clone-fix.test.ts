@@ -29,6 +29,7 @@ import { CadRuntime } from '../../../src/cad-runtime/runtime'
 import type { ExecutionResult } from '../../../src/cad-runtime/runtime'
 import { createApiNamespaceWithEditorOps, registerEditorExtensions } from '../../support/editor-ops'
 import { brepOf } from '../../../src/shape'
+import { encodeRole } from '../../../src/topology/journal/role'
 import { asPartName } from '../../../src/identity'
 import type { Shape } from '../../../src/shape/types'
 import {
@@ -162,8 +163,8 @@ describe('brepkit-clone-fix（clone 能力路由回归）', () => {
         const srcNaming = result.naming?.get(asPartName('b'))
         const filletNaming = result.naming?.get(asPartName('f'))
         expect(filletNaming, `[${engine.label}] fillet naming`).toBeDefined()
-        const srcRoles = new Set(srcNaming!.faceNaming.map((r) => String(r.role)))
-        const filletRoles = filletNaming!.faceNaming.map((r) => String(r.role))
+        const srcRoles = new Set(srcNaming!.faceNaming.map((r) => (r.topoKey ? encodeRole(r.topoKey.role) : '')))
+        const filletRoles = filletNaming!.faceNaming.map((r) => (r.topoKey ? encodeRole(r.topoKey.role) : ''))
         for (const r of filletRoles) {
           expect(r, `[${engine.label}] fillet face role`).toBeTruthy()
           // 继承面保留源语义 role；改型幸存面可能被内核映射回原面（无新 gen），

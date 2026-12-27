@@ -37,19 +37,21 @@ const journal = {} as TopoJournal
 expectTypeOf(journal.faceDeltas).toMatchTypeOf<ReadonlyMap<string, { role: Role; ordinals: readonly number[]; state: 'alive' | 'split' }>>()
 
 // P3 durable TopoKey surface: edgeRef/faceRef return runtime TopoKey, not legacy refs.
-import { edgeRef, faceRef, resolveTopoRef, type TopoRefInput, type PartNaming } from '@faicad/faijs'
+import { edgeRef, faceRef, resolveTopoRef, type TopoRef, type PartNaming } from '@faicad/faijs'
 import type { JournalLastOp } from '@faicad/faijs/topology/journal'
 expectTypeOf<ReturnType<typeof edgeRef>>().toEqualTypeOf<TopoKey>()
 expectTypeOf<ReturnType<typeof faceRef>>().toEqualTypeOf<TopoKey>()
-expectTypeOf<TopoKey>().toMatchTypeOf<TopoRefInput>()
+expectTypeOf<TopoKey>().toEqualTypeOf<TopoRef>()
 const keyForResolve = {} as TopoKey
 const anyShapeCtx = {} as Parameters<typeof resolveTopoRef>[1]
 void resolveTopoRef(keyForResolve, anyShapeCtx)
-// @ts-expect-error durable TopoKey is not assignable to legacy FaceTopoRef (no hint)
-const legacyFaceOnly: import('@faicad/faijs/topology/naming').FaceTopoRef = faceRef(shape, 1)
-void legacyFaceOnly
+// @ts-expect-error exported JSON keys must be imported via importTopoKey before resolveTopoRef
+void resolveTopoRef({ kind: 'face', origin: 'stock:v1', role: '{}' }, anyShapeCtx)
 const lastOp: JournalLastOp = { op: 'fillet' }
 void lastOp
 expectTypeOf(journal.lastOp).toEqualTypeOf<JournalLastOp | undefined>()
 const partNaming = {} as PartNaming
-expectTypeOf(partNaming.vertexNaming).toMatchTypeOf<readonly { topoKey: TopoKey | null }[] | undefined>()
+expectTypeOf(partNaming.vertexNaming).toMatchTypeOf<readonly { topoKey: TopoKey | null }[]>()
+// @ts-expect-error vertexNaming is required on PartNaming
+const badPartNaming: PartNaming = { source: 'brep', partName: partNaming.partName, faceNaming: [], edgeNaming: [] }
+void badPartNaming

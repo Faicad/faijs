@@ -31,24 +31,19 @@ function makeShape() {
 const faceRefA: FaceTopoRef = {
   kind: 'face',
   origin: 's1' as never,
-  role: 'top',
-  hint: { kind: 'face', surfaceType: 'plane', normal: [0, 0, 1] },
+  role: { type: 'named', name: 'top' },
 }
 
 const faceRefB: FaceTopoRef = {
   kind: 'face',
   origin: 's1' as never,
-  role: 'bottom',
-  hint: { kind: 'face', surfaceType: 'plane', normal: [0, 0, -1] },
+  role: { type: 'named', name: 'bottom' },
 }
 
 const edgeRef: TopoRef = {
   kind: 'edge',
-  faces: [
-    { origin: 's1' as never, role: 'top' },
-    { origin: 's1' as never, role: 'front' },
-  ],
-  hint: { kind: 'edge', length: 30 },
+  origin: 'var:a',
+  role: { type: 'named', name: 'front' },
 }
 
 describe('pmiItems', () => {

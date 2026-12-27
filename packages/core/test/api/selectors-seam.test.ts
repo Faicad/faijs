@@ -91,7 +91,7 @@ describe('孔后圆角（接缝边不得进入候选集）', () => {
     const refs = resolveSelectorToEdgeRefs(p, '|Z')
     // 4 条外竖棱（孔壁接缝边被跳过；孔壁与上下面之间的圆边不平行于 Z）
     expect(refs).toHaveLength(4)
-    for (const r of refs) expect(r.faces).toHaveLength(2)
+    for (const r of refs) expect(typeof r.role).toBe('object')
   }, 240_000)
 
   it('只剩接缝边时 → E_SELECTOR_EMPTY，文案含 seam 与下一步', async () => {

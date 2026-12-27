@@ -431,16 +431,16 @@ function cylinderRadius(kernel: BrepEngineApi, shape: Shape, ref: TopoRef): numb
 
 /** 面锚点：现场解析优先（行快照，避开 brepkit center 退化），失败降级到 hint。 */
 function faceAnchor(
-  ref: Extract<TopoRef, { kind: 'face' }>,
+  ref: import('../../topology/naming/types').FaceTopoRef,
   shape: Shape,
   kernel: BrepEngineApi | undefined,
   cam: Camera,
   wantRadius: boolean,
 ): Anchor | undefined {
-  let center: V3 | undefined = ref.hint?.center
-  let normal: V3 | undefined = ref.hint?.normal
-  let axis: AxisHint | undefined = ref.hint?.axis
-  let surfaceType = ref.hint?.surfaceType
+  let center: V3 | undefined
+  let normal: V3 | undefined
+  let axis: AxisHint | undefined
+  let surfaceType: string | undefined
   if (kernel !== undefined) {
     try {
       const g = resolveFaceGeometry(kernel, shape, ref)
@@ -468,31 +468,13 @@ function faceAnchor(
 }
 
 /** 边锚点：优先圆边轴心（直径标注的圆心），否则取中点。 */
-function edgeAnchor(ref: Extract<TopoRef, { kind: 'edge' }>, cam: Camera): Anchor | undefined {
-  const axis = ref.hint?.axis
-  const p3 = axis?.origin ?? ref.hint?.midpoint
-  if (p3 === undefined) return undefined
-  return { uv: projectPoint(p3, cam), p3, axis, visible: true }
+function edgeAnchor(_ref: import('../../topology/naming/types').EdgeTopoRef, _cam: Camera): Anchor | undefined {
+  return undefined
 }
 
 /** 顶点锚点。 */
-function vertexAnchor(ref: Extract<TopoRef, { kind: 'vertex' }>, cam: Camera): Anchor | undefined {
-  const p = ref.hint?.position
-  if (p === undefined) return undefined
-  return { uv: projectPoint(p, cam), p3: p, visible: true }
-}
-
-/** 生成面（倒角/圆角过渡面）：边中点 + 两面法向平均。 */
-function derivedFaceAnchor(ref: Extract<TopoRef, { kind: 'derived-face' }>, cam: Camera): Anchor | undefined {
-  const p = ref.hint?.edgeMidpoint
-  if (p === undefined) return undefined
-  const n = norm3([
-    (ref.hint.normalA[0] + ref.hint.normalB[0]) / 2,
-    (ref.hint.normalA[1] + ref.hint.normalB[1]) / 2,
-    (ref.hint.normalA[2] + ref.hint.normalB[2]) / 2,
-  ])
-  // 生成面是桥接面，法向由两面平均得出，按平面口径判定
-  return { uv: projectPoint(p, cam), p3: p, normal: n, surfaceType: 'plane', visible: isFacingCamera(n, cam) }
+function vertexAnchor(_ref: import('../../topology/naming/types').VertexTopoRef, _cam: Camera): Anchor | undefined {
+  return undefined
 }
 
 function resolveAnchor(
@@ -504,13 +486,11 @@ function resolveAnchor(
 ): Anchor | undefined {
   switch (ref.kind) {
     case 'face':
-      return faceAnchor(ref, shape, kernel, cam, wantRadius)
+      return faceAnchor(ref as import('../../topology/naming/types').FaceTopoRef, shape, kernel, cam, wantRadius)
     case 'edge':
-      return edgeAnchor(ref, cam)
+      return edgeAnchor(ref as import('../../topology/naming/types').EdgeTopoRef, cam)
     case 'vertex':
-      return vertexAnchor(ref, cam)
-    case 'derived-face':
-      return derivedFaceAnchor(ref, cam)
+      return vertexAnchor(ref as import('../../topology/naming/types').VertexTopoRef, cam)
   }
 }
 

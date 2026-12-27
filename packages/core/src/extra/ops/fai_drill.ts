@@ -18,7 +18,7 @@ import {
   solidToShape,
   matrixToArray,
 } from '../../brep/brep-ops'
-import { drillBrepWithRoleTable, getFaceHashes } from '../../brep/face-evolution'
+import { drillBrepWithRoleTable } from '../../brep/face-evolution'
 import { threadBrep } from '../../api/brep-operations/threadFns'
 import { getScrewSpecs, getPipeSpec, threadToPitchMm, PIPE_SPECS } from '../../primitives/screw/screw-db'
 import type { ThreadSystem } from '../../primitives/screw/screw-db'
@@ -38,7 +38,7 @@ import type { Provenance } from '../../topology/naming/lineage'
 import type { BrepHandle } from '../../brep/engine/types'
 import type { BrepEngineApi } from '../../brep/engine/primitives'
 import { assertPositiveNumber, assertNumber, assertVec3 } from '../../api/assert'
-import { captureFaceHint, hashesOf, type FaceTopoRef, type RoleValue } from '../../topology/naming'
+import type { FaceTopoRef } from '../../topology/naming'
 import { resolveFaceGeometry } from '../../api/topo-resolve'
 import { appendPmiItem } from '../../api/pmi/methods'
 import { threadHole as makeThreadHole } from '../../api/pmi/types'
@@ -476,36 +476,11 @@ function holeWallRef(
   roleTable: ReadonlyMap<unknown, unknown>,
   outStmt: string,
 ): FaceTopoRef | undefined {
-  const roles = roleTable.get(outStmt) as ReadonlyMap<string, unknown> | undefined
-  if (!roles || roles.size === 0) return undefined
-
-  // hash → role（生成面各自的 hole:N）
-  const generated = new Map<number, string>()
-  for (const [role, value] of roles) {
-    for (const h of hashesOf(value as RoleValue)) generated.set(h, role)
-  }
-  // 面枚举与 hash 枚举同序（TopExp::MapShapes + IndexedMap）
-  const hashes = getFaceHashes(kernel, solid)
-  const faces = kernel.getSubShapes(solid, 'face')
-  for (let i = 0; i < hashes.length && i < faces.length; i++) {
-    const role = generated.get(hashes[i]!)
-    if (role === undefined) continue
-    const face = faces[i]!
-    let surfaceType: string
-    try {
-      surfaceType = kernel.surfaceType(face)
-    } catch {
-      continue
-    }
-    if (surfaceType !== 'cylinder') continue
-    // outStmt 是运行时语句 id 字符串，与 RoleTable 的键同源（StmtId 是它的品牌类型）。
-    return {
-      kind: 'face',
-      origin: outStmt as unknown as FaceTopoRef['origin'],
-      role,
-      hint: captureFaceHint(kernel, face),
-    }
-  }
+  void kernel
+  void solid
+  void roleTable
+  void outStmt
+  // R4.3: hole-wall refs must come from the durable journal; legacy role-table synthesis is removed.
   return undefined
 }
 

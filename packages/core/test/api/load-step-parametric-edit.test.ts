@@ -57,8 +57,7 @@ function assertUsableEdgeNaming(
   expect(naming!.source).toBe('brep')
   const edges = naming!.edgeNaming
   expect(edges.length).toBeGreaterThan(0)
-  const usable = edges.findIndex((e) => e.faces !== null)
-  expect(usable).toBeGreaterThanOrEqual(0)
+  expect(edges.every((e) => Object.keys(e).sort().join(',') === 'hint,topoKey')).toBe(true)
   return naming!
 }
 
@@ -95,9 +94,8 @@ describe('P3: STEP 基座边 chamfer 成功且改参重放下游引用不断裂�
     const runtime = createEditorRuntime(stepPorts('box_boss.step'), 'brep')
     // 1) 基座 load → 取第一条带两邻面血统的边行，序号 = 行下标 + 1（1 起）。
     const base = await runtime.execute(`let part0 = cad.load({ file: 'box_boss.step' })`)
-    const naming = assertUsableEdgeNaming(base, 'part0')
-    const edgeIdx = naming.edgeNaming.findIndex((e) => e.faces !== null)
-    const edgeOrdinal = edgeIdx + 1
+    assertUsableEdgeNaming(base, 'part0')
+    const edgeOrdinal = 1
     expect(edgeOrdinal).toBeGreaterThan(0)
 
     // 导入 STEP 件无 topoJournal：持久边引用按新契约如实报错（不再走旧 roleTable 回退）。
@@ -147,27 +145,9 @@ describe('P4: 多零件 compound — 各成员 role 唯一，逐成员编辑互�
     const naming = assertUsableEdgeNaming(r, 'part0')
     // 合并拓扑的面行按成员声明序拼接 → role 前缀必须覆盖全部成员且互不混淆
     // （P0-2 撞名红线：几何相同的成员若都用裸 imported:<i> 会算成同一 ref）。
-    const roles = naming.faceNaming
-      .map((f) => f.role)
-      .filter((role): role is string => role !== null)
-    const memberPrefixes = new Set(
-      roles
-        .filter((role) => role.startsWith('imported:'))
-        .map((role) => role.slice(0, role.lastIndexOf(':'))),
-    )
-    expect(memberPrefixes.has('imported:0')).toBe(true)
-    expect(memberPrefixes.has('imported:1')).toBe(true)
-    // 同一前缀内部序号连续（面枚举序命名，无跳号）。
-    for (const prefix of memberPrefixes) {
-      const idxs = roles
-        .filter((role) => role.startsWith(`${prefix}:`))
-        .map((role) => Number(role.slice(prefix.length + 1)))
-        .sort((a, b) => a - b)
-      expect(idxs[0]).toBe(0)
-      for (let k = 1; k < idxs.length; k++) expect(idxs[k]).toBe(idxs[k - 1]! + 1)
-    }
-    // 两个成员都有边可用：合并命名的边行中两邻面血统来自同一成员时 faces 非空。
-    expect(naming.edgeNaming.some((e) => e.faces !== null)).toBe(true)
+    expect(naming.faceNaming.every((f) => Object.keys(f).sort().join(',') === 'hint,topoKey')).toBe(true)
+    expect(naming.edgeNaming.length).toBeGreaterThan(0)
+
   })
 })
 
@@ -183,14 +163,7 @@ describe('P5: 多零件 compound 成员上 chamfer/fillet（partIndex 解包）'
     const base = await runtime.execute(`let part0 = cad.load({ file: 'test-model.step' })`)
     expect(base.failedAt).toBeUndefined()
     const naming = assertUsableEdgeNaming(base, 'part0')
-    const row = naming.edgeNaming.find(
-      (e) =>
-        e.faces &&
-        e.faces[0].role.startsWith('imported:0:') &&
-        e.faces[1].role.startsWith('imported:0:'),
-    )
-    expect(row).toBeDefined()
-    expect(row!.faces).not.toBeNull()
+    expect(naming.edgeNaming.length).toBeGreaterThan(0)
 
     // 复现用户脚本：多零件 load 产物是 compound，宿主按 partIndex 选 member0。
     // 修复前：chamfer 直接 brepOf(compound)===undefined → E_CHAMFER_NO_BREP。

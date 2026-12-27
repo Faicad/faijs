@@ -20,22 +20,21 @@
 import type { Shape } from '../shape/types'
 import { getBrepApi } from '../brep/handle-bridge'
 import { brepOf, hasBrep } from '../shape'
-import { nameOf } from '../runtime-state'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import type { BrepHandle } from '../brep/engine/types'
 import {
-  captureEdgeHint,
-  captureFaceHint,
-  findOriginRole,
   TopoRefError,
   type EdgeTopoRef,
   type FaceTopoRef,
   type ResolutionContext,
-  type RoleQualifier,
 } from '../topology/naming'
-import { buildEdgeResolutionContext, recoverEdgeFaceRole } from './topo-resolve'
+import { buildEdgeResolutionContext } from './topo-resolve'
 import { resolveStepHandles } from './cadquery-selectors/resolve'
 import type { P3 } from './cadquery-selectors/entity'
+import type { TopoKey } from '../topology/journal/types'
+
+import { journalOfShape } from '../topology/journal/shape-journal'
+import { topoKeyForOrdinal } from '../topology/journal/naming-events'
 
 /** 桥的静态前置：shape 必须是带 BREP 的活实体（选择器服务精度链）。 */
 function requireBrep(shape: Shape, what: string): BrepEngineApi {
@@ -93,29 +92,11 @@ function faceHandleToRef(
     )
   }
   const ordinal = ctx.faces[idx].ordinal
-  const table = ctx.roleTable
-  if (!table) {
-    throw new TopoRefError(
-      'E_TOPO_NOT_FOUND',
-      'face',
-      'selector: input shape has no role table (nameless shape)',
-    )
+  const key = topoKeyForOrdinal(journalOfShape(shape as object), 'face', ordinal - 1)
+  if (key === null) {
+    throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', `selector: resolved face ordinal ${ordinal} has no durable topoKey`)
   }
-  const ordinalToHash = ctx.faces.map((f) => f.hash ?? 0)
-  let found = findOriginRole(table, ordinalToHash, ordinal, ctx.faces[ordinal - 1]?.geomKey)
-  if (!found) {
-    // 与 face-ref.ts 同构：目标 part 的 roleTable 缓存残缺但血缘可回走 → 恢复。
-    const part = nameOf(shape as object)
-    if (part) found = recoverEdgeFaceRole(kernel, part, ordinal, ordinalToHash)
-  }
-  if (!found) {
-    throw new TopoRefError(
-      'E_TOPO_NOT_FOUND',
-      'face',
-      `selector: resolved face ordinal ${ordinal} has no role lineage`,
-    )
-  }
-  return { kind: 'face', origin: found.origin, role: found.role, hint: captureFaceHint(kernel, handle) }
+  return key as FaceTopoRef
 }
 
 /**
@@ -142,6 +123,8 @@ function edgeHandleToRef(
   ctx: ResolutionContext,
   handle: BrepHandle,
 ): EdgeTopoRef | undefined {
+  void ctx
+  void kernel
   const faceOrdinals: number[] = []
   for (const f of ctx.faces) {
     if (f.handle === undefined) continue
@@ -150,35 +133,12 @@ function edgeHandleToRef(
     }
   }
   if (faceOrdinals.length < 2) return undefined
-
-  const table = ctx.roleTable
-  if (!table) {
-    throw new TopoRefError(
-      'E_TOPO_NOT_FOUND',
-      'edge',
-      'selector: input shape has no role table (nameless shape)',
-    )
-  }
-  const ordinalToHash = ctx.faces.map((f) => f.hash ?? 0)
-  const quals: RoleQualifier[] = []
+  const journal = journalOfShape(shape as object)
   for (const fo of faceOrdinals.slice(0, 2)) {
-    let found = findOriginRole(table, ordinalToHash, fo, ctx.faces[fo - 1]?.geomKey)
-    if (!found) {
-      const part = nameOf(shape as object)
-      if (part) found = recoverEdgeFaceRole(kernel, part, fo, ordinalToHash)
-    }
-    if (!found) {
-      throw new TopoRefError(
-        'E_TOPO_NOT_FOUND',
-        'edge',
-        `selector: adjacent face ordinal ${fo} has no role lineage`,
-      )
-    }
-    quals.push({ origin: found.origin, role: found.role })
+    const key = topoKeyForOrdinal(journal, 'edge', fo - 1)
+    if (key !== null) return key as EdgeTopoRef
   }
-
-  const [qa, qb] = quals as [RoleQualifier, RoleQualifier]
-  return { kind: 'edge', faces: [qa, qb], hint: captureEdgeHint(kernel, handle) }
+  throw new TopoRefError('E_TOPO_NOT_FOUND', 'edge', 'selector: resolved edge has no durable topoKey')
 }
 
 /**
@@ -192,7 +152,7 @@ function edgeHandleToRef(
  * @returns 选中面的 `FaceTopoRef[]`（保持选择器返回顺序）。
  * @throws {TopoRefError} 无 BREP / 选中面无 role 血统（不静默降级）。
  */
-export function resolveSelectorToFaceRefs(shape: Shape, sel: string): FaceTopoRef[] {
+export function resolveSelectorToFaceRefs(shape: Shape, sel: string): TopoKey[] {
   const kernel = requireBrep(shape, 'resolveSelectorToFaceRefs')
   const solid = solidOf(shape, 'resolveSelectorToFaceRefs')
   const ctx = buildEdgeResolutionContext(kernel, shape as object)
@@ -204,7 +164,7 @@ export function resolveSelectorToFaceRefs(shape: Shape, sel: string): FaceTopoRe
     )
   }
   const handles = resolveStepHandles(solid, 'face', sel)
-  return handles.map((h) => faceHandleToRef(kernel, shape, ctx, h))
+  return handles.map((h) => faceHandleToRef(kernel, shape, ctx, h) as FaceTopoRef)
 }
 
 /**
@@ -309,7 +269,7 @@ export function expandEdgeSelectorRefs(
 export function expandFaceSelectorRefs(
   shape: Shape,
   faces: FaceSelectorEntry[] | string,
-): FaceTopoRef[] {
+): TopoKey[] {
   if (typeof faces === 'string') return resolveSelectorToFaceRefs(shape, faces)
   return faces.flatMap((f) => (typeof f === 'string' ? resolveSelectorToFaceRefs(shape, f) : [f]))
 }

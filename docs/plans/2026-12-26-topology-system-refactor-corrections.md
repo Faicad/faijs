@@ -134,6 +134,8 @@
 
 ### 8.1 R3 算子真实映射落地（2026-12-28）
 
+
+
 - **R3.2 extrude**：`buildExtrudeJournalFromHistory` 以 `extrudeWithHistory` 的 `edgeGeneratedIndexed` 建立「0 基草图轮廓段 ordinal → `wall:i`」；`firstShapeIndexed`/`lastShapeIndexed` 按拉伸法向投影决定 `cap-bottom`/`cap-top`；输出边/顶点按面邻接与轮廓段序号结构推导 `prof-bottom:i`/`prof-top:i`/`side-edge:k`/`corner-bottom:k`/`corner-top:k`（重复/歧义一律不赋）。无 history 的 up-to/through/bidirectional 路径显式 `noTracking`（不再用旧几何角色表冒充）。
 - **R3.3 pattern**：`linearPattern`/`circularPattern`/`gridPattern`/`rectangularPattern`/`mirrorJoin` 在 fuse 前保留定义槽位句柄，`buildPatternJournalFromSlots` 以「槽位 k 子形状 hash → 输出唯一 ordinal」给出 `instance(baseRole, k)`；槽位数/哈希歧义时回退 `noTracking`。支持表同步放开这 5 个真实 op 名的 `instance` 角色。
 - **R3.4 boolean**：`xsect` 邻面去重改按 `topoKeyIndexKey`；`incident` 去重后同一结构键命中多个顶点则不赋单一 role。实测 OCCT 布尔无面改型历史，邻面缺 role 时**不伪造** `xsect`（`r3-operator-mapping.test.ts` 断言 union 输出 `xsect` 为 0，且 `xsectRole` 排序/退化拒绝成立）。
@@ -152,3 +154,11 @@
 - **R2.5 静态规则 S2/S3 与重命名收尾**：`lang/origin-rules.ts` 纯函数 `findOriginMultiBindings` 按词法作用域检测同名持久形状绑定点并带两处行号；在 `extractMetadata` 末尾运行以保证 `E_CONTROL_FLOW`/`E_STATEMENT`/`E_REFERENCE`/`E_VAR_REDECLARED`/`E_ORIGIN_STATIC_REBIND` 优先码不变、跨函数同名局部不误杀、`cad.topo` 纯数据不判为形状绑定点。常驻测试 `test/lang/origin-rules.test.ts`（8 tests）及 `rename-origin.test.ts` 补充遮蔽/对象键/字符串字面量与相似 `originKey` 防误伤（5 tests）。
 
 **R2 本机单步验证**：core `tsc --noEmit --incremental false` exit 0；`tsconfig.type-tests.json` tsc exit 0；`gen-type-tests.mjs --check` OK（335 concrete subpaths）；`lint-all.mjs` / `check-lib-layering.mjs` / `verify-export-jsdoc.ts` / `check-api-test-coverage.ts --package=core`（L1 1191 exports、L2 204 APIs / 317 option params）/ `api-surface-snapshot.mjs --check`（103/103）/ `verify-translation-pairing.ts`（22 pairs）/ `check-lockstep.mjs` 全过。定向测试两批全绿：`test/topology-journal` + `test/lang` + `runtime-error-diagnostics` 55 files / 757 tests；受影响 `cad-runtime/{direct-executor,exec-backend-diff}`、`api/{modeling-methods,fillet,fillet-all-edges,fillet-chamfer-explicit-edges,chamfer-gate,chamfer-math,extrude,boolean-options,boolean-unify,shell-offset-options,shell-outward-engine-gate}`、`topology/evolution-boolean-history`、`brep/subshape-evolution-strict` 15 files / 225 tests。未跑整条 CI profile 或全量回归。
+
+### 8.2 R4 类型与消费方硬切落地（2026-12-28）
+
+- `TopoRef = TopoKey`（运行时结构化 Role 对象），`FaceTopoRef`/`EdgeTopoRef`/`VertexTopoRef` 仅收窄 kind；`TopoRefInput` 导出删除，`resolveTopoRef` 只收运行时 `TopoKey` 并委托 `resolveTopoKey`，不接受的字符串 role 抛 `E_TOPO_ROLE_INVALID`。
+- 命名行硬切为 `{ topoKey, hint }`（face/edge/vertex），`PartNaming.vertexNaming` 必填；`buildPartNaming` 只按 `topoJournal` 填 `topoKey`；`captureTopoRef` 直接返回 `row.topoKey`，null 抛 `E_TOPO_NOT_FOUND`。
+- `cad.evolution` / `evolutionOf(shape)` 只读 shape 自身 journal 的 `lastOp.snapshot`；define-op 终态把 snapshot 写入 journal lastOp，不再写 `slot.evolution`。`ShapeEvolution` refs 改为运行时 `TopoKey`，无持久 key 子形状用 0 基 `inputOrdinals`/`outputOrdinals` 表达；coverage 仅 `'exact' | 'none'`。
+- `migrateLegacyRefs` 公开，`legacyRoleToRole` 收为模块内部严格白名单（固定 named 词 + `/^wall:(0|[1-9]\d*)$/`）；sN 迁移要求源码物理行恰一条语句、单值左值绑定且 RHS 为几何 op 调用；`{kind:'edge',faces}` 仅在显式 partNameToOrigin+roleMap 可确定时迁移，否则 unmigrated。
+- 消费方：`selectors-to-refs`/`face-by-selector` 直接由 journal 的 `topoKeyForOrdinal` 产出持久键；PMI/step-pmi 测试改用结构化 Role；旧 naming 遗留测试删除，新增 `test/topology-journal/r4-hard-cut.test.ts`（5 tests）与重写 `migrate-legacy-refs.test.ts`（4 tests）。

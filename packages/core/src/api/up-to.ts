@@ -373,17 +373,12 @@ export function resolveUpToPlane(target: UpToTarget, ctx: UpToContext): CutPlane
   let normal: Vec3
   switch (target.kind) {
     case 'face': {
-      let hint: ReturnType<typeof captureFaceHint>
-      if ('hint' in target.ref && target.ref.hint) {
-        hint = target.ref.hint
-      } else {
-        if (ctx.base === undefined) {
-          throw faijsError('E_UP_TO_NO_BASE', 'upTo durable TopoKey requires a baseFeature shape', { hint: 'upTo 使用持久 TopoKey 时必须同时传 baseFeature 实体作为参考基体。' })
-        }
-        const key = target.ref as TopoKey
-        const handle = resolveTopoKey(key, { shape: ctx.base, journal: journalOfShape(ctx.base), kernel: ctx.kernel })
-        hint = captureFaceHint(ctx.kernel, handle)
+      if (ctx.base === undefined) {
+        throw faijsError('E_UP_TO_NO_BASE', 'upTo durable TopoKey requires a baseFeature shape', { hint: 'upTo 使用持久 TopoKey 时必须同时传 baseFeature 实体作为参考基体。' })
       }
+      const key = target.ref as TopoKey
+      const handle = resolveTopoKey(key, { shape: ctx.base, journal: journalOfShape(ctx.base), kernel: ctx.kernel })
+      const hint = captureFaceHint(ctx.kernel, handle)
       assertPlanarUpToTarget(hint, target)
       if (!hint.center || !hint.normal) {
         throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', 'upTo: face ref has no center/normal geometry')
@@ -408,7 +403,8 @@ export function resolveUpToPlane(target: UpToTarget, ctx: UpToContext): CutPlane
           `upTo: selector "${target.selector}" matched ${refs.length} faces; upTo takes exactly one face`,
         )
       }
-      const hint = refs[0]!.hint
+      const handle = resolveTopoKey(refs[0]!, { shape: base, journal: journalOfShape(base), kernel: ctx.kernel })
+      const hint = captureFaceHint(ctx.kernel, handle)
       assertPlanarUpToTarget(hint, target)
       if (!hint.center || !hint.normal) {
         throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', 'upTo: selector-resolved face ref hint has no center/normal snapshot')

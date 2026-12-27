@@ -6,7 +6,6 @@
  */
 
 import { beforeAll, describe, expect, it } from 'vitest'
-import { asStmtId } from '../src/identity'
 import type { FaceTopoRef } from '../src/topology/naming/types'
 import type {
   EdgeSubShapeEvolution,
@@ -26,7 +25,7 @@ import type { BrepHandle } from '../src/brep/engine/types'
 import { BREP_HASH_BOUND } from '../src/brep/engine/types'
 
 function faceRef(role: string): FaceTopoRef {
-  return { kind: 'face', origin: asStmtId('s1'), role, hint: { kind: 'face' } }
+  return { kind: 'face', origin: 'var:a', role: { type: 'named', name: role } }
 }
 
 function faceTarget(outputOrdinal: number, hash?: number): SubShapeTarget {

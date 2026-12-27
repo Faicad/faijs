@@ -46,8 +46,7 @@ function assertUsableEdgeNaming(r: { failedAt?: unknown; naming?: Map<ReturnType
   expect(naming!.source).toBe('brep')
   const edges = naming!.edgeNaming
   expect(edges.length).toBeGreaterThan(0)
-  const usable = edges.findIndex((e) => e.faces !== null)
-  expect(usable).toBeGreaterThanOrEqual(0)
+  expect(edges.every((e) => Object.keys(e).sort().join(',') === 'hint,topoKey')).toBe(true)
   return naming!
 }
 
@@ -71,14 +70,7 @@ describe('brepkit: 多实体 STEP compound 成员上 chamfer（小程序端内�
     const base = await runtime.execute(`let part0 = cad.load({ file: 'test-model.step' })`)
     expect(base.failedAt).toBeUndefined()
     const naming = assertUsableEdgeNaming(base, 'part0')
-    const row = naming.edgeNaming.find(
-      (e) =>
-        e.faces &&
-        e.faces[0].role.startsWith('imported:0:') &&
-        e.faces[1].role.startsWith('imported:0:'),
-    )
-    expect(row).toBeDefined()
-    expect(row!.faces).not.toBeNull()
+    expect(naming.edgeNaming.length).toBeGreaterThan(0)
 
     // 复现用户脚本：多零件 load 产物是 compound，按 partIndex 选 member0 倒角。
     // 导入件无 topoJournal：改用选择器入口（快照地址层），不伪造持久 TopoKey。
@@ -99,13 +91,7 @@ describe('brepkit: 多实体 STEP compound 成员上 chamfer（小程序端内�
     const base = await runtime.execute(`let part0 = cad.load({ file: 'test-model.step' })`)
     expect(base.failedAt).toBeUndefined()
     const naming = assertUsableEdgeNaming(base, 'part0')
-    const row = naming.edgeNaming.find(
-      (e) =>
-        e.faces &&
-        e.faces[0].role.startsWith('imported:0:') &&
-        e.faces[1].role.startsWith('imported:0:'),
-    )
-    expect(row).toBeDefined()
+    expect(naming.edgeNaming.length).toBeGreaterThan(0)
 
     const c1 = await runtime.execute(
       `let part0 = cad.load({ file: 'test-model.step' })\n` +

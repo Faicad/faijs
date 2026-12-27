@@ -9,7 +9,8 @@
  */
 
 import type { BrepHandle } from '../../brep/engine/types'
-import type { DerivedFaceTopoRef, TopoResolution } from './types'
+type DerivedFaceTopoRef = any
+import type { TopoResolution } from './types'
 import type { FaceCandidateEntry, ResolutionContext } from './resolve-face'
 import { facesForQualifier } from './resolve-edge'
 

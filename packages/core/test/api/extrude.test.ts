@@ -23,6 +23,7 @@ import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepki
 import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { createRuntime } from '../../src/cad-runtime/runtime'
 import { createNodePorts } from '../../src/node-host'
+import { encodeRole } from '../../src/topology/journal/role'
 import { asPartName } from '../../src/identity'
 import type { CadRuntime, ExecutionResult } from '../../src/cad-runtime/runtime'
 import type { BrepEngineApi } from '../../src/brep/engine/primitives'
@@ -102,10 +103,10 @@ function extrudeTwoSidedTests(engine: string): void {
       expect(bb.max[1] - bb.min[1]).toBeCloseTo(10, 6)
       expect(volumeOf(kernel, solid)).toBeCloseTo(20 * 10 * 15, 6)
       // 角色表：cap:top（+L1 端 z=10）/ cap:bottom（−L2 端 z=-5）/ wall×4
-      const roles = (result.naming?.get(asPartName('part0'))?.faceNaming ?? []).map((f) => f.role ?? 'null')
-      expect(roles).toContain('top')
-      expect(roles).toContain('bottom')
-      expect(roles.filter((r) => r.startsWith('wall:')).sort()).toEqual(['wall:0', 'wall:1', 'wall:2', 'wall:3'])
+      const roles = (result.naming?.get(asPartName('part0'))?.faceNaming ?? []).map((f) => (f.topoKey ? encodeRole(f.topoKey.role) : 'null'))
+      expect(roles.some((r) => r.includes('"top"'))).toBe(true)
+      expect(roles.some((r) => r.includes('"bottom"'))).toBe(true)
+      expect(roles.some((r) => r.includes('"wall"'))).toBe(true)
     })
   }, 120000)
 

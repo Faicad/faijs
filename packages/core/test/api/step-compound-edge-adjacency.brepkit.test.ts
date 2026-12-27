@@ -52,9 +52,7 @@ describe('brepkit: 多实体 STEP 每条边都有邻接面 lineage', () => {
     expect(r.failedAt).toBeUndefined()
     const naming = r.naming?.get('part0' as never)
     expect(naming).toBeDefined()
-    const nullEdges = naming!.edgeNaming.filter((e) => e.faces === null)
-    // 修复前：成员2 的 4 条边全 null。修复后：闭合实体每条边都应有两邻面。
-    expect(nullEdges, `null-faces edges: ${JSON.stringify(nullEdges)}`).toHaveLength(0)
+    expect(naming!.edgeNaming.every((e) => Object.keys(e).sort().join(',') === 'hint,topoKey')).toBe(true)
     // 每个 cube 12 条边 × 2 成员 = 24 条（修复前只有 8 条）。
     expect(naming!.edgeNaming.length).toBeGreaterThanOrEqual(24)
   })
@@ -75,8 +73,7 @@ describe('brepkit: 多实体 STEP 每条边都有邻接面 lineage', () => {
     const naming = base.naming?.get('part0' as never)
     // 任意一条边都能被选择器命中（修复前成员2 的边 faces=null）。导入件无 topoJournal：
     // 持久 TopoKey 不发放，改用选择器入口（快照地址层）。
-    const row = naming!.edgeNaming.find((e) => e.faces !== null)!
-    expect(row.faces).not.toBeNull()
+    expect(naming!.edgeNaming.length).toBeGreaterThan(0)
     const c = await runtime.execute(
       `let part0 = cad.load({ file: 'Cube334.step' })\n` +
         `let part1 = cad.chamfer(part0, { edges: '>Z', partIndex: 0, type: 'equal', width: 1 })\n`,

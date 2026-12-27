@@ -25,8 +25,10 @@
 import type { Shape } from '../shape/types'
 import { getBrepApi } from '../brep/handle-bridge'
 import { hasBrep } from '../shape'
-import { captureFaceHint, findOriginRole, TopoRefError } from '../topology/naming'
+import { captureFaceHint, TopoRefError } from '../topology/naming'
 import type { FaceTopoRef } from '../topology/naming/types'
+import { journalOfShape } from '../topology/journal/shape-journal'
+import { topoKeyForOrdinal } from '../topology/journal/naming-events'
 import { buildEdgeResolutionContext } from './topo-resolve'
 
 /** 轴向选择器 → (坐标轴, 方向符号)。`>` 取该轴正向最外侧，`<` 取负向最外侧。 */
@@ -110,14 +112,9 @@ export function faceBySelector(of: Shape, selector: string): FaceTopoRef {
     throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', `faceBySelector: no face with a resolvable center for "${selector}"`)
   }
 
-  const found = findOriginRole(
-    table,
-    ctx.faces.map((f) => f.hash ?? 0),
-    bestOrdinal,
-    ctx.faces[bestOrdinal - 1]?.geomKey,
-  )
-  if (!found) {
-    throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', `faceBySelector: selected face ${bestOrdinal} has no role lineage`)
+  const durable = topoKeyForOrdinal(journalOfShape(of as object), 'face', bestOrdinal - 1)
+  if (durable === null) {
+    throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', `faceBySelector: selected face ${bestOrdinal} has no durable topoKey`)
   }
-  return { kind: 'face', origin: found.origin, role: found.role, hint: bestHint }
+  return durable as FaceTopoRef
 }

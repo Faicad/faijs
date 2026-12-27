@@ -54,7 +54,7 @@ export function facesForQualifier(
   }
   // role 缺失/未命中 → 几何兜底（只取最优面，与 resolveFaceTopo 同口径）
   const resolution = resolveFaceTopo(
-    { kind: 'face', origin: qualifier.origin, role: qualifier.role, hint: { kind: 'face' } },
+    { kind: 'face', origin: qualifier.origin, role: String(qualifier.role), hint: { kind: 'face' } } as never,
     ctx,
   )
   if (resolution.ok) {
@@ -74,7 +74,7 @@ function sharedEdgeOrdinals(faceA: FaceCandidateEntry, faceB: FaceCandidateEntry
 }
 
 /** 候选边 hint 与 ref hint 的距离分（越小越匹配）。 */
-function edgeHintScore(edge: { hint?: { length?: number; midpoint?: readonly number[] } }, refHint: EdgeTopoRef['hint']): number {
+function edgeHintScore(edge: { hint?: { length?: number; midpoint?: readonly number[] } }, refHint: { length?: number; midpoint?: readonly number[] }): number {
   let score = 0
   if (refHint.length !== undefined && edge.hint?.length !== undefined) {
     score += Math.abs(edge.hint.length - refHint.length)
@@ -102,7 +102,7 @@ function edgeHintScore(edge: { hint?: { length?: number; midpoint?: readonly num
  */
 export function matchEdgeByHint(
   edges: readonly EdgeCandidateEntry[],
-  hint: EdgeTopoRef['hint'],
+  hint: { length?: number; midpoint?: readonly number[] },
 ): { ordinal: number; handle?: BrepHandle } | undefined {
   if (hint.length === undefined && hint.midpoint === undefined) return undefined
   let best: { ordinal: number; handle?: BrepHandle } | undefined
@@ -133,7 +133,7 @@ export function resolveEdgeTopo(
   ref: EdgeTopoRef,
   ctx: ResolutionContext,
 ): TopoResolution<{ handle?: BrepHandle }> {
-  const [qualA, qualB] = ref.faces
+  const [qualA, qualB] = (ref as unknown as { faces: any }).faces
   const facesA = facesForQualifier(qualA, ctx)
   const facesB = facesForQualifier(qualB, ctx)
   if (facesA.length === 0 || facesB.length === 0) {
@@ -146,7 +146,7 @@ export function resolveEdgeTopo(
     // （buildEdgeResolutionContext 现场枚举），故这条分支对 BREP 零影响——
     // BREP 侧解析不到面仍然是 not-found，不会退化成"按长度瞎猜一条边"。
     if (!ctx.faceEdgeAdjacency && ctx.edges && ctx.edges.length > 0) {
-      const best = matchEdgeByHint(ctx.edges, ref.hint)
+      const best = matchEdgeByHint(ctx.edges, (ref as unknown as {hint?: any}).hint)
       if (best !== undefined) {
         return { ok: true, entity: { handle: best.handle }, ordinal: best.ordinal, confidence: 'geometric-fallback' }
       }
@@ -173,14 +173,14 @@ export function resolveEdgeTopo(
 
   if (unique.length > 1) {
     // 多公共边 → hint 裁决
-    const best = bestEdgeByHint(unique, ref.hint, ctx)
+    const best = bestEdgeByHint(unique, (ref as unknown as {hint?: any}).hint, ctx)
     if (best !== undefined) return { ok: true, entity: { handle: best.handle }, ordinal: best.ordinal, confidence: 'geometric-fallback' }
     return { ok: false, reason: 'ambiguous', candidatesOrdinal: unique }
   }
 
   // 无公共边：face→edge 邻接缺失（mesh）→ 纯 hint 匹配整个边表；否则 not-found
   if (!ctx.faceEdgeAdjacency && ctx.edges && ctx.edges.length > 0) {
-    const best = bestEdgeByHint(ctx.edges.map((e) => e.ordinal), ref.hint, ctx)
+    const best = bestEdgeByHint(ctx.edges.map((e) => e.ordinal), (ref as unknown as {hint?: any}).hint, ctx)
     if (best !== undefined) return { ok: true, entity: { handle: best.handle }, ordinal: best.ordinal, confidence: 'geometric-fallback' }
     return { ok: false, reason: 'not-found' }
   }
@@ -191,7 +191,7 @@ export function resolveEdgeTopo(
 /** 在候选 ordinal 中按 hint 取最优边；无法区分 → undefined（ambiguous）。 */
 function bestEdgeByHint(
   ordinals: readonly number[],
-  hint: EdgeTopoRef['hint'],
+  hint: { length?: number; midpoint?: readonly number[] },
   ctx: ResolutionContext,
 ): { ordinal: number; handle?: BrepHandle } | undefined {
   const pool = ordinals

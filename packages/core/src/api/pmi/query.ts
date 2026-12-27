@@ -72,38 +72,8 @@ function getTargets(item: PmiItem): readonly TopoRef[] {
  */
 function refEquals(a: TopoRef, b: TopoRef): boolean {
   if (a === b) return true
-  if (a.kind !== b.kind) return false
-  switch (a.kind) {
-    case 'face': {
-      const bb = b as typeof a
-      return a.origin === bb.origin && a.role === bb.role
-    }
-    case 'edge': {
-      const bb = b as typeof a
-      return a.faces.length === bb.faces.length &&
-        a.faces.every((f, i) => {
-          const g = bb.faces[i]
-          return f.origin === g.origin && f.role === g.role
-        })
-    }
-    case 'vertex': {
-      const bb = b as typeof a
-      return a.faces.length === bb.faces.length &&
-        a.faces.every((f, i) => {
-          const g = bb.faces[i]
-          return f.origin === g.origin && f.role === g.role
-        })
-    }
-    case 'derived-face': {
-      const bb = b as typeof a
-      return a.op === bb.op &&
-        a.between.length === bb.between.length &&
-        a.between.every((f, i) => {
-          const g = bb.between[i]
-          return f.origin === g.origin && f.role === g.role
-        })
-    }
-  }
+  if (a.kind !== b.kind || a.origin !== b.origin) return false
+  return JSON.stringify(a.role) === JSON.stringify(b.role)
 }
 
 // ── 查询函数 ──

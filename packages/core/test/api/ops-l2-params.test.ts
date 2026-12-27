@@ -64,8 +64,7 @@ function zSpan(s: Shape): [number, number] {
 const faceRef: FaceTopoRef = {
   kind: 'face',
   origin: 's1' as never,
-  role: 'top',
-  hint: { kind: 'face', surfaceType: 'plane', normal: [0, 0, 1] },
+  role: { type: 'named', name: 'top' },
 }
 
 // ── PMI 标注构造器（纯数据，无需几何环境）─────────────────────────────

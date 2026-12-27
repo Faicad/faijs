@@ -51,6 +51,8 @@ export interface TrackedEntity {
 /** Root-owned last-op snapshot for evolution queries; never inherited from parent layers. */
 export interface JournalLastOp {
   readonly op: string
+  /** Root-owned evolution snapshot captured for this op (never inherited). */
+  readonly snapshot?: import('../evolution-types').ShapeEvolution
 }
 
 /**

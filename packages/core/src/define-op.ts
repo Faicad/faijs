@@ -867,14 +867,20 @@ export function defineOp<A extends unknown[]>(
           const oslot = getSlot(shape) ?? {}
           const evolution = oslot.faceEvolution
           const source = oslot.evolutionSource as EvolutionSource | undefined
-          oslot.evolution = buildEvolutionSnapshot(
-            opPublicNameOf(wrapped) ?? meta.name ?? null,
-            inputs,
-            shape,
-            evolution,
-            source,
-          ) as never
-          getRuntimeState().slots.set(shape, oslot)
+          const journal = journalOfShape(shape)
+          if (journal !== undefined && journal.noTracking !== true && journal.lastOp !== undefined) {
+            const snapshot = buildEvolutionSnapshot(
+              opPublicNameOf(wrapped) ?? meta.name ?? null,
+              inputs,
+              shape,
+              evolution,
+              source,
+            )
+            ;(journal as { lastOp?: import('./topology/journal/types').JournalLastOp }).lastOp = {
+              op: journal.lastOp.op,
+              snapshot,
+            }
+          }
         }
       }
       if (anchor) {

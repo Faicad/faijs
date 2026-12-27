@@ -53,10 +53,7 @@ function filletVariableBrep(input: Shape, edge: FilletVariableEdge, startRadius:
   }
   const topoKeyInput = isTopoKeyEdgeEntry(edgeRef)
   if (!topoKeyInput) {
-    const faces = (edgeRef as { faces?: unknown }).faces
-    if (!Array.isArray(faces) || faces.length !== 2) {
-      throw faijsError('E_FILLETVAR_BAD_EDGE_REF', 'EdgeTopoRef.faces must be a two-entry RoleQualifier pair', { hint: 'filletVariable 的 edge 必须是 EdgeRef（由 cad.edges 取得）或选择器字符串，且 EdgeRef.faces 是两项。' })
-    }
+
   }
   for (const r of [startRadius, endRadius]) {
     if (typeof r !== 'number' || !Number.isFinite(r) || r <= 0) {
@@ -70,8 +67,7 @@ function filletVariableBrep(input: Shape, edge: FilletVariableEdge, startRadius:
   if (!ctx) throw new TopoRefError('E_TOPO_NOT_FOUND', 'edge', 'filletVariable: input has no BREP naming context')
   const r = resolveTopoRef(edgeRef, ctx)
   if (r.handle === undefined) {
-    const legacyFaces = (edgeRef as EdgeTopoRef).faces
-    throw new TopoRefError('E_TOPO_NOT_FOUND', 'edge', `filletVariable: edge resolved without handle (${legacyFaces[0].role}/${legacyFaces[1].role})`)
+    throw new TopoRefError('E_TOPO_NOT_FOUND', 'edge', 'filletVariable: edge resolved without handle')
   }
 
   const result = kernel.filletVariable(solid, r.handle as BrepHandle, startRadius, endRadius)

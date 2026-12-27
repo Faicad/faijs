@@ -22,7 +22,8 @@ const anon = cad.translate(cad.box(1, 1, 1), [0, 0, 0])
     const positive = r.activeValues!.get('positive') as Shape
     const anon = r.activeValues!.get('anon') as Shape
 
-    expect(journalOfShape(b)?.lastOp).toEqual({ op: 'fillet' })
+    expect(journalOfShape(b)?.lastOp).toMatchObject({ op: 'fillet' })
+    expect(journalOfShape(b)?.lastOp?.snapshot?.op).toBe('fillet')
     const filletEvo = evolutionOf(b)
     expect(filletEvo.op).toBe('fillet')
     expect(filletEvo.coverage).not.toBe('none')

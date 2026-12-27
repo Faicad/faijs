@@ -49,8 +49,7 @@ function tappedM6(overrides: Partial<Omit<PmiThreadHole, 'kind'>> = {}): PmiThre
 const holeWall: FaceTopoRef = {
   kind: 'face',
   origin: 's7' as never,
-  role: 'hole:0',
-  hint: { kind: 'face', surfaceType: 'cylinder', normal: [0, 0, 1] },
+  role: { type: 'indexed', base: 'hole', index: 0 },
 }
 
 describe('PmiThreadHole — 一条标注两类信息', () => {

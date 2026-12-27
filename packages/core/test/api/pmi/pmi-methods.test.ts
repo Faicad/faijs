@@ -27,8 +27,7 @@ function makeShape(): SolidShape {
 const faceRef: FaceTopoRef = {
   kind: 'face',
   origin: 's1' as never,
-  role: 'top',
-  hint: { kind: 'face', surfaceType: 'plane', normal: [0, 0, 1] },
+  role: { type: 'named', name: 'top' },
 }
 
 describe('PMI Shape methods', () => {

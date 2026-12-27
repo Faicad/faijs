@@ -34,7 +34,7 @@ import { defineOp } from '../sdk'
 import type { OcctBrepEngineApi } from '../brep/engine/primitives'
 import type { BrepHandle, BrepEvolutionData } from '../brep/engine/types'
 import type { EdgeTopoRef, ResolutionContext } from '../topology/naming'
-import { resolveTopoRef, facesForQualifier, TopoRefError } from '../topology/naming'
+import { resolveTopoRef, TopoRefError } from '../topology/naming'
 import type { Provenance } from '../topology/naming/lineage'
 import { buildEdgeResolutionContext, buildEdgeContextFromSolid } from './topo-resolve'
 import { expandEdgeSelectorRefs } from './selectors-to-refs'
@@ -206,7 +206,7 @@ export function twoDistParams(
 function resolveEdge(ctx: ResolutionContext, ref: EdgeTopoRef): { ordinal: number; handle: BrepHandle } {
   const r = resolveTopoRef(ref, ctx)
   if (r.handle === undefined) {
-    throw new TopoRefError('E_TOPO_NOT_FOUND', 'edge', `chamfer: edge resolved without handle (${ref.faces[0].role}/${ref.faces[1].role})`)
+    throw new TopoRefError('E_TOPO_NOT_FOUND', 'edge', 'chamfer: edge resolved without handle')
   }
   return { ordinal: r.ordinal, handle: r.handle as BrepHandle }
 }
@@ -270,6 +270,13 @@ function assertDistAngleChamferSupported(type: 'distanceAngle' | 'twoDistances')
   { hint: '当前 smlib 引擎不支持 distanceAngle/twoDistances 倒角：改用 OCCT 引擎，或 type:"equal" 对全部边倒角。' })
 }
 
+function refFaceIndexOfHandle(kernel: OcctBrepEngineApi, faceHandles: readonly BrepHandle[], target: BrepHandle): number {
+  for (let i = 0; i < faceHandles.length; i++) {
+    if (kernel.isSame(faceHandles[i]!, target)) return i
+  }
+  return -1
+}
+
 /** twoDistances 单边计划：原始实体上的边句柄 + 换算后的 (distance, angleRad)。 */
 interface TwoDistPlan {
   distance: number
@@ -325,8 +332,10 @@ function chamferTwoDistances(
     if (idx === null) {
       throw faijsError('E_CHAMFER_EDGE_MISMATCH', 'kernel cannot locate ref face (bug)', { hint: '内核未能定位参考面（内部缺陷）：换用该实体的其他边，或简化几何后重试。' })
     }
-    const a = facesForQualifier(ref.faces[0], startCtx)[0]
-    const b = facesForQualifier(ref.faces[1], startCtx)[0]
+    // R4.3: twoDistances edge refs are durable keys; adjacent faces come from the live solid.
+    const adjFaces = kernel.getSubShapes(solid, 'face').filter((f) => kernel.getSubShapes(f, 'edge').some((e) => kernel.isSame(e, entity.handle)))
+    const a = adjFaces[0] !== undefined ? { ordinal: refFaceIndexOfHandle(kernel, startCtx.faces.map((f) => f.handle).filter((h): h is BrepHandle => h !== undefined), adjFaces[0]) + 1 } : undefined
+    const b = adjFaces[1] !== undefined ? { ordinal: refFaceIndexOfHandle(kernel, startCtx.faces.map((f) => f.handle).filter((h): h is BrepHandle => h !== undefined), adjFaces[1]) + 1 } : undefined
     const p = twoDistParams(kernel, startCtx, a?.ordinal ?? -1, b?.ordinal ?? -1, idx + 1, width1, width2)
     const originalHandle = entity.handle
     plans.push({

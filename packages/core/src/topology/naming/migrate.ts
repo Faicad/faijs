@@ -24,107 +24,21 @@
  */
 
 import { parse as acornParse } from 'acorn'
-import { parseRoleName } from './role-name'
-import type {
-  DerivedFaceTopoRef,
-  EdgeTopoRef,
-  FaceTopoRef,
-  RoleQualifier,
-  TopoRef,
-  VertexTopoRef,
-} from './types'
 import type { Role, TopoKey, TopoKeyKind } from '../journal/types'
-import { indexedRole, namedRole, normalizeTopoKey } from '../journal/role'
+import { adjacentRole, indexedRole, namedRole, normalizeTopoKey, roleAllowsKind } from '../journal/role'
 import { isRuntimeOrigin, isValidVariableName } from '../journal/origin-validation'
 
-/** 旧形态 op 前缀：`box:` / `cylinder:` / `extrude:` 等（字母/下划线 + 冒号）。 */
-const LEGACY_OP_PREFIX = /^[a-zA-Z_]+:/
-
-/**
- * 迁移单个 role 串：新形态保留，旧形态删 op 前缀。
- *
- * @param role - the role string to migrate (may be legacy `'box:top'` or new `'top'`/`'wall:3'`).
- * @returns the migrated role string (new shape, idempotent).
- */
-export function migrateRole(role: string): string {
-  if (parseRoleName(role) !== null) return role
-  const m = role.match(LEGACY_OP_PREFIX)
-  if (m) return role.slice(m[0].length)
-  return role
-}
-
-/** 迁移 RoleQualifier：role 迁移，origin 保留（纯函数不映射，见文件头注）。 */
-function migrateQualifier(q: RoleQualifier): RoleQualifier {
-  return { origin: q.origin, role: migrateRole(q.role) }
-}
-
-/**
- * 迁移 TopoRef V1→V2（纯函数、幂等）。
- *
- * @param input - 任意值（结构守卫失败抛错）。
- * @returns 迁移后的 TopoRef（role 已删 op 前缀；origin 保留原值待 3d_editor 映射）。
- * @throws {Error} 当 `input` 不是合法 TopoRef 结构时。
- */
-export function migrateTopoRef(input: unknown): TopoRef {
-  if (typeof input !== 'object' || input === null) {
-    throw new Error('migrateTopoRef: input is not an object')
-  }
-  const ref = input as { kind?: unknown }
-  switch (ref.kind) {
-    case 'face': {
-      const f = input as FaceTopoRef
-      return { kind: 'face', origin: f.origin, role: migrateRole(f.role), hint: f.hint }
-    }
-    case 'edge': {
-      const e = input as EdgeTopoRef
-      return {
-        kind: 'edge',
-        faces: [migrateQualifier(e.faces[0]), migrateQualifier(e.faces[1])],
-        hint: e.hint,
-      }
-    }
-    case 'vertex': {
-      const v = input as VertexTopoRef
-      return { kind: 'vertex', faces: v.faces.map(migrateQualifier), hint: v.hint }
-    }
-    case 'derived-face': {
-      const d = input as DerivedFaceTopoRef
-      return {
-        kind: 'derived-face',
-        op: d.op,
-        between: [migrateQualifier(d.between[0]), migrateQualifier(d.between[1])],
-        hint: d.hint,
-      }
-    }
-    default:
-      throw new Error(`migrateTopoRef: unknown kind ${String(ref.kind)}`)
-  }
-}
-
-const LEGACY_NAMED_ROLE_RE = /^[A-Za-z][A-Za-z0-9_]*$/
-const LEGACY_INDEXED_ROLE_RE = /^([A-Za-z][A-Za-z0-9_]*):(\d+)$/
 const LEGACY_STMT_ORIGIN_RE = /^s(\d+)$/
+const LEGACY_NAMED_ROLE_WHITELIST: ReadonlySet<string> = new Set([
+  'top', 'bottom', 'left', 'right', 'front', 'back', 'lateral', 'side', 'start', 'end', 'outer', 'inner',
+])
+const LEGACY_INDEXED_WALL_RE = /^wall:(0|[1-9]\d*)$/
 
-/**
- * Converts an unambiguous legacy role string into a structured runtime `Role`.
- *
- * Only two legacy spellings are converted: a plain identifier (`'top'`) becomes
- * `namedRole('top')`, and `'<base>:<non-negative integer>'` (`'wall:3'`) becomes
- * `indexedRole('wall', 3)`. Anything else (for example `'box:top'`, `'replica[2]'`,
- * `'face_3'` or hint-guessed shapes) returns `undefined` so the caller can record
- * the reference as unmigrated instead of guessing.
- *
- * @param text - legacy role string.
- * @returns the structured role, or undefined when the string is ambiguous.
- */
-export function legacyRoleToRole(text: string): Role | undefined {
-  if (LEGACY_NAMED_ROLE_RE.test(text)) return namedRole(text)
-  const indexed = LEGACY_INDEXED_ROLE_RE.exec(text)
-  if (indexed !== null) {
-    const base = indexed[1]
-    const index = Number(indexed[2])
-    if (base !== undefined && Number.isSafeInteger(index) && index >= 0) return indexedRole(base, index)
-  }
+/** Internal strict whitelist conversion for offline migration only. */
+function legacyRoleToRole(text: string): Role | undefined {
+  if (LEGACY_NAMED_ROLE_WHITELIST.has(text)) return namedRole(text)
+  const m = LEGACY_INDEXED_WALL_RE.exec(text)
+  if (m !== null) return indexedRole('wall', Number(m[1]))
   return undefined
 }
 
@@ -156,21 +70,15 @@ interface AstNodeLike {
   readonly [key: string]: unknown
 }
 
-function collectNodesAtLine(node: unknown, line: number, out: AstNodeLike[]): void {
-  if (node === null || typeof node !== 'object') return
-  if (Array.isArray(node)) {
-    for (const item of node) collectNodesAtLine(item, line, out)
-    return
-  }
-  const rec = node as AstNodeLike
-  if (typeof rec.type === 'string') {
-    const startLine = rec.loc?.start?.line
-    if (startLine === line) out.push(rec)
-  }
-  for (const [key, value] of Object.entries(rec)) {
-    if (key === 'loc' || key === 'start' || key === 'end') continue
-    if (value !== null && typeof value === 'object') collectNodesAtLine(value, line, out)
-  }
+function isOpCall(node: unknown): boolean {
+  if (node === null || typeof node !== 'object') return false
+  let rec = node as { type?: unknown; callee?: unknown; argument?: unknown; expression?: unknown }
+  if (rec.type === 'AwaitExpression' || rec.type === 'ChainExpression') rec = rec.argument as typeof rec
+  if (rec?.type !== 'CallExpression') return false
+  let callee = rec.callee as { type?: unknown; object?: unknown; property?: unknown; expression?: unknown } | undefined
+  if (callee?.type === 'ChainExpression') callee = callee.expression as typeof callee
+  if (callee?.type === 'MemberExpression') return true
+  return callee?.type === 'Identifier'
 }
 
 function boundNameAtLine(sourceAtCapture: string, lineNo: number): string | undefined {
@@ -187,23 +95,29 @@ function boundNameAtLine(sourceAtCapture: string, lineNo: number): string | unde
   } catch {
     return undefined
   }
-  const nodes: AstNodeLike[] = []
-  collectNodesAtLine(program, lineNo, nodes)
-  for (const node of nodes) {
-    if (node.type === 'VariableDeclaration' && Array.isArray(node.declarations)) {
-      const decls = node.declarations as Array<{ id?: { type?: unknown; name?: unknown }; init?: unknown }>
-      if (decls.length === 1) {
-        const only = decls[0]
-        if (only?.init !== null && only?.init !== undefined && only.id?.type === 'Identifier' && typeof only.id.name === 'string') {
-          return only.id.name
-        }
-      }
+  const body = (program as { body?: AstNodeLike[] }).body ?? []
+  // Physical line must contain exactly one top-level statement starting on that line.
+  const onLine = body.filter((stmt) => stmt.loc?.start?.line === lineNo)
+  if (onLine.length !== 1) return undefined
+  const stmt = onLine[0]!
+  if (stmt.type === 'VariableDeclaration') {
+    const decls = (stmt.declarations ?? []) as Array<{ id?: { type?: unknown; name?: unknown }; init?: unknown }>
+    if (decls.length !== 1) return undefined
+    const only = decls[0]
+    if (only?.id?.type === 'Identifier' && typeof only.id.name === 'string' && isOpCall(only.init)) {
+      return only.id.name
     }
-    if (node.type === 'ExpressionStatement') {
-      const expr = node.expression as { type?: unknown; operator?: unknown; left?: { type?: unknown; name?: unknown } } | undefined
-      if (expr?.type === 'AssignmentExpression' && expr.operator === '=' && expr.left?.type === 'Identifier' && typeof expr.left.name === 'string') {
-        return expr.left.name
-      }
+    return undefined
+  }
+  if (stmt.type === 'ExpressionStatement') {
+    const expr = stmt.expression as {
+      type?: unknown
+      operator?: unknown
+      left?: { type?: unknown; name?: unknown }
+      right?: unknown
+    } | undefined
+    if (expr?.type === 'AssignmentExpression' && expr.operator === '=' && expr.left?.type === 'Identifier' && typeof expr.left.name === 'string' && isOpCall(expr.right)) {
+      return expr.left.name
     }
   }
   return undefined
@@ -229,8 +143,8 @@ function resolveLegacyOrigin(
 }
 
 /**
- * Offline migration helper for legacy topology references. Not used by runtime
- * resolution: `resolveTopoKey` and `resolveTopoRef` never call this function.
+ * Offline migration utility only; never call in runtime resolution.
+ * `resolveTopoKey` and `resolveTopoRef` never call this function.
  *
  * Legacy `sN` origins are rewritten to `var:<name>` only when `sourceAtCapture`
  * (the original script source captured at the time the legacy reference was
@@ -257,12 +171,42 @@ export function migrateLegacyRefs(
       unmigrated.push(i)
       continue
     }
-    const rec = ref as { kind?: unknown; origin?: unknown; role?: unknown }
+    const rec = ref as { kind?: unknown; origin?: unknown; role?: unknown; faces?: unknown }
     if (rec.kind !== 'face' && rec.kind !== 'edge' && rec.kind !== 'vertex') {
       unmigrated.push(i)
       continue
     }
     const kind: TopoKeyKind = rec.kind
+    if (kind !== 'face' && rec.origin === undefined && Array.isArray(rec.faces)) {
+      // Edge/vertex legacy refs with adjacent-face qualifiers are only migratable via explicit maps.
+      if (options.partNameToOrigin === undefined || options.roleMap === undefined) {
+        unmigrated.push(i)
+        continue
+      }
+      const quals = rec.faces as Array<{ origin?: unknown; role?: unknown }>
+      if (quals.length === 0) { unmigrated.push(i); continue }
+      const roles: Role[] = []
+      let firstOrigin: string | undefined
+      let ok = true
+      for (const q of quals) {
+        if (q === null || typeof q !== 'object' || typeof q.origin !== 'string' || typeof q.role !== 'string') { ok = false; break }
+        const mappedOrigin = options.partNameToOrigin.get(q.origin)
+        if (mappedOrigin === undefined || !isRuntimeOrigin(mappedOrigin)) { ok = false; break }
+        const mappedRole = options.roleMap.get(q.role)
+        if (mappedRole === undefined) { ok = false; break }
+        if (firstOrigin === undefined) firstOrigin = mappedOrigin
+        roles.push(mappedRole)
+      }
+      if (!ok || firstOrigin === undefined) { unmigrated.push(i); continue }
+      const role = adjacentRole(roles)
+      if (!roleAllowsKind(role, kind)) { unmigrated.push(i); continue }
+      try {
+        migrated.push(normalizeTopoKey({ kind, origin: firstOrigin, role }, kind))
+      } catch {
+        unmigrated.push(i)
+      }
+      continue
+    }
     if (typeof rec.origin !== 'string') {
       unmigrated.push(i)
       continue
@@ -276,14 +220,16 @@ export function migrateLegacyRefs(
     if (typeof rec.role === 'string') {
       role = options.roleMap?.get(rec.role) ?? legacyRoleToRole(rec.role)
     } else if (rec.role !== null && typeof rec.role === 'object') {
-      role = rec.role as Role
+      role = options.roleMap?.get(JSON.stringify(rec.role)) ?? (rec.role as Role)
     }
     if (role === undefined) {
       unmigrated.push(i)
       continue
     }
+    const candidate = { kind, origin, role }
     try {
-      migrated.push(normalizeTopoKey({ kind, origin, role }, kind))
+      if (!roleAllowsKind(role, kind)) { unmigrated.push(i); continue }
+      migrated.push(normalizeTopoKey(candidate, kind))
     } catch {
       unmigrated.push(i)
     }

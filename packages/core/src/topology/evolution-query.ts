@@ -1,23 +1,21 @@
 /**
  * evolution-query — public shape-evolution snapshot (cad.evolution / cad.history).
  *
- * The snapshot is captured when an op finishes. It prefers a structured
- * `EvolutionSource` (hash-keyed face map + edge/cap data) attached by the op,
- * falls back to the legacy ordinal `slot.faceEvolution` (`Map<inOrd, outOrd[]>`,
- * explicitly converted to hashes), and otherwise degrades to role-only coverage.
- * Only JSON-safe TopoRefs are emitted — never session-local kernel hashes.
+ * R4.4: snapshots carry runtime TopoKey objects (structured Role, never hints or
+ * face lists). Sub-shapes without a persistent key are expressed with standalone
+ * 0-based `inputOrdinals` / `outputOrdinals` fields. `evolutionOf(shape)` reads
+ * only the shape's own journal `lastOp.snapshot` — never `slot.evolution`.
  */
 
 import type { Shape } from '../shape/types'
 import type { BrepHandle } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
-import type { FaceTopoRef, FaceHint, RoleTable } from './naming/types'
-import { hashesOf } from './naming/types'
-import type { StmtId } from '../identity'
-import { asStmtId } from '../identity'
-import { brepOf, inputRoleTable, getSlot } from '../shape'
+import type { TopoKey } from './journal/types'
+import { topoKeyIndexKey } from './journal/role'
 import { journalOfShape } from './journal/shape-journal'
+import { topoKeyForOrdinal } from './journal/naming-events'
 import { getBrepApi } from '../brep/handle-bridge'
+import { brepOf } from '../shape'
 import type {
   CapsEvolution,
   EdgeSubShapeEvolution,
@@ -49,10 +47,7 @@ export type {
 }
 
 const HASH_BOUND = 2147483647
-
-function minimalHint(): FaceHint {
-  return { kind: 'face' }
-}
+type FaceTopoRef = TopoKey
 
 function emptyEvolution(op: string | null): ShapeEvolution {
   return {
@@ -68,57 +63,29 @@ function emptyEvolution(op: string | null): ShapeEvolution {
 }
 
 interface FaceIndex {
-  byHash: Map<number, FaceTopoRef>
   hashes: number[]
-  refs: FaceTopoRef[]
 }
 
-function faceIndex(kernel: BrepEngineApi, shape: Shape, fallbackOrigin: StmtId): FaceIndex {
-  const byHash = new Map<number, FaceTopoRef>()
+function faceIndex(kernel: BrepEngineApi, shape: Shape): FaceIndex {
   const hashes: number[] = []
-  const refs: FaceTopoRef[] = []
   const handle = brepOf(shape) as BrepHandle | undefined
-  if (handle === undefined) return { byHash, hashes, refs }
+  if (handle === undefined) return { hashes }
   try {
     const hs = Array.from(kernel.subShapeHashes(handle, 'face', HASH_BOUND))
-    for (let i = 0; i < hs.length; i++) {
-      const h = hs[i]!
-      hashes.push(h)
-      let ref: FaceTopoRef | undefined
-      const table = inputRoleTable(shape) as RoleTable | undefined
-      if (table) {
-        outer: for (const [origin, roles] of table) {
-          for (const [role, value] of roles) {
-            if (hashesOf(value).includes(h)) {
-              ref = { kind: 'face', origin, role, hint: minimalHint() }
-              break outer
-            }
-          }
-        }
-      }
-      if (ref === undefined) {
-        ref = { kind: 'face', origin: fallbackOrigin, role: `face:${i}`, hint: minimalHint() }
-      }
-      byHash.set(h, ref)
-      refs.push(ref)
-    }
+    for (let i = 0; i < hs.length; i++) hashes.push(hs[i]!)
   } catch {
     // engine cannot enumerate hashes: empty index → coverage degrades
   }
-  return { byHash, hashes, refs }
+  return { hashes }
 }
 
 interface InputFaceInfo {
   inputIndex: number
   inputOrdinal: number
   hash: number
-  ref: FaceTopoRef
+  ref?: FaceTopoRef
 }
 
-/**
- * Convert the legacy ordinal face evolution (`inOrd → outOrd[]`, based on the
- * first input shape) to a hash-keyed evolution using explicit 0-based ordinals.
- */
 function legacyOrdinalToHashEvolution(
   kernel: BrepEngineApi,
   firstInput: Shape | undefined,
@@ -158,7 +125,7 @@ function withGroups(
   op: string | null,
   coverage: ShapeEvolution['coverage'],
   records: EvolutionRecord[],
-  unattributed: FaceTopoRef[],
+  unattributed: TopoKey[],
   edges?: EdgeSubShapeEvolution,
   caps?: CapsEvolution,
   spineFaces?: SpineGeneratedFaces[],
@@ -206,26 +173,25 @@ function normalizeEdges(edges: EdgeSubShapeEvolution | undefined): EdgeSubShapeE
   return edges
 }
 
-/** Fill face-target refs/hashes/positions from the result face index. */
 function enrichEdgeTargets(
   items: SubShapeEvolutionItem[],
-  outIndex: FaceIndex | undefined,
+  outHashes: readonly number[] | undefined,
+  outJournal: ReturnType<typeof journalOfShape>,
 ): SubShapeEvolutionItem[] {
-  if (!outIndex) return items
+  if (!outHashes) return items
   return items.map((item) => ({
     ...item,
     targets: item.targets.map((target) => {
       if (target.kind !== 'face') return target
-      const hash =
-        target.hash ?? (target.outputOrdinal >= 0 ? outIndex.hashes[target.outputOrdinal] : undefined)
+      const hash = target.hash ?? (target.outputOrdinal >= 0 ? outHashes[target.outputOrdinal] : undefined)
       if (hash === undefined) return target
-      const ref = outIndex.byHash.get(hash) ?? target.ref
-      const pos = outIndex.hashes.indexOf(hash)
+      const pos = outHashes.indexOf(hash)
+      const key = topoKeyForOrdinal(outJournal, 'face', pos >= 0 ? pos : target.outputOrdinal)
       return {
         ...target,
         hash,
         outputOrdinal: pos >= 0 ? pos : target.outputOrdinal,
-        ...(ref ? { ref } : {}),
+        ...(key ? { ref: key } : {}),
       }
     }),
   }))
@@ -233,23 +199,26 @@ function enrichEdgeTargets(
 
 function enrichEdges(
   edges: EdgeSubShapeEvolution | undefined,
-  outIndex: FaceIndex | undefined,
+  outHashes: readonly number[] | undefined,
+  outJournal: ReturnType<typeof journalOfShape>,
 ): EdgeSubShapeEvolution | undefined {
   if (!edges) return undefined
   return {
-    generated: enrichEdgeTargets(edges.generated, outIndex),
-    modified: enrichEdgeTargets(edges.modified, outIndex),
-    deleted: enrichEdgeTargets(edges.deleted, outIndex),
-    unchanged: enrichEdgeTargets(edges.unchanged, outIndex),
+    generated: enrichEdgeTargets(edges.generated, outHashes, outJournal),
+    modified: enrichEdgeTargets(edges.modified, outHashes, outJournal),
+    deleted: enrichEdgeTargets(edges.deleted, outHashes, outJournal),
+    unchanged: enrichEdgeTargets(edges.unchanged, outHashes, outJournal),
   }
 }
 
 /**
  * Build a public ShapeEvolution snapshot after an op produced `out`.
+ * References are runtime TopoKeys from the output/input journals; when a
+ * sub-shape has no persistent key the ordinal fields remain the only source.
  *
  * @param op - op name (e.g. 'subtract').
  * @param inputs - input shapes consumed by the op (top-level geometry args).
- * @param out - produced shape whose slot may carry evolution data.
+ * @param out - produced shape whose journal may carry evolution data.
  * @param faceEvolution - legacy ordinal map (`inOrd → outOrd[]`, first input basis).
  * @param source - structured evolution source (hash-keyed face map, edges, caps).
  * @returns JSON-safe evolution snapshot.
@@ -262,11 +231,10 @@ export function buildEvolutionSnapshot(
   source?: EvolutionSource,
 ): ShapeEvolution {
   if (!out) return emptyEvolution(op)
-  const roleTable = inputRoleTable(out) as RoleTable | undefined
+  const outJournal = journalOfShape(out as object)
   const hasLegacy = faceEvolution !== undefined && faceEvolution.size > 0
   const hasSource = hasEvolutionSource(source)
-  const roleOnlyEligible = roleTable !== undefined && (inputs.length > 0 || hasSource)
-  if (!hasLegacy && !hasSource && !roleOnlyEligible) return emptyEvolution(op)
+  if (!hasLegacy && !hasSource) return emptyEvolution(op)
 
   let kernel: BrepEngineApi
   try { kernel = getBrepApi() } catch { return emptyEvolution(op) }
@@ -274,49 +242,19 @@ export function buildEvolutionSnapshot(
   const rawEdges = normalizeEdges(source?.edges)
   const caps = normalizeCaps(source?.caps)
   const spineFaces = source?.spineFaces && source.spineFaces.length > 0 ? source.spineFaces : undefined
-  let outIndexCache: FaceIndex | undefined
-  const getOutIndex = (): FaceIndex => {
-    if (!outIndexCache) outIndexCache = faceIndex(kernel, out, asStmtId('output'))
-    return outIndexCache
-  }
-
-  // Role-only coverage: output faces with a role-table name (no parent hashes).
-  if (!hasLegacy && source?.hash === undefined) {
-    const records: EvolutionRecord[] = []
-    if (roleOnlyEligible && roleTable) {
-      const seen = new Set<string>()
-      for (const [origin, roles] of roleTable) {
-        for (const role of roles.keys()) {
-          const key = `${String(origin)}\u0000${role}`
-          if (seen.has(key)) continue
-          seen.add(key)
-          const toRef: FaceTopoRef = { kind: 'face', origin, role, hint: minimalHint() }
-          records.push({ relation: 'unchanged', from: [], to: [toRef], fromRole: role })
-        }
-      }
-    }
-    const outIndex = rawEdges ? getOutIndex() : undefined
-    const enrichedEdges = enrichEdges(rawEdges, outIndex)
-    return withGroups(op, records.length > 0 ? 'roles' : 'none', records, [], enrichedEdges, caps, spineFaces)
-  }
-
-  const outIndex = getOutIndex()
+  const outIndex = faceIndex(kernel, out)
   const outHashes = outIndex.hashes
   const outSet = new Set(outHashes)
 
   const inputByHash = new Map<number, InputFaceInfo>()
   const inputFaces: InputFaceInfo[] = []
   inputs.forEach((shape, inputIndex) => {
-    const idx = faceIndex(kernel, shape, asStmtId(`input:${inputIndex}`))
+    const idx = faceIndex(kernel, shape)
+    const journal = journalOfShape(shape as object)
     for (let ordinal = 0; ordinal < idx.hashes.length; ordinal++) {
       const hash = idx.hashes[ordinal]!
-      const ref = idx.byHash.get(hash) ?? {
-        kind: 'face' as const,
-        origin: asStmtId(`input:${inputIndex}`),
-        role: `face:${ordinal}`,
-        hint: minimalHint(),
-      }
-      const info: InputFaceInfo = { inputIndex, inputOrdinal: ordinal, hash, ref }
+      const key = topoKeyForOrdinal(journal, 'face', ordinal) ?? undefined
+      const info: InputFaceInfo = { inputIndex, inputOrdinal: ordinal, hash, ...(key ? { ref: key } : {}) }
       inputFaces.push(info)
       if (!inputByHash.has(hash)) inputByHash.set(hash, info)
     }
@@ -324,73 +262,82 @@ export function buildEvolutionSnapshot(
   const inputHashSet = new Set(inputByHash.keys())
 
   const hashEvo: HashEvolution =
-    source?.hash ??
-    legacyOrdinalToHashEvolution(kernel, inputs[0], outIndex, faceEvolution!)
+    source?.hash ?? legacyOrdinalToHashEvolution(kernel, inputs[0], outIndex, faceEvolution!)
 
-  const outRefByHash = (hash: number): FaceTopoRef | undefined => outIndex.byHash.get(hash)
+  const outKeyByOrdinal = (ordinal: number): TopoKey | undefined =>
+    topoKeyForOrdinal(outJournal, 'face', ordinal) ?? undefined
   const records: EvolutionRecord[] = []
   const modifiedOutputHashes = new Set<number>()
 
   for (const [inHash, outHashList] of hashEvo.modified) {
     for (const h of outHashList) modifiedOutputHashes.add(h)
-    const toRefs: FaceTopoRef[] = []
+    const toRefs: TopoKey[] = []
+    const outputOrdinals: number[] = []
     for (const h of outHashList) {
       if (!outSet.has(h)) continue
-      const ref = outRefByHash(h)
-      if (ref) toRefs.push(ref)
+      const pos = outHashes.indexOf(h)
+      if (pos < 0) continue
+      outputOrdinals.push(pos)
+      const key = outKeyByOrdinal(pos)
+      if (key) toRefs.push(key)
     }
-    if (toRefs.length === 0) continue
+    if (outputOrdinals.length === 0) continue
     const info = inputByHash.get(inHash)
     records.push({
       relation: 'modified',
-      from: info ? [info.ref] : [],
+      from: info?.ref ? [info.ref] : [],
       to: toRefs,
-      ...(info ? { inputIndex: info.inputIndex, inputOrdinal: info.inputOrdinal } : {}),
+      ...(info ? { inputIndex: info.inputIndex, inputOrdinal: info.inputOrdinal, inputOrdinals: [info.inputOrdinal] } : {}),
+      outputOrdinals,
     })
   }
 
-  // Unchanged: input face hash survives verbatim in the result and is not a
-  // key in the modified map.
   for (const info of inputFaces) {
     if (hashEvo.modified.has(info.hash)) continue
     if (!outSet.has(info.hash)) continue
-    const toRef = outRefByHash(info.hash)
-    if (!toRef) continue
+    const pos = outHashes.indexOf(info.hash)
+    if (pos < 0) continue
+    const key = outKeyByOrdinal(pos)
     records.push({
       relation: 'unchanged',
-      from: [info.ref],
-      to: [toRef],
+      from: info.ref ? [info.ref] : [],
+      to: key ? [key] : [],
       inputIndex: info.inputIndex,
       inputOrdinal: info.inputOrdinal,
+      inputOrdinals: [info.inputOrdinal],
+      outputOrdinals: [pos],
     })
   }
 
-  // Deleted: explicit deleted input hashes resolved back to their input face.
   for (const h of hashEvo.deleted) {
     const info = inputByHash.get(h)
     if (!info) continue
     records.push({
       relation: 'deleted',
-      from: [info.ref],
+      from: info.ref ? [info.ref] : [],
       to: [],
       inputIndex: info.inputIndex,
       inputOrdinal: info.inputOrdinal,
+      inputOrdinals: [info.inputOrdinal],
     })
   }
 
-  // Generated: result faces that are neither modified outputs nor surviving
-  // input faces. The native `evo.generated` bucket is NOT used here (its hashes
-  // are intermediate shapes with zero survivors in the result).
-  for (const h of outHashes) {
+  for (let ordinal = 0; ordinal < outHashes.length; ordinal++) {
+    const h = outHashes[ordinal]!
     if (modifiedOutputHashes.has(h) || inputHashSet.has(h)) continue
-    const ref = outRefByHash(h)
-    if (ref) records.push({ relation: 'generated', from: [], to: [ref] })
+    const key = outKeyByOrdinal(ordinal)
+    records.push({
+      relation: 'generated',
+      from: [],
+      to: key ? [key] : [],
+      outputOrdinals: [ordinal],
+    })
   }
 
   const unattributed = records
     .filter((r) => r.relation === 'generated' && r.from.length === 0)
     .flatMap((r) => r.to)
-  return withGroups(op, 'exact', records, unattributed, enrichEdges(rawEdges, outIndex), caps, spineFaces)
+  return withGroups(op, 'exact', records, unattributed, enrichEdges(rawEdges, outHashes, outJournal), caps, spineFaces)
 }
 
 /** Query accepted by {@link evolutionImages}. */
@@ -426,7 +373,7 @@ export function evolutionImages(
       if (!wanted.has(record.inputOrdinal)) continue
       for (const ref of record.to) {
         if (ref.kind !== 'face') continue
-        const key = `${String(ref.origin)}\u0000${ref.role}`
+        const key = topoKeyIndexKey(ref)
         if (seen.has(key)) continue
         seen.add(key)
         out.push(ref)
@@ -469,10 +416,9 @@ export function evolutionImages(
 export function evolutionOf(shape: Shape): ShapeEvolution {
   if (shape === null || typeof shape !== 'object') return emptyEvolution(null)
   const journal = journalOfShape(shape)
-  const lastOp = journal !== undefined && journal.noTracking !== true ? journal.lastOp : undefined
+  if (journal === undefined || journal.noTracking === true) return emptyEvolution(null)
+  const lastOp = journal.lastOp
   if (lastOp === undefined) return emptyEvolution(null)
-  const slot = getSlot(shape as object) as { evolution?: ShapeEvolution } | undefined
-  const snapshot = slot?.evolution
-  if (snapshot === undefined || snapshot.op !== lastOp.op) return emptyEvolution(lastOp.op)
-  return snapshot
+  if (lastOp.snapshot !== undefined) return lastOp.snapshot
+  return emptyEvolution(lastOp.op)
 }

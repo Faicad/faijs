@@ -96,6 +96,7 @@ export { computeContentKey } from './content-key'
 export { stableFingerprint } from './content-key'
 import { isCompoundLike, brepOf, getSlot, ensureSlot, type CompoundShape } from '../shape'
 import { journalOfShape } from '../topology/journal/shape-journal'
+import { evolutionOf } from '../topology/evolution-query'
 import { getShapeKind, isVolumetric } from '../shape-kind'
 import { getBrepApi } from '../brep/handle-bridge'
 import type { AssemblyBehavior, AssemblyDecl } from '../extra/ops/compound'
@@ -2100,8 +2101,8 @@ export class CadRuntime {
   /** Attach each output's evolution snapshot (only shapes that carry one). */
   private attachEvolutions(result: ExecutionResult): void {
     for (const [name, shape] of result.outputs) {
-      const evo = getSlot(shape as object)?.evolution as import('../topology/evolution-query').ShapeEvolution | undefined
-      if (evo) (result.evolution ??= new Map()).set(name, evo)
+      const evo = evolutionOf(shape as import('../shape/types').Shape)
+      if (evo.op !== null || evo.coverage !== 'none' || evo.records.length > 0) (result.evolution ??= new Map()).set(name, evo)
     }
   }
 

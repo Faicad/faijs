@@ -70,8 +70,7 @@ describe('readPmiFromXCAF graceful degradation', () => {
     const faceRef = {
       kind: 'face' as const,
       origin: 's1' as never,
-      role: 'top',
-      hint: { kind: 'face' as const },
+      role: { type: 'named' as const, name: 'top' },
     }
     const mockDoc = {
       getDimensions: () => [
@@ -98,8 +97,7 @@ describe('readPmiFromXCAF graceful degradation', () => {
     const faceRef = {
       kind: 'face' as const,
       origin: 's1' as never,
-      role: 'top',
-      hint: { kind: 'face' as const },
+      role: { type: 'named' as const, name: 'top' },
     }
     const mockDoc = {
       getDimensions: () => [

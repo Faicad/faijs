@@ -25,6 +25,9 @@ import { solid } from '../../../src/shape'
 import { faceBySelector } from '../../../src/api/face-by-selector'
 import { faceRef } from '../../../src/api/face-ref'
 import { TopoRefError, captureFaceHint } from '../../../src/topology/naming'
+import { encodeRole } from '../../../src/topology/journal/role'
+import { resolveTopoKey } from '../../../src/topology/journal/resolve-topo-key'
+import { journalOfShape } from '../../../src/topology/journal/shape-journal'
 import { getBrepApi } from '../../../src/brep/handle-bridge'
 import { buildShapeResolutionContext } from '../../../src/api/topo-resolve'
 import { resolveTopoRef } from '../../../src/topology/naming/resolver'
@@ -48,18 +51,24 @@ async function boxShape(): Promise<Shape> {
 }
 
 /** FaceHint 的 center 是可选的（行快照路径可能没采到），统一兜底成 -Infinity。 */
-const coord = (r: FaceTopoRef, axis: 0 | 1 | 2): number => r.hint.center?.[axis] ?? -Infinity
+const coord = (r: FaceTopoRef, axis: 0 | 1 | 2): number => {
+  const shape = lastShape!
+  const kernel = getBrepApi()!
+  const handle = resolveTopoKey(r, { shape, journal: journalOfShape(shape as object), kernel })
+  return captureFaceHint(kernel, handle).center?.[axis] ?? -Infinity
+}
+let lastShape: Shape | undefined
 
 describe('faceBySelector — 语义选择器 → FaceTopoRef', () => {
   it('六个轴向选择器都返回带血统的 FaceTopoRef，且方向关系正确', async () => {
     const shape = await boxShape()
+  lastShape = shape
     const [top, bottom, right, left, upper, lower] = ['>Z', '<Z', '>X', '<X', '>Y', '<Y']
       .map((s) => faceBySelector(shape, s))
     for (const r of [top, bottom, right, left, upper, lower]) {
       expect(r!.kind).toBe('face')
       expect(r!.origin.length).toBeGreaterThan(0)
-      expect(r!.role.length).toBeGreaterThan(0)
-      expect(r!.hint.kind).toBe('face')
+      expect(encodeRole(r!.role).length).toBeGreaterThan(0)
     }
     expect(coord(top!, 2)).toBeGreaterThan(coord(bottom!, 2))
     expect(coord(right!, 0)).toBeGreaterThan(coord(left!, 0))
@@ -68,17 +77,19 @@ describe('faceBySelector — 语义选择器 → FaceTopoRef', () => {
 
   it('六个命名视图与对应轴向选择器指向同一个 role', async () => {
     const shape = await boxShape()
+  lastShape = shape
     const pairs: readonly [string, string][] = [
       ['top', '>Y'], ['bottom', '<Y'], ['front', '>Z'],
       ['back', '<Z'], ['right', '>X'], ['left', '<X'],
     ]
     for (const [view, axis] of pairs) {
-      expect(faceBySelector(shape, view).role).toBe(faceBySelector(shape, axis).role)
+      expect(encodeRole(faceBySelector(shape, view).role)).toBe(encodeRole(faceBySelector(shape, axis).role))
     }
   })
 
   it('与 faceRef 同源：>Z 正是所有按序号枚举的面里 z 最大的那张', async () => {
     const shape = await boxShape()
+  lastShape = shape
     const ctx = buildShapeResolutionContext(getBrepApi(), shape)!
     const zs: number[] = []
     for (let n = 1; n <= 6; n++) {
@@ -96,6 +107,7 @@ describe('faceBySelector — 语义选择器 → FaceTopoRef', () => {
 
   it('不支持的语法显式抛 E_TOPO_NOT_FOUND', async () => {
     const shape = await boxShape()
+  lastShape = shape
     for (const bad of ['>Z[-2]', '+XY', '???']) {
       try {
         faceBySelector(shape, bad)
@@ -133,6 +145,6 @@ part0.addDatum({ identifier: 'A', datumType: 'datumPlane', target: cad.faceBySel
     expect(datum).toBeDefined()
     expect(datum!.kind === 'datum' && datum!.target.kind).toBe('face')
     // TopoRef 是 face|edge 判别联合，`.role` 只在 FaceTopoRef 上——先收窄再访问
-    expect(datum!.kind === 'datum' && datum!.target.kind === 'face' && datum!.target.role.length).toBeGreaterThan(0)
+    expect(datum!.kind === 'datum' && datum!.target.kind === 'face' && encodeRole(datum!.target.role).length).toBeGreaterThan(0)
   })
 })

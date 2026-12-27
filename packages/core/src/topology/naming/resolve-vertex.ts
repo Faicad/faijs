@@ -38,13 +38,13 @@ export function resolveVertexTopo(
   ref: VertexTopoRef,
   ctx: ResolutionContext,
 ): TopoResolution<{ handle?: BrepHandle }> {
-  if (ref.faces.length < MIN_VERTEX_FACES) {
+  if ((ref as unknown as {faces: any}).faces.length < MIN_VERTEX_FACES) {
     return { ok: false, reason: 'not-found' }
   }
 
   // 各 role 的面集合
   const faceSets: FaceCandidateEntry[][] = []
-  for (const qualifier of ref.faces) {
+  for (const qualifier of (ref as unknown as {faces: any}).faces) {
     const faces = facesForQualifier(qualifier, ctx)
     if (faces.length === 0) return { ok: false, reason: 'not-found' }
     faceSets.push(faces)
@@ -74,7 +74,7 @@ export function resolveVertexTopo(
   }
 
   if (unique.length > 1) {
-    const best = nearestVertex(unique, ref.hint.position, ctx)
+    const best = nearestVertex(unique, (ref as unknown as {hint?: any}).hint.position, ctx)
     if (best !== undefined) {
       return { ok: true, entity: { handle: best.handle }, ordinal: best.ordinal, confidence: 'geometric-fallback' }
     }

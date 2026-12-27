@@ -22,7 +22,8 @@ import type { BrepEngineApi } from '../engine/primitives'
 import type { BrepHandle } from '../engine/types'
 import type { PmiSet, PmiItem, PmiDimension, PmiGdt, PmiDatum } from '../../api/pmi/types'
 import { pmiDimensionScalarDeg } from '../../api/pmi/types'
-import type { FaceTopoRef } from '../../topology/naming/types'
+import { exportTopoKey } from '../../topology/journal/role'
+import type { TopoRef } from '../../topology/naming/types'
 
 /**
  * XCAF Label tag type (opaque; matches occt-wasm LabelTag).
@@ -45,8 +46,8 @@ export type TopoRefToLabelMap = Map<string, XcafLabel>
  * Serialize a FaceTopoRef into a stable map key.
  * Uses `origin + ':' + role` (the identity coordinates).
  */
-function topoRefKey(ref: FaceTopoRef): string {
-  return `${ref.origin}:${ref.role}`
+function topoRefKey(ref: TopoRef): string {
+  return JSON.stringify(exportTopoKey(ref))
 }
 
 /**

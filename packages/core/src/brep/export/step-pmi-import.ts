@@ -15,7 +15,6 @@
  */
 
 import type { PmiSet, PmiItem, PmiDimension, PmiGdt, PmiDatum } from '../../api/pmi/types'
-import type { TopoRef } from '../../topology/naming/types'
 
 /**
  * XCAF Label → TopoRef 反向映射（由导入器建立）。
@@ -26,7 +25,7 @@ import type { TopoRef } from '../../topology/naming/types'
  * 对于导入的 STEP 文件，origin/role 通常为 null（没有 faijs 语句上下文），
  * 此时 PMI 标注的 target 只保留 hint（几何兜底），身份字段为 null。
  */
-export type LabelToTopoRefMap = Map<number, TopoRef>
+export type LabelToTopoRefMap = Map<number, import('../../topology/journal/types').TopoKey>
 
 /**
  * Check if the XCAF document supports PMI reading (DimTolTool).

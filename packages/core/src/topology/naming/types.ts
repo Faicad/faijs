@@ -105,43 +105,24 @@ export interface FaceIdentity {
   readonly display?: PartName
 }
 
-// ── TopoRef 四类 ──
+// ── TopoRef = runtime TopoKey ──
 
-/** 面引用：origin+role 为主键（origin=StmtId、role=RoleName 线格式串），hint 为兜底（对应 brepjs ShapeRef）。 */
-export interface FaceTopoRef {
-  readonly kind: 'face'
-  readonly origin: StmtId
-  readonly role: string
-  readonly hint: FaceHint
-}
+// R4.1: TopoRef is the runtime durable TopoKey (role is a structured object,
+// never a hint/face-list fallback). Narrowed aliases only constrain `kind`.
+import type { TopoKey, TopoKeyKind } from '../journal/types'
+export type { TopoKey, TopoKeyKind }
 
-/**
- * 边引用：= 两邻面之交。faijs 扩展：两面可能来自布尔合流后的不同 origin，
- * 故用 RoleQualifier（带 origin 的稳定 role）而非 brepjs 的裸 role 串。
- */
-export interface EdgeTopoRef {
-  readonly kind: 'edge'
-  readonly faces: readonly [RoleQualifier, RoleQualifier]
-  readonly hint: EdgeHint
-}
+/** 面引用（运行时 TopoKey，kind 收窄为 face）。 */
+export type FaceTopoRef = TopoKey & { readonly kind: 'face' }
 
-/** 顶点引用：≥3 邻面之交。 */
-export interface VertexTopoRef {
-  readonly kind: 'vertex'
-  readonly faces: readonly RoleQualifier[]
-  readonly hint: VertexHint
-}
+/** 边引用（运行时 TopoKey，kind 收窄为 edge）。 */
+export type EdgeTopoRef = TopoKey & { readonly kind: 'edge' }
 
-/** 生成面（倒角斜面/圆角面）：桥接两面，normal-blend 解析。 */
-export interface DerivedFaceTopoRef {
-  readonly kind: 'derived-face'
-  readonly op: 'fillet' | 'chamfer'
-  readonly between: readonly [RoleQualifier, RoleQualifier]
-  readonly hint: DerivedFaceHint
-}
+/** 顶点引用（运行时 TopoKey，kind 收窄为 vertex）。 */
+export type VertexTopoRef = TopoKey & { readonly kind: 'vertex' }
 
-/** 四类拓扑引用的并集。 */
-export type TopoRef = FaceTopoRef | EdgeTopoRef | VertexTopoRef | DerivedFaceTopoRef
+/** 三类拓扑引用的并集 = 运行时 TopoKey。 */
+export type TopoRef = TopoKey
 
 // ── 运行期 role 表（不序列化、不进 .faijs）──
 
@@ -256,12 +237,12 @@ export type TopoErrorCode =
 export class TopoRefError extends Error {
   /** 错误码：E_TOPO_DELETED / E_TOPO_AMBIGUOUS / E_TOPO_NOT_FOUND。 */
   readonly code: TopoErrorCode
-  /** 解析失败的 TopoRef kind（'face'|'edge'|'vertex'|'derived-face'）。 */
-  readonly refKind: TopoRef['kind']
+  /** 解析失败的 TopoRef kind（'face'|'edge'|'vertex'）。 */
+  readonly refKind: TopoKeyKind
   /** ambiguous 时的并列候选序号（1 起）。 */
   readonly candidatesOrdinal?: readonly number[]
 
-  constructor(code: TopoErrorCode, refKind: TopoRef['kind'], message: string, candidatesOrdinal?: readonly number[]) {
+  constructor(code: TopoErrorCode, refKind: TopoKeyKind, message: string, candidatesOrdinal?: readonly number[]) {
     super(message)
     this.name = 'TopoRefError'
     this.code = code
@@ -273,39 +254,23 @@ export class TopoRefError extends Error {
 // ── §3.7 向宿主暴露的命名行（ExecutionResult.naming 元素）──
 
 /**
- * 面命名行：序号(1起) ↔ 数组下标。宿主 O(1) 反查：拾取到的 FaceId ordinal
- * → 本行 → captureTopoRef 造 TopoRef。
- *
- * Phase 1.6/1.7 换型（§4.1/§4.2）：
- * - `origin` 是产生该面的那条语句（StmtId）。
- * - `role` 是 RoleName 的**线格式串**（'top' / 'wall:3'，无 'box:' 这类 op 前缀）。
- * - **无身份面 → `role: null`**（G6：`''` 静默兜底已删）。mesh 来源只填 hint
- *   （`origin: null` / `role: null`）；BREP 链上解析不出血统也显式为 null，
- *   不再伪造空串。
+ * 面命名行：数组下标 ↔ 0 基 ordinal。无持久身份时 `topoKey` 为 null。
  */
 export interface FaceNaming {
-  readonly origin: StmtId | null
-  readonly role: string | null
+  readonly topoKey: TopoKey | null
   readonly hint: FaceHint
-  /** Durable runtime topology key, when a structured journal row exists. */
-  readonly topoKey?: import('../journal/types').TopoKey | null
 }
 
-/**
- * 边命名行：两邻面的 RoleQualifier + 边 hint；任一邻面无血统（mesh 无邻接、
- * 或 BREP 链上未追踪）→ `faces: null`，只给 hint。宿主用它组 EdgeTopoRef（§6.1）。
- */
+/** 边命名行：数组下标 ↔ 0 基 ordinal。无持久身份时 `topoKey` 为 null。 */
 export interface EdgeNaming {
-  readonly faces: readonly [RoleQualifier, RoleQualifier] | null
+  readonly topoKey: TopoKey | null
   readonly hint: EdgeHint
-  /** Durable runtime topology key (null when untracked or split). */
-  readonly topoKey?: import('../journal/types').TopoKey | null
 }
 
-/** 点命名行：几何 hint + 持久拓扑 key（无持久身份时 topoKey 为 null）。 */
+/** 点命名行：数组下标 ↔ 0 基 ordinal。无持久身份时 `topoKey` 为 null。 */
 export interface VertexNaming {
+  readonly topoKey: TopoKey | null
   readonly hint: VertexHint
-  readonly topoKey: import('../journal/types').TopoKey | null
 }
 
 /** 每个 part 的命名数据（ExecutionResult.naming 的 value）。 */
@@ -316,5 +281,5 @@ export interface PartNaming {
   /** 边命名行；数组下标 ↔ 0 基 ordinal。 */
   readonly edgeNaming: ReadonlyArray<EdgeNaming>
   /** 点命名行；数组下标 ↔ 0 基 ordinal。 */
-  readonly vertexNaming?: ReadonlyArray<VertexNaming>
+  readonly vertexNaming: ReadonlyArray<VertexNaming>
 }
