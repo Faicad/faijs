@@ -25,14 +25,17 @@ beforeAll(async () => {
   await registerOcctBrepEngine()
 }, 120000)
 
-/** box 20³ 的一条棱（top ∩ front）的完整 EdgeTopoRef JSON（Phase 1 换型：origin=StmtId、role 无 op 前缀）。 */
+/** box 20³ 的一条棱（top ∩ front）的导出 TopoKey JSON：origin='var:part0'，role 为相邻两面 Role 串。 */
 const BOX_EDGE = JSON.stringify({
   kind: 'edge',
-  faces: [
-    { origin: 's2', role: 'top' },
-    { origin: 's2', role: 'front' },
-  ],
-  hint: { kind: 'edge', length: 20, midpoint: [0, -10, 10] },
+  origin: 'var:part0',
+  role: JSON.stringify({
+    type: 'adjacent',
+    faces: [
+      { type: 'named', name: 'top' },
+      { type: 'named', name: 'front' },
+    ],
+  }),
 })
 
 function volumeOf(result: ExecutionResult, partName: PartName): number {

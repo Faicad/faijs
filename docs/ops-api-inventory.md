@@ -1541,7 +1541,8 @@ boss(shape: Shape, options: BossOptions): Shape
 在几何体上倒角（等距 / 双距 / 距角）。
 
 ```js
-const p = part0.chamfer({ edges: [{ kind:'edge', faces:[{ origin:'box', role:'box:top' }, { origin:'box', role:'box:front' }], hint:{ kind:'edge' } }], type:'equal', width:1 })
+const e = cad.topo('edge', part0, { type: 'named', name: 'rim' })
+const p = part0.chamfer({ edges: [e], type:'equal', width:1 })
 // AI 生成可写 CadQuery 边选择器字符串
 const p2 = part0.chamfer({ edges: "|Z", type:'equal', width:1 })
 // 直接传属于目标实体的边 Shape（例如 cad.iterShapes(part0) 中取出的边，或宿主拾取的边 Shape）
@@ -1552,11 +1553,11 @@ const q = meshPart.chamfer({ edges: [3], type:'equal', width:1 })
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
-| `edges` | `EdgeTopoRef[]|Shape|Shape[]|string|string[]` | ✅ | — | 参与倒角的边：CadQuery 边选择器字符串（如 "|Z"，AI 生成）、相邻两面的 role 线路（EdgeTopoRef[]，UI 拾取产物），或边 Shape（单个或 Shape[]，如 `cad.iterShapes` 取出的边，边必须属于目标实体）；可混合使用 |
+| `edges` | `TopoKey[]|Shape|Shape[]|string|string[]` | ✅ | — | 参与倒角的边：CadQuery 边选择器字符串（如 "|Z"，AI 生成）、边持久引用 TopoKey（运行时结构化对象，或外部导出的 `{ kind:'edge', origin, role:string }`，旧 `{faces}` 形态已拒绝），或边 Shape（单个或 Shape[]，如 `cad.iterShapes` 取出的边，边必须属于目标实体）；可混合使用 |
 | `type` | `string` | ✅ | — | 倒角类型（equal | twoDistances | distanceAngle） |
 | `width` | `number` |  | 1 | type=equal: 倒角宽度（mm） |
-| `width1` | `number` |  | 参考面侧。type:number | type=twoDistances: width1 对应内核参考面（由 `refFaceIndex` 按 0 起面枚举确定的相邻面）一侧的距离（mm）；EdgeTopoRef 路径对应 faces[0] 侧，显式 Shape 路径对应内核 |
-| `width2` | `number` |  | — | type=twoDistances: width2 对应另一相邻面一侧的距离（mm）；EdgeTopoRef 路径对应 faces[1] 侧 |
+| `width1` | `number` |  | 参考面侧。type:number | type=twoDistances: width1 对应内核参考面（由 `refFaceIndex` 按 0 起面枚举确定的相邻面）一侧的距离（mm）；TopoKey 路径对应其相邻面顺序的第 1 面侧，显式 Shape 路径对应内核 |
+| `width2` | `number` |  | — | type=twoDistances: width2 对应另一相邻面一侧的距离（mm）；TopoKey 路径对应其相邻面顺序的第 2 面侧 |
 | `angle` | `number` |  | — | type=distanceAngle: 与参考面夹角（弧度，(0,π/2)） |
 
 **异步**。Shape 倒角后的几何。
@@ -1874,7 +1875,8 @@ const { front: part1, back: part2 } = cad.fai_split(part0, { normal: [0, 0, 1], 
 在几何体上做圆角（等半径）。 两条路径都以 `meshEngines: ['brepkit']` 之外的事实为界：BREP 输入走 `filletWithHistory`（带面演化与 roleTable 传播）；**网格实体**输入走网格后端 （近似拓扑无 role，边按几何或序号解析，无面演化）。非 BREP 的**裸网格**输入仍抛 `E_MESH_SOLID_UNSUPPORTED`——裸网格没有近似拓扑，没有边可选。
 
 ```js
-const p = part0.fillet({ edges: [{ kind:'edge', faces:[{ origin:'box', role:'box:top' }, { origin:'box', role:'box:front' }], hint:{ kind:'edge' } }], radius:2 })
+const e = cad.topo('edge', part0, { type: 'named', name: 'rim' })
+const p = part0.fillet({ edges: [e], radius: 2 })
 // AI 生成可写 CadQuery 边选择器字符串（"|Z" 切线平行 Z 的边），或用数组 / or 组合
 const p2 = part0.fillet({ edges: "|Z", radius: 2 })
 const p3 = part0.fillet({ edges: ['>Z', '<Z'], radius: 2 })
@@ -1888,7 +1890,7 @@ const q = meshPart.fillet({ edges: [3], radius: 1 })
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
-| `edges` | `EdgeTopoRef[]|Shape|Shape[]|string|string[]` | ✅ | 全边）；零命中报 `E_SELECTOR_EMPTY` 并附边数与可用示例。type:EdgeTopoRef[]|Shape|Shape[]|string|string[] required:true | 参与圆角的边：显式哨兵 `'all'`（全部非 seam 边）；或 CadQuery 边选择器字符串（如 `"|Z"`、`">Z or <Z"`）及其字符串数组（如 `['>Z', '<Z']`，按 kernel.isSame 去重）；或相邻两面的 role 线路（EdgeTopoRef[]，UI 拾取产物）；或边 `Shape`（单个或 `Shape[]`，如 `cad.iterShapes` 取出的边，边必须属于目标实体）；网格链上也可用 1 起序号。省略 `edges` 与空数组均报 `E_FILLET_NO_EDGES`（不 |
+| `edges` | `TopoKey[]|Shape|Shape[]|string|string[]` | ✅ | 全边）；零命中报 `E_SELECTOR_EMPTY` 并附边数与可用示例。type:TopoKey[]|Shape|Shape[]|string|string[] required:true | 参与圆角的边：显式哨兵 `'all'`（全部非 seam 边）；或 CadQuery 边选择器字符串（如 `"|Z"`、`">Z or <Z"`）及其字符串数组（如 `['>Z', '<Z']`，按 kernel.isSame 去重）；或边持久引用 TopoKey（运行时结构化对象，或外部导出的 `{ kind:'edge', origin, role:string }`，如 `cad.topo('edge', ...)` / `edgeRef(...)`，旧 `{faces}` 形态已拒绝）；或边 `Shape`（单个或 `Shape[]`，如 `cad.iterShapes` 取出的边，边必须属于目标实体）；网格链上也可用 1 起序号。省略 `edges` 与空数组均报 `E_FILLET_NO_EDGES`（不 |
 | `radius` | `number` | ✅ | — | 圆角半径（mm，>0） |
 
 **异步**。Shape 圆角后的几何。

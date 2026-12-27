@@ -90,7 +90,7 @@ describe('P3: STEP 基座边 chamfer 成功且改参重放下游引用不断裂�
     __resetEngineRegistriesForTests()
   })
 
-  it('load → edgeRef(基座边) → chamfer 成功；改 width 重放仍解析同一基座边', async () => {
+  it('load → 选择器 chamfer 成功；改 width 重放仍解析同一基座；导入件 edgeRef 抛 E_TOPO_NO_ROLE_TABLE', async () => {
     await registerOcctBrepEngine()
     const runtime = createEditorRuntime(stepPorts('box_boss.step'), 'brep')
     // 1) 基座 load → 取第一条带两邻面血统的边行，序号 = 行下标 + 1（1 起）。
@@ -100,20 +100,28 @@ describe('P3: STEP 基座边 chamfer 成功且改参重放下游引用不断裂�
     const edgeOrdinal = edgeIdx + 1
     expect(edgeOrdinal).toBeGreaterThan(0)
 
-    // 2) 对基座边执行 chamfer（EdgeTopoRef 由 cad.edgeRef 合成——查角色表）。
+    // 导入 STEP 件无 topoJournal：持久边引用按新契约如实报错（不再走旧 roleTable 回退）。
+    const refErr = await runtime.execute(
+      `let part0 = cad.load({ file: 'box_boss.step' })\n` +
+        `let e = cad.edgeRef(part0, ${edgeOrdinal})\n`,
+    )
+    expect(refErr.failedAt).toBeDefined()
+    expect(refErr.failedAt!.message).toMatch(/no topology journal|no-tracking/)
+
+    // 2) 对基座边执行 chamfer（选择器入口，快照地址层，不伪造持久 TopoKey）。
     const c1 = await runtime.execute(
       `let part0 = cad.load({ file: 'box_boss.step' })\n` +
-        `let part1 = cad.chamfer(part0, { edges: [cad.edgeRef(part0, ${edgeOrdinal})], type: 'equal', width: 1 })\n`,
+        `let part1 = cad.chamfer(part0, { edges: '>Z', type: 'equal', width: 1 })\n`,
     )
     expect(c1.failedAt).toBeUndefined()
     expect(c1.outputs.get(asPartName('part1'))).toBeDefined()
     // chamfer 是真 BREP 运算：输出仍带 BREP 句柄（未退化 mesh）。
     expect(c1.brepSolids?.get(asPartName('part1'))).toBeDefined()
 
-    // 3) 改参重放（基座不变、chamfer width 改 2）：同一 edgeRef 线路仍解析成功。
+    // 3) 改参重放（基座不变、chamfer width 改 2）：同一边选择仍解析成功。
     const c2 = await runtime.execute(
       `let part0 = cad.load({ file: 'box_boss.step' })\n` +
-        `let part1 = cad.chamfer(part0, { edges: [cad.edgeRef(part0, ${edgeOrdinal})], type: 'equal', width: 2 })\n`,
+        `let part1 = cad.chamfer(part0, { edges: '>Z', type: 'equal', width: 2 })\n`,
     )
     expect(c2.failedAt).toBeUndefined()
     expect(c2.outputs.get(asPartName('part1'))).toBeDefined()
@@ -183,13 +191,13 @@ describe('P5: 多零件 compound 成员上 chamfer/fillet（partIndex 解包）'
     )
     expect(row).toBeDefined()
     expect(row!.faces).not.toBeNull()
-    const edgeRef = { kind: 'edge', faces: row!.faces, hint: row!.hint }
 
     // 复现用户脚本：多零件 load 产物是 compound，宿主按 partIndex 选 member0。
     // 修复前：chamfer 直接 brepOf(compound)===undefined → E_CHAMFER_NO_BREP。
+    // 导入件无 topoJournal：改用选择器入口（快照地址层），不伪造持久 TopoKey。
     const c1 = await runtime.execute(
       `let part0 = cad.load({ file: 'test-model.step' })\n` +
-        `let part1 = cad.chamfer(part0, { edges: [${JSON.stringify(edgeRef)}], partIndex: 0, type: 'equal', width: 1 })\n`,
+        `let part1 = cad.chamfer(part0, { edges: '>Z', partIndex: 0, type: 'equal', width: 1 })\n`,
     )
     expect(c1.failedAt).toBeUndefined()
     expect(c1.outputs.get(asPartName('part1'))).toBeDefined()

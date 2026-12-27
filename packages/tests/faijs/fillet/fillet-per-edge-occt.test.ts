@@ -52,8 +52,8 @@ describe('fillet per-edge breakdown（OCCT 内核 = web 默认）', () => {
   it('T-E1: sketch+extrude 长方体 12 条边逐条圆角（radius 2）全部健康', async () => {
     const refs = await edgeRefsOf(runtime, SKETCH_EXTRUDE)
     expect(refs.length).toBe(12)
-    for (const { ei, faces } of refs) {
-      const code = `${SKETCH_EXTRUDE}\nconst part1 = cad.fillet(part0, { edges: [{kind:'edge',faces:${JSON.stringify(faces)},hint:{kind:'edge'}}], radius: 2 })`
+    for (const { ei } of refs) {
+      const code = `${SKETCH_EXTRUDE}\nconst part1 = cad.fillet(part0, { edges: [cad.edgeRef(part0, ${ei + 1})], radius: 2 })`
       const res = await runtime.execute(code, { topology: 'auto' })
       expect(res.failedAt, `edge#${ei} execute 失败`).toBeUndefined()
       expect(res.brepChain.solidCache.has(asPartName('part1')), `edge#${ei} 无 BREP 实体`).toBe(true)

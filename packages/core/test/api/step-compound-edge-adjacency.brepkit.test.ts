@@ -59,7 +59,7 @@ describe('brepkit: 多实体 STEP 每条边都有邻接面 lineage', () => {
     expect(naming!.edgeNaming.length).toBeGreaterThanOrEqual(24)
   })
 
-  it('Cube334.step: 挑出一条边能构造 EdgeTopoRef（不再 faces=null）', async () => {
+  it('Cube334.step: 挑出一条边能按选择器 chamfer（旧 {faces} 字面量已拒绝）', async () => {
     const bytes = toArrayBuffer(readFileSync(cube334StepPath))
     const ports = {
       events: { emit: () => undefined },
@@ -73,13 +73,13 @@ describe('brepkit: 多实体 STEP 每条边都有邻接面 lineage', () => {
     const base = await runtime.execute(`let part0 = cad.load({ file: 'Cube334.step' })`)
     expect(base.failedAt).toBeUndefined()
     const naming = base.naming?.get('part0' as never)
-    // 任意一条边都能构造 EdgeTopoRef（修复前成员2 的边 faces=null → captureTopoRef 抛错）。
+    // 任意一条边都能被选择器命中（修复前成员2 的边 faces=null）。导入件无 topoJournal：
+    // 持久 TopoKey 不发放，改用选择器入口（快照地址层）。
     const row = naming!.edgeNaming.find((e) => e.faces !== null)!
     expect(row.faces).not.toBeNull()
-    const edgeRef = { kind: 'edge', faces: row.faces, hint: row.hint }
     const c = await runtime.execute(
       `let part0 = cad.load({ file: 'Cube334.step' })\n` +
-        `let part1 = cad.chamfer(part0, { edges: [${JSON.stringify(edgeRef)}], partIndex: 0, type: 'equal', width: 1 })\n`,
+        `let part1 = cad.chamfer(part0, { edges: '>Z', partIndex: 0, type: 'equal', width: 1 })\n`,
     )
     expect(c.failedAt).toBeUndefined()
     expect(c.outputs.get('part1' as never)).toBeDefined()

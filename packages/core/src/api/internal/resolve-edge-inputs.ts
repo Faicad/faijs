@@ -1,7 +1,8 @@
 /**
  * Unified fillet/chamfer edge input resolver.
- * Accepts runtime TopoKey, exported TopoKey (role string), legacy EdgeTopoRef,
- * Selection, selector strings, Edge Shape and 'all'. Bare numbers require allowOrdinals.
+ * Accepts runtime TopoKey, exported TopoKey (role string), Selection, selector
+ * strings, Edge Shape and 'all'. Legacy `{ faces }` refs are rejected. Bare
+ * numbers require allowOrdinals.
  */
 import type { BrepHandle } from '../../brep/engine/types'
 import type { BrepEngineApi } from '../../brep/engine/primitives'
@@ -12,8 +13,6 @@ import { importTopoKey, normalizeTopoKey } from '../../topology/journal/role'
 import { resolveTopoKey } from '../../topology/journal/resolve-topo-key'
 import { journalOfShape } from '../../topology/journal/shape-journal'
 import { brepOf, isShape } from '../../shape'
-import { TopoRefError, resolveTopoRef, type EdgeTopoRef, type ResolutionContext } from '../../topology/naming'
-import { buildEdgeResolutionContext } from '../topo-resolve'
 import { resolveEdgeSelection } from '../cadquery-selectors/edge'
 import { isSelection, selectionHandles, SelectionEmptyError } from '../selection'
 import { faijsError } from '../faijs-error'
@@ -109,11 +108,6 @@ export function resolveEdgeInputsToHandles(
     })
   }
   const targetHandle = brepOf(input) as BrepHandle | undefined
-  let ctx: ResolutionContext | undefined
-  const getCtx = (): ResolutionContext | undefined => {
-    if (ctx === undefined) ctx = buildEdgeResolutionContext(kernel, input as object)
-    return ctx
-  }
   if (edges === 'all') {
     const hs = resolveEdgeSelection(input, undefined) as BrepHandle[]
     return dedupe(hs, kernel)
@@ -211,23 +205,10 @@ export function resolveEdgeInputsToHandles(
       push(resolved)
       continue
     }
-    // Legacy EdgeTopoRef compatibility (faces pair) — thin bridge until callers migrate.
+    // Legacy `{ faces: [...] }` edge refs are rejected outright (no runtime compatibility).
     if (item && typeof item === 'object' && (item as { kind?: unknown }).kind === 'edge') {
-      const legacy = item as EdgeTopoRef
-      if (Array.isArray(legacy.faces) && legacy.faces.length === 2) {
-        const c = getCtx()
-        if (!c) {
-          throw new TopoRefError('E_TOPO_NO_ROLE_TABLE', 'edge', `${op}: input has no role table for persistent edge refs`)
-        }
-        const r = resolveTopoRef(legacy, c)
-        if (r.handle === undefined) {
-          throw new TopoRefError('E_TOPO_NOT_FOUND', 'edge', `${op}: edge resolved without handle`)
-        }
-        push(r.handle as BrepHandle)
-        continue
-      }
       throw faijsError(code, `${op} edge object must be a runtime TopoKey (kind, origin, role) or exported TopoKey`, {
-        hint: '旧的只有 {faces} 的残缺对象已不受支持：请用 cad.topo(...) 构造 TopoKey。',
+        hint: '旧的只有 {faces} 的残缺对象已不受支持：请用 cad.topo(...) 或 edgeRef 构造 TopoKey。',
       })
     }
     throw faijsError(code, `${op} edge entry has unsupported type ${typeof item}`, {

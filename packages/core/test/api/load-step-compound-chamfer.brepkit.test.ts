@@ -79,12 +79,12 @@ describe('brepkit: 多实体 STEP compound 成员上 chamfer（小程序端内�
     )
     expect(row).toBeDefined()
     expect(row!.faces).not.toBeNull()
-    const edgeRef = { kind: 'edge', faces: row!.faces, hint: row!.hint }
 
     // 复现用户脚本：多零件 load 产物是 compound，按 partIndex 选 member0 倒角。
+    // 导入件无 topoJournal：改用选择器入口（快照地址层），不伪造持久 TopoKey。
     const c1 = await runtime.execute(
       `let part0 = cad.load({ file: 'test-model.step' })\n` +
-        `let part1 = cad.chamfer(part0, { edges: [${JSON.stringify(edgeRef)}], partIndex: 0, type: 'equal', width: 1 })\n`,
+        `let part1 = cad.chamfer(part0, { edges: '>Z', partIndex: 0, type: 'equal', width: 1 })\n`,
     )
     expect(c1.failedAt).toBeUndefined()
     expect(c1.outputs.get(asPartName('part1'))).toBeDefined()
@@ -106,11 +106,10 @@ describe('brepkit: 多实体 STEP compound 成员上 chamfer（小程序端内�
         e.faces[1].role.startsWith('imported:0:'),
     )
     expect(row).toBeDefined()
-    const edgeRef = { kind: 'edge', faces: row!.faces, hint: row!.hint }
 
     const c1 = await runtime.execute(
       `let part0 = cad.load({ file: 'test-model.step' })\n` +
-        `let part1 = cad.fillet(part0, { edges: [${JSON.stringify(edgeRef)}], partIndex: 0, radius: 1 })\n`,
+        `let part1 = cad.fillet(part0, { edges: '>Z', partIndex: 0, radius: 1 })\n`,
     )
     expect(c1.failedAt).toBeUndefined()
     expect(c1.outputs.get(asPartName('part1'))).toBeDefined()

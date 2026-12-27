@@ -395,35 +395,29 @@ const CHAINS: readonly ChainSpec[] = [
     requiredRoles: ['hole:0'],
   },
   {
-    label: 'L6 box →（role 字面量构造 edge ref）→ fillet',
-    // 改参：只改 box 尺寸（20 → 30）；role 字面量写在脚本里，必须仍然解析到同一张面
+    label: 'L6 box →（Role 字面量构造 edge TopoKey）→ fillet',
+    // 改参：只改 box 尺寸（20 → 30）；Role 字面量写在脚本里，必须仍然解析到同一张面
     codeA: `
       const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
-      const part1 = cad.fillet(part0, {
-        edges: [{
-          kind: 'edge',
-          faces: [
-            { kind: 'face', origin: '${BOX_ORIGIN}', role: '${BOX_TOP_ROLE}', hint: { kind: 'face', surfaceType: 'plane' } },
-            { kind: 'face', origin: '${BOX_ORIGIN}', role: '${BOX_FRONT_ROLE}', hint: { kind: 'face', surfaceType: 'plane' } },
-          ],
-          hint: { kind: 'edge' },
-        }],
-        radius: 2,
+      const e = cad.topo('edge', part0, {
+        type: 'adjacent',
+        faces: [
+          { type: 'named', name: '${BOX_TOP_ROLE}' },
+          { type: 'named', name: '${BOX_FRONT_ROLE}' },
+        ],
       })
+      const part1 = cad.fillet(part0, { edges: [e], radius: 2 })
     `,
     codeB: `
       const part0 = cad.box(30, 30, 30, { pnt: [-15, -15, -15] })
-      const part1 = cad.fillet(part0, {
-        edges: [{
-          kind: 'edge',
-          faces: [
-            { kind: 'face', origin: '${BOX_ORIGIN}', role: '${BOX_TOP_ROLE}', hint: { kind: 'face', surfaceType: 'plane' } },
-            { kind: 'face', origin: '${BOX_ORIGIN}', role: '${BOX_FRONT_ROLE}', hint: { kind: 'face', surfaceType: 'plane' } },
-          ],
-          hint: { kind: 'edge' },
-        }],
-        radius: 2,
+      const e = cad.topo('edge', part0, {
+        type: 'adjacent',
+        faces: [
+          { type: 'named', name: '${BOX_TOP_ROLE}' },
+          { type: 'named', name: '${BOX_FRONT_ROLE}' },
+        ],
       })
+      const part1 = cad.fillet(part0, { edges: [e], radius: 2 })
     `,
     part: asPartName('part1'),
     // 目标词汇：`gen:fillet:0`（新造面）+ R2（role 字面量端到端可解析）
@@ -464,7 +458,7 @@ describe('T0 链路守卫（本 describe 必须保持绿——它证明 G3 不�
 // ── G3：L1/L2/L6 已转绿（Phase 3），其余仍 it.fails ──
 
 /** Phase 3 已转绿的链（用 it 而非 it.fails）。 */
-const GREEN_CHAINS = new Set(['L1 sketch → extrude → fillet', 'L2 sketch → extrude → cut', 'L3 box → linearPattern(3)', 'L4 box → split', 'L5 box → fai_drill', 'L6 box →（role 字面量构造 edge ref）→ fillet'])
+const GREEN_CHAINS = new Set(['L1 sketch → extrude → fillet', 'L2 sketch → extrude → cut', 'L3 box → linearPattern(3)', 'L4 box → split', 'L5 box → fai_drill', 'L6 box →（Role 字面量构造 edge TopoKey）→ fillet'])
 
 describe('G3 抗重放（it.fails——链一旦真绿会反向报红）', () => {
   for (const chain of CHAINS) {

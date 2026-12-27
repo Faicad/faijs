@@ -59,8 +59,9 @@ export interface EdgeSelectorCheckOptions {
 }
 
 /**
- * Validate fillet parameters: `edges` must be a non-empty array of EdgeTopoRef
- * (each with kind key "edge" and a two-entry faces pair) or of selector strings
+ * Validate fillet parameters: `edges` must be a non-empty array of TopoKey
+ * entries (runtime `TopoKey` or exported `{ kind: 'edge', origin, role }` string form)
+ * or of selector strings
  * (`"|Z"` etc., precision chain) — or of 1-based ordinals when
  * `opts.allowOrdinals` (the mesh chain); a top-level selector string is also
  * accepted. `radius` must be a positive number (M1: uniform radius only).
@@ -107,10 +108,9 @@ export function assertFilletParams(
     if (!e || typeof e !== 'object' || (e as { kind?: unknown }).kind !== 'edge') {
       throw faijsError('E_FILLET_BAD_EDGE_REF', 'every edge entry must be an EdgeTopoRef with kind:"edge" or an Edge Shape', { hint: 'fillet 的边选择器必须来自 cad.edges(shape) 得到的 EdgeRef、选择器字符串、Edge Shape 或 "all"；检查边 ordinal 是否从 1 开始。' })
     }
-    const rec = e as { origin?: unknown; role?: unknown; faces?: unknown }
+    const rec = e as { origin?: unknown; role?: unknown }
     if (typeof rec.origin === 'string' && rec.role !== undefined) continue
-    if (Array.isArray(rec.faces) && rec.faces.length === 2) continue
-    throw faijsError('E_FILLET_BAD_EDGE_REF', 'every edge entry must be a TopoKey { kind:"edge", origin, role }', { hint: '请用 cad.topo(...) 返回的 TopoKey；旧的仅含 {faces} 的残缺对象已不受支持。' })
+    throw faijsError('E_FILLET_BAD_EDGE_REF', 'every edge entry must be a TopoKey { kind:"edge", origin, role }', { hint: '请用 cad.topo(...) 或 edgeRef 返回的 TopoKey；旧的仅含 {faces} 的对象已不受支持。' })
   }
   }
   const radius = params.radius
@@ -349,10 +349,11 @@ function adoptParentPartName(input: Shape, target: Shape): void {
  *       序号（近似拓扑 `edges` 数组下标 + 1）指认。
  * @returns Shape 圆角后的几何。
  * @param input - 目标几何。type:Shape required:true
- * @param params.edges - 参与圆角的边：显式哨兵 `'all'`（全部非 seam 边）；或 CadQuery 边选择器字符串（如 `"|Z"`、`">Z or <Z"`）及其字符串数组（如 `['>Z', '<Z']`，按 kernel.isSame 去重）；或相邻两面的 role 线路（EdgeTopoRef[]，UI 拾取产物）；或边 `Shape`（单个或 `Shape[]`，如 `cad.iterShapes` 取出的边，边必须属于目标实体）；网格链上也可用 1 起序号。省略 `edges` 与空数组均报 `E_FILLET_NO_EDGES`（不默认全边）；零命中报 `E_SELECTOR_EMPTY` 并附边数与可用示例。type:EdgeTopoRef[]|Shape|Shape[]|string|string[] required:true
+ * @param params.edges - 参与圆角的边：显式哨兵 `'all'`（全部非 seam 边）；或 CadQuery 边选择器字符串（如 `"|Z"`、`">Z or <Z"`）及其字符串数组（如 `['>Z', '<Z']`，按 kernel.isSame 去重）；或边持久引用 TopoKey（运行时结构化对象，或外部导出的 `{ kind:'edge', origin, role:string }`，如 `cad.topo('edge', ...)` / `edgeRef(...)`，旧 `{faces}` 形态已拒绝）；或边 `Shape`（单个或 `Shape[]`，如 `cad.iterShapes` 取出的边，边必须属于目标实体）；网格链上也可用 1 起序号。省略 `edges` 与空数组均报 `E_FILLET_NO_EDGES`（不默认全边）；零命中报 `E_SELECTOR_EMPTY` 并附边数与可用示例。type:TopoKey[]|Shape|Shape[]|string|string[] required:true
  * @param params.radius - 圆角半径（mm，>0）。type:number required:true
  * @example
- * const p = part0.fillet({ edges: [{ kind:'edge', faces:[{ origin:'box', role:'box:top' }, { origin:'box', role:'box:front' }], hint:{ kind:'edge' } }], radius:2 })
+ * const e = cad.topo('edge', part0, { type: 'named', name: 'rim' })
+ * const p = part0.fillet({ edges: [e], radius: 2 })
  * // AI 生成可写 CadQuery 边选择器字符串（"|Z" 切线平行 Z 的边），或用数组 / or 组合
  * const p2 = part0.fillet({ edges: "|Z", radius: 2 })
  * const p3 = part0.fillet({ edges: ['>Z', '<Z'], radius: 2 })

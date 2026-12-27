@@ -52,8 +52,9 @@ import { resolveOpOrigin } from '../topology/journal/origin-context'
 // ── 参数自校验（api 层被直接 import 时的防御层）──
 
 /**
- * Validate chamfer parameters: `edges` must be a non-empty array of EdgeTopoRef,
- * each with kind key "edge" and a two-entry faces pair — or of selector strings
+ * Validate chamfer parameters: `edges` must be a non-empty array of TopoKey
+ * entries (runtime `TopoKey` or exported `{ kind: 'edge', origin, role }` string form)
+ * — or of selector strings
  * (`"|Z"` etc., precision chain) — or of 1-based ordinals when
  * `opts.allowOrdinals` (the mesh chain, which has no role layer to match
  * edges against). A top-level selector string is also accepted.
@@ -94,10 +95,9 @@ export function assertChamferParams(
     if (!e || typeof e !== 'object' || (e as { kind?: unknown }).kind !== 'edge') {
       throw faijsError('E_CHAMFER_BAD_EDGE_REF', 'every edge entry must be an EdgeTopoRef with kind:"edge"', { hint: 'chamfer 的边选择器必须来自 cad.edges(shape) 的 EdgeRef、选择器字符串或 "all"；检查边 ordinal 从 1 开始。' })
     }
-    const rec = e as { origin?: unknown; role?: unknown; faces?: unknown }
+    const rec = e as { origin?: unknown; role?: unknown }
     if (typeof rec.origin === 'string' && rec.role !== undefined) continue
-    if (Array.isArray(rec.faces) && rec.faces.length === 2) continue
-    throw faijsError('E_CHAMFER_BAD_EDGE_REF', 'every edge entry must be a TopoKey { kind:"edge", origin, role }', { hint: '请用 cad.topo(...) 返回的 TopoKey；旧的仅含 {faces} 的残缺对象已不受支持。' })
+    throw faijsError('E_CHAMFER_BAD_EDGE_REF', 'every edge entry must be a TopoKey { kind:"edge", origin, role }', { hint: '请用 cad.topo(...) 或 edgeRef 返回的 TopoKey；旧的仅含 {faces} 的对象已不受支持。' })
   }
   const type = params.type
   if (type !== 'equal' && type !== 'twoDistances' && type !== 'distanceAngle') {
@@ -817,14 +817,15 @@ function adoptParentPartName(input: Shape, target: Shape): void {
  *       `width1` 沿 faces[0] 侧、`width2` 沿 faces[1] 侧（BREP 路径）。
  * @returns Shape 倒角后的几何。
  * @param input - 目标几何。type:Shape required:true
- * @param params.edges - 参与倒角的边：CadQuery 边选择器字符串（如 "|Z"，AI 生成）、相邻两面的 role 线路（EdgeTopoRef[]，UI 拾取产物），或边 Shape（单个或 Shape[]，如 `cad.iterShapes` 取出的边，边必须属于目标实体）；可混合使用。type:EdgeTopoRef[]|Shape|Shape[]|string|string[] required:true
+ * @param params.edges - 参与倒角的边：CadQuery 边选择器字符串（如 "|Z"，AI 生成）、边持久引用 TopoKey（运行时结构化对象，或外部导出的 `{ kind:'edge', origin, role:string }`，旧 `{faces}` 形态已拒绝），或边 Shape（单个或 Shape[]，如 `cad.iterShapes` 取出的边，边必须属于目标实体）；可混合使用。type:TopoKey[]|Shape|Shape[]|string|string[] required:true
  * @param params.type - 倒角类型（equal | twoDistances | distanceAngle）。type:string required:true
  * @param params.width - type=equal: 倒角宽度（mm）。type:number 默认 1
- * @param params.width1 - type=twoDistances: width1 对应内核参考面（由 `refFaceIndex` 按 0 起面枚举确定的相邻面）一侧的距离（mm）；EdgeTopoRef 路径对应 faces[0] 侧，显式 Shape 路径对应内核默认参考面侧。type:number
- * @param params.width2 - type=twoDistances: width2 对应另一相邻面一侧的距离（mm）；EdgeTopoRef 路径对应 faces[1] 侧。type:number
+ * @param params.width1 - type=twoDistances: width1 对应内核参考面（由 `refFaceIndex` 按 0 起面枚举确定的相邻面）一侧的距离（mm）；TopoKey 路径对应其相邻面顺序的第 1 面侧，显式 Shape 路径对应内核默认参考面侧。type:number
+ * @param params.width2 - type=twoDistances: width2 对应另一相邻面一侧的距离（mm）；TopoKey 路径对应其相邻面顺序的第 2 面侧。type:number
  * @param params.angle - type=distanceAngle: 与参考面夹角（弧度，(0,π/2)）。type:number
  * @example
- * const p = part0.chamfer({ edges: [{ kind:'edge', faces:[{ origin:'box', role:'box:top' }, { origin:'box', role:'box:front' }], hint:{ kind:'edge' } }], type:'equal', width:1 })
+ * const e = cad.topo('edge', part0, { type: 'named', name: 'rim' })
+ * const p = part0.chamfer({ edges: [e], type:'equal', width:1 })
  * // AI 生成可写 CadQuery 边选择器字符串
  * const p2 = part0.chamfer({ edges: "|Z", type:'equal', width:1 })
  * // 直接传属于目标实体的边 Shape（例如 cad.iterShapes(part0) 中取出的边，或宿主拾取的边 Shape）
