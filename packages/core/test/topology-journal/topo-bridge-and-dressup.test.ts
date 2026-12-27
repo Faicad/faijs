@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { executeScript } from '../../src/node-host/execute-script'
 import type { Shape } from '../../src/shape/types'
-import { journalOfShape } from '../../src/topology/journal/shape-journal'
-import { listLiveEntries, lookupJournal } from '../../src/topology/journal/overlay-journal'
+import { journalOfShape, setJournalOfShape } from '../../src/topology/journal/shape-journal'
+import { listLiveEntries, lookupJournal, createBirthJournal } from '../../src/topology/journal/overlay-journal'
 import { namedRole } from '../../src/topology/journal/role'
 import type { TopoKey } from '../../src/topology/journal/types'
 import {
@@ -46,6 +46,47 @@ const rebuilt = cad.translate(base, [1, 0, 0])
     expect(referenceIdToTopoKey(base, refId!)).toEqual(key)
     expect(referenceIdToTopoKey(rebuilt, refId!)).toBeUndefined()
   }, 120_000)
+
+  it('returns undefined for split entries in both directions', () => {
+    const shape = {}
+    const splitRole = namedRole('e1')
+    const splitOrigin = 'ns:wave5-split'
+    const journal = createBirthJournal({
+      origin: splitOrigin,
+      edges: [{ role: splitRole, ordinals: [0, 1], state: 'split' }],
+    })
+    setJournalOfShape(shape, journal)
+    registerSelectorRuntimeDisplayRows(shape, {
+      faceReferenceByRowIndex: new Map(),
+      edgeReferenceByRowIndex: new Map([[0, { id: asReferenceId('topology|edge|o1.e0') }], [1, { id: asReferenceId('topology|edge|o1.e1') }]]),
+      vertexReferenceByRowIndex: new Map(),
+    })
+    const key: TopoKey = { kind: 'edge', origin: splitOrigin, role: splitRole }
+    expect(topoKeyToReferenceId(shape, 'o1', key)).toBeUndefined()
+    expect(referenceIdToTopoKey(shape, asReferenceId('topology|edge|o1.e0'))).toBeUndefined()
+  })
+
+  it('evicts the oldest bridge record when capacity is exceeded', () => {
+    const shape = {}
+    const count = 4100
+    const capacityOrigin = 'ns:wave5-capacity'
+    const faces = Array.from({ length: count }, (_, i) => ({ role: namedRole(`f${i}`), ordinal: i }))
+    setJournalOfShape(shape, createBirthJournal({ origin: capacityOrigin, faces }))
+    const rows = new Map<number, { id: ReturnType<typeof asReferenceId> }>()
+    for (let i = 0; i < count; i++) rows.set(i, { id: asReferenceId(`topology|face|o1.f${i}`) })
+    registerSelectorRuntimeDisplayRows(shape, {
+      faceReferenceByRowIndex: rows,
+      edgeReferenceByRowIndex: new Map(),
+      vertexReferenceByRowIndex: new Map(),
+    })
+    const keyOf = (i: number): TopoKey => ({ kind: 'face', origin: capacityOrigin, role: namedRole(`f${i}`) })
+    const firstRef = topoKeyToReferenceId(shape, 'o1', keyOf(0))!
+    expect(firstRef).toBeDefined()
+    for (let i = 1; i < 4100; i++) expect(topoKeyToReferenceId(shape, 'o1', keyOf(i))).toBeDefined()
+    const lastRef = topoKeyToReferenceId(shape, 'o1', keyOf(4099))!
+    expect(referenceIdToTopoKey(shape, lastRef)).toEqual(keyOf(4099))
+    expect(referenceIdToTopoKey(shape, firstRef)).toBeUndefined()
+  })
 
   it('returns undefined for untracked shapes and missing keys', async () => {
     const r = await run(`
