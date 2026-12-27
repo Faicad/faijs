@@ -1050,7 +1050,7 @@ let finish = cam.surfacing({ target: 'part0', faces: 'all', stepover: 1, rasterD
 
 ### 16.3 宿主通道
 
-`camBuild`（执行结果字段，Tier A 视图态）与 `camGenerate`（worker 指令，Tier B 派生数据）的协议形状见 3d_editor `packages/platform/src/contract.ts` / `protocol.ts` / `instruction-core.ts`；宿主侧设计见 3d_editor `docs/plans/2026-11-02-cam-web-port-design.md`（§5 API 契约 / §6 详细设计 / 附录 A 移植对照表）。
+`camBuild`（执行结果字段，Tier A 视图态）与 `camGenerate`（worker 指令，Tier B 派生数据）的协议形状见 3d_editor `packages/platform/src/contract.ts` / `protocol.ts` / `instruction-core.ts`；宿主侧实现与详细设计由 3d_editor 自行维护，本契约仅规定上述协议形状。
 
 ## 17. 到面终止契约
 
@@ -1243,7 +1243,7 @@ cad.exportStep(shape: Shape | CompoundShape, options?: {
 
 - 变量 origin 为 `var:<标识符>`；显式 `originKey` 必须以 ASCII 字母开头、含冒号、字符集为 `[A-Za-z0-9._:-]`、长度不超过 128。`stmt:` 与裸 `sN` 旧 origin 分别抛 `E_TOPO_ORIGIN_INVALID` / `E_TOPO_ORIGIN_LEGACY`。
 - 匿名或未接入追踪的形状为 `no-tracking`，对其解析抛 `E_TOPO_NO_ROLE_TABLE`（message 含 `no-tracking`）。无关出生谱系复用同一 `originKey` 抛 `E_TOPO_ORIGIN_REBIND`。
-- `TopoErrorCode` 新增 `E_TOPO_UNKNOWN_KIND`、`E_TOPO_ORIGIN_LEGACY`、`E_TOPO_ORIGIN_REBIND`、`E_TOPO_ORIGIN_INVALID`、`E_TOPO_ROLE_INVALID`；静态诊断新增 `E_ORIGIN_MULTI_BIND`、`E_ORIGIN_STATIC_REBIND`。
+- `TopoErrorCode` 新增 `E_TOPO_UNKNOWN_KIND`、`E_TOPO_ORIGIN_LEGACY`、`E_TOPO_ORIGIN_REBIND`、`E_TOPO_ORIGIN_INVALID`、`E_TOPO_ROLE_INVALID`；静态诊断新增 `E_ORIGIN_STATIC_REBIND`；`E_ORIGIN_MULTI_BIND` 已在 `parse-error.ts` 声明但**尚未实现**（规划于 R2.5 落地，实现前不得当作已支持诊断使用）。
 - `renameOriginInSource` 基于 AST 作用域重命名变量绑定；`renameOriginInRefs` 与 `renameOriginInExportedRefs` 改写运行时与导出引用列表（含嵌套 Role 中的 origin）。
 - `cad.faceRef(shape, faceOrdinal)` 与 `cad.edgeRef(shape, edgeOrdinal)`（1 起序号）返回运行时 `TopoKey`（`role` 为结构化 `Role`，非字符串），不携带 `hint` 或 `faces`。非 BREP 形状抛 `E_TOPO_MESH_UNSUPPORTED`；无追踪 journal 抛 `E_TOPO_NO_ROLE_TABLE`（不再回退旧 `roleTable` / `{ faces, hint }`，message 含 `no-tracking`）；越界或无归属序号抛 `E_TOPO_NOT_FOUND`；序号属于 `split` 条目（该条目 `ordinals` 多值，即“一个 key 对应多个 ordinal”）抛 `E_TOPO_AMBIGUOUS`。`resolveTopoRef`（参数类型 `TopoRefInput`）与 `resolveTopoKey` 接受运行时 `TopoKey`；`resolveTopoRef` 还接受 `ExportedTopoKey`，而 `resolveTopoKey` 拒绝字符串 `role`。消费方在 `upTo`（`extrude`、`drill`/`pocket`/`punchHole`/`fai_drill`）、`shell.openFaces`、`draft.faces` 与 `fai_drill.face` 接受持久 `TopoKey` 时，于执行期在 `baseFeature`（`fai_drill.face` 在宿主体）上查 journal 并现场采样几何。
 - `fillet`/`chamfer` 的边槽接受运行时 `TopoKey`、导出 `TopoKey`（`role` 为合法 JSON role 串，经 `importTopoKey` 一次解码）、选择器字符串、`Selection`、Edge `Shape` 与 `'all'`；旧 `{ kind: 'edge', faces: [...] }` 条目一律以 `E_FILLET_BAD_EDGE_REF` / `E_CHAMFER_BAD_EDGE_REF` 拒绝。`kind` 非 `'edge'` 的 `TopoKey` 抛同一 op 参数校验错误，不抛 `E_TOPO_UNKNOWN_KIND`（后者保留给非法 `kind` 字面量）。

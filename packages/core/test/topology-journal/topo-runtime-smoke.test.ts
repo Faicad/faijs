@@ -95,8 +95,17 @@ const u = cad.union(a, b)
     expect(listLiveEntries(journal, 'face').length).toBeGreaterThan(0)
   }, 120_000)
 
-  it('records instance roles for linear patterns including index 0', async () => {
+  it('marks linear patterns as no-tracking until exact definition-slot mapping lands (R0)', async () => {
     const r = await run(`
+const b = cad.box(5, 5, 5)
+const p = cad.linearPattern(b, [10, 0, 0], 3, 20)
+`)
+    expect(r.failedAt).toBeUndefined()
+    const p = r.outputs!.get('p') as Shape
+    const journal = journalOfShape(p)!
+    expect(journal.noTracking).toBe(true)
+    expect(listLiveEntries(journal, 'face').length).toBe(0)
+    const r2 = await executeScript(`
 const b = cad.box(5, 5, 5)
 const p = cad.linearPattern(b, [10, 0, 0], 3, 20)
 const k = cad.topo('face', p, {
@@ -105,12 +114,6 @@ const k = cad.topo('face', p, {
   index: 0,
 })
 `)
-    const p = r.outputs!.get('p') as Shape
-    const journal = journalOfShape(p)!
-    const live = listLiveEntries(journal, 'face')
-    expect(live.length).toBeGreaterThanOrEqual(3)
-    expect(live.some((e) => e.entity.role.type === 'instance')).toBe(true)
-    const k = r.activeValues!.get('k') as TopoKey
-    expect(k.role.type).toBe('instance')
+    expect(r2.failedAt?.message).toContain('E_TOPO_NO_ROLE_TABLE')
   }, 120_000)
 })

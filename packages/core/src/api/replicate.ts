@@ -40,8 +40,7 @@ import type { Provenance } from '../topology/naming/lineage'
 import type { BrepHandle, BrepVec3 } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import { buildReplicaRoleTable, type ReplicaTransform } from './internal/replica-role-table'
-import { attachJournal, buildPatternJournal } from './internal/topo-tracking'
-import { resolveOpOrigin } from '../topology/journal/origin-context'
+import { attachNoTracking } from './internal/topo-tracking'
 import { assertSlotIsNotOptionsObject } from './assert'
 import { FaijsError, faijsError } from './faijs-error'
 import { mirrorAffine } from './pmi/affine'
@@ -223,9 +222,8 @@ export const circularPattern = defineOp({
     }
     const roleTable = buildReplicaRoleTable(kernel, input, resultSolid, replicas, outStmt)
 const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid, roleTable })
-    const patternOrigin = resolveOpOrigin()
-    const patternJournal = buildPatternJournal(kernel, input, out, replicas, patternOrigin, 'circularPattern')
-    if (patternJournal) attachJournal(out, patternJournal)
+    // R0 stop-loss: no exact definition-slot mapping yet; attach explicit noTracking.
+    attachNoTracking(out)
     return out
   },
   // 中立 op（D11）：实现只用 L1 核心面（kernel.circularPattern/fuseAll）。
@@ -297,9 +295,8 @@ export const gridPattern = defineOp({
     }
     const roleTable = buildReplicaRoleTable(kernel, input, resultSolid, replicas, outStmt)
 const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid, roleTable })
-    const patternOrigin = resolveOpOrigin()
-    const patternJournal = buildPatternJournal(kernel, input, out, replicas, patternOrigin, 'gridPattern')
-    if (patternJournal) attachJournal(out, patternJournal)
+    // R0 stop-loss: no exact definition-slot mapping yet; attach explicit noTracking.
+    attachNoTracking(out)
     return out
   },
   // 中立 op（D11）：实现只用 L1 核心面（kernel.gridPattern/translate/fuseAll）。
@@ -369,9 +366,8 @@ export const rectangularPattern = defineOp({
       }
       const roleTable = buildReplicaRoleTable(kernel, input, resultSolid, replicas, outStmt)
 const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid, roleTable })
-    const patternOrigin = resolveOpOrigin()
-    const patternJournal = buildPatternJournal(kernel, input, out, replicas, patternOrigin, 'rectangularPattern')
-    if (patternJournal) attachJournal(out, patternJournal)
+    // R0 stop-loss: no exact definition-slot mapping yet; attach explicit noTracking.
+    attachNoTracking(out)
     return out
     } finally {
       for (const c of copies) kernel.release(c)
@@ -424,9 +420,8 @@ export const mirrorJoin = defineOp({
       ]
       const roleTable = buildReplicaRoleTable(kernel, input, resultSolid, replicas, outStmt)
 const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid, roleTable })
-    const patternOrigin = resolveOpOrigin()
-    const patternJournal = buildPatternJournal(kernel, input, out, replicas, patternOrigin, 'mirrorJoin')
-    if (patternJournal) attachJournal(out, patternJournal)
+    // R0 stop-loss: no exact definition-slot mapping yet; attach explicit noTracking.
+    attachNoTracking(out)
     return out
     } finally {
       kernel.release(mirrored)

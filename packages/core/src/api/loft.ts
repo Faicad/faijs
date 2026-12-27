@@ -17,14 +17,13 @@ import type { Shape } from '../shape/types'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
 import { getBackends, getCurrentStmt } from '../runtime-state'
-import { getBrepApi, getOcctBrepApi } from '../brep/handle-bridge'
+import { getOcctBrepApi } from '../brep/handle-bridge'
 import { BREP_HASH_BOUND, type BrepEvolutionData, type BrepHandle } from '../brep/engine/types'
 import { hasNativeHistory } from '../brep/engine/native-history'
-import { resolveOpOrigin } from '../topology/journal/origin-context'
-import { attachJournal, buildOrdinalBirthJournal } from './internal/topo-tracking'
+import { attachNoTracking } from './internal/topo-tracking'
 import { decodeSubShapeEvolution, type TrackedSubShapeInput } from '../brep/subshape-evolution'
 import { formatRoleName, generated } from '../topology/naming/role-name'
-import { brepOf, fromBrep, hasBrep } from '../shape'
+import { fromBrep, hasBrep } from '../shape'
 import { assertArray } from './assert'
 import { recordConstructRoles } from './construct-roles'
 import { occtLoftWithHistory, occtMakeVertex } from './brep-operations/sweepFns'
@@ -233,13 +232,9 @@ export const loft = defineOp({
   partial: true,
   brep(sections: Shape[], opts?: LoftOptions) {
     const out = loftBrep(sections, opts)
-    const origin = resolveOpOrigin(undefined, opts?.originKey)
-    if (origin !== undefined) {
-      const solid = brepOf(out) as BrepHandle | undefined
-      if (solid !== undefined) {
-        try { attachJournal(out, buildOrdinalBirthJournal(getBrepApi(), solid, origin, 'loft')) } catch { /* optional */ }
-      }
-    }
+    // R0 stop-loss: loft has no verified deterministic construction mapping from
+    // section sub-shapes to output ordinals; never fabricate ordinal roles.
+    attachNoTracking(out)
     return out
   },
   naming: { kind: 'unmodeled', reason: 'lofted-body face vocabulary not defined' } as Provenance,

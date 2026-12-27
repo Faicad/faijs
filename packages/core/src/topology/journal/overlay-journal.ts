@@ -406,7 +406,6 @@ export interface PropagateOutput {
   readonly counts?: Partial<Record<TopoKeyKind, number>>
   readonly hashes?: Partial<Record<TopoKeyKind, readonly number[]>>
   readonly generatedRoles?: readonly (TopoKey | GeneratedRoleSpec)[]
-  readonly defaultRoles?: boolean
 }
 
 /** Input object accepted by propagateJournal. */
@@ -614,9 +613,6 @@ export function propagateJournal(input: PropagateJournalInput): TopoJournal {
         const origin = outOrigin ?? explicit.origin
         if (origin === undefined) continue
         addDelta(deltas[kind], removed, kind, origin, explicit.role, ordinal)
-      } else if (outOrigin !== undefined && input.output.defaultRoles !== false) {
-        const role = normalizeRole({ type: 'indexed', base: kind, index: ordinal }, kind)
-        addDelta(deltas[kind], removed, kind, outOrigin, role, ordinal)
       }
     }
   }

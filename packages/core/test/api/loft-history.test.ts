@@ -14,6 +14,7 @@ import { brepOf } from '../../src/shape'
 import type { Shape } from '../../src/shape/types'
 import type { BrepHandle } from '../../src/brep/engine/types'
 import { evolutionOf } from '../../src/topology/evolution-query'
+import { journalOfShape } from '../../src/topology/journal/shape-journal'
 import { toProfileWireView } from '../../src/api/internal/profile-wire'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
 
@@ -45,23 +46,17 @@ function squareProfile(api: Record<string, (...args: unknown[]) => Promise<unkno
 }
 
 describe('loft native history (M3)', () => {
-  it('pure solid open loft exposes edge generated sides + caps, coverage roles', async () => {
+  it('R0 stop-loss: loft attaches explicit noTracking (no ordinal-role fabrication)', async () => {
     const api = cad()
     const bottom = await squareProfile(api, 5)
     const top = (await api.translate(await squareProfile(api, 3), [0, 0, 10])) as Shape
     const out = (await api.loft([bottom, top], { ruled: false, originKey: 'loft:part' })) as Shape
+    expect(journalOfShape(out)?.noTracking).toBe(true)
     const evo = evolutionOf(out)
-
-    expect(evo.op).toBe('loft')
-    expect(evo.coverage).toBe('roles')
-    expect(evo.caps).toBeDefined()
-    expect(evo.caps!.first.length).toBeGreaterThan(0)
-    expect(evo.caps!.last.length).toBeGreaterThan(0)
-    expect(evo.edges).toBeDefined()
-    expect(evo.edges!.generated.length).toBeGreaterThan(0)
-    const faceTargets = evo.edges!.generated.flatMap((i) => i.targets).filter((t) => t.kind === 'face')
-    expect(faceTargets.length).toBeGreaterThan(0)
-    expect(faceTargets.every((t) => t.ref !== undefined)).toBe(true)
+    expect(evo.op).toBeNull()
+    expect(evo.coverage).toBe('none')
+    expect(evo.records).toEqual([])
+    await expect(async () => api.faceRef(out, 1)).rejects.toThrow(/no-tracking/)
   })
 
   it('geometry matches baseline kernel.loft (volume / bbox / face count)', async () => {

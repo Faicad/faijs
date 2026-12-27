@@ -1,9 +1,11 @@
 # faijs 拓扑体系重构剩余项今日开发计划（2026-12-27）
 
-- **状态**：方案（未实施）
+> **已被取代（历史存档，不再作为执行依据）**：本计划已由 `docs/plans/2026-12-27-topology-system-refactor-progress-handoff.md`（全面重写版，R0→R6）取代。文中进度勾选与算子清单仅反映当时的阶段性认知，失实条目已在 `docs/plans/2026-12-26-topology-system-refactor-corrections.md` 逐条更正；后续一律以重写版计划为准。
+
+- **状态**：历史存档（已被上述全面重写版计划取代）
 - **日期**：2026-12-27（UTC+8）
 - **代码基线**：`186ec921`（`chore(release): v0.54.5`，已从 `gitcode main` 拉取同步，GitHub CI 当前为 `success`）
-- **上游原方案**：`docs/plans/2026-12-26-topology-system-refactor-plan.md`（按用户拍板保持 `28d3f799` 的 680 行原版不动，本计划不修改该文件）
+- **上游原方案**：`docs/plans/2026-12-26-topology-system-refactor-plan.md`（按用户拍板保持 680 行原版不动，本计划不修改该文件；文件 `git hash-object` = `324b2224d7a9e49d8276a001b6b8cbb31323e2e7`，早期记录的 `28d3f799` 是初始提交号而非文件哈希）
 - **随行更正文档**：`docs/plans/2026-12-26-topology-system-refactor-corrections.md`（今天任何与原方案字面不一致的实现口径更新都写在这里，且必须与对应代码放在同一 commit，禁止文档单独提交）
 
 ---
@@ -49,7 +51,7 @@
 
 ### 1.2 硬约束（全程有效）
 
-1. **680 行原方案不改**：`2026-12-26-topology-system-refactor-plan.md` 字节哈希保持 `28d3f799` 的 `324b2224d7a9e49d8276a001b6b8cbb31323e2e7` 不变；所有口径修正写 `corrections.md`（随代码同 commit）。计划实施前若发现更正文档旧描述过时，同步修订更正文档，不回改原方案。
+1. **680 行原方案不改**：`2026-12-26-topology-system-refactor-plan.md` 字节哈希保持 `324b2224d7a9e49d8276a001b6b8cbb31323e2e7` 不变（`28d3f799` 是初始提交号，不是文件哈希）；所有口径修正写 `corrections.md`（随代码同 commit）。计划实施前若发现更正文档旧描述过时，同步修订更正文档，不回改原方案。
 2. **严禁文档单独提交**：每一个 commit 内，代码改动与对应 `docs/api-contract.{md,zh,i18n.yaml}`、生成清单、`corrections.md` 更新放在一起。**本计划文档自身（当前为未跟踪新文件）随 Wave 1 首个代码 commit 首次入库**，不在今天单独创建纯文档 commit。
 3. **Git 安全与同步**：禁止任何 `git revert`/`git reset`/`git checkout --`/`git restore` 等丢修改命令；工作区只能逐个文件编辑。远端目前有他人活跃提交（`Ylt` 在推进 kernel-handle display mode、origin 校验和版本升级），动工前、每波次 commit 前、每次 push 前必须执行 `git pull --rebase gitcode main`；遇到别人刚改过的文件（如 `edge-ref.ts`、`origin-validation.ts`、`runtime.ts`）先重新 Read 最新内容再 Edit，绝不整文件覆盖他人修改。rebase 后重跑受影响的单步测试，提交后立刻推送 `gitcode` 和 GitHub，确认两端 commit 哈希一致。
 4. **本机弱机红线（8G/2 核）**：禁止整条执行 `scripts/ci.mjs` / `ci.ps1` / `ci.sh` 的任何 profile。只做单步验证（lint 分组、单 tsc job 或 `--concurrency=1`、单包构建、vitest `--maxWorkers=1` 按目录/文件跑、各静态守卫单独跑、`npm run doc-sync` 单跑）。完整 `static`/`merge-queue` profile 交由 GitHub CI 验证。命令行工具用全局绝对路径：node `C:\Program Files\nodejs\node.exe`、npm `C:\Program Files\nodejs\npm.cmd`，禁用沙箱 `.workbuddy\binaries` / sandbox_runtime 工具链。
@@ -240,13 +242,13 @@
 - [ ] `edgeRef`/`faceRef` 无 `legacyEdgeRef` 等旧 `roleTable`/`hint` 回退（不再把 `{faces, hint}` 强转 `TopoKey`），只返回结构化 `TopoKey` 或精确错误码。
 - [ ] `naming/types.ts` 的 `TopoRef` 与运行时 `TopoKey` 统一，`TopoRefInput` 联合兼容过渡移除；`step-pmi`、`assembly`、`evolution-*`、`ref-params`、`topo-resolve` 等消费方直连 journal/`resolveTopoKey`。
 - [ ] `fillet`/`chamfer` 前置门禁与 `resolveEdgeInputsToHandles` 放行 `TopoKey`/`ExportedTopoKey`、拒绝旧 `{faces}` 并删除 `{faces}` 运行期兼容分支；`test-d` 正负向与 L1/L2 覆盖通过。
-- [x] `cad.evolution` 只投影根 `journal.lastOp` 快照，且有测试证明空根 `lastOp` 不返回上一次旧 op；`lineage` 不在命名空间/符号表。
+- [ ] `cad.evolution` 只投影根 `journal.lastOp` 快照，且有测试证明空根 `lastOp` 不返回上一次旧 op；`lineage` 不在命名空间/符号表。（实测：`lastOp` 仅作门禁，records 仍来自 `slot.evolution`，见重写版 R4.4）
 - [ ] `LineageGraph` 解析反查与旁挂表、`slot.faceEvolution`/`evolutionSource`/`slot.evolution` 冗余写入、`lineage-resolve.ts` `?? [o]` 硬兜底、运行期 `migrateTopoRef`/`migrateRole` 自动调用、旧 `roleTable` 双写与 `*WithRoleTable` 内部调用链按方案删除（或仅保留纯离线工具 `migrateLegacyRefs`/`legacyRoleToRole`）；有静态测试防止 `topology/journal/**` 与 `resolve-topo-key.ts` 重新 import 旧 lineage/打分模块。
-- [x] 已新建实现离线迁移工具 `migrateLegacyRefs` 与内部 `legacyRoleToRole`（原代码库 0 匹配），对无可靠原始源码快照、非单值左值绑定或无法精确转换的旧引用全部放入 `unmigrated`（专项单测覆盖且运行期解析链零调用）。
+- [ ] 已新建实现离线迁移工具 `migrateLegacyRefs` 与内部 `legacyRoleToRole`（原代码库 0 匹配），对无可靠原始源码快照、非单值左值绑定或无法精确转换的旧引用全部放入 `unmigrated`（专项单测覆盖且运行期解析链零调用）。（实测：`legacyRoleToRole` 被公开导出且误转模糊串、`{faces}` 不支持显式映射、`boundNameAtLine` 不校验形状语句，见重写版 R4.5）
 - [ ] `E_ORIGIN_MULTI_BIND`/`E_ORIGIN_STATIC_REBIND` 全词法分支按原方案优先级测试通过；同一绑定点多次执行（函数重复调用）「第 2 份起 `noTracking`、显式不同 `originKey` 正常发放、不抢占 `E_CONTROL_FLOW`」有集成测试；变量重命名源码与 refs 端到端测试通过。
 - [ ] 仓内硬编码 `origin:'sN'` 测试文件（除专门测 `E_TOPO_ORIGIN_LEGACY` 负向用例外）全部迁移为 `'var:'`/`originKey` + 结构化 `Role`。
 - [x] 真实 `node:worker_threads` `postMessage` 往返测试通过，`PartNaming` 中 `topoKey.role` 保持对象、嵌套 `TopoKey` 完整。
-- [x] `topology-journal.bench.ts` 写好并单步运行记录结果（1→20 链线性度与 `compact` 一致性有数据，若超线性已优化或如实记录原因）。
+- [ ] `topology-journal.bench.ts` 写好并单步运行记录结果（1→20 链线性度与 `compact` 一致性有数据，若超线性已优化或如实记录原因）。（实测：20 层链被 `>16` 自动压缩到约 5 层且只测合成 identity 链，原数据作废，见重写版 R6.4）
 - [ ] 视图拾取桥与 `DisplayCrosswalk`/`SelectorRuntime` 对齐并经测试验证：点选视图边转 `TopoKey` 传给 `cad.fillet` 选中同一条边、新 Shape 用旧 `refId` 返回 `undefined`、split/未追踪双向返回 `undefined`、worker 侧桥 + 纯数据 RPC 往返通过、反查表有容量/LRU 上限；`view-bridge` 未违规泄露到 `./topology/journal` 公开导出。
 - [ ] 常设文档（`docs/api-contract.{md,zh.md,i18n.yaml}`、重新生成的 `ops-api-inventory`）与 `corrections.md` 均已随对应代码同 commit 入库（零独立文档提交），`npm run doc-sync` 10 项通过；常设文档不含 `docs/plans/` 引用。
 - [ ] 本机单步验证（分批 lint/tsc/vitest、27 个 node 静态守卫、L1/L2、`check-lockstep`、`pack-smoke --structure-only`）全过，本机未跑任何整条 CI profile。

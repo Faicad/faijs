@@ -6,7 +6,7 @@ import type { BrepEngineApi } from '../../brep/engine/primitives'
 import type { Shape } from '../../shape/types'
 import type { TopoErrorCode } from '../../topology/naming/types'
 import type { Role, TopoJournal, TopoKey, TopoKeyKind } from '../../topology/journal/types'
-import { namedRole, normalizeRole, xsectRole, instanceRole, filletRimRole, incidentRole, roleIndexKey } from '../../topology/journal/role'
+import { namedRole, normalizeRole, xsectRole, filletRimRole, incidentRole, roleIndexKey } from '../../topology/journal/role'
 import { resolveOpOrigin } from '../../topology/journal/origin-context'
 import { createBirthJournal, createNoTrackingJournal, listLiveEntries, propagateJournal } from '../../topology/journal/overlay-journal'
 import { journalOfShape, setJournalOfShape } from '../../topology/journal/shape-journal'
@@ -192,40 +192,6 @@ export function buildPrimitiveBirthJournal(
 }
 
 /**
- * Builds a deterministic ordinal birth journal for construct ops without
- * kernel-level face history (loft / sweep): every face / edge / vertex gets an
- * `indexed` role keyed by its ordinal in the output solid.
- * @param kernel - BREP kernel used to enumerate sub-shapes.
- * @param solid - output solid handle.
- * @param origin - durable origin for the new roles (undefined → noTracking).
- * @param op - public op name recorded as `lastOp.op`.
- * @returns TopoJournal
- */
-export function buildOrdinalBirthJournal(
-  kernel: BrepEngineApi,
-  solid: BrepHandle,
-  origin: string | undefined,
-  op: string,
-): TopoJournal {
-  if (origin === undefined) return createNoTrackingJournal()
-  const entriesOf = (kind: TopoKeyKind): Role[] => {
-    const shapes = kernel.getSubShapes(solid, kind)
-    try {
-      return shapes.map((_, i) => normalizeRole({ type: 'indexed', base: `${op}-${kind}`, index: i }, kind))
-    } finally {
-      for (const h of shapes) { try { kernel.release(h) } catch { /* ignore */ } }
-    }
-  }
-  return createBirthJournal({
-    origin,
-    faces: entriesOf('face').map((role, ordinal) => ({ role, ordinal })),
-    edges: entriesOf('edge').map((role, ordinal) => ({ role, ordinal })),
-    vertices: entriesOf('vertex').map((role, ordinal) => ({ role, ordinal })),
-    lastOp: { op },
-  })
-}
-
-/**
  * Propagates an input journal through an identity-preserving transform.
  * Returns the output journal, or undefined when the input has no journal.
  * @param kernel - kernel value.
@@ -268,7 +234,6 @@ export function propagateTrackedJournal(input: {
   origin?: string
   generatedRoles?: Parameters<typeof propagateJournal>[0]['output']['generatedRoles']
   lastOp?: import('../../topology/journal/types').JournalLastOp
-  defaultRoles?: boolean
 }): TopoJournal | undefined {
   const { kernel, inputs, outputShape } = input
   const inputJournals = inputs.map((s) => journalOfShape(s))
@@ -290,7 +255,6 @@ export function propagateTrackedJournal(input: {
       counts: outSnapshot.counts,
       hashes: outSnapshot.hashes,
       ...(input.generatedRoles ? { generatedRoles: input.generatedRoles } : {}),
-      ...(input.defaultRoles !== undefined ? { defaultRoles: input.defaultRoles } : {}),
     },
     ...(input.history ? { history: input.history } : {}),
     ...(input.origin ? { origin: input.origin } : {}),
@@ -826,7 +790,6 @@ export function attachBooleanJournal(
     inputs,
     outputShape: result,
     ...(origin ? { origin } : {}),
-    defaultRoles: false,
     lastOp: { op: operation },
   })
   if (!provisional) return
@@ -840,113 +803,10 @@ export function attachBooleanJournal(
         outputShape: result,
         ...(origin ? { origin } : {}),
         generatedRoles,
-        defaultRoles: false,
         lastOp: { op: operation },
       })
     : provisional
   if (finalJournal) attachJournal(result, finalJournal)
-}
-
-/**
- * Builds the journal for a pattern/copy result: every tracked input sub-shape
- * is reborn as `instance(baseRole, k)` for its replica index (0-based, including 0).
- * @param kernel - kernel value.
- * @param input - input value.
- * @param resultShape - resultShape value.
- * @param replicas - replicas value.
- * @param outOrigin - outOrigin value.
- * @param op - op value.
- * @returns TopoJournal | undefined
- */
-export function buildPatternJournal(
-  kernel: BrepEngineApi,
-  input: Shape,
-  resultShape: Shape,
-  replicas: readonly { label: string; inverse: (c: { x: number; y: number; z: number }) => { x: number; y: number; z: number } }[],
-  outOrigin: string | undefined,
-  op: string,
-): TopoJournal | undefined {
-  if (outOrigin === undefined) return undefined
-  const inputJournal = journalOfShape(input)
-  if (inputJournal === undefined || inputJournal.noTracking === true) return undefined
-  const inputSolid = brepOf(input) as BrepHandle | undefined
-  const outSolid = brepOf(resultShape) as BrepHandle | undefined
-  if (inputSolid === undefined || outSolid === undefined || replicas.length === 0) return undefined
-  const replicaIndices = replicas.map((r) => {
-    const matches = [...r.label.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1]))
-    return matches.length > 0 ? matches : [0]
-  })
-  const roleByKind = new Map<TopoKeyKind, Map<number, Role>>()
-  for (const kind of KINDS) {
-    const map = new Map<number, Role>()
-    for (const { entity } of listLiveEntries(inputJournal, kind)) {
-      for (const ordinal of entity.ordinals) map.set(ordinal, entity.role)
-    }
-    roleByKind.set(kind, map)
-  }
-  const faces: Array<{ role: Role; ordinal: number }> = []
-  const edges: Array<{ role: Role; ordinal: number }> = []
-  const vertices: Array<{ role: Role; ordinal: number }> = []
-  const entriesByKind: Record<TopoKeyKind, Array<{ role: Role; ordinal: number }>> = { face: faces, edge: edges, vertex: vertices }
-  try {
-  for (const kind of KINDS) {
-    const inputShapes = kernel.getSubShapes(inputSolid, kind)
-    const outShapes = kernel.getSubShapes(outSolid, kind)
-    try {
-      const centerOf = (h: BrepHandle) => {
-        if (kind === 'face') return kernel.surfaceCenterOfMass(h)
-        const bb = kernel.getBoundingBox(h)
-        return {
-          x: (bb.xmin + bb.xmax) / 2,
-          y: (bb.ymin + bb.ymax) / 2,
-          z: (bb.zmin + bb.zmax) / 2,
-        }
-      }
-      const inCenters = inputShapes.map(centerOf)
-      const roleMap = roleByKind.get(kind)!
-      for (let oi = 0; oi < outShapes.length; oi++) {
-        const c = centerOf(outShapes[oi]!)
-        let bestInput = -1
-        let bestRep = 0
-        let bestDist = Infinity
-        for (let ri = 0; ri < replicas.length; ri++) {
-          const p = replicas[ri]!.inverse(c)
-          for (let ii = 0; ii < inCenters.length; ii++) {
-            const ic = inCenters[ii]!
-            const d = (p.x - ic.x) ** 2 + (p.y - ic.y) ** 2 + (p.z - ic.z) ** 2
-            if (d < bestDist) {
-              bestDist = d
-              bestInput = ii
-              bestRep = ri
-            }
-          }
-        }
-        if (bestInput < 0) continue
-        const baseRole = roleMap.get(bestInput)
-        if (!baseRole) continue
-        let role: Role = baseRole
-        for (const idx of replicaIndices[bestRep]!) role = instanceRole(role, idx)
-        entriesByKind[kind].push({ role, ordinal: oi })
-      }
-    } finally {
-      for (const h of inputShapes) { try { kernel.release(h) } catch { /* ignore */ } }
-      for (const h of outShapes) { try { kernel.release(h) } catch { /* ignore */ } }
-    }
-  }
-  } catch {
-    // Engines without sub-shape bbox support (e.g. smlib P1) or transient
-    // handle errors degrade gracefully: replicate still succeeds, only the
-    // journal is omitted.
-    return undefined
-  }
-  if (faces.length === 0 && edges.length === 0 && vertices.length === 0) return undefined
-  return createBirthJournal({
-    origin: outOrigin,
-    faces,
-    edges,
-    vertices,
-    lastOp: { op },
-  })
 }
 
 export { attachJournal as attachTopoJournal }

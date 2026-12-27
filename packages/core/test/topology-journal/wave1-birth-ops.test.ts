@@ -5,7 +5,7 @@ import { brepOf } from '../../src/shape'
 import { getBrepApi } from '../../src/brep/handle-bridge'
 import { journalOfShape } from '../../src/topology/journal/shape-journal'
 import { listLiveEntries, lookupJournal } from '../../src/topology/journal/overlay-journal'
-import { namedRole, adjacentRole, indexedRole } from '../../src/topology/journal/role'
+import { namedRole, adjacentRole } from '../../src/topology/journal/role'
 import { hasRoleSupport } from '../../src/topology/journal/support-table'
 import { resolveTopoKey } from '../../src/topology/journal/resolve-topo-key'
 import type { TopoKey } from '../../src/topology/journal/types'
@@ -106,10 +106,10 @@ const top = cad.topo('face', closed, { type: 'named', name: 'top' })
       const bottom = lookupJournal(j, 'face', 'var:b', namedRole('bottom'))
       expect(bottom.status, name).toBe('found')
       expect(hasRoleSupport('shell', 'face', namedRole('bottom'), 'occt')).toBe(true)
-      // New faces born in this statement receive indexed face roles under var:<out>.
+      // R0 stop-loss: no ordinal-index fallback roles for new shell faces until
+      // R1/R3 proves an authoritative construction mapping.
       const own = listLiveEntries(j, 'face').filter((e) => e.origin === `var:${name}`)
-      expect(own.length, name).toBeGreaterThan(0)
-      expect(own.every((e) => e.entity.role.type === 'indexed')).toBe(true)
+      expect(own.length, name).toBe(0)
     }
     // Open-top shell: OCCT reports the removed opening face as modified into the rim ring.
     const open = r.activeValues!.get('open') as Shape
@@ -145,9 +145,10 @@ const d = cad.fai_drill(b, { diameter: 4, depth: 0, position: [10, 10, 10], dire
     expect(j.noTracking).toBeUndefined()
     const live = listLiveEntries(j, 'face')
     expect(live.some((e) => e.origin === 'var:b' && e.entity.role.type === 'named')).toBe(true)
-    expect(live.some((e) => e.entity.role.type === 'indexed' && e.entity.role.base === 'face')).toBe(true)
+    // R0 stop-loss: defaultRoles no longer fabricates indexed('face', ordinal)
+    // pseudo roles for born hole faces.
+    expect(live.some((e) => e.entity.role.type === 'indexed' && e.entity.role.base === 'face')).toBe(false)
     expect(listLiveEntries(j, 'edge').length).toBeGreaterThan(0)
-    expect(hasRoleSupport('fai_drill', 'face', indexedRole('face', 0), 'occt')).toBe(true)
     expect(hasRoleSupport('fai_drill', 'face', namedRole('top'), 'occt')).toBe(true)
   }, 120_000)
 })

@@ -19,8 +19,7 @@ import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
 import type { BrepHandle } from '../brep/engine/types'
 import { buildReplicaRoleTable, type ReplicaTransform } from './internal/replica-role-table'
-import { attachJournal, buildPatternJournal } from './internal/topo-tracking'
-import { resolveOpOrigin } from '../topology/journal/origin-context'
+import { attachNoTracking } from './internal/topo-tracking'
 import { assertSlotIsNotOptionsObject } from './assert'
 import { FaijsError, faijsError } from './faijs-error'
 
@@ -90,8 +89,9 @@ function linearPatternBrep(input: Shape, direction: Vec3, count: number, spacing
   const roleTable = buildReplicaRoleTable(kernel, input, resultSolid, replicas, outStmt)
 
   const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid, roleTable })
-  const patternJournal = buildPatternJournal(kernel, input, out, replicas, resolveOpOrigin(), 'linearPattern')
-  if (patternJournal) attachJournal(out, patternJournal)
+  // R0 stop-loss: replica↔seed pairing used geometric nearest-neighbour matching
+  // and label regex; until exact definition-slot mapping lands in R3.3, no journal.
+  attachNoTracking(out)
   return out
 }
 

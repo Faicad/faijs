@@ -16784,8 +16784,6 @@
         "attachNoTracking",
         "attachTopoJournal",
         "buildExtrudeBirthJournal",
-        "buildOrdinalBirthJournal",
-        "buildPatternJournal",
         "buildPrimitiveBirthJournal",
         "buildRevolveBirthJournal",
         "computeBooleanIncidentRoles",
@@ -16827,14 +16825,6 @@
         "buildExtrudeBirthJournal": {
           "kind": "value",
           "sig": "fn: (kernel: BrepEngineApi, solid: BrepHandle, origin: string | undefined, legacyRoles: ReadonlyMap<string, unknown>, op?: string) => TopoJournal"
-        },
-        "buildOrdinalBirthJournal": {
-          "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, solid: BrepHandle, origin: string | undefined, op: string) => TopoJournal"
-        },
-        "buildPatternJournal": {
-          "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, input: Shape, resultShape: Shape, replicas: readonly { label: string; inverse: (c: { x: number; y: number; z: number; }) => { x: number; y: number; z: number; }; }[], outOrigin: string | undefined, op: string) => TopoJournal | undefined"
         },
         "buildPrimitiveBirthJournal": {
           "kind": "value",
@@ -16878,7 +16868,7 @@
         },
         "propagateTrackedJournal": {
           "kind": "value",
-          "sig": "fn: (input: { kernel: BrepEngineApi; inputs: readonly Shape[]; outputShape: Shape; history?: Parameters<typeof propagateJournal>[0][\"history\"]; origin?: string; generatedRoles?: Parameters<typeof propagateJournal>[0][\"output\"][\"generatedRoles\"]; lastOp?: import(\"../../topology/journal/types\").JournalLastOp; defaultRoles?: boolean; }) => TopoJournal | undefined"
+          "sig": "fn: (input: { kernel: BrepEngineApi; inputs: readonly Shape[]; outputShape: Shape; history?: Parameters<typeof propagateJournal>[0][\"history\"]; origin?: string; generatedRoles?: Parameters<typeof propagateJournal>[0][\"output\"][\"generatedRoles\"]; lastOp?: import(\"../../topology/journal/types\").JournalLastOp; }) => TopoJournal | undefined"
         },
         "propagateTransformJournal": {
           "kind": "value",

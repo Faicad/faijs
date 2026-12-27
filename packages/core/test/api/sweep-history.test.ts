@@ -14,6 +14,7 @@ import { BREP_HASH_BOUND, type BrepEvolutionData, type BrepHandle } from '../../
 import { brepOf } from '../../src/shape'
 import type { Shape } from '../../src/shape/types'
 import { evolutionOf } from '../../src/topology/evolution-query'
+import { journalOfShape } from '../../src/topology/journal/shape-journal'
 import { toProfileRingsView } from '../../src/api/internal/profile-wire'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
 
@@ -78,7 +79,7 @@ describe('sweep native history (M3)', () => {
     }
   })
 
-  it('single-strategy single-ring occt sweep exposes spineFaces + edge-generated sides + caps', async () => {
+  it('R0 stop-loss: sweep attaches explicit noTracking (no ordinal-role fabrication)', async () => {
     const api = cad()
     const profile = await squareProfile(api, 4)
     const spine = (await api.wire([[0, 0, 0], [0, 0, 30]])) as Shape
@@ -86,21 +87,11 @@ describe('sweep native history (M3)', () => {
     const kernel = getBrepApi()
     expect(kernel.getVolume(brepOf(out) as BrepHandle)).toBeCloseTo(8 * 8 * 30, 3)
 
+    expect(journalOfShape(out)?.noTracking).toBe(true)
     const evo = evolutionOf(out)
-    expect(evo.op).toBe('sweep')
-    expect(evo.spineFaces).toBeDefined()
-    expect(evo.spineFaces!.length).toBeGreaterThan(0)
-    const resultFaces = kernel.getSubShapes(brepOf(out) as BrepHandle, 'face').length
-    for (const sf of evo.spineFaces!) {
-      expect(sf.facePositions.length).toBeGreaterThan(0)
-      expect(sf.facePositions.every((p) => p >= 0 && p < resultFaces)).toBe(true)
-    }
-    expect(evo.edges).toBeDefined()
-    expect(evo.edges!.generated.length).toBeGreaterThan(0)
-    const faceTargets = evo.edges!.generated.flatMap((i) => i.targets).filter((t) => t.kind === 'face')
-    expect(faceTargets.length).toBeGreaterThan(0)
-    expect(faceTargets.every((t) => t.ref !== undefined)).toBe(true)
-    expect(evo.caps).toBeDefined()
-    expect(evo.caps!.first.length + evo.caps!.last.length).toBeGreaterThan(0)
+    expect(evo.op).toBeNull()
+    expect(evo.coverage).toBe('none')
+    expect(evo.records).toEqual([])
+    await expect(async () => api.faceRef(out, 1)).rejects.toThrow(/no-tracking/)
   })
 })
