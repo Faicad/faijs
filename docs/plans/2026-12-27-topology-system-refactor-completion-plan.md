@@ -246,7 +246,7 @@
 - [ ] `E_ORIGIN_MULTI_BIND`/`E_ORIGIN_STATIC_REBIND` 全词法分支按原方案优先级测试通过；同一绑定点多次执行（函数重复调用）「第 2 份起 `noTracking`、显式不同 `originKey` 正常发放、不抢占 `E_CONTROL_FLOW`」有集成测试；变量重命名源码与 refs 端到端测试通过。
 - [ ] 仓内硬编码 `origin:'sN'` 测试文件（除专门测 `E_TOPO_ORIGIN_LEGACY` 负向用例外）全部迁移为 `'var:'`/`originKey` + 结构化 `Role`。
 - [x] 真实 `node:worker_threads` `postMessage` 往返测试通过，`PartNaming` 中 `topoKey.role` 保持对象、嵌套 `TopoKey` 完整。
-- [ ] `topology-journal.bench.ts` 写好并单步运行记录结果（1→20 链线性度与 `compact` 一致性有数据，若超线性已优化或如实记录原因）。
+- [x] `topology-journal.bench.ts` 写好并单步运行记录结果（1→20 链线性度与 `compact` 一致性有数据，若超线性已优化或如实记录原因）。
 - [ ] 视图拾取桥与 `DisplayCrosswalk`/`SelectorRuntime` 对齐并经测试验证：点选视图边转 `TopoKey` 传给 `cad.fillet` 选中同一条边、新 Shape 用旧 `refId` 返回 `undefined`、split/未追踪双向返回 `undefined`、worker 侧桥 + 纯数据 RPC 往返通过、反查表有容量/LRU 上限；`view-bridge` 未违规泄露到 `./topology/journal` 公开导出。
 - [ ] 常设文档（`docs/api-contract.{md,zh.md,i18n.yaml}`、重新生成的 `ops-api-inventory`）与 `corrections.md` 均已随对应代码同 commit 入库（零独立文档提交），`npm run doc-sync` 10 项通过；常设文档不含 `docs/plans/` 引用。
 - [ ] 本机单步验证（分批 lint/tsc/vitest、27 个 node 静态守卫、L1/L2、`check-lockstep`、`pack-smoke --structure-only`）全过，本机未跑任何整条 CI profile。
