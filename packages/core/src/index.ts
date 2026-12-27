@@ -25,6 +25,8 @@ export * from './brep'
 export { buildStlBufferFromMesh } from './brep/export/stl'
 export { exportStepFromSolid, exportStepFromSolids } from './brep/export/step'
 export type { StepExportEntry } from './brep/export/step'
+export { exportAssemblyToStep } from './brep/export/xcaf-assembly-export'
+export type { XcafAssemblyEntry, XcafAssemblyExportOptions } from './brep/export/xcaf-assembly-export'
 
 // ── L1 Primitives ──
 export * from './primitives'
