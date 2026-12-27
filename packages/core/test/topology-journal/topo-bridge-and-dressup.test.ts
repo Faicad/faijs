@@ -53,7 +53,7 @@ const rebuilt = cad.translate(base, [1, 0, 0])
     const splitOrigin = 'ns:wave5-split'
     const journal = createBirthJournal({
       origin: splitOrigin,
-      edges: [{ role: splitRole, ordinals: [0, 1], state: 'split' }],
+      edges: [{ role: splitRole, ordinals: [0, 1] }],
     })
     setJournalOfShape(shape, journal)
     registerSelectorRuntimeDisplayRows(shape, {
