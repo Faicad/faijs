@@ -62,5 +62,15 @@ describe('migrateLegacyRefs (offline helper)', () => {
     })
     expect(mapped.unmigrated).toEqual([0, 1])
     expect(mapped.migrated).toEqual([{ kind: 'face', origin: 'var:part0', role: namedRole('top') }])
+    const withRoleMap = migrateLegacyRefs(
+      [{ kind: 'face', origin: 'part0', role: 'box:top' }],
+      undefined,
+      {
+        partNameToOrigin: new Map([['part0', 'var:part0']]),
+        roleMap: new Map([['box:top', namedRole('top')]]),
+      },
+    )
+    expect(withRoleMap.unmigrated).toEqual([])
+    expect(withRoleMap.migrated).toEqual([{ kind: 'face', origin: 'var:part0', role: namedRole('top') }])
   })
 })
