@@ -34,7 +34,7 @@ export { isDeferredTessShape, materializeTessellation } from './deferred-tess'
 // 平台桥接转发：本文件已 @platform occt 自证（importAssemblyFromStep 是 XCAF 装配
 // 导入的 occt-only 入口），中立模块（api/import-step.ts）经此消费，避免直接
 // import 平台模块触发 check-platform-imports 规则 1。
-export { importAssemblyFromStep, importAssemblyFromStepWithKernel, collectLeafParts, initOcctWasm as initOcctWasmForExport } from '../occt-kernel/occtKernel'
+export { importAssemblyFromStep, importAssemblyFromStepWithKernel, collectLeafParts } from '../occt-kernel/occtKernel'
 import {
   getOcctKernel,
   getOcctKernelForEngine,

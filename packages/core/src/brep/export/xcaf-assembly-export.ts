@@ -2,6 +2,10 @@
  * XCAF assembly STEP export — the write-side counterpart of
  * `importAssemblyFromStep` in `occt-kernel/occtKernel.ts`.
  *
+ * @platform occt — XCAF 文档与 STEP 装配写出是 OCCT 专属能力（occt-wasm 的
+ * `createXCAFDocument`），本模块直接消费 occt-kernel 初始化入口，不存在 smlib
+ * 等价实现；按守卫规则在此文件级自证平台身份。
+ *
  * A flat list of already-placed part shapes is exported as a real XCAF assembly
  * (root product + one named/coloured component per entry) so STEP readers that
  * inspect assembly structure (e.g. CadQuery `Assembly.importStep`) recognise it
@@ -11,7 +15,7 @@
  * emitted at identity locations under the assembly root.
  */
 import type { ShapeHandle, XCAFDocument } from 'occt-wasm'
-import { initOcctWasmForExport } from '../brep-ops'
+import { initOcctWasm } from '../../occt-kernel/occtKernel'
 import { faijsError } from '../../api/faijs-error'
 
 /** One component of the exported XCAF assembly. */
@@ -49,7 +53,7 @@ export async function exportAssemblyToStep(
       hint: '请传入至少一个已有零件句柄的 XcafAssemblyEntry 再导出 XCAF 装配 STEP。',
     })
   }
-  const rawKernel = (await initOcctWasmForExport()) as unknown as {
+  const rawKernel = (await initOcctWasm()) as unknown as {
     createXCAFDocument(): XCAFDocument
     makeCompound(shapes: ShapeHandle[]): ShapeHandle
   }
