@@ -27,6 +27,7 @@ import {
 } from '../../topology/journal/role'
 import type { HistoryMapping, SubShapeHistory } from '../../topology/journal/overlay-journal'
 
+/** The three topology sub-shape kinds tracked by the journal (face / edge / vertex). */
 const KINDS: readonly TopoKeyKind[] = ['face', 'edge', 'vertex']
 
 function countsOf(kernel: BrepEngineApi, solid: BrepHandle): Record<TopoKeyKind, number> {

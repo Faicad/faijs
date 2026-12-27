@@ -16,7 +16,7 @@
 import type { Shape } from '../shape/types'
 import { getSlot } from '../shape'
 import { journalOfShape } from '../topology/journal/shape-journal'
-import { nameOf, runWithShapeExecutionContext } from '../runtime-state'
+import { runWithShapeExecutionContext } from '../runtime-state'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import type { BrepHandle } from '../brep/engine/types'
 import { HASH_UPPER_BOUND } from '../brep/face-evolution'
@@ -39,7 +39,6 @@ import {
   type FaceHint,
   type AxisHint,
   type EdgeCandidateEntry,
-  type RoleTable,
 } from '../topology/naming'
 
 /** 求解面需要的当前几何（执行期派生）：与旧契约 fixedFace/movingFace 的 surfaceType/center/normal 同形。 */
@@ -238,15 +237,6 @@ function buildShapeResolutionContextImpl(
   if (!shape) return undefined
   const slot = getSlot(shape)
   if (!slot) return undefined
-  // 1.10 前置③：roleTable 权威落点在血缘图旁挂（part 键），slot 缓存字段已删。
-  // 先读「按对象」的出生表（精确：这份 Shape 出生时带的那张），miss 再回 part 键。
-  // 反过来不行——同一条语句里的内联产物会把 part 键写成**别人的**表
-  // （`cad.shell(cad.fillet(cad.chamfer(...)))` 实测拿到 chamfer 的表）。
-  // 无名内联产物更是只有对象键可读（否则 `input shape has no role table`）。
-  const part = nameOf(shape)
-  const roleTable = (runtimeLineage.tableOfShape(shape) ??
-    (part ? runtimeLineage.tableOfPart(part) : undefined)) as RoleTable | undefined
-
   const solid = slot.solid as BrepHandle | undefined
   // S6 解析前判存活：slot 里的句柄可能是被清扫掉的历史句柄，直接问内核会抛
   // `Invalid shape ID`。这一次 hash 枚举同时完成「判存活 + 取 hash」：活实体必有面，
@@ -275,13 +265,13 @@ function buildShapeResolutionContextImpl(
       handle,
       row: rows?.[i],
     }))
-    return { kernel, faces, roleTable, journal: journalOfShape(shape), shape: shape as Shape }
+    return { kernel, faces, journal: journalOfShape(shape), shape: shape as Shape }
   }
 
   const hints = slot.faceHints as FaceHint[] | undefined
   if (Array.isArray(hints) && hints.length > 0) {
     const faces = hints.map((row, i) => ({ ordinal: i + 1, row }))
-    return { kernel: null, faces, roleTable, journal: journalOfShape(shape), shape: shape as Shape }
+    return { kernel: null, faces, journal: journalOfShape(shape), shape: shape as Shape }
   }
   return undefined
 }
@@ -316,11 +306,6 @@ function buildEdgeResolutionContextImpl(
   if (!shape) return undefined
   const slot = getSlot(shape)
   if (!slot) return undefined
-  // 1.10 前置③：roleTable 权威落点在血缘图旁挂（part 键），slot 缓存字段已删。
-  // 读口顺序与 buildShapeResolutionContext 同：先按对象出生表，再回 part 键。
-  const edgePart = nameOf(shape)
-  const roleTable = (runtimeLineage.tableOfShape(shape) ??
-    (edgePart ? runtimeLineage.tableOfPart(edgePart) : undefined)) as RoleTable | undefined
   const solid = slot.solid as BrepHandle | undefined
   if (solid === undefined) return undefined
   // S6 解析前判存活（同 buildShapeResolutionContext）：失效句柄不送进内核，
@@ -367,7 +352,7 @@ function buildEdgeResolutionContextImpl(
     return adj
   })
 
-  return { kernel, faces, edges, roleTable, faceEdgeAdjacency, edgeFaceAdjacency, journal: journalOfShape(shape), shape: shape as Shape }
+  return { kernel, faces, edges, faceEdgeAdjacency, edgeFaceAdjacency, journal: journalOfShape(shape), shape: shape as Shape }
 }
 
 /**
@@ -447,13 +432,11 @@ export function buildMeshFaceResolutionContext(
  *
  * @param kernel - the OCCT kernel.
  * @param solid - the live BREP solid handle.
- * @param roleTable - optional role table to carry over (not used for strict matching).
  * @returns the edge-enabled resolution context (faces/edges/adjacency live from `solid`).
  */
 export function buildEdgeContextFromSolid(
   kernel: BrepEngineApi,
   solid: BrepHandle,
-  roleTable?: RoleTable,
 ): ResolutionContext {
   const faceHandles = kernel.getSubShapes(solid, 'face')
   const faces = faceHandles.map((handle, i) => ({ ordinal: i + 1, hash: undefined, handle }))
@@ -478,7 +461,7 @@ export function buildEdgeContextFromSolid(
     }
     return adj
   })
-  return { kernel, faces, edges, roleTable, faceEdgeAdjacency, edgeFaceAdjacency }
+  return { kernel, faces, edges, faceEdgeAdjacency, edgeFaceAdjacency }
 }
 
 /**

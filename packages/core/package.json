@@ -291,10 +291,6 @@
       "types": "./dist/topology/naming/lineage.d.ts",
       "default": "./dist/topology/naming/lineage.js"
     },
-    "./topology/naming/resolve-face": {
-      "types": "./dist/topology/naming/resolve-face.d.ts",
-      "default": "./dist/topology/naming/resolve-face.js"
-    },
     "./topology/naming/roles": {
       "types": "./dist/topology/naming/roles.d.ts",
       "default": "./dist/topology/naming/roles.js"

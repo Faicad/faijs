@@ -87,8 +87,10 @@ export function faceBySelector(of: Shape, selector: string): FaceTopoRef {
   }
   const ctx = buildEdgeResolutionContext(kernel, of as object)
   if (!ctx) throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', 'faceBySelector: input has no BREP naming context')
-  const table = ctx.roleTable
-  if (!table) throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', 'faceBySelector: input shape has no role table (nameless shape)')
+  const journal = journalOfShape(of as object)
+  if (journal === undefined || journal.noTracking === true) {
+    throw new TopoRefError('E_TOPO_NO_ROLE_TABLE', 'face', 'faceBySelector: input shape is not topology-tracked (no-tracking)')
+  }
 
   type Hint = ReturnType<typeof captureFaceHint>
   let bestOrdinal = 0
@@ -112,7 +114,7 @@ export function faceBySelector(of: Shape, selector: string): FaceTopoRef {
     throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', `faceBySelector: no face with a resolvable center for "${selector}"`)
   }
 
-  const durable = topoKeyForOrdinal(journalOfShape(of as object), 'face', bestOrdinal - 1)
+  const durable = topoKeyForOrdinal(journal, 'face', bestOrdinal - 1)
   if (durable === null) {
     throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', `faceBySelector: selected face ${bestOrdinal} has no durable topoKey`)
   }

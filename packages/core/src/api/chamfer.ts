@@ -343,7 +343,7 @@ function chamferTwoDistances(
       angleRad: p.angleRad,
       locate: (current) => {
         if (current === solid) return originalHandle
-        const ctx = buildEdgeContextFromSolid(kernel, current, startCtx.roleTable)
+        const ctx = buildEdgeContextFromSolid(kernel, current)
         return resolveEdge(ctx, ref).handle
       },
     })

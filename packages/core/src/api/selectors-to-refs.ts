@@ -26,8 +26,8 @@ import {
   TopoRefError,
   type EdgeTopoRef,
   type FaceTopoRef,
-  type ResolutionContext,
 } from '../topology/naming'
+import type { ResolutionContext } from '../topology/naming/resolution-context'
 import { buildEdgeResolutionContext } from './topo-resolve'
 import { resolveStepHandles } from './cadquery-selectors/resolve'
 import type { P3 } from './cadquery-selectors/entity'

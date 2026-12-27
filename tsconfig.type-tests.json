@@ -400,6 +400,9 @@
       "@faicad/faijs/api/internal/mesh-closure": [
         "./packages/core/src/api/internal/mesh-closure.ts"
       ],
+      "@faicad/faijs/api/internal/native-journal": [
+        "./packages/core/src/api/internal/native-journal.ts"
+      ],
       "@faicad/faijs/api/internal/op-effect": [
         "./packages/core/src/api/internal/op-effect.ts"
       ],
@@ -906,9 +909,6 @@
       ],
       "@faicad/faijs/topology/naming/lineage": [
         "./packages/core/src/topology/naming/lineage.ts"
-      ],
-      "@faicad/faijs/topology/naming/resolve-face": [
-        "./packages/core/src/topology/naming/resolve-face.ts"
       ],
       "@faicad/faijs/topology/naming/roles": [
         "./packages/core/src/topology/naming/roles.ts"

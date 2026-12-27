@@ -52,4 +52,17 @@ describe('topology journal static import guards', () => {
       expect(text).not.toMatch(/\bfindOriginRole\b|\brecoverEdgeFaceRole\b|\bLegacyRoleTable\b/)
     }
   })
+
+  it('no source file imports the removed legacy resolution/scoring modules', () => {
+    const forbidden = /from\s+['"][^'"]*(naming\/resolve-face|naming\/resolve-edge|naming\/resolve-vertex|naming\/resolve-derived|naming\/score)['"]/
+    const offenders = walk(srcRoot)
+      .filter((file) => forbidden.test(readFileSync(file, 'utf8')))
+      .map((file) => relative(srcRoot, file))
+    expect(offenders).toEqual([])
+  })
+
+  it('package exports no longer expose the removed legacy resolution subpath', () => {
+    const pkg = JSON.parse(readFileSync(join(srcRoot, '..', 'package.json'), 'utf8')) as { exports: Record<string, unknown> }
+    expect(pkg.exports['./topology/naming/resolve-face']).toBeUndefined()
+  })
 })

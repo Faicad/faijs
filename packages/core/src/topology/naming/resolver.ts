@@ -1,18 +1,20 @@
 /**
- * resolver.ts — 统一 ResolutionContext + resolveTopoRef（§2.5/§3.6）
+ * resolver.ts — durable TopoKey resolution entry (single resolver)
  *
- * 四类 TopoRef 的统一入口。解析上下文来自「输入 Shape 的命名槽」：
- * - BREP：roleTable（hash 键）+ 活句柄（kernel 现场几何）
- * - mesh/primitive：面 hint 快照（setTopology 注入时提炼写入 Shape 槽）
+ * Resolution context comes from a live Shape's naming slot: live sub-shape
+ * handles (1-based ordinals matching getSubShapes enumeration), an optional
+ * topology journal, and the owning Shape.
  *
- * M2 只接 face（§4.1 最高优先）；edge/vertex/derived 的解析在 M3 接入
- * （resolve-edge.ts / resolve-vertex.ts / resolve-derived.ts）。
+ * Durable keys resolve strictly through the topology journal. Legacy hint /
+ * role-table scoring resolution (resolve-face / resolve-edge / resolve-vertex /
+ * resolve-derived / score) has been removed (Q5=B hard cut).
  *
- * 任何一步定不了案 → 抛 TopoRefError（三态错误码），绝不静默拿序号硬取。
+ * Any failed step throws TopoRefError with a precise error code — never a
+ * silent ordinal pick.
  */
 
 import { TopoRefError, type TopoKey, type TopoKeyKind, type TopoRef } from './types'
-import type { ResolutionContext } from './resolve-face'
+import type { ResolutionContext } from './resolution-context'
 import { normalizeTopoKey } from '../journal/role'
 import { isRuntimeOrigin } from '../journal/origin'
 import { lookupJournal } from '../journal/overlay-journal'
