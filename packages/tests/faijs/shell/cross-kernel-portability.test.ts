@@ -3,7 +3,7 @@
  *
  * 方案：faijs/docs/plans/2026-10-20-face-identity-single-source-plan.md（P4 #5/#6）
  *
- * 规则三：面跨内核/跨执行的身份只能是 `FaceTopoRef{origin, role}`（hint 仅打分兜底），
+ * 规则三（R4 硬切后）：面身份是运行时 `TopoKey{kind, origin, role}`（结构化 Role），
  * **数字面号不可能跨内核**。本测试把小程序端产出的、用户真机实测的那段代码**逐字**
  * 拿来，在 occt 与 brepkit 上各跑一次，断言：
  * 1) 两边都能执行（无 E_TOPO_NOT_FOUND）——身份机制本身是可移植的；
@@ -24,9 +24,9 @@ import { asPartName } from '@faicad/faijs/identity'
 import type { Shape } from '@faicad/faijs/shape/types'
 import type { PartNaming } from '@faicad/faijs/topology/naming'
 
-/** 用户真机在微信小程序端实测产出的抽壳代码（逐字，含 hint，无面序号）。 */
+/** 用户真机在微信小程序端实测产出的抽壳代码（R4 硬切：openFaces 直接用持久键入口）。 */
 const WEAPP_SHELL_CODE = `let part0 = cad.box(10 * MM, 20 * MM, 30 * MM, { pnt: [0, 0, 0] })
-let part1 = cad.shell(part0, { openFaces:[{kind:'face', origin:'s1', role:'right', hint:{kind:'face', surfaceType:'plane', normal:[1,0,0], area:600, center:[10,10,15]}}], thickness:2 * MM })`
+let part1 = cad.shell(part0, { openFaces:[cad.faceBySelector(part0, '>X')], thickness:2 * MM })`
 
 const BOX_ONLY_CODE = 'let part0 = cad.box(10 * MM, 20 * MM, 30 * MM, { pnt: [0, 0, 0] })'
 
@@ -46,16 +46,17 @@ function areaAtPlaneX(shape: Shape, xTarget: number, tol = 1e-4): number {
   return area
 }
 
-/** box(10,20,30) 的 +X 面在 naming 里的 role（按 hint.center.x ≈ 10 定位）。 */
-function rightFaceRole(naming: PartNaming | undefined): string | null | undefined {
+/** box(10,20,30) 的 +X 面在 naming 里的 role 名（按 hint.center.x ≈ 10 定位；无名返回 undefined）。 */
+function rightFaceRole(naming: PartNaming | undefined): string | undefined {
   const row = naming?.faceNaming.find((f) => {
     const c = f.hint?.center
     return Array.isArray(c) && Math.abs(c[0]! - 10) < 1e-3 && Math.abs(c[1]! - 10) < 1e-3 && Math.abs(c[2]! - 15) < 1e-3
   })
-  return row ? row.role : undefined
+  if (!row || row.topoKey === null) return undefined
+  return row.topoKey.role.type === 'named' ? row.topoKey.role.name : undefined
 }
 
-async function kernelCase(label: string): Promise<{ cx10: number; cx0: number; role: string | null | undefined }> {
+async function kernelCase(label: string): Promise<{ cx10: number; cx0: number; role: string | undefined }> {
   const rt = createRuntime(createNodePorts(), undefined, { execBackend: 'interpreter' })
   const shell = await rt.execute(WEAPP_SHELL_CODE)
   expect(shell.failedAt, `[${label}] 抽壳执行失败: ${JSON.stringify(shell.failedAt)}`).toBeUndefined()

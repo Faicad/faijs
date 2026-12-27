@@ -16,6 +16,14 @@ import { registerOcctBrepEngine } from '@faicad/faijs'
 import { registerBrepkitBrepEngine } from '@faicad/faijs/brep/engine/adapters/brepkit'
 import { asPartName } from '@faicad/faijs/identity'
 import type { CadRuntime, ExecutionResult } from '@faicad/faijs/cad-runtime/runtime'
+import type { Role } from '@faicad/faijs/topology/journal'
+
+/** Human-readable label for a structured Role (named → name, indexed → base:index). */
+function roleLabel(role: Role): string {
+  if (role.type === 'named') return role.name
+  if (role.type === 'indexed') return `${role.base}:${role.index}`
+  return JSON.stringify(role)
+}
 
 beforeAll(async () => {
   await registerOcctBrepEngine()
@@ -37,7 +45,7 @@ function faceRolesOf(_runtime: CadRuntime, result: ExecutionResult, part: string
   const p0 = asPartName(part)
   const naming = result.naming?.get(p0)
   if (!naming) throw new Error(`[D13] ${part} has no naming entry`)
-  return naming.faceNaming.map((f) => f.role ?? 'null')
+  return naming.faceNaming.map((f) => (f.topoKey === null ? 'null' : roleLabel(f.topoKey.role)))
 }
 
 describe('D13: extrude first-stmt solid must register role table (0-based handle)', () => {
@@ -48,8 +56,8 @@ describe('D13: extrude first-stmt solid must register role table (0-based handle
         const result: ExecutionResult = await runtime.execute(SKETCH_EXTRUDE_FIRST_STMT, { topology: 'auto' })
         expect(result.failedAt).toBeUndefined()
         const roles = faceRolesOf(runtime, result, 'part0')
-        expect(roles).toContain('bottom')
-        expect(roles).toContain('top')
+        expect(roles).toContain('cap-bottom')
+        expect(roles).toContain('cap-top')
         expect(roles.filter((r) => r.startsWith('wall:')).sort()).toEqual(['wall:0', 'wall:1', 'wall:2', 'wall:3'])
       } finally {
         runtime.dispose()

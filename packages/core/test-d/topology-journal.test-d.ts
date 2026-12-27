@@ -37,7 +37,7 @@ const journal = {} as TopoJournal
 expectTypeOf(journal.faceDeltas).toMatchTypeOf<ReadonlyMap<string, { role: Role; ordinals: readonly number[]; state: 'alive' | 'split' }>>()
 
 // P3 durable TopoKey surface: edgeRef/faceRef return runtime TopoKey, not legacy refs.
-import { edgeRef, faceRef, resolveTopoRef, type TopoRef, type PartNaming } from '@faicad/faijs'
+import { edgeRef, faceRef, resolveTopoRef, type PartNaming } from '@faicad/faijs'
 import type { JournalLastOp } from '@faicad/faijs/topology/journal'
 expectTypeOf<ReturnType<typeof edgeRef>>().toEqualTypeOf<TopoKey>()
 expectTypeOf<ReturnType<typeof faceRef>>().toEqualTypeOf<TopoKey>()

@@ -11,12 +11,12 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest'
 import { registerOcctBrepEngine } from '@faicad/faijs'
 import { createNodePorts } from '@faicad/faijs/node'
-import { asPartName, asStmtId, type PartName } from '@faicad/faijs/identity'
+import { asPartName, type PartName } from '@faicad/faijs/identity'
 import { HASH_UPPER_BOUND } from '@faicad/faijs/brep/face-evolution'
 import { resolveFaceGeometry } from '@faicad/faijs/api/topo-resolve'
 import { captureEdgeHint } from '@faicad/faijs/topology/naming'
 import type { PartNaming } from '@faicad/faijs/topology/naming/types'
-import type { ResolutionContext } from '@faicad/faijs/topology/naming'
+import type { FaceTopoRef, ResolutionContext } from '@faicad/faijs/topology/naming'
 import type { CadRuntime, ExecutionResult } from '@faicad/faijs/cad-runtime/runtime'
 import type { BrepEngineApi } from '@faicad/faijs/brep/engine/primitives'
 import type { BrepHandle } from '@faicad/faijs/brep/engine/types'
@@ -40,19 +40,17 @@ function buildCtx(result: ExecutionResult, partName: PartName): ResolutionContex
 }
 
 /**
- * Build a FaceTopoRef from a naming row by role.
+ * Build a FaceTopoRef from a naming row by named role (R4: row identity is `topoKey`).
  *
- * GOTCHA (2026-09-24): the row's `origin` is a **StmtId** (`asStmtId`, not
- * `asPartName` — the brands do not overlap), and `origin`/`role` are nullable
- * (a face with no identity row has `role: null`, Phase 1.7 / D6-G6). This helper
- * only builds refs for owned, named faces: it narrows explicitly and fails loudly.
+ * Only rows with a durable `topoKey` whose role is a named role match; anything
+ * else fails loudly (no silent coercion of anonymous rows).
  */
-function refForRole(naming: PartNaming, origin: string, role: string) {
-  const stmt = asStmtId(origin)
-  const row = naming.faceNaming.find((f) => f.role === role && f.origin === stmt)
-  if (!row) throw new Error(`naming row not found: ${origin}:${role}`)
-  if (row.origin === null || row.role === null) throw new Error(`naming row has no identity: ${origin}:${role}`)
-  return { kind: 'face' as const, origin: row.origin, role: row.role, hint: row.hint }
+function refForRole(naming: PartNaming, role: string): FaceTopoRef {
+  const row = naming.faceNaming.find(
+    (f) => f.topoKey !== null && f.topoKey.kind === 'face' && f.topoKey.role.type === 'named' && f.topoKey.role.name === role,
+  )
+  if (!row || row.topoKey === null) throw new Error(`naming row not found: ${role}`)
+  return row.topoKey as FaceTopoRef
 }
 
 describe('P0 验收：hint 轴采集（真内核）', () => {
@@ -72,7 +70,7 @@ describe('P0 验收：hint 轴采集（真内核）', () => {
     const kernel = result.brepChain.kernel as BrepEngineApi
     const shape = result.outputs.get(asPartName('part0')) as Shape
     expect(shape).toBeDefined()
-    const ref = refForRole(result.naming!.get(asPartName('part0'))!, 's1', 'lateral')
+    const ref = refForRole(result.naming!.get(asPartName('part0'))!, 'lateral')
     const geom = resolveFaceGeometry(kernel, shape, ref)
     expect(geom.surfaceType).toBe('cylinder')
     expect(geom.axis).toBeDefined()
@@ -139,11 +137,13 @@ describe('P1 新约束类型 e2e（真内核全链路）', () => {
     const code = `
       const part0 = cad.cylinder(10, 20, { pnt: [0, 0, 0] })
       const part1 = cad.cylinder(4, 10, { pnt: [30, 0, 0] })
+      const f0 = cad.topo('face', part0, { type: 'named', name: 'lateral' })
+      const f1 = cad.topo('face', part1, { type: 'named', name: 'lateral' })
       let asm0 = cad.assembly({ name: 'A', members: [part0, part1], constraints: [
         { type: 'fixed', part: 'part0' },
         { type: 'concentric',
-          a: { part: 'part0', face: { topoRef: { kind: 'face', origin: 's2', role: 'lateral', hint: { kind: 'face', surfaceType: 'cylinder' } } } },
-          b: { part: 'part1', face: { topoRef: { kind: 'face', origin: 's3', role: 'lateral', hint: { kind: 'face', surfaceType: 'cylinder' } } } } },
+          a: { part: 'part0', face: { topoRef: f0 } },
+          b: { part: 'part1', face: { topoRef: f1 } } },
       ] })
       asm0.do_assemble()
     `
@@ -163,11 +163,13 @@ describe('P1 新约束类型 e2e（真内核全链路）', () => {
     const code = `
       const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
       const part1 = cad.box(20, 20, 20, { pnt: [30, -10, -10] })
+      const f0 = cad.topo('face', part0, { type: 'named', name: 'top' })
+      const f1 = cad.topo('face', part1, { type: 'named', name: 'bottom' })
       let asm0 = cad.assembly({ name: 'B', members: [part0, part1], constraints: [
         { type: 'fixed', part: 'part0' },
         { type: 'mate',
-          a: { part: 'part0', face: { topoRef: { kind: 'face', origin: 's2', role: 'top', hint: { kind: 'face', surfaceType: 'plane' } } } },
-          b: { part: 'part1', face: { topoRef: { kind: 'face', origin: 's3', role: 'bottom', hint: { kind: 'face', surfaceType: 'plane' } } } } },
+          a: { part: 'part0', face: { topoRef: f0 } },
+          b: { part: 'part1', face: { topoRef: f1 } } },
       ] })
       asm0.do_assemble()
     `

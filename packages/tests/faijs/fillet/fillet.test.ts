@@ -92,7 +92,7 @@ describe('fillet e2e (BREP/OCCT)', () => {
     expect(part1Naming).toBeDefined()
     // faceNaming should have entries with non-empty roles (roleTable propagated)
     expect(part1Naming!.faceNaming.length).toBeGreaterThan(0)
-    const hasRole = part1Naming!.faceNaming.some(f => f.role && f.role.length > 0)
+    const hasRole = part1Naming!.faceNaming.some(f => f.topoKey !== null)
     expect(hasRole).toBe(true)
   })
 

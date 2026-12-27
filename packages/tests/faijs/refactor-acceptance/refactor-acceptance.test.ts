@@ -151,7 +151,7 @@ describe('P0：ExecutionResult 十一字段（含 naming）', () => {
       expect(naming0).toBeDefined()
       expect(Array.isArray(naming0?.faceNaming)).toBe(true)
       expect(naming0!.faceNaming.length).toBeGreaterThanOrEqual(6)
-      expect(naming0!.faceNaming.every((f) => f.role !== '' && String(f.origin).length > 0)).toBe(true)
+      expect(naming0!.faceNaming.every((f) => f.topoKey !== null && f.topoKey.origin.length > 0)).toBe(true)
 
       // 8) changed：非当前脚本 → 空或 undefined（契约位存在）
       expect(result.changed === undefined || Array.isArray(result.changed)).toBe(true)
