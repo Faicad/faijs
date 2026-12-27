@@ -16,7 +16,7 @@
  * XCAF parse results are cached per raw OCCT kernel instance + content SHA-256. The cache
  * only owns **master** solids (never shapes returned to the runtime): every import hands
  * out fresh `kernel.copy(master)` handles, so runtime disposal can never invalidate a
- * cache hit. See §4.5 of docs/plans/2026-12-27-cad-load-xcaf-assembly-path-plan.md.
+ * cache hit. The cache is isolated per raw kernel instance and bounded by an LRU of 4.
  *
  * @platform occt — consumes the XCAF bridge re-exported by `brep/brep-ops` (same as
  * `api/import-step.ts`).
@@ -237,7 +237,8 @@ async function scanStepAssembly(
   buffer: ArrayBuffer,
 ): Promise<StepAssemblyScan> {
   const nodes = await importAssemblyFromStepWithKernel(rawKernel, buffer)
-  // Flatten DFS leaves; walker already dropped non-solid leaves/groups.
+  // Flatten DFS leaves; walker returns non-solid leaves too — prune them here
+  // (wire/edge/face/shell labels must not enter parts/assemblyTree or consume colors).
   const flatLeaves: StepAssemblyNode[] = []
   const collect = (n: StepAssemblyNode): void => {
     if (n.children.length === 0) flatLeaves.push(n)
@@ -250,10 +251,25 @@ async function scanStepAssembly(
   const parts: CachedPart[] = []
   try {
     for (const leaf of flatLeaves) {
-      if (!leaf.shapeHandle) continue // walker never produces this; defensive
+      if (!leaf.shapeHandle) continue
+      const rawHandle = leaf.shapeHandle as never
+      let solidCount = 0
+      try {
+        const solids = rawKernel.getSubShapes(rawHandle, 'solid')
+        solidCount = solids.length
+        for (const s of solids) rawKernel.release(s)
+      } catch {
+        solidCount = 0
+      }
+      if (solidCount === 0) {
+        rawKernel.release(rawHandle)
+        leaf.shapeHandle = null
+        continue
+      }
       const idx = parts.length
       leafToPart.set(leaf, idx)
       const handle = toBrepHandle(leaf.shapeHandle)
+      leaf.shapeHandle = null // ownership transferred to the cached master solid
       const name = leaf.name || `imported:${idx}`
       const color = leaf.color ?? null
       parts.push({
@@ -273,6 +289,11 @@ async function scanStepAssembly(
   } catch (err) {
     for (const p of parts) {
       try { kernel.release(p.masterSolid) } catch { /* ignore */ }
+    }
+    for (const leaf of flatLeaves) {
+      if (!leaf.shapeHandle) continue
+      try { rawKernel.release(leaf.shapeHandle as never) } catch { /* ignore */ }
+      leaf.shapeHandle = null
     }
     throw err
   }

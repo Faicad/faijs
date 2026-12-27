@@ -92,9 +92,10 @@ describe('compareStepBuffers: 句柄所有权', () => {
   })
 
   afterAll(() => {
-    // 收尾：清掉假内核，避免同 worker 后续文件拿到假内核。
-    setOcctWasmInitFn(null)
+    // 收尾：先释放假内核，再清注入函数（live 实例存在时禁止替换注入函数），
+    // 避免同 worker 后续文件拿到假内核。
     disposeOcctWasm()
+    setOcctWasmInitFn(null)
   })
 
   it('正常路径：返回后没有存活句柄', async () => {

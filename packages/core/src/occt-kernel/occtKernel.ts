@@ -564,16 +564,27 @@ function walkLabel(
     const protoHandle = rInfo.shapeHandle
     if (!protoHandle) return null
     const solids = safeSolidsOf(kernel, protoHandle)
-    if (solids.length === 0) {
-      releaseAll(kernel, solids)
-      kernel.release(protoHandle)
-      return null
-    }
     releaseAll(kernel, solids)
     const placed = placeShape(kernel, protoHandle, accum)
+    const finalColor = ownColor ?? protoColor
+    // Non-solid leaves (wire/edge/face/shell) are returned as nodes without consuming the
+    // solid-color cursor; solid consumers (load/import_model) prune them and release handles.
+    if (solids.length === 0) {
+      return {
+        labelPath: path,
+        name: info.name || rInfo.name || path,
+        isAssembly: false,
+        isComponent: true,
+        shapeHandle: placed,
+        prototypeKey: protoKeyOf(kernel, placed),
+        color: finalColor,
+        children: [],
+        location: loc,
+      }
+    }
     const fallback = solidColors[ctx.idx] ?? null
     ctx.idx++
-    const finalColor = ownColor ?? protoColor ?? fallback
+    const solidColor = finalColor ?? fallback
     return {
       labelPath: path,
       name: info.name || rInfo.name || path,
@@ -581,7 +592,7 @@ function walkLabel(
       isComponent: true,
       shapeHandle: placed,
       prototypeKey: protoKeyOf(kernel, placed),
-      color: finalColor,
+      color: solidColor,
       children: [],
       location: loc,
     }
@@ -617,8 +628,18 @@ function walkLabel(
   const solids = safeSolidsOf(kernel, h)
   if (solids.length === 0) {
     releaseAll(kernel, solids)
-    kernel.release(h)
-    return null
+    const placed = placeShape(kernel, h, accum)
+    return {
+      labelPath: path,
+      name,
+      isAssembly: false,
+      isComponent: info.isComponent,
+      shapeHandle: placed,
+      prototypeKey: protoKeyOf(kernel, placed),
+      color: ownColor,
+      children: [],
+      location: loc,
+    }
   }
 
   if (solids.length > 1) {

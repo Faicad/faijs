@@ -50,6 +50,8 @@ function makeFakePort(initialImport?: ModelImportResult): FakePort {
     capabilities: {
       meshTransport: 'native-buffer',
       supportsModelSourceImport: true,
+      xcafAssemblyImport: true,
+      importModelSourceKinds: ['nativeFile'],
       limits: {},
     },
     supportedModelFormats: ['step', 'stp', 'brep'],
@@ -123,7 +125,7 @@ afterEach(() => {
   runtimes = []
 })
 
-function createHandleRuntime(port: FakePort | undefined, assets: AssetResolver) {
+function createHandleRuntime(port: FakePort | undefined, assets: AssetResolver, mode: 'arrays' | 'handle' = 'arrays') {
   const ports: HostPorts = {
     events: { emit: () => {} },
     assets,
@@ -132,7 +134,7 @@ function createHandleRuntime(port: FakePort | undefined, assets: AssetResolver) 
     // Pass via a variable so older host type declarations with excess-property checking stay compatible.
     Object.assign(ports, { kernelHandles: port })
   }
-  const rt = createRuntime(ports)
+  const rt = createRuntime(ports, {}, { displayMeshMode: mode })
   runtimes.push(rt)
   return rt
 }
@@ -174,10 +176,10 @@ describe('cad.load handle branch', () => {
       async resolveUrl() { return new ArrayBuffer(0) },
       async resolveModelSource(key) {
         resolveModelSourceKey = key
-        return { kind: 'assetBytes', assetKey: 'asset-1', fileName: 'bracket.step', format: 'step' }
+        return { kind: 'nativeFile', path: 'native-source/bracket.step', fileName: 'bracket.step', format: 'step' }
       },
     }
-    const rt = createHandleRuntime(port, assets)
+    const rt = createHandleRuntime(port, assets, 'handle')
     const res = await rt.execute("const p = cad.load({ file: 'bracket.step' })", { topology: 'off' })
     expect(res.failedAt, String(res.failedAt ?? '')).toBeUndefined()
     expect(resolveByKeyCalls).toBe(0)
@@ -204,10 +206,11 @@ describe('cad.load handle branch', () => {
     expect(r0.notApplicable).toBeUndefined()
     expect(r0.mesh?.kind).toBe('mesh')
     expect(r0.meshInfo?.contentKey).toBe(`content-${r0.mesh?.id}`)
-    expect(port.calls.meshShapeHandle).toHaveLength(1)
-    // bbox-relative resolved to absolute linear deflection via getBoundingBox (not the ratio object).
-    expect(port.calls.meshShapeHandle[0]!.lin).toBeGreaterThan(0)
-    expect(port.calls.meshShapeHandle[0]!.ang).toBeCloseTo((2 * Math.PI) / 64, 12)
+    expect(port.calls.meshShapeHandle).toHaveLength(2)
+    // Last call comes from the explicit retessellation with bbox-relative density resolved to absolute linear deflection.
+    const lastMeshCall = port.calls.meshShapeHandle[1]!
+    expect(lastMeshCall.lin).toBeGreaterThan(0)
+    expect(lastMeshCall.ang).toBeCloseTo((2 * Math.PI) / 64, 12)
     expect(shape.positions.length).toBe(0)
     expect(shape.mesh?.id).toBe(r0.mesh?.id)
   })
@@ -237,7 +240,7 @@ describe('cad.load handle branch', () => {
       async resolveFile() { return new ArrayBuffer(0) },
       async resolveUrl() { return new ArrayBuffer(0) },
       async resolveModelSource() { return { kind: 'nativeFile', path: 'native-source/x.step', fileName: 'asm.step', format: 'stp' } },
-    })
+    }, 'handle')
     const res = await rt.execute("const m = cad.load({ file: 'asm.step' })", { topology: 'off' })
     expect(res.failedAt).toBeUndefined()
     const comp = res.outputs.get('m' as PartName) as CompoundShape
@@ -371,7 +374,7 @@ describe('cad.load handle branch', () => {
       async resolveByKey() { return { bytes: new ArrayBuffer(8) } },
       async resolveFile() { return new ArrayBuffer(0) },
       async resolveUrl() { return new ArrayBuffer(0) },
-      async resolveModelSource() { return { kind: 'assetBytes', assetKey: 'k', fileName: 'a.step', format: 'step' } },
+      async resolveModelSource() { return { kind: 'nativeFile', path: 'native-source/a.step', fileName: 'a.step', format: 'step' } },
     }
     const rtWarm = createHandleRuntime(port, assets)
     // Initialize lazy brepChain so getBackends().kernel.brep is non-null for direct op calls.
@@ -382,17 +385,26 @@ describe('cad.load handle branch', () => {
     await expect(load({ file: 'a.stl' })).rejects.toThrow(/cad_mesh\.load/)
     expect(port.calls.importModel).toBe(0)
 
-    // Port present with supportsModelSourceImport=false -> explicit error, never silent byte fallback.
-    const portNoSource: FakePort = { ...makeFakePort(), capabilities: { meshTransport: 'chunk', supportsModelSourceImport: false, limits: {} } }
-    const rtMis = createHandleRuntime(portNoSource, assets)
+    // Flat/non-XCAF port receiving nativeFile -> explicit static-capability error, never silent byte fallback.
+    const flatPort: FakePort = {
+      ...makeFakePort(),
+      capabilities: {
+        meshTransport: 'chunk',
+        supportsModelSourceImport: true,
+        importModelSourceKinds: ['assetBytes'],
+        limits: {},
+      },
+    }
+    const rtMis = createHandleRuntime(flatPort, assets)
     await rtMis.execute("const warmMis = cad.box({ width: 1, depth: 1, height: 1 })", { topology: 'off' })
-    await expect(load({ file: 'a.step' })).rejects.toThrow(/supportsModelSourceImport=false/)
+    await expect(load({ file: 'a.step' })).rejects.toThrow(/no port with xcafAssemblyImport/)
+    expect(flatPort.calls.importModel).toBe(0)
 
-    // Port requires resolveModelSource -> explicit error when missing.
-    const rt2 = createHandleRuntime(makeFakePort(), { ...assets, resolveModelSource: undefined })
-    await rt2.execute("const warm2 = cad.box({ width: 1, depth: 1, height: 1 })", { topology: 'off' })
-    // Global backends now point at rt2 (claimed in constructor).
-    await expect(load({ file: 'a.step' })).rejects.toThrow(/resolveModelSource/)
+    // supportsModelSourceImport=false port likewise cannot claim nativeFile import.
+    const portNoSource: FakePort = { ...makeFakePort(), capabilities: { meshTransport: 'chunk', supportsModelSourceImport: false, limits: {} } }
+    const rtNoSource = createHandleRuntime(portNoSource, assets)
+    await rtNoSource.execute("const warmNoSource = cad.box({ width: 1, depth: 1, height: 1 })", { topology: 'off' })
+    await expect(load({ file: 'a.step' })).rejects.toThrow(/no port with xcafAssemblyImport/)
   })
 })
 
@@ -416,7 +428,7 @@ describe('retessellateHandles', () => {
       async resolveByKey() { throw new Error('no bytes expected') },
       async resolveFile() { return new ArrayBuffer(0) },
       async resolveUrl() { return new ArrayBuffer(0) },
-      async resolveModelSource() { return { kind: 'assetBytes', assetKey: 'k', fileName: 'b.step', format: 'step' } },
+      async resolveModelSource() { return { kind: 'nativeFile', path: 'native-source/b.step', fileName: 'b.step', format: 'step' } },
     })
     const exec = await rt.execute("const p = cad.load({ file: 'b.step' })", { topology: 'off' })
     expect(exec.failedAt).toBeUndefined()

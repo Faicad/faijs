@@ -1167,7 +1167,12 @@ export async function loadBrepAssembly(
   const leafIndex = new Map<AssemblyPartNode, number>()
   const parts: LoadBrepAssemblyPart[] = []
   for (const leaf of leaves) {
-    if (!leaf.shapeHandle || !leafHasSolid(kernel, leaf.shapeHandle)) continue
+    if (!leaf.shapeHandle) continue
+    if (!leafHasSolid(kernel, leaf.shapeHandle)) {
+      kernel.release(leaf.shapeHandle as unknown as BrepHandle)
+      leaf.shapeHandle = null
+      continue
+    }
     const idx = parts.length
     leafIndex.set(leaf, idx)
     const h = leaf.shapeHandle as unknown as BrepHandle

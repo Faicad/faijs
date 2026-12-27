@@ -12,6 +12,13 @@ import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { getActiveBrepEngine } from '../../src/brep/engine/registry'
 import { brepOf, ensureSlot, type CompoundShape } from '../../src/shape'
 import { dedupeMemberNames } from '../../src/api/internal/step-model-import'
+import {
+  bindOcctEngineKernel,
+  getOcctKernelForEngine,
+  importAssemblyFromStepWithKernel,
+  releaseAssemblyTree,
+} from '../../src/occt-kernel/occtKernel'
+import { solidToShapeWithMode } from '../../src/brep/brep-ops'
 
 function toArrayBuffer(buf: Buffer): ArrayBuffer {
   return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer
@@ -90,6 +97,34 @@ describe('XCAF assembly instances', () => {
     expect(dedupeMemberNames(['A', 'A', 'B', 'A'])).toEqual(['A', 'A (2)', 'B', 'A (3)'])
     expect(dedupeMemberNames(['', 'A'])).toEqual(['imported:0', 'A'])
     expect(dedupeMemberNames(['A (2)', 'A (2)'])).toEqual(['A (2)', 'A (2) (2)'])
+  })
+
+  it('binds engine->raw kernel, scans XCAF explicitly and materializes arrays on an explicit mode', async () => {
+    await registerOcctBrepEngine()
+    const engine = await getActiveBrepEngine()
+    const kernel = engine!.primitives
+    const raw = getOcctKernelForEngine(kernel)
+    expect(raw).not.toBeNull()
+    const fakeEngine = {}
+    const fakeKernel = { tag: 'fake' } as never
+    bindOcctEngineKernel(fakeEngine, fakeKernel)
+    expect(getOcctKernelForEngine(fakeEngine)).toBe(fakeKernel)
+
+    const nodes = await importAssemblyFromStepWithKernel(raw!, twoPartStep)
+    try {
+      expect(nodes[0]?.name).toBe('top_level')
+    } finally {
+      releaseAssemblyTree(raw!, nodes)
+    }
+
+    const solid = kernel.makeBox(1, 1, 1)
+    try {
+      const arraysShape = solidToShapeWithMode(kernel as never, solid as never, undefined, undefined, 'arrays')
+      expect(arraysShape.positions.length).toBeGreaterThan(0)
+      expect(arraysShape.indices.length).toBeGreaterThan(0)
+    } finally {
+      kernel.release(solid)
+    }
   })
 
   it('rejects a ZIP-encoded STEP mislabeled as .step without implicit unzip', async () => {

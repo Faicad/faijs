@@ -98,7 +98,7 @@ describe('loadBrepAssembly — 多零件 STEP（P0 §5.3）', () => {
     const buf = toArrayBuffer(
       readFileSync(new URL('../../../fixtures/data/test-model.step', import.meta.url)),
     )
-    const { parts, assembly } = await loadBrepAssembly(kernel, buf)
+    const { parts, assembly } = await loadBrepAssembly(kernel, buf, { mode: 'arrays' })
     expect(parts.length).toBe(2)
     expect(assembly).toBeDefined()
   })
