@@ -32,9 +32,9 @@
 /** 生成器可用的投影方式。 */
 export type ProjectionKind = 'brep-op' | 'query' | 'pure' | 'type' | 'skip' | 'faijs'
 
-import type { Provenance } from '../../topology/naming/lineage'
+import type { Provenance } from '../../topology/naming/part-lineage'
 // Re-export for arg-spec consumers.
-export type { Provenance } from '../../topology/naming/lineage'
+export type { Provenance } from '../../topology/naming/part-lineage'
 
 /** brep-op / query 的时间线消费声明（透传 defineOp 元数据，G3/G4）。 */
 

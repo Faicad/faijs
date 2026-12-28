@@ -24,7 +24,8 @@ import { describe, it, expect, beforeAll } from 'vitest'
 import { createRuntime } from '@faicad/faijs'
 import { createNodePorts } from '@faicad/faijs/node'
 import { initOcctWasm } from '@faicad/faijs'
-import { hasBrep, getSlot } from '@faicad/faijs/shape'
+import { hasBrep } from '@faicad/faijs/shape'
+import { journalOfShape } from '@faicad/faijs/topology/journal'
 import type { Shape } from '@faicad/faijs/shape/types'
 import * as mockMechBrep from './mock-mech-brep'
 import { createEditorRuntime } from '../../../_support/editor-runtime'
@@ -61,7 +62,7 @@ describe('B7: 第三方 BREP 产物无 faceEvolution（fromHandle）', () => {
     expect(result.failedAt).toBeUndefined()
     const shape = lastShape(result)
     expect(hasBrep(shape)).toBe(true)
-    expect(getSlot(shape)?.faceEvolution).toBeUndefined()
+    expect(journalOfShape(shape)?.noTracking).toBe(true)
   })
 
   it('不被降级为 mesh：与内置 box 的布尔仍走精确 BREP 路径', async () => {

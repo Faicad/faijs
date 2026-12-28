@@ -24,18 +24,18 @@
 
 import type { Shape } from '../shape/types'
 import { solidToShape } from '../brep/brep-ops'
-import { chamferWithRoleTable, identityEvolution, reconcileRoleTableByGeom } from '../brep/face-evolution'
+import { chamferWithHistory } from '../brep/face-evolution'
 import { getOcctBrepApi } from '../brep/handle-bridge'
 import { getActiveBrepEngineId } from '../brep/engine/registry'
 import { getCurrentStmt, nameOf, setName } from '../runtime-state'
 import { hasNativeHistory } from '../brep/engine/native-history'
-import { fromBrep, brepOf, inputRoleTable, resolveCompoundMember, replaceCompoundMember, isShape } from '../shape'
+import { fromBrep, brepOf, resolveCompoundMember, replaceCompoundMember, isShape } from '../shape'
 import { defineOp } from '../sdk'
 import type { OcctBrepEngineApi } from '../brep/engine/primitives'
 import type { BrepHandle, BrepEvolutionData } from '../brep/engine/types'
 import type { EdgeTopoRef, ResolutionContext } from '../topology/naming'
 import { resolveTopoRef, TopoRefError } from '../topology/naming'
-import type { Provenance } from '../topology/naming/lineage'
+import type { Provenance } from '../topology/naming/part-lineage'
 import { buildEdgeResolutionContext, buildEdgeContextFromSolid } from './topo-resolve'
 import { expandEdgeSelectorRefs } from './selectors-to-refs'
 import { isSelection, selectionHandles, SelectionEmptyError } from './selection'
@@ -641,37 +641,27 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
 
   const edgeRefs = hasShape || directMode || newHandles ? [] : expandEdgeSelectorRefs(input, (edges ?? []) as EdgeTopoRef[] | string)
 
-  // 输入 roleTable + outStmt（与 boolean.ts / fillet.ts 同构）。Phase 1.6：origin=StmtId。
-  const inputTable = inputRoleTable(input) as ReadonlyMap<unknown, unknown> | undefined
+  // Phase 1.6：origin=StmtId。
   const outStmt = String(getCurrentStmt()?.id ?? '')
 
   // 静态定轨：当前引擎是否原生实现 chamferWithHistory 面演化核函数（引擎事实，非运行时
-  // 探测）。occt 有 → equal 走 chamferWithRoleTable 历史路径；brepkit 没有
+  // 探测）。occt 有 → equal 走 chamferWithHistory 历史路径；brepkit 没有
   // （裸 kernel.chamfer 是真实现，但无 *WithHistory）→ L1 裸调用，
-  // 不伪造面演化/roleTable（与 intersect 降级同构）。
+  // 不伪造面演化（与 intersect 降级同构）。
   const useHistory = hasNativeHistory('chamferWithHistory')
 
   let resultSolid: BrepHandle
   let faceEvolution: Map<number, number[]> | undefined
-  let roleTable: ReadonlyMap<unknown, unknown> | undefined
   let nativeEvo: BrepEvolutionData | undefined
 
   switch (type) {
     case 'equal': {
       const edgeHandles = newHandles ?? explicitHandles ?? directHandles ?? edgeRefs.map((e) => resolveEdge(ctx!, e).handle)
       if (useHistory) {
-        // occt 历史路径（P5：chamferWithHistory + roleTable 传播，§3.2 末段）
-        const r = chamferWithRoleTable(
-          kernel,
-          solid,
-          edgeHandles,
-          params.width as number,
-          inputTable ?? new Map(),
-          outStmt,
-        )
+        // occt 历史路径（P5：chamferWithHistory，§3.2 末段）
+        const r = chamferWithHistory(kernel, solid, edgeHandles, params.width as number)
         resultSolid = r.result
         faceEvolution = r.faceEvolution
-        roleTable = r.roleTable
         nativeEvo = r.evolution
       } else {
         // 无原生历史的引擎走裸 kernel.chamfer。两个引擎的语义**并不相同**：
@@ -684,10 +674,7 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
         // 唯一例外：请求的边集恰好就是该实体的全部边，此时全边语义与意图一致。
         assertPerEdgeChamferSupported(kernel, solid, edgeHandles)
         resultSolid = kernel.chamfer(solid, edgeHandles, params.width as number)
-        // S4b：无原生演化 → 用几何差集对表（幸存者继承 role、新面挂 gen:chamfer:N）。
-        // 此前这里 roleTable=undefined，下游只能靠血缘回走猜，smlib 上等于丢身份。
         faceEvolution = undefined
-        roleTable = reconcileRoleTableByGeom(kernel, solid, resultSolid, inputTable ?? new Map(), outStmt, 'gen:chamfer')
       }
       break
     }
@@ -695,15 +682,8 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
       assertDistAngleChamferSupported('distanceAngle')
       const edgeHandles = newHandles ?? explicitHandles ?? directHandles ?? edgeRefs.map((e) => resolveEdge(ctx!, e).handle)
       resultSolid = kernel.chamferDistAngle(solid, edgeHandles, params.width as number, params.angle as number)
-      if (useHistory) {
-        // occt：chamferDistAngle 无 WithHistory 版本——用恒等面演化 + 原表（既有行为）。
-        faceEvolution = identityEvolution(kernel, resultSolid)
-        roleTable = inputTable
-      } else {
-        // brepkit：无原生历史 → 几何差集对表（S4b），不伪造面演化。
-        faceEvolution = undefined
-        roleTable = reconcileRoleTableByGeom(kernel, solid, resultSolid, inputTable ?? new Map(), outStmt, 'gen:chamfer')
-      }
+      // chamferDistAngle 无 WithHistory 版本：不伪造面演化（attachNoTracking 收尾）。
+      faceEvolution = undefined
       break
     }
     case 'twoDistances': {
@@ -716,13 +696,7 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
           ? directHandles.map((h) => ({ kind: 'handle' as const, handle: h }))
           : edgeRefs.map((r) => ({ kind: 'ref' as const, ref: r }))
       resultSolid = chamferTwoDistances(kernel, items, ctx, solid, params.width1 as number, params.width2 as number)
-      if (useHistory) {
-        faceEvolution = identityEvolution(kernel, resultSolid)
-        roleTable = inputTable
-      } else {
-        faceEvolution = undefined
-        roleTable = reconcileRoleTableByGeom(kernel, solid, resultSolid, inputTable ?? new Map(), outStmt, 'gen:chamfer')
-      }
+      faceEvolution = undefined
       break
     }
     default:
@@ -744,10 +718,7 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
     })
   }
 
-  const out = fromBrep(
-    solidToShape(kernel, resultSolid),
-    faceEvolution ? { solid: resultSolid, faceEvolution, roleTable } : { solid: resultSolid, roleTable },
-  )
+  const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid })
   const sourceJournal = journalOfShape(input)
   if (sourceJournal !== undefined && sourceJournal.noTracking !== true && nativeEvo !== undefined) {
     const origin = resolveOpOrigin(undefined, params.originKey)

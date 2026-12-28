@@ -4,6 +4,7 @@
 import type { BrepHandle } from '../../brep/engine/types'
 import type { BrepEngineApi } from '../../brep/engine/primitives'
 import type { Shape } from '../../shape/types'
+import { assignPrimitiveRoles } from '../../topology/journal/primitive-roles'
 import type { TopoErrorCode } from '../../topology/naming/types'
 import { TopoKeyError, type Role, type TopoJournal, type TopoKey, type TopoKeyKind } from '../../topology/journal/types'
 import { namedRole, normalizeRole, xsectRole, filletRimRole, incidentRole, roleIndexKey, sameRole, topoKeyIndexKey } from '../../topology/journal/role'
@@ -64,6 +65,25 @@ export function attachJournal(shape: Shape | undefined, journal: TopoJournal | u
  */
 export function attachNoTracking(shape: Shape | undefined): void {
   if (shape) setUntrackedJournal(shape)
+}
+
+/**
+ * Builds a construct op's birth journal from its semantic primitive roles.
+ *
+ * @param op - the construct op name ('torus' / 'ellipsoid' / 'makeBaseBox').
+ * @param kernel - the BREP kernel.
+ * @param solid - the freshly constructed solid.
+ * @param origin - the owning origin (defaults to the current statement origin).
+ * @returns the birth journal (noTracking when the op has no semantic faces).
+ */
+export function buildConstructBirthJournal(
+  op: string,
+  kernel: BrepEngineApi,
+  solid: BrepHandle,
+  origin: string | undefined,
+): TopoJournal {
+  const roles = assignPrimitiveRoles(kernel, solid, op)
+  return buildPrimitiveBirthJournal(op, kernel, solid, origin, roles)
 }
 
 function roleNameOf(roleText: string): string | undefined {
@@ -837,12 +857,14 @@ export function computeFilletRimRoles(
  * @param inputs - inputs value.
  * @param result - result value.
  * @param operation - operation value.
+ * @param history - optional face/edge history captured from the boolean kernel.
  */
 export function attachBooleanJournal(
   kernel: BrepEngineApi,
   inputs: readonly Shape[],
   result: Shape,
   operation: string,
+  history?: import('../../topology/journal/overlay-journal').SubShapeHistory,
 ): void {
   const resultSolid = brepOf(result) as BrepHandle | undefined
   if (resultSolid === undefined) {
@@ -859,6 +881,7 @@ export function attachBooleanJournal(
     kernel,
     inputs,
     outputShape: result,
+    ...(history !== undefined ? { history } : {}),
     ...(origin ? { origin } : {}),
     lastOp: { op: operation },
   })
@@ -874,6 +897,7 @@ export function attachBooleanJournal(
         kernel,
         inputs,
         outputShape: result,
+        ...(history !== undefined ? { history } : {}),
         ...(origin ? { origin } : {}),
         generatedRoles,
         lastOp: { op: operation },
@@ -892,15 +916,17 @@ export function attachBooleanJournal(
  * @param inputs - boolean operand shapes.
  * @param result - boolean output shape.
  * @param operation - op name recorded as lastOp.
+ * @param history - optional face/edge history captured from the boolean kernel.
  */
 export function attachBooleanJournalSafely(
   kernel: BrepEngineApi,
   inputs: readonly Shape[],
   result: Shape,
   operation: string,
+  history?: import('../../topology/journal/overlay-journal').SubShapeHistory,
 ): void {
   try {
-    attachBooleanJournal(kernel, inputs, result, operation)
+    attachBooleanJournal(kernel, inputs, result, operation, history)
   } catch (err) {
     if (err instanceof TopoKeyError && err.code === 'E_TOPO_ORIGIN_REBIND') throw err
     setUntrackedJournal(result)

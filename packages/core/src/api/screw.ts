@@ -16,12 +16,10 @@ import { parseThreadSpec } from '../primitives/screw/thread-spec'
 import { getBrepApi } from '../brep/handle-bridge'
 import { fromBrep } from '../shape'
 import { defineOp } from '../sdk'
-import type { Provenance } from '../topology/naming/lineage'
+import type { Provenance } from '../topology/naming/part-lineage'
 import type { BrepHandle } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import { FaijsError } from './faijs-error'
-import { getCurrentStmt } from '../runtime-state'
-import { roleTableForConstruct } from './internal/result-roles'
 
 /** BREP 路径：threadBrep + fuse 构造精确螺纹螺钉 + 三角化 + fromBrep 登记。 */
 async function screwBrep(params: Record<string, unknown>): Promise<Shape> {
@@ -93,9 +91,7 @@ async function screwBrep(params: Record<string, unknown>): Promise<Shape> {
     result = fused
   }
 
-  const origin = String(getCurrentStmt()?.id ?? 'screw')
-  const roleTable = roleTableForConstruct(kernel, result, 'screw', origin)
-  return fromBrep(solidToShape(kernel, result), { solid: result, roleTable })
+  return fromBrep(solidToShape(kernel, result), { solid: result })
 }
 
 /**

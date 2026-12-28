@@ -21,7 +21,7 @@ import type { Backends } from '@faicad/faijs/runtime-state'
 import { defineOp, assertLibConforms } from '@faicad/faijs/sdk'
 import { fromBrep, isShape, hasBrep } from '@faicad/faijs/shape'
 import type { Shape } from '@faicad/faijs/shape/types'
-import type { Provenance } from '@faicad/faijs/topology/naming/lineage'
+import type { Provenance } from '@faicad/faijs/topology/naming/part-lineage'
 
 /**
  * GOTCHA (2026-09-24): `DualOpOptions.naming` is **required** by the op-metadata
@@ -58,7 +58,7 @@ function setEngine(brepEngineId: string | null): void {
   configureBackends(backends)
 }
 
-const inChain = fromBrep(cubeMesh(10), { solid: { h: 1 }, faceEvolution: new Map<number, number[]>() })
+const inChain = fromBrep(cubeMesh(10), { solid: { h: 1 } })
 
 // ── ① SDK 公开面：defineOp 是库作者的声明入口；dispatchPath 不在公开面 ──
 
@@ -86,7 +86,7 @@ describe('V5.3: 库 op 执行（brep 槽唯一）', () => {
     setEngine('occt')
     const op = defineOp({
       naming: NAMING,
-      brep: (input: Shape) => fromBrep(input, { solid: { h: 2 }, faceEvolution: new Map<number, number[]>() }),
+      brep: (input: Shape) => fromBrep(input, { solid: { h: 2 } }),
     })
     const r = (await op(inChain)) as Shape
     expect(hasBrep(r)).toBe(true)
@@ -104,7 +104,7 @@ describe('V5.3: 库 op 执行（brep 槽唯一）', () => {
     const occtOnly = defineOp({
       naming: NAMING,
       kernel: 'occt',
-      brep: (..._args: unknown[]) => fromBrep(cubeMesh(1), { solid: { h: 3 }, faceEvolution: new Map<number, number[]>() }),
+      brep: (..._args: unknown[]) => fromBrep(cubeMesh(1), { solid: { h: 3 } }),
     })
     await expect(occtOnly(inChain)).rejects.toThrow(BrepUnsupportedError)
     // 当前内核在范围内 → 正常执行
@@ -117,7 +117,7 @@ describe('V5.3: 库 op 执行（brep 槽唯一）', () => {
     setEngine('brepkit')
     const neutral = defineOp({
       naming: NAMING,
-      brep: (..._args: unknown[]) => fromBrep(cubeMesh(1), { solid: { h: 4 }, faceEvolution: new Map<number, number[]>() }),
+      brep: (..._args: unknown[]) => fromBrep(cubeMesh(1), { solid: { h: 4 } }),
     })
     const r = (await neutral(inChain)) as Shape
     expect(hasBrep(r)).toBe(true)
@@ -126,7 +126,7 @@ describe('V5.3: 库 op 执行（brep 槽唯一）', () => {
 
 describe('V5.3: 第三方库装配校验', () => {
   it('assertLibConforms：导出 defineOp 的库必须带匹配 contractVersion（否则 registerLib 拒绝）', () => {
-    const dup = defineOp({ naming: NAMING, brep: (..._args: unknown[]) => fromBrep(cubeMesh(1), { solid: { h: 5 }, faceEvolution: new Map<number, number[]>() }) })
+    const dup = defineOp({ naming: NAMING, brep: (..._args: unknown[]) => fromBrep(cubeMesh(1), { solid: { h: 5 } }) })
     expect(() => assertLibConforms({ dup })).toThrow(/contractVersion/)
     expect(() => assertLibConforms({ dup, contractVersion: CONTRACT_VERSION })).not.toThrow()
   })

@@ -37,16 +37,12 @@ import {
 } from '../../brep/brep-ops'
 import { getOcctKernelForEngine, type OcctKernel } from '../../occt-kernel/occtKernel'
 import { detectStepUnit, STEP_UNIT_SCAN_PREFIX } from '../../brep/step/step-unit'
-import { HASH_UPPER_BOUND } from '../../brep/face-evolution'
 import {
   BrepUnsupportedError,
   getActiveExecutionContext,
-  getCurrentStmt,
   getDisplayMeshMode,
   withExecutionContext,
 } from '../../runtime-state'
-import { runtimeLineage } from '../../topology/naming/lineage'
-import { asStmtId, type PartName } from '../../identity'
 import type { UnitName } from '../../units'
 import { FaijsError } from '../faijs-error'
 
@@ -391,21 +387,6 @@ async function scanStepAssemblyCached(
 
 // ── shared shell builder ──
 
-/** 导入面按枚举序命名（与旧 load/import_step 口径一致）。 */
-function buildMemberRoles(
-  kernel: BrepEngineApi,
-  solid: BrepHandle,
-  memberIdx?: number,
-): Map<string, number[]> {
-  const hashes = kernel.subShapeHashes(solid, 'face', HASH_UPPER_BOUND)
-  const prefix = memberIdx === undefined ? '' : `${memberIdx}:`
-  const roles = new Map<string, number[]>()
-  for (let i = 0; i < hashes.length; i++) {
-    roles.set(`imported:${prefix}${i}`, [hashes[i]!])
-  }
-  return roles
-}
-
 function summarizeParts(parts: ModelImportPart[]): ModelImportResult['parts'] {
   return parts.map((p) => ({ index: p.index, name: p.name, color: p.color }))
 }
@@ -478,23 +459,17 @@ function attachLeafIdentity(
  * Statement-key / part-key lineage registration mirrors the historical `cad.load`
  * finishLoad contract so both entry points share one shell builder.
  *
- * @param kernel - active BREP kernel used to rebuild role tables
+ * @param _kernel - active BREP kernel (unused after journal-only import)
  * @param data - imported parts plus optional assembly metadata
  * @returns the script-visible shape, part summaries and optional assembly tree
  */
-export function finishModelImport(kernel: BrepEngineApi, data: ModelImportData): ModelImportResult {
-  const stmt = getCurrentStmt()
-  const stmtId = String(stmt?.id ?? '')
-  const partName = stmt?.outputs[0] as PartName | undefined
+export function finishModelImport(_kernel: BrepEngineApi, data: ModelImportData): ModelImportResult {
   const parts = data.parts
   if (parts.length === 1) {
     const p = parts[0]!
-    const roles = buildMemberRoles(kernel, p.solid)
-    const table = new Map<string, Map<string, number[]>>([[stmtId, roles]])
-    const shape = fromBrep(p.mesh, { solid: p.solid, roleTable: table })
+    const shape = fromBrep(p.mesh, { solid: p.solid })
     setUntrackedJournal(shape)
     attachLeafIdentity(shape, p, data)
-    if (stmtId) runtimeLineage.recordOutput(asStmtId(stmtId), table, p.solid, partName)
     return {
       shape,
       parts: summarizeParts(parts),
@@ -502,11 +477,8 @@ export function finishModelImport(kernel: BrepEngineApi, data: ModelImportData):
       unit: data.unit,
     }
   }
-  const mergedRoles = new Map<string, number[]>()
-  const children: Shape[] = parts.map((p, idx) => {
-    const memberRoles = buildMemberRoles(kernel, p.solid, idx)
-    for (const [role, hashes] of memberRoles) mergedRoles.set(role, hashes)
-    const child = fromBrep(p.mesh, { solid: p.solid, roleTable: new Map([[stmtId, memberRoles]]) })
+  const children: Shape[] = parts.map((p) => {
+    const child = fromBrep(p.mesh, { solid: p.solid })
     setUntrackedJournal(child)
     attachLeafIdentity(child, p, data)
     return child
@@ -526,9 +498,6 @@ export function finishModelImport(kernel: BrepEngineApi, data: ModelImportData):
   const xcaf = xcafMetadata(data)
   if (xcaf) {
     out.meta = { name: data.rootName ?? 'imported', metadata: xcaf }
-  }
-  if (stmtId) {
-    runtimeLineage.recordOutput(asStmtId(stmtId), new Map([[stmtId, mergedRoles]]), undefined, partName)
   }
   return {
     shape: out,

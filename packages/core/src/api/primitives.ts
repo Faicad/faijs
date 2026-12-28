@@ -12,7 +12,7 @@ import { clampNRad, BREP_TESS, BREP_LAZY_TESS } from '../shape/types'
 import { primitiveToBrepSolid } from '../primitives/brep-primitives'
 import { resolveTessellationFor } from '../brep/effective-deflection'
 import {
-  getCurrentStmt, getDisplayMeshMode, getTessellation, getTessellationTiming,
+  getDisplayMeshMode, getTessellation, getTessellationTiming,
   reportRuntimeNoticeOnce,
   type TessellationDensity,
 } from '../runtime-state'
@@ -21,11 +21,10 @@ import { fromBrep } from '../shape'
 import { buildPrimitiveBirthJournal, attachNoTracking } from './internal/topo-tracking'
 import { resolveOpOrigin } from '../topology/journal/origin-context'
 import { setJournalOfShape } from '../topology/journal/shape-journal'
-import { assignRoles } from '../topology/naming/roles'
+import { assignPrimitiveRoles } from '../topology/journal/primitive-roles'
 import type { BrepLazyTessDescriptor } from '../brep/deferred-tess'
 import { createHandleShapeShell } from '../brep/deferred-tess'
-import type { Provenance } from '../topology/naming/lineage'
-import { asPartName } from '../identity'
+import type { Provenance } from '../topology/naming/part-lineage'
 import { defineOp } from '../sdk'
 import { resolveAnglePair } from '../units'
 import { assertPositiveNumber, assertNonNegativeNumber } from './assert'
@@ -315,8 +314,7 @@ function primitiveBrep(op: string, params: Record<string, unknown>): Shape {  co
   // Phase 1.7 已删 'box:' 前缀与位置兜底）。
   // Phase 1.6：origin 用链根语句的 StmtId（当前语句 id，§2.2/§4.1）——变量名会被
   // 改名/复用，StmtId 全局唯一，保证多个同类型 primitive 不撞 origin。
-  const origin = String(getCurrentStmt()?.id ?? op)
-  const roles = assignRoles(kernel, result.solid, op)
+  const roles = assignPrimitiveRoles(kernel, result.solid, op)
   // Explicit segments/nRad wins ($fn override); otherwise derive from the global
   // tessellation knob (proposal 2026-10-07) — default still 2π/64 ≈ 64 segments.
   const rawSegments = (params.nRad ?? params.segments) as number | undefined
@@ -348,7 +346,7 @@ function primitiveBrep(op: string, params: Record<string, unknown>): Shape {  co
         ? { primitiveOp: op as 'box' | 'cylinder' | 'cone' }
         : {}),
     })
-    const handleBuilt = fromBrep(shape, { solid: result.solid, roleTable: new Map([[asPartName(origin), roles]]) })
+    const handleBuilt = fromBrep(shape, { solid: result.solid })
     if (birthJournal !== undefined && birthJournal.noTracking !== true) setJournalOfShape(handleBuilt, birthJournal)
     else attachNoTracking(handleBuilt)
     return handleBuilt
@@ -360,10 +358,7 @@ function primitiveBrep(op: string, params: Record<string, unknown>): Shape {  co
   // 既不承诺方向也不承诺跨内核（方案 2026-10-20 §1 规则三 / I5）。
   const { shape, faceRanges } = brepPrimitiveMesh(kernel, result.solid, op, segments, fallback)
   if (faceRanges) shape.faceRanges = faceRanges
-  const built = fromBrep(
-    shape,
-    { solid: result.solid, roleTable: new Map([[asPartName(origin), roles]]) },
-  )
+  const built = fromBrep(shape, { solid: result.solid })
   if (birthJournal !== undefined && birthJournal.noTracking !== true) setJournalOfShape(built, birthJournal)
   else attachNoTracking(built)
   return built

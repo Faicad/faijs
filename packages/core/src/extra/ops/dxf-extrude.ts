@@ -18,7 +18,7 @@ import { getActiveExecutionContext, getBackends, withExecutionContext } from '..
 import { placeOnFace } from '../../brep/text/face-place'
 import { fromBrep } from '../../shape'
 import { defineOp } from '../../sdk'
-import type { Provenance } from '../../topology/naming/lineage'
+import type { Provenance } from '../../topology/naming/part-lineage'
 import { assertNumber } from '../../api/assert'
 
 /**

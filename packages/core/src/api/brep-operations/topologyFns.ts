@@ -33,9 +33,7 @@ import { resolveArgs } from '../internal/dual-form-args'
 import type { MatrixInput, Vec3 } from '../geom-types/types'
 import { brepHandleOf, composeAffine, IDENTITY_3X4, rotationMatrix, translationMatrix } from './brepHelpers'
 // 【缺省方向改造】平面法向提示：rotate / mirror 也带着它走（否则 hint 在变换后丢失）。
-import { inputRoleTable, planeNormalOf } from '../../shape'
-import { propagateAllOrigins } from '../../topology/naming/roles'
-import type { RoleTable } from '../../topology/naming/types'
+import { planeNormalOf } from '../../shape'
 import type { Shape } from '../../shape/types'
 import { rotateHintAxis, mirrorHint } from '../internal/plane-normal-hint'
 import { applyAffineBrep } from '../../brep/brep-ops'
@@ -249,7 +247,7 @@ const MIRROR_PARAMS = { name: 'mirror', params: ['shape', 'options'], formClass:
  * @param args - Resolved arguments (shape, mirror options).
  * @returns The mirrored shape plus its face evolution.
  */
-export function mirrorBrep(...args: unknown[]): Result<{ solid: BrepHandle; faceEvolution: Map<number, number[]>; planeNormal?: Vec3; roleTable?: unknown }> {
+export function mirrorBrep(...args: unknown[]): Result<{ solid: BrepHandle; faceEvolution: Map<number, number[]>; planeNormal?: Vec3 }> {
   const [shape, options] = resolveArgs(args, MIRROR_PARAMS)
   const opts = (options ?? {}) as { normal?: Vec3; at?: Vec3 }
   const normal = opts.normal ?? [1, 0, 0]
@@ -263,10 +261,7 @@ export function mirrorBrep(...args: unknown[]): Result<{ solid: BrepHandle; face
   try {
     if (hasNativeHistory('mirrorWithHistory')) {
       const r = mirrorWithHashEvolution(kernel, s, at, normal)
-      // P2-3：镜像保面序/面数，沿权威 hash 演化传播输入 roleTable（语义角色随镜像走）。
-      const inputTable = inputRoleTable(shape as Shape) as RoleTable | undefined
-      const roleTable = inputTable && inputTable.size > 0 ? propagateAllOrigins(inputTable, r.evolution) : undefined
-      return ok({ solid: r.result, faceEvolution: r.faceEvolution, ...(roleTable ? { roleTable } : {}), ...hintFieldM })
+      return ok({ solid: r.result, faceEvolution: r.faceEvolution, ...hintFieldM })
     }
     const h = kernel.mirror(s, { x: at[0], y: at[1], z: at[2] }, { x: normal[0], y: normal[1], z: normal[2] })
     return ok({ solid: h, faceEvolution: identityEvolution(kernel, h), ...hintFieldM })
@@ -316,7 +311,7 @@ const ROTATE_PARAMS: ArgSpec = {
  * @param args - Resolved arguments (shape, angle in radians, axis options).
  * @returns The rotated shape plus its face evolution.
  */
-export function rotateBrep(...args: unknown[]): Result<{ solid: BrepHandle; faceEvolution: Map<number, number[]>; planeNormal?: Vec3; roleTable?: unknown }> {
+export function rotateBrep(...args: unknown[]): Result<{ solid: BrepHandle; faceEvolution: Map<number, number[]>; planeNormal?: Vec3 }> {
   const [shape, angle, options] = resolveArgs(args, ROTATE_PARAMS)
   const s = brepHandleOf(shape)
   const { at = [0, 0, 0], axis = [0, 0, 1] } = (options ?? {}) as { at?: Vec3; axis?: Vec3 }
@@ -336,10 +331,7 @@ export function rotateBrep(...args: unknown[]): Result<{ solid: BrepHandle; face
   try {
     if (hasNativeHistory('rotateWithHistory')) {
       const r = rotateWithHashEvolution(kernel, s, at, [nx, ny, nz], theta)
-      // P2-3：旋转保面序/面数，沿权威 hash 演化传播输入 roleTable（语义角色随旋转走）。
-      const inputTable = inputRoleTable(shape as Shape) as RoleTable | undefined
-      const roleTable = inputTable && inputTable.size > 0 ? propagateAllOrigins(inputTable, r.evolution) : undefined
-      return ok({ solid: r.result, faceEvolution: r.faceEvolution, ...(roleTable ? { roleTable } : {}), ...hintField })
+      return ok({ solid: r.result, faceEvolution: r.faceEvolution, ...hintField })
     }
     // GOTCHA (2026-09-25): occt-wasm's native `rotate` returns a handle whose
     // STEP export crashes ("memory access out of bounds"). Rotation is affine,

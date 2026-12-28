@@ -294,7 +294,7 @@ export interface FaijsRuntimeState {
   unbuiltSketchBuilders?: number
   /** Per-execution active op nesting depth (define-op). */
   opDepth?: number
-  /** Per-execution lineage graph (topology/naming/lineage proxy). */
+  /** Per-execution lineage graph (topology/naming/part-lineage proxy). */
   lineage?: unknown
   /** Per-execution PMI registry state (api/pmi/registry). */
   pmiState?: unknown
@@ -551,15 +551,10 @@ export function takeFunctionBrepDomain(): unknown[] {
   return domain
 }
 
-/** Shape 身份槽（OCCT 句柄 + 面演化 + 拓扑命名 + 装配行为）。 */
+/** Shape 身份槽（OCCT 句柄 + 拓扑命名 + 装配行为）。 */
 export interface ShapeSlot {
   /** BREP 精度链句柄（cad 面唯一的链身份）。 */
   solid?: unknown
-  faceEvolution?: Map<number, number[]>
-  /** Structured evolution source attached by the producing op (hash/edge/caps). */
-  evolutionSource?: unknown
-  /** Public JSON-safe evolution snapshot (cad.evolution) captured after the producing op. */
-  evolution?: unknown
   /**
    * 【缺省方向改造】平面法向提示（世界坐标单位向量）。由 `fromBrep` 在
    * profile / sketchOnPlane 等「按已知平面构面」的产物上登记；变换 op 共变传播。
@@ -567,7 +562,7 @@ export interface ShapeSlot {
    */
   planeNormal?: Vec3
   // 1.10 前置③：roleTable 槽字段已删除——权威落点在血缘图旁挂
-  // （topology/naming/lineage.ts 的 recordOutput / tableOfPart），
+  // （topology/naming/part-lineage.ts 的 recordOutput / tableOfPart），
   // 解析缓存 miss 由回走重算恢复（api/topo-resolve.ts）。
   /** mesh/primitive 面 hint 快照（§3.6 setTopology 注入时由 runtime 提炼写入，解析兜底用）。 */
   faceHints?: unknown

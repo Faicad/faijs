@@ -15,7 +15,7 @@
 import { createApiNamespace } from '../src/api/api-namespace'
 import { DUAL_OP_META, type DualOpMeta } from '../src/define-op'
 import { formatRoleName, type RoleName } from '../src/topology/naming/role-name'
-import type { Provenance } from '../src/topology/naming/lineage'
+import type { Provenance } from '../src/topology/naming/part-lineage'
 
 /** 单个 op 的命名声明摘要（生成产物的行数据）。 */
 export interface RoleVocabEntry {

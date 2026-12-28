@@ -103,7 +103,7 @@ const p = cad.linearPattern(b, [1, 0, 0], 3, 20)
 })
 
 describe('R3.4 boolean xsect / incident structural keys', () => {
-  it('boolean emits no fabricated xsect/incident roles without role-bearing neighbors', async () => {
+  it('boolean emits xsect/incident roles from role-bearing neighbors', async () => {
     // Structural key normalization: xsect roles sort by topoKeyIndexKey and reject equal keys.
     const kA = { kind: 'face' as const, origin: 'var:a', role: namedRole('top') }
     const kB = { kind: 'face' as const, origin: 'var:b', role: namedRole('bottom') }
@@ -123,9 +123,9 @@ const u = cad.union(a, b)
     expect(j).toBeDefined()
     expect(j.noTracking).toBeUndefined()
     const xsectEdges = listLiveEntries(j, 'edge').filter((e) => e.entity.role.type === 'xsect')
-    // OCCT boolean has no native face-history channel: modified faces lose hash
-    // identity, so neighbor faces lack roles and no xsect role may be fabricated.
-    expect(xsectEdges.length).toBe(0)
+    // R5: boolean face history + primitive birth journals preserve neighbor face
+  // roles, so new intersection edges receive deterministic xsect roles.
+  expect(xsectEdges.length).toBeGreaterThan(0)
     const incidentVerts = listLiveEntries(j, 'vertex').filter((v) => v.entity.role.type === 'incident')
     const keys = incidentVerts.map((v) => JSON.stringify(v.entity.role))
     expect(new Set(keys).size).toBe(keys.length)

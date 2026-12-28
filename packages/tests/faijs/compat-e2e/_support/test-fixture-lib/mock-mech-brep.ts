@@ -22,7 +22,7 @@ import {
 } from '@faicad/faijs/sdk'
 import type { BrepHandle } from '@faicad/faijs/brep/engine/types'
 import type { Shape } from '@faicad/faijs/shape/types'
-import type { Provenance } from '@faicad/faijs/topology/naming/lineage'
+import type { Provenance } from '@faicad/faijs/topology/naming/part-lineage'
 
 /**
  * GOTCHA (2026-09-24): `DualOpOptions.naming` is **required** by the op-metadata

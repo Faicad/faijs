@@ -5,7 +5,7 @@
  * enrichment into ShapeEvolution.
  */
 
-import { beforeAll, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { FaceTopoRef } from '../src/topology/naming/types'
 import type {
   EdgeSubShapeEvolution,
@@ -13,16 +13,8 @@ import type {
   SubShapeEvolutionItem,
   SubShapeTarget,
 } from '../src/topology/evolution-query'
-import { buildEvolutionSnapshot, evolutionImages } from '../src/topology/evolution-query'
-import { composeHashEvolution, decodeSubShapeEvolution } from '../src/brep/subshape-evolution'
-import { initOcctWasm, getOcctKernel } from '../src/occt-kernel/occtKernel'
-import { createOcctPrimitives } from '../src/occt-kernel/occt-primitives'
-import { configureBackends, CONTRACT_VERSION, type Backends } from '../src/runtime-state'
-import { getBrepApi } from '../src/brep/handle-bridge'
-import { fromBrep } from '../src/shape'
-import { solidToShape } from '../src/brep/brep-ops'
-import type { BrepHandle } from '../src/brep/engine/types'
-import { BREP_HASH_BOUND } from '../src/brep/engine/types'
+import { evolutionImages } from '../src/topology/evolution-query'
+import { composeHashEvolution } from '../src/brep/subshape-evolution'
 
 function faceRef(role: string): FaceTopoRef {
   return { kind: 'face', origin: 'var:a', role: { type: 'named', name: role } }
@@ -70,7 +62,10 @@ describe('evolutionImages (M2)', () => {
   it('face query returns modified + unchanged targets only (generated/deleted excluded)', () => {
     const snap = makeSnapshot()
     const refs = evolutionImages(snap, { kind: 'face', inputIndex: 0, ordinals: [0, 1, 2, 3] }) as FaceTopoRef[]
-    expect(refs.map((r) => r.role)).toEqual(['face:0', 'face:2'])
+    expect(refs.map((r) => r.role)).toEqual([
+      { type: 'named', name: 'face:0' },
+      { type: 'named', name: 'face:2' },
+    ])
     // Unqueried intermediate/'generated-only' ordinal contributes nothing.
     expect(evolutionImages(snap, { kind: 'face', ordinals: [1] })).toEqual([])
     // Deleted face contributes nothing.
@@ -124,57 +119,5 @@ describe('composeHashEvolution (M2)', () => {
     expect(composed.deleted.has(9)).toBe(true)
     expect(composed.deleted.has(1)).toBe(true)
     expect(composed.deleted.has(77)).toBe(false)
-  })
-})
-
-describe('edge/caps enrichment into ShapeEvolution (M2)', () => {
-  beforeAll(async () => {
-    await initOcctWasm()
-    const api = await createOcctPrimitives()
-    configureBackends({
-      contractVersion: CONTRACT_VERSION,
-      config: { brepEngineId: 'occt' },
-      kernel: { brep: api },
-    } as unknown as Backends)
-  }, 120000)
-
-  it('fillet decoded edges get face target refs/hash/positions; empty edge history omits edges', () => {
-    const raw = getOcctKernel()
-    const api = getBrepApi()
-    const boxHandle = raw.makeBox(20, 20, 20) as unknown as BrepHandle
-    const edges = raw.getSubShapes(boxHandle as never, 'edge') as unknown as BrepHandle[]
-    const hashes = Array.from(api.subShapeHashes(boxHandle, 'face', BREP_HASH_BOUND))
-    const evo = api.filletWithHistory(boxHandle, [edges[0]!], 3, hashes, BREP_HASH_BOUND)
-    const decoded = decodeSubShapeEvolution(api, evo, [{ shape: boxHandle, inputIndex: 0 }])
-
-    const boxShape = fromBrep(solidToShape(api, boxHandle), { solid: boxHandle })
-    const outShape = fromBrep(solidToShape(api, evo.result), { solid: evo.result })
-    const snapshot = buildEvolutionSnapshot('fillet', [boxShape], outShape, undefined, {
-      hash: decoded.hash,
-      edges: decoded.edges,
-      caps: decoded.caps,
-    })
-
-    expect(snapshot.edges).toBeDefined()
-    const faceTargets = [
-      ...snapshot.edges!.generated,
-      ...snapshot.edges!.modified,
-    ].flatMap((i) => i.targets).filter((t) => t.kind === 'face')
-    expect(faceTargets.length).toBeGreaterThan(0)
-    const outHashes = Array.from(api.subShapeHashes(evo.result, 'face', BREP_HASH_BOUND))
-    for (const t of faceTargets) {
-      expect(t.ref).toBeDefined()
-      expect(t.hash).toBe(outHashes[t.outputOrdinal])
-    }
-
-    const emptyEdges: EdgeSubShapeEvolution = { generated: [], modified: [], deleted: [], unchanged: [] }
-    const noEdges = buildEvolutionSnapshot('fillet', [boxShape], outShape, undefined, {
-      hash: decoded.hash,
-      edges: emptyEdges,
-      caps: { first: [], last: [] },
-    })
-    expect(noEdges.edges).toBeUndefined()
-    expect(noEdges.caps).toBeUndefined()
-    expect(noEdges.coverage).toBe('exact')
   })
 })

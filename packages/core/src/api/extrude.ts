@@ -24,17 +24,14 @@ import { extrude as projectedExtrude } from './generated/operations'
 import { Vec3 as Vec3C } from '../math3d'
 import { solidToShape } from '../brep/brep-ops'
 import { getSolidBoundingBox } from '../brep/brep-utils'
-import { getActiveExecutionContext, getCurrentStmt, getBackends, withExecutionContext } from '../runtime-state'
+import { getActiveExecutionContext, getBackends, withExecutionContext } from '../runtime-state'
 import { getBrepApi } from '../brep/handle-bridge'
 import { fromBrep, brepOf, isWireLike, planeNormalOf } from '../shape'
 import { getFaceHashes } from '../brep/face-evolution'
 import { hasNativeHistory } from '../brep/engine/native-history'
-import { decodeSubShapeEvolution } from '../brep/subshape-evolution'
 import { occtExtrudeWithHistory } from './brep-operations/sweepFns'
 import { getShapeKind } from '../shape-kind'
-import { runtimeLineage } from '../topology/naming/lineage'
-import { formatRoleName, semantic, wall } from '../topology/naming/role-name'
-import type { Provenance } from '../topology/naming/lineage'
+import type { Provenance } from '../topology/naming/part-lineage'
 import { defineOp } from '../sdk'
 import { OpError } from './internal/result-unwrap'
 import { reportRuntimeNotice } from '../runtime-state'
@@ -50,141 +47,6 @@ import type { BrepEvolutionData } from '../brep/engine/types'
 import { resolveOpOrigin } from '../topology/journal/origin-context'
 import { journalOfShape, setJournalOfShape, setUntrackedJournal } from '../topology/journal/shape-journal'
 
-/**
-
- * extrude 的 construct 词汇表（计划 §4.4）：`cap:bottom` / `cap:top` / `wall:<i>`。
- *
- * 判定口径：
- * - 拉伸方向**优先由 op 给出**（`hintAxis`），但必须由现场几何裁定：只有当至少
- *   两张面的法向与该方向 |cos| ≈ 1 时才采信，否则回退到纯几何判定（A2，见下）；
- * - 面法向与拉伸轴 |cos| ≈ 1 → 端面：中心沿轴分量小者 `cap:bottom`、大者 `cap:top`；
- * - 面法向与拉伸轴 |cos| ≈ 0 → 侧面 `wall:<i>`，i = 该面在侧面枚举中的相对序
- *   （OCCT prism 的侧面顺序 = profile wire 的边序——makeWire 按构造顺序收边，
- *   prism 不重排；G3-L1 改参重放依赖该稳定性）；
- * - 侧面含**非平面**（profile 里的弧段扫出圆柱面）同样进表：圆柱面 uv 中点法向
- *   是径向，与拉伸轴垂直，判定与平面侧面同式。
- *
- * @param kernel - the OCCT kernel.
- * @param solid - the extruded solid.
- * @param hintAxis - 拉伸方向（op 已知；仅作候选，由现场几何确认）。
- * @returns role（线格式串）→ hash 子表。
- */
-function extrudeConstructRoles(
-  kernel: BrepEngineApi,
-  solid: BrepHandle,
-  hintAxis?: readonly [number, number, number],
-): Map<string, number[]> {
-  const roles = new Map<string, number[]>()
-  const faceHandles = kernel.getSubShapes(solid, 'face')
-  try {
-    const hashes = kernel.subShapeHashes(solid, 'face', 2147483647)
-    // A2 (2026-09-26, Beds.FCStd): 侧面可能是**圆柱面**——profile 含弧段时，该弧
-    // 沿拉伸方向扫出的就是一个圆柱侧面。旧实现只在 `surfaceType === 'plane'` 时
-    // 取法向，于是圆柱侧面 normals[i] === undefined：既拿不到 `wall:<i>`，还让
-    // `wallIdx` 跳过它们 —— wall 序号因此不再是 profile 边序（违反 role-name.ts
-    // 的契约「wall:3 = 由 profile 第 3 条边扫出」）。实测 Beds part28（轮廓含 4
-    // 段弧）10 面只覆盖 6 个（缺序号 2/4/6/8），下游 fillet 的 `cad.edgeRef`
-    // 遂抛 `edgeRef: adjacent face ordinal 2 has no role lineage`。
-    // 圆柱面 uv 中点的法向是径向、与拉伸轴垂直（|cos| ≈ 0），可直接用于侧面判定。
-    const planar = faceHandles.map((f) => kernel.surfaceType(f) === 'plane')
-    const normals: (readonly [number, number, number])[] = faceHandles.map((f) => {
-      const uv = kernel.uvBounds(f)
-      const n = kernel.surfaceNormal(f, (uv.uMin + uv.uMax) / 2, (uv.vMin + uv.vMax) / 2)
-      return [n.x, n.y, n.z] as const
-    })
-    const centers = faceHandles.map((f) => {
-      const c = kernel.surfaceCenterOfMass(f)
-      return [c.x, c.y, c.z] as const
-    })
-
-    // 拉伸轴：op 已知的拉伸方向优先（须由现场几何确认），否则找一对
-    // |cos| ≈ 1 的反平行平面法向 → 带符号单位方向。
-    //
-    // A2 (2026-09-26, Beds.FCStd part28): 纯几何判定取「第一对反平行的平面法向」，
-    // 但方形类轮廓的**一对对侧平面侧壁同样反平行**——Beds 的柱子于是把 X 向侧壁
-    // 判成端盖、把真正的 Z 向端盖当成 wall，4 个圆柱侧面彻底无名（10 面只覆盖 6，
-    // 缺序号 2/4/6/8），下游 fillet 的 `cad.edgeRef` 抛
-    // `edgeRef: adjacent face ordinal 2 has no role lineage`。方向由 op 给出、
-    // 由几何裁定（至少两张面法向与该方向 |cos| ≈ 1 才采信），两者缺一不可。
-    let axis: readonly [number, number, number] | undefined
-    const hintLen = hintAxis ? Math.hypot(hintAxis[0], hintAxis[1], hintAxis[2]) : 0
-    if (hintAxis && hintLen > 1e-9) {
-      const d: readonly [number, number, number] = [
-        hintAxis[0] / hintLen, hintAxis[1] / hintLen, hintAxis[2] / hintLen,
-      ]
-      const aligned = normals.filter((n) => {
-        const len = Math.hypot(n[0], n[1], n[2])
-        if (len < 1e-9) return false
-        return Math.abs((n[0] * d[0] + n[1] * d[1] + n[2] * d[2]) / len) > 0.999
-      })
-      if (aligned.length >= 2) axis = d
-    }
-    for (let i = 0; i < normals.length && !axis; i++) {
-      // 端面必须是一对反平行的**平面**法向（棱柱的端盖恒为平面）。
-      if (!planar[i]) continue
-      const a = normals[i]
-      if (!a) continue
-      for (let j = i + 1; j < normals.length; j++) {
-        if (!planar[j]) continue
-        const b = normals[j]
-        if (!b) continue
-        const lenA = Math.hypot(a[0], a[1], a[2])
-        const lenB = Math.hypot(b[0], b[1], b[2])
-        if (lenA < 1e-9 || lenB < 1e-9) continue
-        const cos = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (lenA * lenB)
-        if (Math.abs(cos) > 0.999) {
-          // b 反向即「从 i 面指向 j 面」的方向
-          axis = [b[0] - a[0], b[1] - a[1], b[2] - a[2]] as const
-          break
-        }
-      }
-    }
-    const axisLen = axis ? Math.hypot(axis[0], axis[1], axis[2]) : 0
-    if (axis && axisLen > 1e-9) {
-      const ax: readonly [number, number, number] = [axis[0] / axisLen, axis[1] / axisLen, axis[2] / axisLen]
-      // 端面：沿轴投影最小者 = cap:bottom，最大者 = cap:top
-      const capCandidates: { idx: number; t: number }[] = []
-      for (let i = 0; i < normals.length; i++) {
-        if (!planar[i]) continue
-        const n = normals[i]
-        if (!n) continue
-        const len = Math.hypot(n[0], n[1], n[2]) || 1
-        const cos = Math.abs(n[0] * ax[0] + n[1] * ax[1] + n[2] * ax[2]) / len
-        if (cos > 0.999) {
-          capCandidates.push({ idx: i, t: centers[i]![0] * ax[0] + centers[i]![1] * ax[1] + centers[i]![2] * ax[2] })
-        }
-      }
-      if (capCandidates.length >= 2) {
-        capCandidates.sort((p, q) => p.t - q.t)
-        const bottom = capCandidates[0]!
-        const top = capCandidates[capCandidates.length - 1]!
-        // 端面词汇用 semantic（'bottom'/'top'——与 box 同形）。计划 §4.4 写的
-        // `cap:<name>` 前缀形态与 RoleName 契约冲突（semantic 名不允许 ':'，
-        // role-name.ts SEMANTIC_NAME_RE），落地以契约为准：semantic 直名。
-        if (hashes[bottom.idx] !== undefined) roles.set(formatRoleName(semantic('bottom')), [hashes[bottom.idx]!])
-        if (hashes[top.idx] !== undefined) roles.set(formatRoleName(semantic('top')), [hashes[top.idx]!])
-      }
-      // 侧面：|cos| ≈ 0，按枚举序编号（= profile 边序）。平面/圆柱侧面一律进表
-      // （A2）——跳过圆柱侧面会让 wall 序号脱离 profile 边序。
-      let wallIdx = 0
-      for (let i = 0; i < normals.length; i++) {
-        const n = normals[i]
-        if (!n || hashes[i] === undefined) continue
-        const len = Math.hypot(n[0], n[1], n[2]) || 1
-        const cos = Math.abs(n[0] * ax[0] + n[1] * ax[1] + n[2] * ax[2]) / len
-        if (cos < 0.001) {
-          roles.set(formatRoleName(wall(wallIdx)), [hashes[i]!])
-          wallIdx++
-        }
-      }
-    }
-    return roles
-  } finally {
-    for (const h of faceHandles) {
-      try { kernel.release(h) } catch { /* 已释放 */ }
-    }
-  }
-}
 
 /** 显式平面目标（up-to 截断面）：点 + 法向（点在平面上即可，无需共面于面边界）。 */
 export interface UpToPlaneSpec {
@@ -782,11 +644,7 @@ function attachExtrudeJournal(
 /** Wrap a BREP solid handle with the construct role table for downstream naming. */
 function wrapExtrudedSolid(kernel: BrepEngineApi, solid: BrepHandle, normal: Vec3C, originKey?: unknown): Shape {
   assertNonZeroSolidCount(kernel, 'extrude', solid, { stage: 'extrude-result' })
-  const origin = String(getCurrentStmt()?.id ?? '')
-  const out = fromBrep(solidToShape(kernel, solid), {
-    solid,
-    roleTable: new Map([[origin, extrudeConstructRoles(kernel, solid, normal.toArray() as Vec3)]]),
-  })
+  const out = fromBrep(solidToShape(kernel, solid), { solid })
   attachExtrudeJournal(kernel, out, solid, normal, originKey)
   return out
 }
@@ -904,11 +762,7 @@ export const extrude = defineOp({
       // 同语句 registeredStmtId 去重会吞掉第二次登记（part 键保持空表，下游
       // fillet/chamfer 的 edgeRef 报 nameless shape）。upTo 路径不经过投影/
       // adoptOut，fromBrep 只在此走一次，roleTable 直挂 + solid 句柄登记。
-      const origin = String(getCurrentStmt()?.id ?? '')
-      const upToShape = fromBrep(solidToShape(kernel, solid), {
-        solid,
-        roleTable: new Map([[origin, extrudeConstructRoles(kernel, solid, normal.toArray() as Vec3)]]),
-      })
+      const upToShape = fromBrep(solidToShape(kernel, solid), { solid })
       attachExtrudeJournal(kernel, upToShape, solid, normal, explicitOriginKey)
       return upToShape
     }
@@ -920,10 +774,7 @@ export const extrude = defineOp({
       if (inputSolid === undefined) throw new FaijsError('E_EXTRUDE_NO_BREP', '[api/extrude] input is not BREP', { hint: 'extrude 需要 BREP 面/轮廓；请传草图、wire/face 或由 BREP 内核生成的形状，不要传纯网格形状。' })
       const solid = extrudeBidirectionalUpTo(kernel, inputSolid, o, normal)
       if (o.combine === 'cut') return cutFromBase(kernel, solid, o.baseFeature!)
-      const backUpToShape = fromBrep(solidToShape(kernel, solid), {
-        solid,
-        roleTable: new Map([[String(getCurrentStmt()?.id ?? ''), extrudeConstructRoles(kernel, solid, normal.toArray() as Vec3)]]),
-      })
+      const backUpToShape = fromBrep(solidToShape(kernel, solid), { solid })
       attachExtrudeJournal(kernel, backUpToShape, solid, normal, explicitOriginKey)
       return backUpToShape
     }
@@ -984,11 +835,6 @@ export const extrude = defineOp({
       // 必须用 `!== undefined` 判定存在性，禁止真值判断（真值判断在「草图拉伸为首个
       // 实体语句」时跳过登记，下游 fillet/chamfer 的 edgeRef 报 nameless shape）。
       if (kernel && solid !== undefined) {
-        const origin = String(getCurrentStmt()?.id ?? '')
-        const roles = extrudeConstructRoles(kernel, solid, normal.toArray() as Vec3)
-        const table = new Map([[origin, roles]])
-        const part = getCurrentStmt()?.outputs?.[0]
-        runtimeLineage.recordOutput(origin as never, table, solid as never, part as never)
         // Branches that already attached a journal (native history / bidirectional
         // wrap) must not claim the same originKey a second time.
         if (journalOfShape(result) === undefined) attachExtrudeJournal(kernel, result, solid, normal, explicitOriginKey)
@@ -1028,15 +874,9 @@ export const extrude = defineOp({
           v[2]!,
           getFaceHashes(kernel, profileHandle),
         )
-        const decoded = decodeSubShapeEvolution(kernel, evo, [{ shape: profileHandle, inputIndex: 0 }])
         const solid = evo.result
         assertNonZeroSolidCount(kernel, 'extrude', solid, { stage: 'extrude-result' })
-        const origin = String(getCurrentStmt()?.id ?? '')
-        result = fromBrep(solidToShape(kernel, solid), {
-          solid,
-          roleTable: new Map([[origin, extrudeConstructRoles(kernel, solid, normal.toArray() as Vec3)]]),
-          evolutionSource: { hash: decoded.hash, edges: decoded.edges, caps: decoded.caps },
-        })
+        result = fromBrep(solidToShape(kernel, solid), { solid })
         attachExtrudeJournal(kernel, result, solid, normal, explicitOriginKey, {
           profile: profileHandle,
           evo,

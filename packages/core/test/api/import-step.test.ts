@@ -22,8 +22,6 @@ import { import_step, importStepImpl } from '../../src/api/import-step'
 import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { asPartName } from '../../src/identity'
-import type { RoleTable } from '../../src/topology/naming/types'
-import type { StmtId } from '../../src/identity'
 import { createEditorRuntime } from '../support/editor-ops'
 import { readFileArrayBuffer } from '../../src/io/bytes-node'
 
@@ -99,64 +97,6 @@ describe('import_step: exported op — no BREP kernel refuses', () => {
     await expect(import_step({ path: 'x.step' })).rejects.toThrow(BrepUnsupportedError)
   })
 })
-
-// ── E3: chain-root roleTable ──
-
-describe('import_step: chain-root roleTable (E3)', () => {
-  it('registers a roleTable keyed by the import stmt', async () => {
-    const faceHandles = [{}] as unknown[]
-    const fakeKernel = {
-      // loadBrep: STEP head → kernel.importStep 解析；一个 solid 子形解包
-      fromBREP: () => { throw new Error('not a BREP text') },
-      importStep: () => ({ h: 1 }),
-      getSubShapes: (_shape: unknown, kind: string) => (kind === 'solid' ? [{}] : kind === 'face' ? faceHandles : []),
-      release: () => undefined,
-      subShapeHashes: (_s: unknown, kind: string) => (kind === 'face' ? [201, 202] : []),
-      meshShape: () => ({ positions: [0, 0, 0], indices: [] }),
-      surfaceType: () => 'plane',
-      surfaceNormal: () => [0, 0, 1],
-      surfaceCenterOfMass: () => ({ x: 0, y: 0, z: 0 }),
-      uvBounds: () => ({ uMin: 0, uMax: 0, vMin: 0, vMax: 0 }),
-      area: () => 1,
-      centerOfMass: () => ({ x: 0, y: 0, z: 0 }),
-    }
-    configureBackends(makeBackends('brep', { ...fakeKernel }, fakeAssets))
-
-    await importStepImpl({ path: 'ignored.step' })
-    // 1.10 前置③：roleTable 权威落点 = 血缘图旁挂（语句键 + part 键），slot 缓存字段已删。
-    // 本单测无语句锚点 ⇒ 注入空串锚点（与表的 origin='' 占位一致），读语句键表。
-    const { setCurrentStmt } = await import('../../src/runtime-state')
-    const { runtimeLineage } = await import('../../src/topology/naming/lineage')
-    setCurrentStmt({ id: '' as never, outputs: [] as never })
-    try {
-      // 重跑一次让 fromBrep 在锚点内记录（首次调用发生在注入前）
-      await importStepImpl({ path: 'ignored.step' })
-    } finally {
-      setCurrentStmt(undefined)
-    }
-    const table = runtimeLineage.outputTableOf('' as never) as RoleTable | undefined
-    expect(table, 'roleTable registered on the imported shape').toBeDefined()
-    const origins = [...(table?.keys() ?? [])]
-    // 单测无语句锚点 → 空串 origin 占位（与 import_brep 同规则）
-    expect(origins).toEqual([''])
-    const roles = table?.get('' as StmtId)
-    expect(roles?.size).toBe(2)
-    expect(roles?.get('imported:0')).toEqual([201])
-    expect(roles?.get('imported:1')).toEqual([202])
-    // 2026-09-30 GOTCHA（nameless-shape 修复，与 import-brep.test.ts 同源）：part 键
-    // roleTable（outputTablesByPart）只在 defineOp 包装层的 brep 分支登记，`tableOfPart`
-    // 是 place 等下游 op 的 inputRoleTable 唯一读口；裸 async 函数只落语句键表 ⇒ 下游
-    // place 产物 roleTable 断流 ⇒ edgeRef 报 "no role table (nameless shape)"
-    // （fcstd 语料 43 例）。本单测无 executor、part 名不存在，断言不了 part 键表本身，
-    // 端到端由 fcstd-port 语料 e2e 覆盖；此处断言包装层在位。
-    const { DUAL_OP_META } = await import('../../src/define-op')
-    expect(
-      (import_step as unknown as Record<symbol, unknown>)[DUAL_OP_META as unknown as symbol],
-      'import_step must be defineOp-wrapped (part-key roleTable registration)',
-    ).toBeDefined()
-  })
-})
-
 // ── 真实 e2e：OCCT + fixtures STEP 文件 ──
 
 describe('import_step: real STEP file e2e (occt)', () => {

@@ -21,7 +21,7 @@ import { fromBrep, isShape, hasBrep, brepOf } from '../src/shape'
 import { OpError } from '../src/api/internal/result-unwrap'
 import type { Shape } from '../src/shape/types'
 import type { BrepHandle } from '../src/brep/engine/types'
-import type { Provenance } from '../src/topology/naming/lineage'
+import type { Provenance } from '../src/topology/naming/part-lineage'
 
 const TEST_NAMING = { kind: 'unmodeled', reason: 'test' } as Provenance
 

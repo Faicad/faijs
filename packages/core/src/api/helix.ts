@@ -19,7 +19,7 @@ import { solidToShape } from '../brep/brep-ops'
 import { getBrepApi } from '../brep/handle-bridge'
 import { fromBrepCurve } from '../shape'
 import { defineOp } from '../sdk'
-import type { Provenance } from '../topology/naming/lineage'
+import type { Provenance } from '../topology/naming/part-lineage'
 import { faijsError } from './faijs-error'
 import { assertObject } from './assert'
 

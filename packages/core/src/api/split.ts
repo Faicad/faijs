@@ -19,12 +19,10 @@ import type { Shape } from '../shape/types'
 import { solidToShape } from '../brep/brep-ops'
 import { getFaceHashes } from '../brep/face-evolution'
 import { getBrepApi } from '../brep/handle-bridge'
-import { getCurrentStmt, reportRuntimeNotice } from '../runtime-state'
-import { fromBrep, brepOf, inputRoleTable } from '../shape'
+import { reportRuntimeNotice } from '../runtime-state'
+import { fromBrep, brepOf } from '../shape'
 import { defineOp } from '../sdk'
-import type { Provenance } from '../topology/naming/lineage'
-import type { RoleTable } from '../topology/naming/types'
-import { hashesOf } from '../topology/naming/types'
+import type { Provenance } from '../topology/naming/part-lineage'
 import type { BrepHandle } from '../brep/engine/types'
 import { getOcctKernel, type ShapeHandle } from '../occt-kernel/occtKernel'
 import { FaijsError } from './faijs-error'
@@ -50,18 +48,8 @@ function splitBrep(input: Shape, tools: Shape[]): Shape {
     return input
   }
 
-  // Phase 1.6：origin = 本次语句 StmtId。
-  const outStmt = String(getCurrentStmt()?.id ?? '')
-  const inputTable = inputRoleTable(input) as RoleTable | undefined
-
   const inputHashes = getFaceHashes(kernel, inputSolid)
   const inputHashSet = new Set(inputHashes)
-  const inputHashToRole = new Map<number, string>()
-  if (inputTable) {
-    for (const roles of inputTable.values()) {
-      for (const [role, value] of roles) for (const h of hashesOf(value)) inputHashToRole.set(h, role)
-    }
-  }
 
   // 内核原生 split（BRepAlgoAPI_Splitter）返回包含所有碎片的 compound。
   // BrepHandle（branded number）与 occt-wasm ShapeHandle（branded number）运行时同构，
@@ -72,29 +60,7 @@ function splitBrep(input: Shape, tools: Shape[]): Shape {
   )
 
   const resultHashes = getFaceHashes(kernel, resultSolid as unknown as BrepHandle)
-  const resultFaces = kernel.getSubShapes(resultSolid as unknown as BrepHandle, 'face')
-  const resultCentroids = resultFaces.map((f) => kernel.surfaceCenterOfMass(f))
-
-  const roleTable = new Map<string, Map<string, number[]>>()
-  const inner = new Map<string, number[]>()
-
-  // 存活面（hash 逐字不变）→ 回投原 role；其余 = 新造面 → splinter(#j)
-  const newFaces: { hash: number; c: { x: number; y: number; z: number } }[] = []
-  for (let i = 0; i < resultHashes.length; i++) {
-    const h = resultHashes[i]!
-    if (inputHashSet.has(h)) {
-      const role = inputHashToRole.get(h)
-      if (role) {
-        if (!inner.has(role)) inner.set(role, [])
-        inner.get(role)!.push(h)
-      }
-    } else {
-      newFaces.push({ hash: h, c: resultCentroids[i]! })
-    }
-  }
-  // 按质心 (x,y,z) 排序保证片序跨重放稳定
-  newFaces.sort((a, b) => a.c.x - b.c.x || a.c.y - b.c.y || a.c.z - b.c.z)
-  if (newFaces.length === 0 && resultHashes.every((h) => inputHashSet.has(h)) && resultHashes.length === inputHashes.length) {
+  if (resultHashes.every((h) => inputHashSet.has(h)) && resultHashes.length === inputHashes.length) {
     // No face was split or replaced: tool shapes missed / did not cross the input.
     reportRuntimeNotice('[faijs] split: tool shapes do not cut the input; result is geometrically unchanged', {
       code: 'W_SPLIT_NO_EFFECT',
@@ -103,15 +69,8 @@ function splitBrep(input: Shape, tools: Shape[]): Shape {
       details: { reason: 'no-new-faces', face_count: resultHashes.length },
     })
   }
-  for (let j = 0; j < newFaces.length; j++) {
-    const role = `splinter(#${j})`
-    inner.set(role, [newFaces[j].hash])
-  }
-  roleTable.set(outStmt, inner)
-
   return fromBrep(solidToShape(kernel, resultSolid as unknown as BrepHandle), {
     solid: resultSolid as unknown as BrepHandle,
-    roleTable,
   })
 }
 

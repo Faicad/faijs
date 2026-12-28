@@ -23,7 +23,7 @@ import { getBrepApi } from '../brep/handle-bridge'
 import { brepOf, fromBrepCurve, fromBrepFace } from '../shape'
 import { defineOp } from '../sdk'
 import { faijsError } from './faijs-error'
-import type { Provenance } from '../topology/naming/lineage'
+import type { Provenance } from '../topology/naming/part-lineage'
 import { COORD_NORMALIZATION_THRESHOLD as SECTION_CURVES_COORD_NORMALIZATION_THRESHOLD } from '../step/section-curves'
 import { buildSectionFace } from './section-face'
 

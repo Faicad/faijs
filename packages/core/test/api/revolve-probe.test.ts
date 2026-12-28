@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createNodePorts } from '../../src/node'
 import { getBackends } from '../../src/runtime-state'
-import { runtimeLineage } from '../../src/topology/naming/lineage'
+import { runtimeLineage } from '../../src/topology/naming/part-lineage'
 import type { BrepEngineApi } from '../../src/brep/engine/primitives'
 import { createEditorRuntime } from '../support/editor-ops'
 

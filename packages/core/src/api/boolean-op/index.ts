@@ -27,12 +27,11 @@ import type { Shape } from '../../shape/types'
 import type { BrepHandle } from '../../brep/engine/types'
 import { BREP_HASH_BOUND } from '../../brep/engine/types'
 import { solidToShape } from '../../brep/brep-ops'
-import { decodeSubShapeEvolution } from '../../brep/subshape-evolution'
 import { getOcctBrepApi } from '../../brep/handle-bridge'
 import { setUntrackedJournal } from '../../topology/journal/shape-journal'
 import { brepOf, fromBrep, isShape } from '../../shape'
 import { defineOp } from '../../sdk'
-import type { Provenance } from '../../topology/naming/lineage'
+import type { Provenance } from '../../topology/naming/part-lineage'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
 import { faijsError, FaijsError } from '../faijs-error'
 import { getCurrentStmt, reportRuntimeNotice, reportRuntimeNoticeOnce } from '../../runtime-state'
@@ -56,7 +55,6 @@ import {
 } from '../internal/boolean-recover'
 import { OpError } from '../internal/result-unwrap'
 import { normalizeBooleanOpInputs } from '../internal/option-normalize'
-import { stampResultRolesFromShapes } from '../internal/result-roles'
 import { attachBooleanJournalSafely } from '../internal/topo-tracking'
 
 /** 内核口径的布尔算子（内部规范化后只剩这三个；映射到 occt-wasm 的 `BooleanOp` 枚举值）。 */
@@ -393,28 +391,7 @@ function runBooleanOpOnce(shapes: Shape[], kind: BooleanKind, options?: BooleanO
       kernelOptionsWithHashes as never,
     )
     const handle = data.result as unknown as BrepHandle
-    let evolutionSource: { hash: ReturnType<typeof decodeSubShapeEvolution>['hash']; edges: ReturnType<typeof decodeSubShapeEvolution>['edges'] } | undefined
-    if (evolutionInputs !== undefined) {
-      try {
-        const decoded = decodeSubShapeEvolution(
-          getOcctBrepApi(),
-          data as never,
-          evolutionInputs.map((h, i) => ({ shape: h, inputIndex: i })),
-        )
-        evolutionSource = { hash: decoded.hash, edges: decoded.edges }
-      } catch {
-        evolutionSource = undefined
-      }
-    }
-    // P2-3：booleanOp 的扁平 hash 列表解不出 输入面→结果面 历史，按几何对账补角色表
-    // （幸存面继承原语义 role，布尔新面挂 gen:boolean:<i>），ownership 不清空既有 role。
-    const outStmt = String(getCurrentStmt()?.id ?? 'boolean')
-    const roleTable = stampResultRolesFromShapes('boolean', shapes, handle, outStmt)
-    return fromBrep(solidToShape(getOcctBrepApi(), handle), {
-      solid: handle,
-      ...(evolutionSource !== undefined ? { evolutionSource } : {}),
-      roleTable,
-    })
+    return fromBrep(solidToShape(getOcctBrepApi(), handle), { solid: handle })
   } finally {
     for (const h of owned) {
       try { getOcctBrepApi().release(h) } catch { /* 已释放 */ }

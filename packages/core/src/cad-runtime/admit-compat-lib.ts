@@ -32,7 +32,7 @@ import { assertLibConforms, DUAL_OP_META } from '../define-op'
 import { compatOp } from '../api/internal/compat-op'
 import { resolveFunctionKernel, type LibKernel } from './lib-decl'
 import type { BrepEngineId } from '../brep/engine/types'
-import type { Provenance } from '../topology/naming/lineage'
+import type { Provenance } from '../topology/naming/part-lineage'
 
 type OutputsCarrier = { outputs?: string[] }
 type KernelCarrier = { kernel?: LibKernel }

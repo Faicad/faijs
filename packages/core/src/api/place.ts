@@ -17,12 +17,9 @@
 
 import type { Shape } from '../shape/types'
 import { getBrepApi } from '../brep/handle-bridge'
-import { fromBrep, brepOf, inputRoleTable, planeNormalOf } from '../shape'
+import { fromBrep, brepOf, planeNormalOf } from '../shape'
 import { solidToShape, applyTransformBrep } from '../brep/brep-ops'
-import { identityEvolution, identityHashEvolution } from '../brep/face-evolution'
-import { propagateAllOrigins } from '../topology/naming/roles'
-import type { RoleTable } from '../topology/naming/types'
-import type { Provenance } from '../topology/naming/lineage'
+import type { Provenance } from '../topology/naming/part-lineage'
 import { defineOp } from '../sdk'
 import type { BrepHandle } from '../brep/engine/types'
 import { Mat4, Quat } from '../math3d'
@@ -36,19 +33,11 @@ function placeBrep(input: Shape, rotation: [number, number, number, number], pos
 
   const resultSolid = applyTransformBrep(kernel, inputSolid, rotation, [0, 0, 0], position)
 
-  const inputTable = inputRoleTable(input) as RoleTable | undefined
-  let roleTable: RoleTable | undefined
-  if (inputTable && inputTable.size > 0) {
-    roleTable = propagateAllOrigins(inputTable, identityHashEvolution(kernel, inputSolid, resultSolid))
-  }
-
   const inHint = planeNormalOf(input)
   const planeNormal = inHint ? rotateHintQuat(inHint, rotation) : undefined
 
   return fromBrep(solidToShape(kernel, resultSolid), {
     solid: resultSolid,
-    faceEvolution: identityEvolution(kernel, resultSolid),
-    roleTable,
     ...(planeNormal ? { planeNormal } : {}),
   })
 }

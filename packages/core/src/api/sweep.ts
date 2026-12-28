@@ -85,7 +85,7 @@
 
 import type { Shape } from '../shape/types'
 import { defineOp } from '../sdk'
-import type { Provenance } from '../topology/naming/lineage'
+import type { Provenance } from '../topology/naming/part-lineage'
 import { getBrepApi } from '../brep/handle-bridge'
 import { getActiveBrepEngineId } from '../brep/engine/registry'
 import { BREP_HASH_BOUND, type BrepHandle, type BrepVec3 } from '../brep/engine/types'
@@ -95,7 +95,6 @@ import type { EvolutionSource } from '../topology/evolution-types'
 import { formatRoleName, generated } from '../topology/naming/role-name'
 import { getCurrentStmt } from '../runtime-state'
 import { brepOf, fromBrep } from '../shape'
-import { recordConstructRoles } from './construct-roles'
 import { occtSweepWithHistory } from './brep-operations/sweepFns'
 import { solidToShape } from '../brep/brep-ops'
 import { unifyOrientation, weldByPosition } from '../shape/weld'
@@ -873,7 +872,6 @@ function sweepBrep(section: Shape, spine: Shape, opts?: SweepOptions): Shape {
         ...(roleTable !== undefined ? { roleTable } : {}),
         ...(historySource !== undefined ? { evolutionSource: historySource } : {}),
       }))
-      recordConstructRoles(api, solid, 'sweep')
       return outSweep
     } catch (e) {
       try { api.release(solid) } catch { /* 已释放 */ }

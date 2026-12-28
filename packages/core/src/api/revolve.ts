@@ -21,7 +21,6 @@ import { getCurrentStmt } from '../runtime-state'
 import { getBrepApi } from '../brep/handle-bridge'
 import { brepOf, fromBrep } from '../shape'
 import { solidToShape } from '../brep/brep-ops'
-import { runtimeLineage } from '../topology/naming/lineage'
 import { formatRoleName, semantic, wall } from '../topology/naming/role-name'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import type { BrepHandle } from '../brep/engine/types'
@@ -213,17 +212,8 @@ export const revolve = defineOp({
     const s = fromBrep(solidToShape(kernel, revolved), { solid: revolved }) as Shape
     if (!getBrepApi()) return s
     // E3（Q13 路线①）：链根建 roleTable，origin = 语句 StmtId（Phase 1.6 口径）。
-    // GOTCHA（2026-09-23）：不能对 adoptEntity 的产物再走一次 fromBrep——同语句的
-    // registeredStmtId 去重会让第二次登记被吞（探针实测：outputTables 里没有本
-    // 语句键）。直接经 runtimeLineage.recordOutput 落语句键表；define-op 包装层
-    // 会在 impl 返回后把它传播到 part 键权威位（edgeRef 的读口）。
     const origin = String(getCurrentStmt()?.id ?? '')
     const table = new Map([[origin, revolveConstructRoles(kernel, revolved, options?.axis)]])
-    // GOTCHA：recordOutput 必须带第 4 参 part——part 键表（outputTablesByPart）
-    // 是 op 实现与 edgeRef 解析的权威读口，只落语句键表时 part 键会保持
-    // adoptEntity 时登记的空表（探针实测），下游仍报 no role lineage。
-    const part = getCurrentStmt()?.outputs?.[0]
-    runtimeLineage.recordOutput(origin as never, table, revolved, part as never)
     const topoOrigin = resolveOpOrigin(undefined, (options as { originKey?: unknown } | undefined)?.originKey)
     if (topoOrigin !== undefined) {
       const journal = buildRevolveBirthJournal(kernel, revolved, topoOrigin, table.values().next().value as ReadonlyMap<string, unknown>)

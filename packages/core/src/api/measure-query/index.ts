@@ -46,9 +46,11 @@ import type { PointClassification } from 'occt-wasm'
 import { solidToShape } from '../../brep/brep-ops'
 import { getBrepApi } from '../../brep/handle-bridge'
 import { occurrenceMetricsOf } from '../../measurement/occurrence-metrics'
-import { brepOf, fromBrep, fromBrepCurve, inputRoleTable } from '../../shape'
+import { brepOf, fromBrep, fromBrepCurve } from '../../shape'
+import { journalOfShape } from '../../topology/journal/shape-journal'
+import { listLiveEntries } from '../../topology/journal/overlay-journal'
 import { defineOp } from '../../sdk'
-import type { Provenance } from '../../topology/naming/lineage'
+import type { Provenance } from '../../topology/naming/part-lineage'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
 import { assertKernelFor } from '../internal/l3-bridge'
 import { FaijsError, faijsError } from '../faijs-error'
@@ -709,10 +711,10 @@ export function shapeInfo(shape: Shape): ShapeInfoResult {
     try { api.release(h) } catch { /* best-effort */ }
   }
 
-  const table = inputRoleTable(shape) as ReadonlyMap<unknown, unknown> | undefined
+  const journal = journalOfShape(shape)
   let roleTableStatus: 'present' | 'empty' | 'absent'
-  if (!table) roleTableStatus = 'absent'
-  else if ([...table.values()].some((v) => Array.isArray(v) ? v.length > 0 : v instanceof Map ? v.size > 0 : false)) roleTableStatus = 'present'
+  if (journal === undefined || journal.noTracking === true) roleTableStatus = 'absent'
+  else if (listLiveEntries(journal, 'face').length > 0) roleTableStatus = 'present'
   else roleTableStatus = 'empty'
   const valid = (() => {
     try { return api.isValid(h0) } catch { return false }

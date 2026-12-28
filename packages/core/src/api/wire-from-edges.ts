@@ -22,7 +22,7 @@ import { getBrepApi } from '../brep/handle-bridge'
 import { brepOf, fromBrepCurve } from '../shape'
 import { defineOp } from '../sdk'
 import { checkProfile } from './profile-check'
-import type { Provenance } from '../topology/naming/lineage'
+import type { Provenance } from '../topology/naming/part-lineage'
 import { faijsError } from './faijs-error'
 
 /** `cad.wireFromEdges` 选项。 */

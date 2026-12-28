@@ -681,6 +681,9 @@ export function propagateJournal(input: PropagateJournalInput): TopoJournal {
           role: cand.role,
           ordinals: unique,
           state: unique.length > 1 ? 'split' : 'alive',
+          ...(outHashes !== undefined && unique.every((o) => outHashes[o] !== undefined)
+            ? { hashes: unique.map((o) => outHashes[o]!) }
+            : {}),
         }
         deltas[kind].set(bucket, entity)
         removed.delete(journalRemovedKey(kind, cand.origin, cand.role))

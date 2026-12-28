@@ -64,7 +64,7 @@
 import type { PartName } from '../../identity'
 import type { StmtId } from '../../identity'
 import { getRuntimeState, nameOf, runWithShapeExecutionContext } from '../../runtime-state'
-import { runtimeLineage } from '../../topology/naming/lineage'
+import { runtimeLineage } from '../../topology/naming/part-lineage'
 import type { PmiItem, PmiSet } from './types'
 import {
   composeAffine,

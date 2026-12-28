@@ -27,7 +27,7 @@
 
 import type { Shape } from '../shape/types'
 import { defineOp } from '../sdk'
-import type { Provenance } from '../topology/naming/lineage'
+import type { Provenance } from '../topology/naming/part-lineage'
 import { getBrepApi } from '../brep/handle-bridge'
 import { brepOf, fromBrep, hasBrep } from '../shape'
 import { solidToShape } from '../brep/brep-ops'

@@ -24,7 +24,7 @@ import { computeBasisFromNormal } from '../split-math'
 import { getBrepApi } from '../../brep/handle-bridge'
 import { fromBrep, brepOf } from '../../shape'
 import { defineOp } from '../../sdk'
-import type { Provenance } from '../../topology/naming/lineage'
+import type { Provenance } from '../../topology/naming/part-lineage'
 import { assertNonZeroVec3 } from '../../api/assert'
 import type { BrepHandle } from '../../brep/engine/types'
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { solid, compound, fromBrep, isShape, isCompound, isCompoundLike, hasBrep, brepOf, getSlot } from '../src/shape'
+import { solid, compound, fromBrep, isShape, isCompound, isCompoundLike, hasBrep, brepOf } from '../src/shape'
 
 const mesh = () => ({ positions: new Float32Array([0, 0, 0]), indices: new Uint32Array([0]) })
 
@@ -30,25 +30,19 @@ describe('shape constructors', () => {
 })
 
 describe('brep slot', () => {
-  it('fromBrep 一次登记 mesh + 句柄 + 面演化', () => {
+  it('fromBrep 一次登记 mesh + 句柄', () => {
     const handle = { tag: 'occt-handle' }
-    const evo = new Map<number, number[]>([[0, [0, 1]]])
-    const s = fromBrep(mesh(), { solid: handle, faceEvolution: evo })
+    const s = fromBrep(mesh(), { solid: handle })
 
     expect(isShape(s)).toBe(true)
     expect(hasBrep(s)).toBe(true)
     expect(brepOf(s)).toBe(handle)
-    expect(getSlot(s)?.faceEvolution).toBe(evo)
+    expect(isShape(s)).toBe(true)
   })
 
   it('mesh 产物不在 BREP 链上', () => {
     const s = solid(mesh())
     expect(hasBrep(s)).toBe(false)
     expect(brepOf(s)).toBeUndefined()
-  })
-
-  it('fromBrep 不带 faceEvolution 时不写入槽', () => {
-    const s = fromBrep(mesh(), { solid: { tag: 'h' } })
-    expect(getSlot(s)?.faceEvolution).toBeUndefined()
   })
 })

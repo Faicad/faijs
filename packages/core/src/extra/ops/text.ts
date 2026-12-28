@@ -16,7 +16,7 @@ import { containsCjk, loadSystemCjkFont } from '../../primitives/text/cjk-font'
 import { fromBrep } from '../../shape'
 import { getActiveExecutionContext, withExecutionContext } from '../../runtime-state'
 import { defineOp } from '../../sdk'
-import type { Provenance } from '../../topology/naming/lineage'
+import type { Provenance } from '../../topology/naming/part-lineage'
 import { assertNonZeroNumber, assertPositiveNumber } from '../../api/assert'
 
 /**

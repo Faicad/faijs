@@ -287,15 +287,7 @@
       "types": "./dist/topology/naming/index.d.ts",
       "default": "./dist/topology/naming/index.js"
     },
-    "./topology/naming/lineage": {
-      "types": "./dist/topology/naming/lineage.d.ts",
-      "default": "./dist/topology/naming/lineage.js"
-    },
-    "./topology/naming/roles": {
-      "types": "./dist/topology/naming/roles.d.ts",
-      "default": "./dist/topology/naming/roles.js"
-    },
-    "./topology/naming/types": {
+        "./topology/naming/types": {
       "types": "./dist/topology/naming/types.d.ts",
       "default": "./dist/topology/naming/types.js"
     },

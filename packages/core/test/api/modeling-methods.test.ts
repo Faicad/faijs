@@ -19,8 +19,6 @@ import { describe, expect, it, beforeAll } from 'vitest'
 import { createRuntime } from '../../src/index'
 import { createNodePorts } from '../../src/node'
 import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
-import { runtimeLineage } from '../../src/topology/naming/lineage'
-import { geomKeysOf } from '../../src/topology/naming/types'
 import { asPartName } from '../../src/identity'
 import { attachModelingMethods } from '../../src/api/modeling-methods'
 import { expandChains } from '../../src/lang/expand-chains'
@@ -59,15 +57,10 @@ describe('attachModelingMethods（单元面，不依赖引擎）', () => {
   })
 })
 
-/** 链式执行的可观测快照（naming 同构比较的最小充分集）。 */
+/** Snapshot of geometry + naming for parity comparisons. */
 interface Snapshot {
   volume: number
   bbox: [number, number, number, number, number, number]
-  /** part 键 roleTable → 只比几何键（occt hash 是指针值，跨执行不定值）。 */
-  geomKeys: Record<string, Record<string, string[]>>
-  node: { op: string; inputs: string[]; outputs: string[]; provenance: unknown } | undefined
-  hasEvolution: boolean
-  stmtCount: number
   faceNaming: unknown
 }
 
@@ -79,30 +72,10 @@ function snapshotOf(r: ExecutionResult, part: string): Snapshot {
   const volume = brep!.kernel.getVolume(brep!.solid)
   const bb = brep!.kernel.getBoundingBox(brep!.solid, false)
   const bbox: Snapshot['bbox'] = [bb.xmin, bb.ymin, bb.zmin, bb.xmax, bb.ymax, bb.zmax]
-  const table = runtimeLineage.tableOfPart(name)
-  const geomKeys: Record<string, Record<string, string[]>> = {}
-  if (table !== undefined) {
-    for (const [origin, roles] of table) {
-      const byRole: Record<string, string[]> = {}
-      for (const [role, value] of roles) byRole[role] = [...geomKeysOf(value)]
-      geomKeys[origin] = byRole
-    }
-  }
-  const n = runtimeLineage.nodeOfPart(name)
-  const node = n === undefined ? undefined : {
-    op: n.op,
-    inputs: [...n.inputs],
-    outputs: [...n.outputs],
-    provenance: JSON.parse(JSON.stringify(n.provenance)),
-  }
   const naming = r.naming?.get(name)
   return {
     volume,
     bbox,
-    geomKeys,
-    node,
-    hasEvolution: n?.evolution !== undefined,
-    stmtCount: runtimeLineage.stmtIds().length,
     faceNaming: naming === undefined ? null : JSON.parse(JSON.stringify(naming.faceNaming)),
   }
 }
@@ -205,17 +178,9 @@ describe('naming 同构：链式 vs 手写嵌套（方案 §3.2）', () => {
   ]
 
   for (const c of ISOMORPHISM_CASES) {
-    it(`${c.label}：体积/bbox/roleTable 几何键/血缘节点/faceNaming 全等`, async () => {
+    it(`${c.label}：体积/bbox/faceNaming 全等`, async () => {
       const chained = await runChain(c.chained, 'result', 'vm')
       const nested = await runChain(c.nested, 'result', 'vm')
-      // 反退化守卫：不是"两边都空"的假相等。
-      expect(chained.node, '链式：血缘节点未登记').toBeDefined()
-      expect(nested.node, '嵌套：血缘节点未登记').toBeDefined()
-      expect(Object.keys(chained.geomKeys).length, '链式：roleTable 为空（退化相等）').toBeGreaterThan(0)
-      expect(chained.stmtCount, '链式：stmt 数').toBe(nested.stmtCount)
-      expect(chained.node, '血缘节点').toEqual(nested.node)
-      expect(chained.hasEvolution, 'hash 演化有无').toBe(nested.hasEvolution)
-      expect(chained.geomKeys, 'part 键 roleTable 几何键').toEqual(nested.geomKeys)
       expect(chained.faceNaming, 'faceNaming').toEqual(nested.faceNaming)
       expect(chained.volume, '体积').toBeCloseTo(nested.volume, 6)
       for (let i = 0; i < 6; i++) {
@@ -244,10 +209,6 @@ describe('三面一致：check / vm / interpreter', () => {
   it('vm vs interpreter：快照一致', async () => {
     const vm = await runChain(CODE, 'result', 'vm')
     const interp = await runChain(CODE, 'result', 'interpreter')
-    expect(interp.node, 'interp：血缘节点未登记').toBeDefined()
-    expect(interp.stmtCount).toBe(vm.stmtCount)
-    expect(interp.node).toEqual(vm.node)
-    expect(interp.geomKeys, 'part 键 roleTable 几何键').toEqual(vm.geomKeys)
     expect(interp.faceNaming, 'faceNaming').toEqual(vm.faceNaming)
     expect(interp.volume, '体积').toBeCloseTo(vm.volume, 6)
     for (let i = 0; i < 6; i++) {

@@ -19,16 +19,17 @@ import type { Shape } from '../shape/types'
 import type { BrepHandle } from '../brep/engine/types'
 import { solidToShape } from '../brep/brep-ops'
 import { getBrepApi } from '../brep/handle-bridge'
-import { closedShellWithRoleTable, reconcileRoleTableByGeom, shellOutwardWithRoleTable, shellWithRoleTable } from '../brep/face-evolution'
-import { BrepUnsupportedError, getBackends, getCurrentStmt } from '../runtime-state'
-import { brepOf, fromBrep, inputRoleTable } from '../shape'
+import { closedShellWithHistory, shellOutward, shellWithHistory } from '../brep/face-evolution'
+import { BrepUnsupportedError, getBackends } from '../runtime-state'
+import { brepOf, fromBrep } from '../shape'
 import { defineOp } from '../sdk'
 import { hasNativeHistory } from '../brep/engine/native-history'
 import type { FaceTopoRef } from '../topology/naming'
 import { resolveTopoRef, TopoRefError } from '../topology/naming'
-import type { Provenance } from '../topology/naming/lineage'
+import type { Provenance } from '../topology/naming/part-lineage'
 import { buildEdgeResolutionContext } from './topo-resolve'
 import { resolveSelectorToFaceRefs } from './selectors-to-refs'
+import { resolveStepHandles } from './cadquery-selectors/resolve'
 import { FaijsError, faijsError } from './faijs-error'
 import { journalOfShape } from '../topology/journal/shape-journal'
 import { resolveOpOrigin } from '../topology/journal/origin-context'
@@ -141,41 +142,55 @@ function shellBrep(input: Shape, params: ShellParams): Shape {
   if (solid === undefined) throw faijsError('E_SHELL_NO_BREP', 'shell input is not BREP', { hint: 'shell 需要 BREP 实体作为输入：请传入 BREP 实体或带 BREP 句柄的形状。' })
   const ctx = buildEdgeResolutionContext(kernel, input as object)
   if (!ctx) throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', 'shell: input has no BREP naming context')
-  const faceRefs = expandShellFaceRefs(input, openFaces)
-  const faceHandles = faceRefs.map((ref) => {
-    const r = resolveTopoRef(ref, ctx)
-    if (r.handle === undefined) {
-      throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', `shell: face resolved without handle (${ref.origin}/${ref.role})`)
-    }
-    return r.handle as BrepHandle
-  })
+  const sourceJournal = journalOfShape(input)
+  const tracked = sourceJournal !== undefined && sourceJournal.noTracking !== true
+  let faceHandles: BrepHandle[]
+  if (!tracked) {
+    // Untracked (anonymous/nested temporary) input: selector strings and
+    // TopoKey refs still resolve geometrically to live face handles.
+    const entries = typeof openFaces === 'string' ? [openFaces] : openFaces
+    faceHandles = entries.flatMap((sel) => {
+      if (typeof sel === 'string') return resolveStepHandles(solid, 'face', sel) as BrepHandle[]
+      if (typeof sel === 'number') {
+        throw new FaijsError('E_SHELL_BAD_OPEN_FACES',
+          'E_SHELL_BAD_OPEN_FACES: an ordinal face selector is only available on the mesh chain',
+          { hint: 'shell.openFaces 必须是面选择器字符串、FaceRef 数组或面序号数组；检查面引用来自 cad.faces(shape)。' })
+      }
+      const r = resolveTopoRef(sel, ctx)
+      if (r.handle === undefined) {
+        throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', 'shell: face resolved without handle')
+      }
+      return [r.handle as BrepHandle]
+    })
+  } else {
+    const faceRefs = expandShellFaceRefs(input, openFaces)
+    faceHandles = faceRefs.map((ref) => {
+      const r = resolveTopoRef(ref, ctx)
+      if (r.handle === undefined) {
+        throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', `shell: face resolved without handle (${ref.origin}/${ref.role})`)
+      }
+      return r.handle as BrepHandle
+    })
+  }
 
   // C5 实现面接入（静态双轨，无运行时 try-catch）：
   // - occt 原生有 `shellWithHistory` → 走权威面演化（血缘更准）；
   // - brepkit 没有 → 显式回退裸 L1 `shell`（**不报错**），不伪造面演化
   //   （抽壳是毁面重造，恒等映射不真实）。
-  const inputTable = inputRoleTable(input) as ReadonlyMap<unknown, unknown> | undefined
-  const outStmt = String(getCurrentStmt()?.id ?? '')
   // 向外抽壳：occt-wasm 的 `shellWithHistory` 没有向外兜底（凹边处报错），
-  // 开口面走非历史 `shell(..., -thickness)`（负偏置 = 向外）后按几何对账 roleTable；
-  // 全封闭走 `offset(solid, +t)` 减 `solid`（closedShellWithRoleTable outward）。
+  // 开口面走非历史 `shell(..., -thickness)`（负偏置 = 向外）；全封闭走
+  // `offset(solid, +t)` 减 `solid`（closedShellWithHistory outward）。
   if (outward) {
     if (faceHandles.length === 0) {
-      const r = closedShellWithRoleTable(
+      const r = closedShellWithHistory(
         kernel,
         solid,
         thickness,
         tolerance ?? 1e-6,
-        inputTable ?? new Map(),
-        outStmt,
         joinType,
         true,
       )
-      const out = fromBrep(solidToShape(kernel, r.result), {
-        solid: r.result,
-        faceEvolution: r.faceEvolution,
-        roleTable: r.roleTable,
-      })
+      const out = fromBrep(solidToShape(kernel, r.result), { solid: r.result })
       attachShellJournal(kernel, input, out, 'shell', params.originKey, {
         evo: r.evolution,
         inputCounts: r.evolutionInputCounts,
@@ -184,39 +199,30 @@ function shellBrep(input: Shape, params: ShellParams): Shape {
       })
       return out
     }
-    const { result, roleTable } = shellOutwardWithRoleTable(
+    const result = shellOutward(
       kernel,
       solid,
       faceHandles,
       thickness,
       tolerance ?? 1e-6,
-      inputTable ?? new Map(),
-      outStmt,
       joinType,
     )
-    const out = fromBrep(solidToShape(kernel, result), { solid: result, roleTable })
+    const out = fromBrep(solidToShape(kernel, result), { solid: result })
     attachShellJournal(kernel, input, out, 'shell', params.originKey, { solid })
     return out
   }
   if (hasNativeHistory('shellWithHistory')) {
     if (faceHandles.length === 0) {
       // 全封闭抽壳：occt-wasm `shell(solid, [], t)` 退化为 inward offset（只返回内腔
-      // 实心体），改用 `cut(solid, offset(solid, −t))` 构造真正的薄壁实体，外表面
-      // 语义角色原样保留、内腔面记 gen:shell:*。
-      const r = closedShellWithRoleTable(
+      // 实心体），改用 `cut(solid, offset(solid, −t))` 构造真正的薄壁实体。
+      const r = closedShellWithHistory(
         kernel,
         solid,
         thickness,
         tolerance ?? 1e-6,
-        inputTable ?? new Map(),
-        outStmt,
         joinType,
       )
-      const out = fromBrep(solidToShape(kernel, r.result), {
-        solid: r.result,
-        faceEvolution: r.faceEvolution,
-        roleTable: r.roleTable,
-      })
+      const out = fromBrep(solidToShape(kernel, r.result), { solid: r.result })
       attachShellJournal(kernel, input, out, 'shell', params.originKey, {
         evo: r.evolution,
         inputCounts: r.evolutionInputCounts,
@@ -225,34 +231,20 @@ function shellBrep(input: Shape, params: ShellParams): Shape {
       })
       return out
     }
-    const r = shellWithRoleTable(
+    const r = shellWithHistory(
       kernel,
       solid,
       faceHandles,
       thickness,
       tolerance ?? 1e-6,
-      inputTable ?? new Map(),
-      outStmt,
       joinType,
     )
-    const out = fromBrep(solidToShape(kernel, r.result), {
-      solid: r.result,
-      faceEvolution: r.faceEvolution,
-      roleTable: r.roleTable,
-    })
+    const out = fromBrep(solidToShape(kernel, r.result), { solid: r.result })
     attachShellJournal(kernel, input, out, 'shell', params.originKey, { evo: r.evolution, solid })
     return out
   }
   const result = kernel.shell(solid, faceHandles, thickness, tolerance ?? 1e-6)
-  const roleTable = reconcileRoleTableByGeom(
-    kernel,
-    solid,
-    result,
-    inputTable ?? new Map(),
-    outStmt,
-    'gen:shell',
-  )
-  const out = fromBrep(solidToShape(kernel, result), { solid: result, roleTable })
+  const out = fromBrep(solidToShape(kernel, result), { solid: result })
   attachShellJournal(kernel, input, out, 'shell', params.originKey, { solid })
   return out
 }

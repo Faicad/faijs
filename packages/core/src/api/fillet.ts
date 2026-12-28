@@ -20,14 +20,14 @@
 
 import type { Shape } from '../shape/types'
 import { solidToShape } from '../brep/brep-ops'
-import { filletWithRoleTable } from '../brep/face-evolution'
+import { filletWithHistory } from '../brep/face-evolution'
 import { getBrepApi } from '../brep/handle-bridge'
 import { getCurrentStmt, getDisplayMeshMode, nameOf, setName } from '../runtime-state'
-import { fromBrep, brepOf, inputRoleTable, isShape, resolveCompoundMember, replaceCompoundMember } from '../shape'
+import { fromBrep, brepOf, isShape, resolveCompoundMember, replaceCompoundMember } from '../shape'
 import { defineOp } from '../sdk'
 import type { BrepHandle, BrepEvolutionData } from '../brep/engine/types'
 import type { ResolutionContext } from '../topology/naming'
-import type { Provenance } from '../topology/naming/lineage'
+import type { Provenance } from '../topology/naming/part-lineage'
 import { buildEdgeResolutionContext } from './topo-resolve'
 import { isSelection } from './selection'
 import { measureOpEffect, recordOpEffect } from './internal/op-effect'
@@ -162,27 +162,16 @@ function filletBrep(input: Shape, params: Record<string, unknown>): Shape {
   const edgeHandles = resolveFilletEdges(input, edges, ctx, kernel)
 
   // 输入 roleTable + outStmt（与 boolean.ts 同构）。Phase 1.6：origin=本次语句 StmtId。
-  const inputTable = inputRoleTable(input) as ReadonlyMap<unknown, unknown> | undefined
   const outStmt = String(getCurrentStmt()?.id ?? '')
-
   let resultSolid: BrepHandle
-  let faceEvolution: Map<number, number[]> | undefined
-  let roleTable: ReadonlyMap<unknown, unknown> | undefined
   let evolution: BrepEvolutionData | undefined
+  let faceEvolution: Map<number, number[]> | undefined
 
   try {
-    const r = filletWithRoleTable(
-      kernel,
-      solid,
-      edgeHandles,
-      radius,
-      inputTable ?? new Map(),
-      outStmt,
-    )
+    const r = filletWithHistory(kernel, solid, edgeHandles, radius)
     resultSolid = r.result
-    faceEvolution = r.faceEvolution
-    roleTable = r.roleTable
     evolution = r.evolution
+    faceEvolution = r.faceEvolution
   } catch (err) {
     const e = translateOcctError(err)
     let faces = 0
@@ -191,7 +180,6 @@ function filletBrep(input: Shape, params: Record<string, unknown>): Shape {
       stage: 'kernel-fillet',
       selectedEdges: edgeHandles.length,
       inputFaces: faces,
-      hasRoleTable: (inputTable?.size ?? 0) > 0,
       radius,
       hint: '检查轮廓是否闭合（cad.checkProfile）、半径是否过大，或改用具名 TopoRef 选择',
     }
@@ -221,10 +209,7 @@ function filletBrep(input: Shape, params: Record<string, unknown>): Shape {
     })
   }
 
-  const out = fromBrep(
-    solidToShape(kernel, resultSolid),
-    { solid: resultSolid, faceEvolution, roleTable },
-  )
+  const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid })
   const sourceJournal = journalOfShape(input)
   if (sourceJournal !== undefined && sourceJournal.noTracking !== true) {
     const origin = resolveOpOrigin(undefined, params.originKey)

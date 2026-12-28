@@ -35,4 +35,5 @@ export {
   renameOriginInExportedRefs,
 } from './origin'
 export { hasRoleSupport } from './support-table'
+export { journalOfShape } from './shape-journal'
 export { topo } from './topo'

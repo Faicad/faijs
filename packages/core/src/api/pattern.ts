@@ -11,14 +11,13 @@
 
 import type { Shape, Vec3 } from '../shape/types'
 import { solidToShape } from '../brep/brep-ops'
-import { getCurrentStmt, keepHidden } from '../runtime-state'
+import { keepHidden } from '../runtime-state'
 import { getBrepApi } from '../brep/handle-bridge'
 import { fuseAllInGroups } from '../brep/fuse-groups'
 import { fromBrep, brepOf } from '../shape'
 import { defineOp } from '../sdk'
-import type { Provenance } from '../topology/naming/lineage'
+import type { Provenance } from '../topology/naming/part-lineage'
 import type { BrepHandle } from '../brep/engine/types'
-import { buildReplicaRoleTable, type ReplicaTransform } from './internal/replica-role-table'
 import { attachJournal, attachNoTracking } from './internal/topo-tracking'
 import { buildPatternJournalFromSlots } from './internal/native-journal'
 import { resolveOpOrigin } from '../topology/journal/origin-context'
@@ -62,9 +61,6 @@ function linearPatternBrep(input: Shape, direction: Vec3, count: number, spacing
   const inputSolid = brepOf(input) as BrepHandle | undefined
   if (inputSolid === undefined) throw new FaijsError("E_PATTERN_NO_BREP", '[api/pattern] input is not BREP', { hint: 'pattern 需要 BREP 输入形状；不要对纯网格 shape 调用 pattern。' })
 
-  // Phase 1.6：origin = 本次语句 StmtId。
-  const outStmt = String(getCurrentStmt()?.id ?? '')
-
   // 取 count 份副本。Phase 2：BrepEngineApi.linearPattern 契约统一返回 BrepHandle[]
   // （两内核原生都返回 compound，由适配器拆成数组）——不再有「单句柄 fused」形态。
   const dir = norm(direction)
@@ -88,19 +84,7 @@ function linearPatternBrep(input: Shape, direction: Vec3, count: number, spacing
   } finally {
     for (const c of raw) kernel.release(c)
   }
-
-  // 第 k 份副本是输入沿 dir 平移 k*spacing：质心反投回输入坐标系（T_k⁻¹）。
-  const replicas: ReplicaTransform[] = []
-  for (let k = 0; k < count; k++) {
-    const off = k * spacing
-    replicas.push({
-      label: `replica[${k}]`,
-      inverse: (c) => ({ x: c.x - off * dir[0], y: c.y - off * dir[1], z: c.z - off * dir[2] }),
-    })
-  }
-  const roleTable = buildReplicaRoleTable(kernel, input, resultSolid, replicas, outStmt)
-
-  const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid, roleTable })
+  const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid })
   // R3.3: exact slot mapping from kernel per-slot handles; ambiguous or
   // unavailable slot hashes degrade to explicit noTracking.
   if (journal && journal.noTracking !== true) attachJournal(out, journal)

@@ -72,10 +72,8 @@ export function createPreviewExec(ports?: Partial<HostPorts>): PreviewExec {
     setSolid: (shape: Shape, solid: BrepHandle): void => {
       ensureSlot(shape).solid = solid
     },
-    getFaceEvolution: (shape: Shape) => getSlot(shape)?.faceEvolution,
-    setFaceEvolution: (shape: Shape, evo: Map<number, number[]>): void => {
-      ensureSlot(shape).faceEvolution = evo
-    },
+    getFaceEvolution: () => undefined,
+    setFaceEvolution: () => {},
     dependentsOf: () => [],
     touch: () => {},
     // 预览无 internalKeep 登记（函数体 keep 声明在预览场景无消费方）

@@ -10,7 +10,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { ARG_SPEC } from '../../../src/api/surface/arg-spec'
-import { PROVENANCE_KINDS, type ProvenanceKind } from '../../../src/topology/naming/lineage'
+import { PROVENANCE_KINDS, type ProvenanceKind } from '../../../src/topology/naming/part-lineage'
 
 const VALID_KINDS = new Set<ProvenanceKind>(PROVENANCE_KINDS)
 

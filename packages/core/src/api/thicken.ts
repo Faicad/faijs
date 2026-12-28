@@ -11,16 +11,14 @@
 
 import type { Shape } from '../shape/types'
 import { defineOp } from '../sdk'
-import type { Provenance } from '../topology/naming/lineage'
+import type { Provenance } from '../topology/naming/part-lineage'
 import { getOcctBrepApi } from '../brep/handle-bridge'
 import { brepOf, fromBrep } from '../shape'
 import { solidToShape } from '../brep/brep-ops'
 import { getOcctKernel } from '../occt-kernel/occtKernel'
-import { HASH_UPPER_BOUND, decodeEvolution, getFaceHashes } from '../brep/face-evolution'
+import { HASH_UPPER_BOUND, getFaceHashes } from '../brep/face-evolution'
 import type { BrepHandle, BrepEvolutionData } from '../brep/engine/types'
 import { FaijsError, faijsError } from './faijs-error'
-import { getCurrentStmt } from '../runtime-state'
-import { roleTableForConstruct } from './internal/result-roles'
 
 /**
  * 加厚：把面（或壳）沿法向偏置成等厚实体。
@@ -67,11 +65,7 @@ export const thicken = defineOp({
       HASH_UPPER_BOUND,
     ) as unknown as BrepEvolutionData
     const result = evo.result
-    const faceEvolution = decodeEvolution(kernel, evo, handle, result)
-    // P2-3：加厚体每个面都是本次语句新造的（输入是面/壳，无可继承面血统）→ gen:thicken:<i>。
-    const origin = String(getCurrentStmt()?.id ?? 'thicken')
-    const roleTable = roleTableForConstruct(kernel, result, 'thicken', origin)
-    return fromBrep(solidToShape(kernel, result), { solid: result, faceEvolution, roleTable }) as Shape
+    return fromBrep(solidToShape(kernel, result), { solid: result }) as Shape
   },
   kernel: 'occt',
   naming: { kind: 'unmodeled', reason: 'thickened-body face vocabulary not defined' } as Provenance,

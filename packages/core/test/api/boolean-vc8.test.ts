@@ -47,7 +47,7 @@ function makeBackends(kernelBrep: unknown): Backends {
 function handledShape(handle: unknown): Shape {
   return fromBrep(
     { positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), indices: new Uint32Array([0, 1, 2]) },
-    { solid: handle, roleTable: new Map() },
+    { solid: handle },
   )
 }
 

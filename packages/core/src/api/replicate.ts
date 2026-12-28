@@ -36,10 +36,9 @@ import { getBrepApi } from '../brep/handle-bridge'
 import { getCurrentStmt, keep, keepHidden } from '../runtime-state'
 import { fromBrep, brepOf } from '../shape'
 import { defineOp } from '../sdk'
-import type { Provenance } from '../topology/naming/lineage'
+import type { Provenance } from '../topology/naming/part-lineage'
 import type { BrepHandle, BrepVec3 } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
-import { buildReplicaRoleTable, type ReplicaTransform } from './internal/replica-role-table'
 import { attachJournal, attachNoTracking } from './internal/topo-tracking'
 import { buildPatternJournalFromSlots } from './internal/native-journal'
 import { resolveOpOrigin } from '../topology/journal/origin-context'
@@ -97,31 +96,6 @@ function prelude(input: Shape, tag: string): { kernel: BrepEngineApi; solid: Bre
   const solid = brepOf(input) as BrepHandle | undefined
   if (solid === undefined) throw new FaijsError("E_REPLICATE_NO_BREP", `[api/${tag}] input is not BREP`, { hint: '该 op 的输入必须是 BREP 形状（cad 建模产物）。' })
   return { kernel, solid, outStmt: String(getCurrentStmt()?.id ?? '') }
-}
-
-/** Rotate point p around the axis line (point `center`, unit direction `u`) by theta radians. */
-function rotateAroundAxis(p: BrepVec3, center: BrepVec3, u: Vec3, theta: number): BrepVec3 {
-  const vx = p.x - center.x
-  const vy = p.y - center.y
-  const vz = p.z - center.z
-  const cos = Math.cos(theta)
-  const sin = Math.sin(theta)
-  const dot = vx * u[0] + vy * u[1] + vz * u[2]
-  // u × v
-  const cx = u[1] * vz - u[2] * vy
-  const cy = u[2] * vx - u[0] * vz
-  const cz = u[0] * vy - u[1] * vx
-  return {
-    x: center.x + vx * cos + cx * sin + u[0] * dot * (1 - cos),
-    y: center.y + vy * cos + cy * sin + u[1] * dot * (1 - cos),
-    z: center.z + vz * cos + cz * sin + u[2] * dot * (1 - cos),
-  }
-}
-
-/** Reflect point p across the plane (point `o`, unit normal `n`). Self-inverse. */
-function reflectAcrossPlane(p: BrepVec3, o: BrepVec3, n: Vec3): BrepVec3 {
-  const d = (p.x - o.x) * n[0] + (p.y - o.y) * n[1] + (p.z - o.z) * n[2]
-  return { x: p.x - 2 * d * n[0], y: p.y - 2 * d * n[1], z: p.z - 2 * d * n[2] }
 }
 
 // ── circularPattern ─────────────────────────────────────────────────────────
@@ -199,7 +173,7 @@ export const circularPattern = defineOp({
     assertCircularArgs(axis)
     const step = circularStep(count, angleStep)
     keepHidden(input)
-    const { kernel, solid, outStmt } = prelude(input, 'circularPattern')
+    const { kernel, solid } = prelude(input, 'circularPattern')
     const u = norm(axis)
     const raw = kernel.circularPattern(solid, toBrepVec(center), toBrepVec(u), step, count)
 
@@ -224,16 +198,7 @@ export const circularPattern = defineOp({
       for (const c of raw) kernel.release(c)
     }
 
-    const replicas: ReplicaTransform[] = []
-    for (let k = 0; k < count; k++) {
-      const theta = -k * step
-      replicas.push({
-        label: `replica[${k}]`,
-        inverse: (c) => rotateAroundAxis(c, toBrepVec(center), u, theta),
-      })
-    }
-    const roleTable = buildReplicaRoleTable(kernel, input, resultSolid, replicas, outStmt)
-const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid, roleTable })
+const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid })
     if (journal && journal.noTracking !== true) attachJournal(out, journal)
     else attachNoTracking(out)
     return out
@@ -276,7 +241,7 @@ export const gridPattern = defineOp({
     spacingY: number,
   ) {
     keepHidden(input)
-    const { kernel, solid, outStmt } = prelude(input, 'gridPattern')
+    const { kernel, solid } = prelude(input, 'gridPattern')
     const dx = norm(directionX)
     const dy = norm(directionY)
     // kernel.gridPattern 返回 compound 单句柄（含全部副本），无需 fuse。
@@ -290,22 +255,6 @@ export const gridPattern = defineOp({
       countY,
     )
 
-    const replicas: ReplicaTransform[] = []
-    for (let ix = 0; ix < countX; ix++) {
-      for (let iy = 0; iy < countY; iy++) {
-        const ox = ix * spacingX
-        const oy = iy * spacingY
-        replicas.push({
-          label: `replica[${ix}]/replica[${iy}]`,
-          inverse: (c) => ({
-            x: c.x - (ox * dx[0] + oy * dy[0]),
-            y: c.y - (ox * dx[1] + oy * dy[1]),
-            z: c.z - (ox * dx[2] + oy * dy[2]),
-          }),
-        })
-      }
-    }
-    const roleTable = buildReplicaRoleTable(kernel, input, resultSolid, replicas, outStmt)
     // Definition slots are (ix, iy) translated copies matching kernel.gridPattern order.
     const slots: BrepHandle[] = []
     let journal
@@ -334,7 +283,7 @@ export const gridPattern = defineOp({
     } finally {
       for (const c of slots) kernel.release(c)
     }
-    const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid, roleTable })
+    const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid })
     if (journal && journal.noTracking !== true) attachJournal(out, journal)
     else attachNoTracking(out)
     return out
@@ -372,7 +321,7 @@ interface RectangularPatternOptions {
 export const rectangularPattern = defineOp({
   brep(input: Shape, options: RectangularPatternOptions) {
     keepHidden(input)
-    const { kernel, solid, outStmt } = prelude(input, 'rectangularPattern')
+    const { kernel, solid } = prelude(input, 'rectangularPattern')
     const { xDir, xCount, xSpacing, yDir, yCount, ySpacing } = options
     const dx = norm(xDir)
     const dy = norm(yDir)
@@ -398,23 +347,7 @@ export const rectangularPattern = defineOp({
         opKind: 'rectangularPattern',
       })
 
-      const replicas: ReplicaTransform[] = []
-      for (let ix = 0; ix < xCount; ix++) {
-        for (let iy = 0; iy < yCount; iy++) {
-          const ox = ix * xSpacing
-          const oy = iy * ySpacing
-          replicas.push({
-            label: `replica[${ix}]/replica[${iy}]`,
-            inverse: (c) => ({
-              x: c.x - (ox * dx[0] + oy * dy[0]),
-              y: c.y - (ox * dx[1] + oy * dy[1]),
-              z: c.z - (ox * dx[2] + oy * dy[2]),
-            }),
-          })
-        }
-      }
-      const roleTable = buildReplicaRoleTable(kernel, input, resultSolid, replicas, outStmt)
-      const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid, roleTable })
+      const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid })
       if (journal && journal.noTracking !== true) attachJournal(out, journal)
       else attachNoTracking(out)
       return out
@@ -452,7 +385,7 @@ interface MirrorJoinOptions {
 export const mirrorJoin = defineOp({
   brep(input: Shape, options?: MirrorJoinOptions) {
     keepHidden(input)
-    const { kernel, solid, outStmt } = prelude(input, 'mirrorJoin')
+    const { kernel, solid } = prelude(input, 'mirrorJoin')
     const n = norm(options?.normal ?? [1, 0, 0])
     const o = toBrepVec(options?.at ?? [0, 0, 0])
     // replicate 的 role table 经质心聚类重建（引擎无关），mirror history 对
@@ -473,12 +406,7 @@ export const mirrorJoin = defineOp({
         opKind: 'mirrorJoin',
       })
 
-      const replicas: ReplicaTransform[] = [
-        { label: 'replica[0]', inverse: (c) => ({ x: c.x, y: c.y, z: c.z }) },
-        { label: 'replica[1]', inverse: (c) => reflectAcrossPlane(c, o, n) },
-      ]
-      const roleTable = buildReplicaRoleTable(kernel, input, resultSolid, replicas, outStmt)
-      const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid, roleTable })
+      const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid })
       if (journal && journal.noTracking !== true) attachJournal(out, journal)
       else attachNoTracking(out)
       return out

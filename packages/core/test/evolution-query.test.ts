@@ -104,24 +104,13 @@ describe('evolution snapshot (M0)', () => {
     await expect(api.subtract(a, b)).resolves.toBeDefined()
   })
 
-  it('legacy ordinal slot.faceEvolution is converted inOrd→outOrd via hashes', async () => {
+  it('journal-only snapshot for a primitive with no inputs is coverage none', async () => {
     const api = cad()
     const a = (await api.box(10, 10, 10)) as Shape
     const out = (await api.box(20, 20, 20)) as Shape
-
-    const inHashes = faceHashes(a)
-    const outHashes = faceHashes(out)
-    // Synthesize inOrd 2 → outOrd 4 (explicit 0-based ordinals).
-    const snapshot = buildEvolutionSnapshot('synthetic', [a], out, new Map([[2, [4]]]))
-    expect(snapshot.coverage).toBe('exact')
-    const modified = snapshot.modified.find((r) => r.inputOrdinal === 2)
-    expect(modified).toBeDefined()
-    expect(modified!.inputIndex).toBe(0)
-    // The target hash must equal outHashes[4], not the integer 4.
-    expect(modified!.outputOrdinals).toEqual([4])
-    expect(modified!.to.every((r) => typeof r.role === 'object' && !('hint' in r))).toBe(true)
-    expect(inHashes.length).toBe(6)
-    expect(outHashes.length).toBeGreaterThanOrEqual(5)
+    const snapshot = buildEvolutionSnapshot('synthetic', [a], out)
+    expect(snapshot.coverage).toBe('none')
+    expect(snapshot.records).toEqual([])
   })
 
   it('runtime path attaches ExecutionResult.evolution keyed by LHS variable name', async () => {

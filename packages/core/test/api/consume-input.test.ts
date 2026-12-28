@@ -22,9 +22,7 @@
 import { describe, it, expect, beforeAll } from 'vitest'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { CadRuntime } from '../../src/cad-runtime/runtime'
-import { runtimeLineage } from '../../src/topology/naming/lineage'
 import type { ExecutionResult } from '../../src/cad-runtime/runtime'
-import type { RoleTable } from '../../src/topology/naming/types'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
 
 let kernelReady = false
@@ -103,79 +101,6 @@ describe('copy-like ops must not consume their input shape', () => {
       expect(ids).toContain('s0')
       // 结果本身也必须是终端
       expect(ids).toContain('s1')
-    })
-  }
-})
-
-// ── 角色表断言：多副本 pattern 产出 replica[*] 条目 ─────────────────────────
-
-/** 从执行结果 outputs 里取出变量对应的 Shape。 */
-function shapeOf(result: ExecutionResult, name: string): unknown | undefined {
-  return result.outputs.get(name as never)
-}
-
-/** 收集 roleTable 中带 replica 前缀的角色集合。 */
-function replicaRoles(table: RoleTable | undefined): string[] {
-  if (!table) return []
-  const roles: string[] = []
-  for (const inner of table.values()) for (const role of inner.keys()) roles.push(role)
-  return roles
-}
-
-describe('multi-replica patterns build replica[*] role tables', () => {
-  const CASES: Array<{ op: string; code: string; expectedLabels: string[]; skip?: boolean }> = [
-    {
-      op: 'linearPattern',
-      code: ['const s0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })', 'const s1 = cad.linearPattern(s0, [1, 0, 0], 3, 20)'].join('\n'),
-      expectedLabels: ['replica[0]', 'replica[1]', 'replica[2]'],
-    },
-    {
-      op: 'circularPattern',
-      // 非居中 box：绕 z 转 90° 的四份落在四个象限，不重合（居中方盒绕原点阵列会退化成一坨）
-    code: ['const s0 = cad.box(20, 20, 20, { pnt: [0, 0, 0] })', 'const s1 = cad.circularPattern(s0, [0, 0, 1], 4, DEGREE(90))'].join('\n'),
-      expectedLabels: ['replica[0]', 'replica[1]', 'replica[2]', 'replica[3]'],
-    },
-    {
-      op: 'gridPattern',
-      code: ['const s0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })', 'const s1 = cad.gridPattern(s0, [1, 0, 0], [0, 1, 0], 2, 2, 30, 30)'].join('\n'),
-      expectedLabels: ['replica[0]/replica[0]', 'replica[0]/replica[1]', 'replica[1]/replica[0]', 'replica[1]/replica[1]'],
-    },
-    {
-      op: 'rectangularPattern',
-      code: [
-        'const s0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
-        'const s1 = cad.rectangularPattern(s0, { xDir: [1, 0, 0], xCount: 2, xSpacing: 30, yDir: [0, 1, 0], yCount: 2, ySpacing: 30 })',
-      ].join('\n'),
-      expectedLabels: ['replica[0]/replica[0]', 'replica[0]/replica[1]', 'replica[1]/replica[0]', 'replica[1]/replica[1]'],
-    },
-    {
-      op: 'mirrorJoin',
-      code: ['const s0 = cad.box(10, 20, 20, { pnt: [0, 0, 0] })', 'const s1 = cad.mirrorJoin(s0, { normal: [1, 0, 0] })'].join('\n'),
-      expectedLabels: ['replica[0]', 'replica[1]'],
-    },
-  ]
-
-  for (const { op, code, expectedLabels } of CASES) {
-    it(`${op}: roleTable has replica[*] entries matching the replica count`, async () => {
-      expect(kernelReady).toBe(true)
-      const result = await run(code)
-      expect(result.failedAt).toBeUndefined()
-
-      const shape = shapeOf(result, 's1') as { roleTable?: RoleTable } | undefined
-      expect(shape).toBeDefined()
-      // roleTable 权威落点：血缘图 part 键旁挂（1.10 前置③，shape.ts fromBrep 记录）
-      const table = runtimeLineage.tableOfPart('s1' as never)
-      expect(table).toBeDefined()
-
-      const roles = replicaRoles(table as RoleTable)
-      const labels = [...new Set(roles.map((r) => r.split('/').slice(0, -1).join('/')))]
-      for (const label of expectedLabels) {
-        expect(labels).toContain(label)
-      }
-      // 每个角色都带 inner 后缀（`replica[k]/<inner>` 或 grid 的 `replica[ix]/replica[iy]/<inner>` 格式）
-      for (const role of roles) {
-        expect(role).toMatch(/^(replica\[[^\]]+\]\/)+.+$/)
-      }
     })
   }
 })

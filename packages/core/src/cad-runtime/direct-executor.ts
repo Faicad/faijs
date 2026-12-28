@@ -38,7 +38,7 @@ import { getBrepApi } from '../brep/handle-bridge'
 import { clearOriginClaims } from '../topology/journal/origin'
 import { resetRootOriginBindings } from '../topology/journal/origin-context'
 import type { RootCallSite } from '../topology/journal/root-origin-call'
-import { runtimeLineage } from '../topology/naming/lineage'
+import { runtimeLineage } from '../topology/naming/part-lineage'
 import { resetPmiRegistry } from '../api/pmi/registry'
 import { ExecutionLimitError } from './execution-limit-error'
 import { assertSecure, isSafeGlobalIdent, type SecurityPolicy } from '../lang/security-scanner'
@@ -46,11 +46,9 @@ import { BANNED_CONTROL_FLOW } from '../lang/metadata-extractor'
 import { HOF_WITH_CALLBACK } from '../lang/syntax-capabilities'
 import { isSimplePattern, collectPatternBindings } from '../lang/arrow-patterns'
 import { PURE_SYNC_GLOBAL_FNS } from '../lang/arrow-pure-calls'
-import { getSlot, ensureSlot, brepOf, isShape, isCompoundLike, inputRoleTable } from '../shape'
-import { identityEvolution, identityHashEvolution } from '../brep/face-evolution'
-import { propagateAllOrigins } from '../topology/naming/roles'
+import { getSlot, ensureSlot, brepOf, isShape, isCompoundLike } from '../shape'
+import { identityEvolution } from '../brep/face-evolution'
 import { captureFaceHint } from '../topology/naming/geom-hint'
-import type { RoleTable } from '../topology/naming/types'
 import { volumetricOfValue } from '../shape-kind'
 import { isMeshShape, BREP_TESS, type Shape } from '../shape/types'
 import type { BrepHandle } from '../brep/engine/types'
@@ -529,8 +527,7 @@ export class DirectExecutor {
   /** T3：身份槽同步钩子（runtime 注入） */
   private readonly setSolidHook?: (partName: PartName, solid: BrepHandle, shape?: Shape) => void
   private readonly setFaceEvolutionHook?: (partName: PartName, evo: unknown) => void
-  private readonly setRoleTableHook?: (partName: PartName, roleTable: unknown) => void
-  /** 当前完整源码（append 拼接用） */
+    /** 当前完整源码（append 拼接用） */
   private fullCode = ''
   /** 函数体 keep 登记（exec.keep/exec.keepHidden 执行期登记；键 = 单元行号） */
   private readonly keepByLine = new Map<number, ExecKeepRecord>()
@@ -587,8 +584,7 @@ export class DirectExecutor {
     this.namespaces = bindNamespacesToExecutionContext(options.namespaces, this.execCtx) as Namespaces
     this.setSolidHook = options.setSolid
     this.setFaceEvolutionHook = options.setFaceEvolution
-    this.setRoleTableHook = options.setRoleTable
-    this.securityPolicy = options.security ?? 'strict'
+        this.securityPolicy = options.security ?? 'strict'
     this.execBackend = resolveExecBackend(options.execBackend ?? 'vm')
   }
 
@@ -924,12 +920,6 @@ export class DirectExecutor {
     setName(value, name)
     const slot = getSlot(value)
     if (slot?.solid !== undefined) this.setSolidHook?.(name, slot.solid as BrepHandle, value as Shape)
-    if (slot?.faceEvolution) this.setFaceEvolutionHook?.(name, slot.faceEvolution)
-    // part 键优先；多产物成员（`r.positive`）与普通赋值（`let part = r.positive`）
-    // 的 part 键从未登记过，回落到 Shape 出生表（fromBrep 挂的对象键）——否则
-    // splitByPlane 两半的 naming 行全是 role=null（P2-3）。
-    const table = runtimeLineage.tableOfPart(name) ?? runtimeLineage.tableOfShape(value)
-    if (table) this.setRoleTableHook?.(name, table)
   }
 
   private async runCode(code: string, opts?: DirectExecOpts, preParsedUnits?: TransformedUnit[]): Promise<DirectExecOutcome> {
@@ -1103,17 +1093,9 @@ export class DirectExecutor {
         const solid = brepOf(member) as BrepHandle | undefined
         if (kernel && solid) {
           const transformed = applyTransformBrep(kernel, solid, t.quaternion, t.pivot, t.translation)
-          // 刚体变换面序保持不变：用 identity hash 演化传播 roleTable，使装配位姿后
-          // 的成员仍能用原 origin/role 解析到变换后的正确面（而非丢命名的无角色面）。
-          const oldTable = inputRoleTable(member as Shape) as RoleTable | undefined
-          const newTable = oldTable && oldTable.size > 0
-            ? propagateAllOrigins(oldTable, identityHashEvolution(kernel, solid, transformed))
-            : oldTable
           const newEvo = identityEvolution(kernel, transformed)
           const slot = ensureSlot(member)
           slot.solid = transformed
-          if (newTable) runtimeLineage.attachShapeTable(member as object, newTable)
-          slot.faceEvolution = newEvo
           // 刚体变换后旧 BREP_TESS 槽里的 faceGroups/三角化仍对应变换前句柄：
           // 保留会让 buildBrepTopology 用「新 solid + 旧 mesh」错配出零面积面表，
           // 进而把零质心行快照写回 slot.faceHints、毒化 EntityRef 解析。丢弃旧槽，
@@ -1137,7 +1119,6 @@ export class DirectExecutor {
           for (const key of cacheKeys) {
             this.setSolidHook?.(asPartName(key), transformed, member as Shape)
             this.setFaceEvolutionHook?.(asPartName(key), newEvo)
-            if (newTable) this.setRoleTableHook?.(asPartName(key), newTable)
           }
           if (cacheKeys.length === 0 || !this.setSolidHook) {
             try { kernel.release(solid) } catch { /* 已释放 */ }

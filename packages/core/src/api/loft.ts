@@ -15,17 +15,15 @@
 
 import type { Shape } from '../shape/types'
 import { defineOp } from '../sdk'
-import type { Provenance } from '../topology/naming/lineage'
-import { getBackends, getCurrentStmt } from '../runtime-state'
+import type { Provenance } from '../topology/naming/part-lineage'
+import { getBackends } from '../runtime-state'
 import { getOcctBrepApi } from '../brep/handle-bridge'
 import { BREP_HASH_BOUND, type BrepEvolutionData, type BrepHandle } from '../brep/engine/types'
 import { hasNativeHistory } from '../brep/engine/native-history'
 import { attachNoTracking } from './internal/topo-tracking'
-import { decodeSubShapeEvolution, type TrackedSubShapeInput } from '../brep/subshape-evolution'
-import { formatRoleName, generated } from '../topology/naming/role-name'
+import type { TrackedSubShapeInput } from '../brep/subshape-evolution'
 import { fromBrep, hasBrep } from '../shape'
 import { assertArray } from './assert'
-import { recordConstructRoles } from './construct-roles'
 import { occtLoftWithHistory, occtMakeVertex } from './brep-operations/sweepFns'
 import { solidToShape } from '../brep/brep-ops'
 import { toProfileWireView } from './internal/profile-wire'
@@ -113,7 +111,6 @@ function loftBrep(sections: Shape[], opts?: LoftOptions): Shape {
       const sealed = kernel.sew([shell], 1e-6)
       const solid = kernel.makeSolid(sealed)
       const outClosed = fromBrep(solidToShape(kernel, solid), { solid })
-      recordConstructRoles(kernel, solid, 'loft')
       return outClosed
     }
     const wireHandles = wireViews.map((w) => w.wrapped)
@@ -155,19 +152,7 @@ function loftBrep(sections: Shape[], opts?: LoftOptions): Shape {
         seen.add(key)
         tracked.push({ shape: w, inputIndex: tracked.length })
       }
-      const decoded = decodeSubShapeEvolution(kernel, { ...evo, result: h }, tracked)
-      const roles = new Map<string, number[]>()
-      const faceHashes = kernel.subShapeHashes(h, 'face', BREP_HASH_BOUND)
-      for (let i = 0; i < faceHashes.length; i++) {
-        roles.set(formatRoleName(generated('loft', i)), [faceHashes[i]!])
-      }
-      const origin = String(getCurrentStmt()?.id ?? '')
-      const out = fromBrep(solidToShape(kernel, h), {
-        solid: h,
-        roleTable: new Map([[origin, roles]]),
-        evolutionSource: { edges: decoded.edges, caps: decoded.caps },
-      })
-      recordConstructRoles(kernel, h, 'loft')
+      const out = fromBrep(solidToShape(kernel, h), { solid: h })
       return out
     }
     let h = kernel.loft(
@@ -177,7 +162,6 @@ function loftBrep(sections: Shape[], opts?: LoftOptions): Shape {
     )
     try { if (Number(kernel.getVolume(h)) < 0) h = kernel.reverseShape(h) } catch { /* non-solid fallback */ }
     const out = fromBrep(solidToShape(kernel, h), { solid: h })
-    recordConstructRoles(kernel, h, 'loft')
     return out
   } catch (e) {
     const raw = e instanceof Error ? e.message : String(e)

@@ -27,14 +27,9 @@ import { solidToShape } from '../../brep/brep-ops'
 import { getBrepApi } from '../../brep/handle-bridge'
 import { shapeBoundingBox } from '../../brep/shape-bbox'
 import { applyTransform } from '../../shape/rigid-transform'
-import { brepOf, fromBrep, hasBrep, inputRoleTable } from '../../shape'
+import { brepOf, fromBrep, hasBrep } from '../../shape'
 import { defineOp } from '../../sdk'
-import type { Provenance } from '../../topology/naming/lineage'
-import type { RoleTable } from '../../topology/naming/types'
-import type { HashEvolution } from '../../topology/evolution-types'
-import { identityHashEvolution, translateWithHashEvolution } from '../../brep/face-evolution'
-import { hasNativeHistory } from '../../brep/engine/native-history'
-import { propagateAllOrigins } from '../../topology/naming/roles'
+import type { Provenance } from '../../topology/naming/part-lineage'
 import { asStmtId } from '../../identity'
 import { getCurrentStmt } from '../../runtime-state'
 import { translationAffine } from '../pmi/affine'
@@ -135,19 +130,8 @@ function translateBrep(shape: Shape, delta: [number, number, number]): Shape {
   const h = brepOf(shape) as BrepHandle | undefined
   if (h === undefined) throw faijsError('E_ALIGNTO_NO_INPUT', 'alignTo requires a shape', { hint: 'alignTo 需要传入有效形状作为对齐输入。' })
   const kernel = getBrepApi()
-  let handle: BrepHandle
-  let evolution: HashEvolution
-  if (hasNativeHistory('translateWithHistory')) {
-    const r = translateWithHashEvolution(kernel, h, delta)
-    handle = r.result
-    evolution = r.evolution
-  } else {
-    handle = kernel.translate(h, delta[0], delta[1], delta[2]) as unknown as BrepHandle
-    evolution = identityHashEvolution(kernel, h, handle)
-  }
-  const inputTable = inputRoleTable(shape) as RoleTable | undefined
-  const roleTable = inputTable && inputTable.size > 0 ? propagateAllOrigins(inputTable, evolution) : undefined
-  return fromBrep(solidToShape(kernel, handle), { solid: handle, roleTable })
+  const handle = kernel.translate(h, delta[0], delta[1], delta[2]) as unknown as BrepHandle
+  return fromBrep(solidToShape(kernel, handle), { solid: handle })
 }
 
 /** 网格路径：三角载荷上的刚体平移（`shape/rigid-transform.ts`，纯数据）。 */

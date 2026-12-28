@@ -18,23 +18,22 @@ import {
   solidToShape,
   matrixToArray,
 } from '../../brep/brep-ops'
-import { drillBrepWithRoleTable } from '../../brep/face-evolution'
+import { drillBrepWithHistory } from '../../brep/face-evolution'
 import { threadBrep } from '../../api/brep-operations/threadFns'
 import { getScrewSpecs, getPipeSpec, threadToPitchMm, PIPE_SPECS } from '../../primitives/screw/screw-db'
 import type { ThreadSystem } from '../../primitives/screw/screw-db'
 import { parseThreadSpec } from '../../primitives/screw/thread-spec'
 import type { ResolvedThreadSpec } from '../../primitives/screw/thread-spec'
 import { Vec3 as Vec3C, Mat4, Quat } from '../../math3d'
-import { getCurrentStmt } from '../../runtime-state'
 import { getBrepApi } from '../../brep/handle-bridge'
 import { attachJournal, attachNoTracking, propagateTrackedJournal } from '../../api/internal/topo-tracking'
 import { decodeDirectEditHistory } from '../../api/internal/native-journal'
 import { journalOfShape } from '../../topology/journal/shape-journal'
 import type { BrepEvolutionData } from '../../brep/engine/types'
 import { resolveOpOrigin } from '../../topology/journal/origin-context'
-import { fromBrep, brepOf, inputRoleTable, resolveCompoundMember, replaceCompoundMember } from '../../shape'
+import { fromBrep, brepOf, resolveCompoundMember, replaceCompoundMember } from '../../shape'
 import { defineOp } from '../../sdk'
-import type { Provenance } from '../../topology/naming/lineage'
+import type { Provenance } from '../../topology/naming/part-lineage'
 import type { BrepHandle } from '../../brep/engine/types'
 import type { BrepEngineApi } from '../../brep/engine/primitives'
 import { assertPositiveNumber, assertNumber, assertVec3 } from '../../api/assert'
@@ -458,33 +457,8 @@ export function buildThreadHolePmi(
 }
 
 /**
- * 在钻孔结果里定位「孔壁」面并合成 `FaceTopoRef`（BREP 链专用）。
- *
- * 依据：`drillBrepWithRoleTable` 把本次生成面登记为 `outStmt → hole:0/1/…`；
- * 生成面里圆柱面即孔壁（盲孔另有一个平底面）。mesh 链没有 BPEP 拓扑，
- * 返回 `undefined`，消费者改用 `axis` 定位。
- *
- * @param kernel - BREP engine.
- * @param solid - drilled result solid.
- * @param roleTable - result role table.
- * @param outStmt - the drill statement id (origin of generated faces).
- * @returns the hole-wall face ref, or undefined if it cannot be identified.
+ * BREP 螺丝孔：底孔（圆柱 cut）+ 内螺纹（threadBrep + cut）。
  */
-function holeWallRef(
-  kernel: BrepEngineApi,
-  solid: BrepHandle,
-  roleTable: ReadonlyMap<unknown, unknown>,
-  outStmt: string,
-): FaceTopoRef | undefined {
-  void kernel
-  void solid
-  void roleTable
-  void outStmt
-  // R4.3: hole-wall refs must come from the durable journal; legacy role-table synthesis is removed.
-  return undefined
-}
-
-/** BREP 螺丝孔：底孔（圆柱 cut）+ 内螺纹（threadBrep + cut）。带 roleTable 传播。 */
 function screwHoleBrep(
   kernel: BrepEngineApi,
   upstreamSolid: BrepHandle,
@@ -492,9 +466,7 @@ function screwHoleBrep(
   direction: Vec3,
   faceNormal: Vec3,
   localPosition: [number, number, number],
-  inputRoleTable: ReadonlyMap<unknown, unknown>,
-  outStmt: string,
-): { result: BrepHandle; roleTable: ReadonlyMap<unknown, unknown> } {
+): { result: BrepHandle } {
   const diameter = params.diameter as number
   const depth = params.depth as number
   // 1. 底孔（圆柱 cut）→ roleTable（hole:0）
@@ -506,7 +478,7 @@ function screwHoleBrep(
     faceNormal,
   })
   const baseTool = buildDrillToolSolid(kernel, baseGeom)
-  const baseR = drillBrepWithRoleTable(kernel, upstreamSolid, baseTool, inputRoleTable, outStmt)
+  const baseR = drillBrepWithHistory(kernel, upstreamSolid, baseTool)
   kernel.release(baseTool)
 
   // 2. 螺纹（内螺纹 ridge）：#14（plan 2026-11-07）——牙根贴底孔壁（嵌入
@@ -549,13 +521,13 @@ function screwHoleBrep(
     const positionedThread = kernel.transform(threadSolid, matrixToArray(fullMatrix))
     kernel.release(threadSolid)
 
-    const finalR = drillBrepWithRoleTable(kernel, baseR.result, positionedThread, baseR.roleTable, outStmt)
+    const finalR = drillBrepWithHistory(kernel, baseR.result, positionedThread)
     kernel.release(positionedThread)
     kernel.release(baseR.result)
-    return { result: finalR.result, roleTable: finalR.roleTable }
+    return { result: finalR.result }
   }
 
-  return { result: baseR.result, roleTable: baseR.roleTable }
+  return { result: baseR.result }
 }
 
 /**
@@ -581,21 +553,15 @@ export function drillBrepPath(
   // 本 op 不做 world→local（无 partTransform 依赖）。
   const localPosition = params.position as [number, number, number]
 
-  const inputTable = inputRoleTable(input) as ReadonlyMap<unknown, unknown> | undefined
-  const outStmt = String(getCurrentStmt()?.id ?? '')
-
   let resultSolid: BrepHandle
-  let roleTable: ReadonlyMap<unknown, unknown> | undefined
   let faceEvolution: ReadonlyMap<number, readonly number[]> | undefined
   let nativeEvo: BrepEvolutionData | undefined
   let inputCounts: readonly { face: number; edge: number }[] | undefined
   if (holeType === 'screw') {
     const r = screwHoleBrep(
       kernel, inputSolid, params, direction, faceNormal, localPosition,
-      inputTable ?? new Map(), outStmt,
     )
     resultSolid = r.result
-    roleTable = r.roleTable
   } else {
     // simple 与 tapped 同一几何路径：只切底孔（tapped 的螺纹进 PMI，不进几何）。
     // #12：tolerance 在 BREP 链生效（半径 +tolerance/2）；缺省 undefined = 名义孔径。
@@ -612,10 +578,9 @@ export function drillBrepPath(
       face: kernel.getSubShapes(toolSolid, 'face').length,
       edge: kernel.getSubShapes(toolSolid, 'edge').length,
     }
-    const r = drillBrepWithRoleTable(kernel, inputSolid, toolSolid, inputTable ?? new Map(), outStmt)
+    const r = drillBrepWithHistory(kernel, inputSolid, toolSolid)
     kernel.release(toolSolid)
     resultSolid = r.result
-    roleTable = r.roleTable
     faceEvolution = r.faceEvolution
     nativeEvo = r.evolution
     inputCounts = [
@@ -627,7 +592,7 @@ export function drillBrepPath(
     ]
   }
 
-  const shape = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid, roleTable })
+  const shape = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid })
   const sourceJournal = journalOfShape(input)
   if (
     faceEvolution !== undefined &&
@@ -662,10 +627,7 @@ export function drillBrepPath(
     // Screw holes / paths without authoritative history: explicit noTracking.
     attachNoTracking(shape)
   }
-  const target = roleTable === undefined
-    ? undefined
-    : holeWallRef(kernel, resultSolid, roleTable, outStmt)
-  return { shape, target }
+  return { shape }
 }
 /**
  * 在几何体上钻孔（CSG 减除）。depth=0 为通孔，>0 为盲孔。

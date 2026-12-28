@@ -44,7 +44,7 @@ import {
   validateExplicitOriginKey,
 } from './topology/journal/origin-context'
 import { asPartName, asStmtId, type PartName, type StmtId } from './identity'
-import { isShape, fromBrep, getSlot, type CompoundShape } from './shape'
+import { isShape, fromBrep, brepOf, type CompoundShape } from './shape'
 import { isMeshShape } from './shape/types'
 import { isSketchBuilder } from './sketch/builder'
 import { fromHandle, meshHandle, isOcctHandle } from './brep/handle-bridge'
@@ -53,16 +53,22 @@ import { positionalToObject, type SlotMap } from './api/internal/dual-form-args'
 import { findNonFinite } from './api/internal/finite-guard'
 import { toOpFailure, unwrapResult, OpError, type ResultLike } from './api/internal/result-unwrap'
 import { getBrepApi } from './brep/handle-bridge'
-import { attachJournal, propagateIdentityJournal, rebaseIfExplicitOriginKey } from './api/internal/topo-tracking'
+import {
+  attachJournal,
+  propagateIdentityJournal,
+  rebaseIfExplicitOriginKey,
+  buildConstructBirthJournal,
+} from './api/internal/topo-tracking'
 import { TopoKeyError } from './topology/journal/types'
-import { journalOfShape } from './topology/journal/shape-journal'
+import { journalOfShape, setUntrackedJournal } from './topology/journal/shape-journal'
 import { getShapeKind, isVolumetric } from './shape-kind'
 import type { Shape } from './shape/types'
 import type { BrepHandle } from './brep/engine/types'
 import type { DimName, DimDecl, DimSpec } from './units'
 import type { OpArgKeySpec } from './lang/arg-key-spec'
-import { type Provenance, runtimeLineage } from './topology/naming/lineage'
+import { type Provenance, runtimeLineage } from './topology/naming/part-lineage'
 import type { EvolutionSource } from './topology/evolution-types'
+import { resolveOpOrigin } from './topology/journal/origin-context'
 import { flushPendingPmi, registerPmiParents, registerPmiTransform } from './api/pmi/registry'
 import type { PmiAffine } from './api/pmi/affine'
 import { cadKernelOf } from './api/cad-kernel-map'
@@ -857,24 +863,38 @@ export function defineOp<A extends unknown[]>(
     const finalize = (out: Shape | Record<string, Shape>, evoMod?: typeof import('./topology/evolution-query')): Shape | Record<string, Shape> => {
       const outShapes = outputShapesOf(out)
       const outShape = outShapes[0]
+      // Journal invariant: every Shape produced by an op carries a TopoJournal
+      // (semantic birth journal for construct primitives, explicit noTracking
+      // otherwise). Never leave journalOfShape === undefined.
+      for (const shape of outShapes) {
+        if (journalOfShape(shape) !== undefined) continue
+        const solid = brepOf(shape) as BrepHandle | undefined
+        if (meta.naming?.kind === 'construct' && solid !== undefined) {
+          let kernel: ReturnType<typeof getBrepApi> | undefined
+          try { kernel = getBrepApi() } catch { kernel = undefined }
+          if (kernel !== undefined) {
+            const journal = buildConstructBirthJournal(meta.name ?? (opPublicNameOf(wrapped) ?? ''), kernel, solid, resolveOpOrigin())
+            if (journal.noTracking !== true) {
+              attachJournal(shape, journal)
+              continue
+            }
+          }
+        }
+        setUntrackedJournal(shape)
+      }
       // Public evolution snapshots (cad.evolution): captured once here so the query
       // is O(1) and JSON-safe. Only the outermost op call builds snapshots (nested op
-      // calls inside an implementation are intermediate products). Works for direct
-      // API calls without a runtime statement anchor as well as script execution.
+      // calls inside an implementation are intermediate products). The snapshot is
+      // derived from the shape's own journal (R5: slot evolution carriers removed).
       if (opDepth === 0 && outShapes.length > 0 && evoMod) {
         const { buildEvolutionSnapshot } = evoMod
         for (const shape of outShapes) {
-          const oslot = getSlot(shape) ?? {}
-          const evolution = oslot.faceEvolution
-          const source = oslot.evolutionSource as EvolutionSource | undefined
           const journal = journalOfShape(shape)
           if (journal !== undefined && journal.noTracking !== true && journal.lastOp !== undefined) {
             const snapshot = buildEvolutionSnapshot(
               opPublicNameOf(wrapped) ?? meta.name ?? null,
               inputs,
               shape,
-              evolution,
-              source,
             )
             ;(journal as { lastOp?: import('./topology/journal/types').JournalLastOp }).lastOp = {
               op: journal.lastOp.op,
@@ -883,22 +903,8 @@ export function defineOp<A extends unknown[]>(
           }
         }
       }
-      if (anchor) {
-        for (const shape of outShapes) {
-          const oslot = getSlot(shape)
-          const lineageEvo = oslot?.faceEvolution ?? (oslot?.evolutionSource as EvolutionSource | undefined)?.hash
-          if (lineageEvo) runtimeLineage.attachEvolution(asStmtId(anchor.id), lineageEvo)
-        }
-      }
-      // 1.10 前置③：part 键的 roleTable 旁挂在这里记录（不是 fromBrep）——
-      // impl 返回后 anchor.outputs 名字已定，而 fromBrep 时刻 shape 还未被
-      // executor 命名（nameOf 为 undefined）。op 实现读输入表（inputRoleTable）
-      // 与解析读表（tableOfPart）都走这份 part 键权威表。
       if (outShape && anchor && anchor.outputs.length > 0) {
         const stmtId = asStmtId(anchor.id)
-        const table = runtimeLineage.outputTableOf(stmtId)
-        const solid = runtimeLineage.outputHandleOf(stmtId)
-        if (table) runtimeLineage.recordOutput(stmtId, table, solid, anchor.outputs[0] as PartName)
         // PMI 收尾：impl 内部写在未命名中间产物上的标注归位到产物名下；
         // 变换类 op 在这里登记坐标矩阵（标注数据不改，读时补偿）。
         // 只在 `isOuter` 时做——嵌套调用的标注留着，最终都归最外层产物。

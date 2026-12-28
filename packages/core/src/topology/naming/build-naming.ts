@@ -12,9 +12,22 @@
 
 import type { StmtId, PartName } from '../../identity'
 import type { RoleTable, FaceNaming, EdgeNaming, PartNaming, VertexHint } from './types'
-import { geomKeysOf } from './types'
+import { geomKeysOf, hashesOf, type RoleValue } from './types'
 import { faceRowToHint, edgeRowToHint } from './geom-hint'
-import { roleOfOrdinal } from './roles'
+
+/** 序号 → role 反查（旧 RoleTable 兼容读口）。 */
+function roleOfOrdinal(
+  roles: ReadonlyMap<string, RoleValue>,
+  ordinalToHash: readonly number[],
+  ordinal: number,
+): string | undefined {
+  const hash = ordinalToHash[ordinal - 1]
+  if (hash === undefined) return undefined
+  for (const [role, value] of roles) {
+    if (hashesOf(value).includes(hash)) return role
+  }
+  return undefined
+}
 import type { TopoJournal } from '../journal/types'
 import { topoKeyForOrdinal } from '../journal/naming-events'
 

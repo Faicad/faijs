@@ -1,11 +1,11 @@
 import type { Shape } from '../shape/types'
-import { getActiveExecutionContext, getBackends, BrepUnsupportedError, getCurrentStmt, withExecutionContext } from '../runtime-state'
+import { getActiveExecutionContext, getBackends, BrepUnsupportedError, withExecutionContext } from '../runtime-state'
 import { getBrepApi } from '../brep/handle-bridge'
 import { OpError } from './internal/result-unwrap'
 import { loadBrep } from '../brep/brep-ops'
 import { fromBrep, type CompoundShape } from '../shape'
 import { defineOp } from '../sdk'
-import type { Provenance } from '../topology/naming/lineage'
+import type { Provenance } from '../topology/naming/part-lineage'
 import type { BrepEngineApi, OcctBrepEngineApi } from '../brep/engine/primitives'
 import { parseStepPartMeta } from '../step/stepMetaParser'
 import type { ShapeMeta } from './meta'
@@ -439,13 +439,7 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
   }
   // E3（H12）：链根建 roleTable——导入文件的面没有语义名，按枚举序命名
   // imported:<i>（同一文件重复导入，枚举序稳定，role 名跨次导入保持一致）。
-  const stmtId = String(getCurrentStmt()?.id ?? '')
-  const hashes = kernel.subShapeHashes(solid, 'face', 2147483647)
-  const roles = new Map<string, number[]>()
-  for (let i = 0; i < hashes.length; i++) {
-    roles.set(`imported:${i}`, [hashes[i]!])
-  }
-  const out = fromBrep(shape, { solid, roleTable: new Map([[stmtId, roles]]) })
+  const out = fromBrep(shape, { solid })
   // R1.3: imported BREP faces have no durable causal origin; attach an explicit
   // noTracking journal instead of leaving journalOfShape === undefined.
   setUntrackedJournal(out)

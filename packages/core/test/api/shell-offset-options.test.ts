@@ -26,7 +26,7 @@ import { getBrepApi } from '../../src/brep/handle-bridge'
 import { brepOf } from '../../src/shape'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
 import { shell } from '../../src/api/shell'
-import { closedShellWithRoleTable, shellOutwardWithRoleTable, shellWithRoleTable } from '../../src/brep/face-evolution'
+import { closedShellWithHistory, shellOutward, shellWithHistory } from '../../src/brep/face-evolution'
 import { offsetBrep } from '../../src/api/brep-operations/topologyFns'
 import { toOcctJoinType } from '../../src/occt-kernel/join-type'
 import type { BrepHandle } from '../../src/brep/engine/types'
@@ -274,7 +274,7 @@ describe('F2 — TS-level direct calls (L1/L2 coverage)', () => {
     for (const s of shapes) expect(isValid(s)).toBe(true)
   })
 
-  it('shellWithRoleTable and closedShellWithRoleTable are directly callable with joinType/outward', async () => {
+  it('shellWithHistory and closedShellWithHistory are directly callable with joinType/outward', async () => {
     await useOcct()
     const base = await exec(boxCode())
     const p = outputOf(base, 'p')
@@ -291,17 +291,17 @@ describe('F2 — TS-level direct calls (L1/L2 coverage)', () => {
         bestZ = z
       }
     }
-    const open = shellWithRoleTable(kernel, h, [top], 2, 1e-6, new Map(), 'sTest', 'intersection')
+    const open = shellWithHistory(kernel, h, [top], 2, 1e-6, 'intersection')
     expect(kernelH.isValid(open.result as never)).toBe(true)
     kernel.release(open.result)
-    const closedIn = closedShellWithRoleTable(kernel, h, 2, 1e-6, new Map(), 'sTest', 'arc', false)
+    const closedIn = closedShellWithHistory(kernel, h, 2, 1e-6, 'arc', false)
     expect(kernelH.isValid(closedIn.result as never)).toBe(true)
     kernel.release(closedIn.result)
-    const closedOut = closedShellWithRoleTable(kernel, h, 2, 1e-6, new Map(), 'sTest', 'intersection', true)
+    const closedOut = closedShellWithHistory(kernel, h, 2, 1e-6, 'intersection', true)
     expect(kernelH.isValid(closedOut.result as never)).toBe(true)
     kernel.release(closedOut.result)
-    const openOut = shellOutwardWithRoleTable(kernel, h, [top], 2, 1e-6, new Map(), 'sTest', 'arc')
-    expect(kernelH.isValid(openOut.result as never)).toBe(true)
-    kernel.release(openOut.result)
+    const openOut = shellOutward(kernel, h, [top], 2, 1e-6, 'arc')
+    expect(kernelH.isValid(openOut as never)).toBe(true)
+    kernel.release(openOut)
   })
 })

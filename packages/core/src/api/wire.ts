@@ -20,7 +20,7 @@ import { getBrepApi } from '../brep/handle-bridge'
 import { solidToShape } from '../brep/brep-ops'
 import { fromBrepCurve } from '../shape'
 import { defineOp } from '../sdk'
-import type { Provenance } from '../topology/naming/lineage'
+import type { Provenance } from '../topology/naming/part-lineage'
 import { faijsError } from './faijs-error'
 
 /** 一个 3D 点（点列成员）。 */

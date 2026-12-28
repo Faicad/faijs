@@ -7,10 +7,18 @@
 
 export * from './types'
 export * from './role-name'
-export * from './lineage'
+export type {
+  NewFaceRule,
+  Provenance,
+  ProvenanceKind,
+  LineageNode,
+  LineageDraft,
+  LineageDeps,
+  LineageErrorCode,
+} from './part-lineage'
+export { PROVENANCE_KINDS, LineageError } from './part-lineage'
 export * from './geom-hint'
 export * from './geom-key'
-export * from './roles'
 export * from './resolution-context'
 export * from './resolver'
 export * from './ref-params'

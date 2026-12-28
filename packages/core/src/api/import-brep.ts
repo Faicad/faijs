@@ -15,7 +15,7 @@
  */
 
 import type { Shape } from '../shape/types'
-import { getActiveExecutionContext, getBackends, getDisplayMeshMode, BrepUnsupportedError, getCurrentStmt, reportRuntimeNotice, withExecutionContext } from '../runtime-state'
+import { getActiveExecutionContext, getBackends, getDisplayMeshMode, BrepUnsupportedError, reportRuntimeNotice, withExecutionContext } from '../runtime-state'
 import { OpError } from './internal/result-unwrap'
 import { loadBrep, loadBrepBinary } from '../brep/brep-ops'
 import { fromBrep } from '../shape'
@@ -24,7 +24,7 @@ import { finishModelImport } from './internal/step-model-import'
 import { setUntrackedJournal } from '../topology/journal/shape-journal'
 import { handleImportResultToData, importModelViaHandlePort } from './internal/handle-import'
 import { defineOp } from '../sdk'
-import type { Provenance } from '../topology/naming/lineage'
+import type { Provenance } from '../topology/naming/part-lineage'
 
 import type { BrepEngineApi } from '../brep/engine/primitives'
 
@@ -153,16 +153,7 @@ export async function importBrepImpl(params: Record<string, unknown>): Promise<S
     // 各自产出的面天然分属不同 origin（旧实现用资产名，两次导入撞 origin）。
     // 3.8: imported:<i> — imported faces have no semantic names (arbitrary geometry),
     // named by enumeration order in the imported file (stable across re-import of same file).
-    const stmtId = String(getCurrentStmt()?.id ?? '')
-    const hashes = kernel.subShapeHashes(solidHandle, 'face', 2147483647)
-    const roles = new Map<string, number[]>()
-    for (let i = 0; i < hashes.length; i++) {
-      roles.set(`imported:${i}`, [hashes[i]!])
-    }
-    const out = fromBrep(shape, {
-      solid: solidHandle,
-      roleTable: new Map([[stmtId, roles]]),
-    })
+    const out = fromBrep(shape, { solid: solidHandle })
     setUntrackedJournal(out)
     return out
   })

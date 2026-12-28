@@ -27,19 +27,9 @@
 
 import type { Shape, Vec3 } from '../shape/types'
 import { translateBrep, scaleBrep, solidToShape } from '../brep/brep-ops'
-import {
-  identityEvolution,
-  identityHashEvolution,
-  scaleWithHashEvolution,
-  translateWithHashEvolution,
-} from '../brep/face-evolution'
-import type { HashEvolution } from '../brep/face-evolution'
 import { getBrepApi } from '../brep/handle-bridge'
-import { hasNativeHistory } from '../brep/engine/native-history'
-import { fromBrep, brepOf, inputRoleTable, planeNormalOf } from '../shape'
-import { propagateAllOrigins } from '../topology/naming/roles'
-import type { RoleTable } from '../topology/naming/types'
-import type { Provenance } from '../topology/naming/lineage'
+import { fromBrep, brepOf, planeNormalOf } from '../shape'
+import type { Provenance } from '../topology/naming/part-lineage'
 import { defineOp } from '../sdk'
 import { assertVec3, assertPositiveNumber } from './assert'
 import { scalingAffine, translationAffine } from './pmi/affine'
@@ -163,59 +153,20 @@ function transformBrep(op: string, input: Shape, params: Record<string, unknown>
   const inputSolid = brepOf(input) as BrepHandle | undefined
   if (inputSolid === undefined) throw new FaijsError('E_TRANSFORM_NO_BREP', '[api/transform] input is not BREP', { hint: '变换输入必须是 BREP 形状（cad 建模产物）。' })
 
-  // 静态双轨（无运行时 try-catch 回退——按引擎事实在执行前定轨）：
-  // - occt（原生有 *WithHistory）→ 权威历史路径（产内核面映射 + roleTable）。
-  // - brepkit（裸 translate/scale 是真实现，无 *WithHistory）→ L1 裸调用 + identityHashEvolution。
-  //   变换不改变面数/顺序，恒等映射真实成立（非伪造），故仍挂恒等面演化与 roleTable 传播。
-  const hasTranslateHistory = hasNativeHistory('translateWithHistory')
-  const hasScaleHistory = hasNativeHistory('scaleWithHistory')
-
   let resultSolid: BrepHandle
-  // 面演化（hash 键）：权威路径用内核映射，降级/中立路径用 identity 恒等映射。
-  let historyEvolution: HashEvolution
-
   if (op === 'translate') {
-    if (hasTranslateHistory) {
-      // 权威映射：内核 translateWithHistory（1:1 全覆盖，实测见 evolution-bindings.test.ts）
-      const r = translateWithHashEvolution(kernel, inputSolid, params.offset as Vec3)
-      resultSolid = r.result
-      historyEvolution = r.evolution
-    } else {
-      // brepkit 降级：L1 裸 translate（几何精确）+ identity（变换保面序，真实正确）。
-      resultSolid = translateBrep(kernel, inputSolid, params.offset as Vec3)
-      historyEvolution = identityHashEvolution(kernel, inputSolid, resultSolid)
-    }
+    resultSolid = translateBrep(kernel, inputSolid, params.offset as Vec3)
   } else if (op === 'scale') {
     const normalized = normalizeScaleFactor(params.factor)
     const center = (params.center as Vec3 | undefined) ?? [0, 0, 0]
-    if (normalized.uniform) {
-      if (hasScaleHistory) {
-        // 权威映射：内核 scaleWithHistory（仅均匀）
-        const r = scaleWithHashEvolution(kernel, inputSolid, center, normalized.scalar)
-        resultSolid = r.result
-        historyEvolution = r.evolution
-      } else {
-        // brepkit 降级：L1 裸 scale（几何精确）+ identity（变换保面序，真实正确）。
-        resultSolid = scaleBrep(kernel, inputSolid, normalized.scalar, center)
-        historyEvolution = identityHashEvolution(kernel, inputSolid, resultSolid)
-      }
-    } else {
-      // 三轴非等比：内核无单次 WithHistory 可表达 → L1 scale + identity 面演化。
-      resultSolid = scaleBrep(kernel, inputSolid, normalized.vec, center)
-      historyEvolution = identityHashEvolution(kernel, inputSolid, resultSolid)
-    }
+    resultSolid = normalized.uniform
+      ? scaleBrep(kernel, inputSolid, normalized.scalar, center)
+      : scaleBrep(kernel, inputSolid, normalized.vec, center)
   } else {
     throw faijsError('E_TRANSFORM_UNKNOWN_OP', `[api/transform] unknown transform op '${op}'`, {
       op: 'transform',
       hint: 'use translate or scale',
     })
-  }
-
-  // 变换面 1:1 保留——沿演化传播 roleTable（所有 origin），跨引擎一致（含 brepkit 降级路径）。
-  const inputTable = inputRoleTable(input) as RoleTable | undefined
-  let roleTable: RoleTable | undefined
-  if (inputTable && inputTable.size > 0) {
-    roleTable = propagateAllOrigins(inputTable, historyEvolution)
   }
 
   // 【缺省方向改造】平面法向提示随变换共变：平移不变、旋转共变、缩放逆置换乘。
@@ -233,9 +184,6 @@ function transformBrep(op: string, input: Shape, params: Record<string, unknown>
 
   const out = fromBrep(solidToShape(kernel, resultSolid), {
     solid: resultSolid,
-    // 变换维护拓扑，面 ordinal 不变 → 挂 identity 面演化（供显示/选面，跨引擎一致）。
-    faceEvolution: identityEvolution(kernel, resultSolid),
-    roleTable,
     ...(planeNormal ? { planeNormal } : {}),
   })
   // R2.1: non-uniform scale has no authoritative identity channel — explicit noTracking.

@@ -14,13 +14,10 @@
 
 import type { Shape } from '../../shape/types'
 import { solidToShape } from '../../brep/brep-ops'
-import { identityEvolution, identityHashEvolution } from '../../brep/face-evolution'
-import { getBrepApi } from '../../brep/handle-bridge'
 import { keep } from '../../runtime-state'
-import { fromBrep, brepOf, inputRoleTable } from '../../shape'
-import { propagateAllOrigins } from '../../topology/naming/roles'
-import type { RoleTable } from '../../topology/naming/types'
-import type { Provenance } from '../../topology/naming/lineage'
+import { fromBrep, brepOf } from '../../shape'
+import type { Provenance } from '../../topology/naming/part-lineage'
+import { getBrepApi } from '../../brep/handle-bridge'
 import { defineOp } from '../../sdk'
 import type { BrepHandle } from '../../brep/engine/types'
 
@@ -32,19 +29,7 @@ function copyBrep(input: Shape): Shape {
 
   const copiedSolid = kernel.copy(inputSolid)
 
-  // §2.4/§3.3：copy 面 1:1 保留——hash 恒等传播 roleTable（所有 origin）
-  const inputTable = inputRoleTable(input) as RoleTable | undefined
-  let roleTable: RoleTable | undefined
-  if (inputTable && inputTable.size > 0) {
-    roleTable = propagateAllOrigins(inputTable, identityHashEvolution(kernel, inputSolid, copiedSolid))
-  }
-
-  return fromBrep(solidToShape(kernel, copiedSolid), {
-    solid: copiedSolid,
-    // copy 不改变拓扑，面 ordinal 不变
-    faceEvolution: identityEvolution(kernel, copiedSolid),
-    roleTable,
-  })
+  return fromBrep(solidToShape(kernel, copiedSolid), { solid: copiedSolid })
 }
 
 /**

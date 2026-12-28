@@ -40,7 +40,8 @@ import { extractMetadata } from '../../../src/lang/metadata-extractor'
 const analyzeCode = (code: string) => extractMetadata(code).lines
 import { CadRuntime } from '../../../src/cad-runtime/runtime'
 import { createApiNamespaceWithEditorOps, registerEditorExtensions } from '../../support/editor-ops'
-import { brepOf, getSlot } from '../../../src/shape'
+import { brepOf } from '../../../src/shape'
+import { journalOfShape } from '../../../src/topology/journal/shape-journal'
 import type { Shape } from '../../../src/shape/types'
 import {
   loadBrepkitVersion,
@@ -97,7 +98,7 @@ async function runMeasure(code: string): Promise<Measured> {
   const bb = engine.getBoundingBox(handle as never)
   return {
     bbox: [bb.xmax - bb.xmin, bb.ymax - bb.ymin, bb.zmax - bb.zmin],
-    hasFaceEvolution: getSlot(shape)?.faceEvolution !== undefined,
+    hasFaceEvolution: (journalOfShape(shape) !== undefined && journalOfShape(shape)?.noTracking !== true),
   }
 }
 

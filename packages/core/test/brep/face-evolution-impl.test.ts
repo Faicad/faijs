@@ -15,12 +15,7 @@
 import { describe, it, expect, beforeAll } from 'vitest'
 import { createOcctPrimitives } from '../../src/occt-kernel/occt-primitives'
 import type { BrepEngineApi } from '../../src/brep/engine/primitives'
-// D3：booleanWithRoleTable 的 cut/intersect 分叉读引擎事实（hasAuthoritativeHistory
-// → getBackends）。测试用 L1 内核直调也要配置 backends（声明活动引擎 occt），
-// 否则 backends 未配置即抛错。
-import { configureBackends, CONTRACT_VERSION, type Backends } from '../../src/runtime-state'
 import {
-  booleanWithRoleTable,
   cutWithHistoryBrep,
   fuseWithHistoryBrep,
   getFaceHashes,
@@ -36,16 +31,6 @@ beforeAll(async () => {
   // kernel.surfaceCenterOfMass 时 TypeError——分层漂移，G 组用例自 80003f1
   // 加该调用起红。face-evolution 系列按签名就是 BrepEngineApi 消费者。
   kernel = await createOcctPrimitives()
-  // 配置引擎身份（D3 分叉读 backends.config.brepEngineId；内核仍用上面的 L1 实例）。
-  configureBackends({
-    contractVersion: CONTRACT_VERSION,
-    config: { brepEngineId: 'occt' },
-    kernel: { brep: kernel, csg: undefined, sdf: undefined },
-    fonts: undefined,
-    texture: undefined,
-    assets: undefined,
-    events: { emit: () => undefined },
-  } as unknown as Backends)
 }, 120000)
 
 // ─── face-evolution 工具函数测试 ───
@@ -112,78 +97,5 @@ describe('face-evolution utility functions', () => {
     kernel.release(result)
     kernel.release(boxA)
     kernel.release(boxB)
-  })
-
-  // G 组 (edgeRef-lineage corpus, 2026-10-03): fuse SEAM faces belong to
-  // neither parent's lineage — they were left role-less, so a downstream
-  // edgeRef at a fillet hit 'adjacent face ordinal N has no role lineage'
-  // (Flapper LHS takepoint: midplane pad = union of two half-prisms, the
-  // seam plane face had no role). booleanWithRoleTable now registers
-  // uncovered result faces as seam faces under the boolean statement's
-  // origin — real lineage (the face WAS born there), not a forged mapping.
-  it('fuse seam faces get a seam role under the boolean statement origin (G组)', () => {
-    const boxA = kernel.makeBoxFromCorners({ x: 0, y: 0, z: 0 }, { x: 10, y: 10, z: 10 })
-    const boxB = kernel.makeBoxFromCorners({ x: 10, y: 0, z: 0 }, { x: 20, y: 10, z: 10 })
-    const { result, roleTable } = booleanWithRoleTable(kernel, 'fuse', boxA, boxB, new Map(), new Map(), 's9')
-    // role 值两态（face-evolution roleHashesOf 同口径）：裸 hash 数组（旧）或
-    // roleEntry { hashes, geomKeys }（80003f1 起 generated/seam 角色带几何键）。
-    const roleHashes = (value: unknown): readonly number[] => {
-      if (Array.isArray(value)) return value as readonly number[]
-      return (value as { hashes?: readonly number[] } | null | undefined)?.hashes ?? []
-    }
-    // every result face must now carry lineage (parent faces + seam faces)
-    const covered = new Set<unknown>()
-    for (const roles of roleTable.values()) {
-      for (const value of (roles as ReadonlyMap<string, unknown>).values()) {
-        for (const h of roleHashes(value)) covered.add(h)
-      }
-    }
-    const faces = kernel.getSubShapes(result, 'face')
-    const hashes = getFaceHashes(kernel, result)
-    const uncovered = hashes.filter((h) => !covered.has(h))
-    expect(uncovered).toEqual([])
-    // and the seam origin exists when seam faces were produced
-    const seamRoles = roleTable.get('s9') as ReadonlyMap<string, unknown> | undefined
-    const seamCount = roleHashes(seamRoles?.get('seam')).length
-    expect(covered.size + seamCount).toBeGreaterThan(0)
-    for (const f of faces) kernel.release(f)
-    kernel.release(result)
-    kernel.release(boxA)
-    kernel.release(boxB)
-  })
-
-  // D3（2026-12-08）：occt 的 cutWithHistory 是权威 BOP 历史——新面（孔壁）按
-  // 内容 hash 差集判定（不再跑几何对账），登记为 `gen:cut:<i>`；几何键刷新按
-  // 触及集 hash 定向。本用例钉住「每个结果面都有血缘 + 新造面落在 gen:cut:*」。
-  it('cut new faces are hash-diffed into gen:cut roles under the statement origin (D3)', () => {
-    const box = kernel.makeBoxFromCorners({ x: 0, y: 0, z: 0 }, { x: 10, y: 10, z: 10 })
-    const cyl = kernel.makeCylinder(2, 10)
-    const cylMoved = kernel.translate(cyl, 5, 5, 0)
-    kernel.release(cyl)
-    const { result, roleTable } = booleanWithRoleTable(kernel, 'cut', box, cylMoved, new Map(), new Map(), 's10')
-    const roleHashes = (value: unknown): readonly number[] => {
-      if (Array.isArray(value)) return value as readonly number[]
-      return (value as { hashes?: readonly number[] } | null | undefined)?.hashes ?? []
-    }
-    // every result face must carry lineage (survivors via evolution, hole wall via gen:cut)
-    const covered = new Set<unknown>()
-    for (const roles of roleTable.values()) {
-      for (const value of (roles as ReadonlyMap<string, unknown>).values()) {
-        for (const h of roleHashes(value)) covered.add(h)
-      }
-    }
-    const hashes = getFaceHashes(kernel, result)
-    expect(hashes.filter((h) => !covered.has(h))).toEqual([])
-    // the hole wall is born by this cut → gen:cut:<i> under the statement origin
-    const cutRoles = roleTable.get('s10') as ReadonlyMap<string, unknown> | undefined
-    expect(cutRoles).toBeTruthy()
-    expect([...cutRoles!.keys()].some((r) => r.startsWith('gen:cut:'))).toBe(true)
-    // gen:cut 角色带 hash + 几何键（generatedRoleValue，S4a）
-    const genEntry = [...cutRoles!.entries()].find(([r]) => r.startsWith('gen:cut:'))!
-    expect(roleHashes(genEntry[1]).length).toBe(1)
-    expect((genEntry[1] as { geomKeys?: readonly string[] }).geomKeys?.length).toBe(1)
-    kernel.release(result)
-    kernel.release(box)
-    kernel.release(cylMoved)
   })
 })

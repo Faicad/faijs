@@ -10,7 +10,7 @@ import { extrudeBrep, solidToShape } from '../../brep/brep-ops'
 import { getBrepApi } from '../../brep/handle-bridge'
 import { fromBrep, brepOf, resolveCompoundMember, replaceCompoundMember } from '../../shape'
 import { defineOp } from '../../sdk'
-import type { Provenance } from '../../topology/naming/lineage'
+import type { Provenance } from '../../topology/naming/part-lineage'
 import { assertPositiveNumber } from '../../api/assert'
 import type { BrepHandle } from '../../brep/engine/types'
 

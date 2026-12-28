@@ -98,8 +98,6 @@
     "./topology/build-vertex-adjacency",
     "./topology/journal",
     "./topology/naming",
-    "./topology/naming/lineage",
-    "./topology/naming/roles",
     "./topology/naming/types",
     "./topology/types",
     "./units",
@@ -168,7 +166,6 @@
       "./api/chamfer",
       "./api/chamfer-math",
       "./api/compound-geom",
-      "./api/construct-roles",
       "./api/curve-sketch/index",
       "./api/draft",
       "./api/edge-ref",
@@ -240,9 +237,7 @@
       "./api/internal/planar-ruled-loft",
       "./api/internal/plane-normal-hint",
       "./api/internal/profile-wire",
-      "./api/internal/replica-role-table",
       "./api/internal/resolve-edge-inputs",
-      "./api/internal/result-roles",
       "./api/internal/result-unwrap",
       "./api/internal/section-placement",
       "./api/internal/selector-attach",
@@ -344,12 +339,11 @@
     ]
   },
   "missingSources": [],
-  "subpathCount": 335,
+  "subpathCount": 330,
   "subpaths": {
     ".": {
       "valueExports": [
         "AXES",
-        "AXIS_THRESHOLD",
         "AppendPrefixError",
         "BREPKIT_BREP_ENGINE_ID",
         "BREP_MOCK_ENGINE_ID",
@@ -375,7 +369,6 @@
         "INCH",
         "LIB_ROLES",
         "LineageError",
-        "LineageGraph",
         "M",
         "MESH_OP_META",
         "MICRON",
@@ -439,7 +432,6 @@
         "asset",
         "assignEdgeGeomKeys",
         "assignFaceGeomKeys",
-        "assignRoles",
         "attachPmiMethods",
         "axisFromFace",
         "bandProfiles",
@@ -449,7 +441,6 @@
         "booleanOp",
         "bounds3D",
         "box",
-        "boxRoleFromNormal",
         "brepSolidToStep",
         "buildAssemblySelectorManifest",
         "buildFaceIdsForPart",
@@ -673,7 +664,6 @@
         "isErr",
         "isExprWhitelist",
         "isFace",
-        "isHashEvolution",
         "isHostCallRef",
         "isHostExprRef",
         "isHostParamRef",
@@ -728,7 +718,6 @@
         "mechanismDOF",
         "mergeAppearance",
         "mergeMeta",
-        "mergeRoleTables",
         "meshOp",
         "meshToAsciiStl",
         "meshToStepBrep",
@@ -737,8 +726,6 @@
         "migratePmiItem",
         "migratePmiSet",
         "nameOf",
-        "newFaceRuleEquals",
-        "nextHashes",
         "nextPrimitiveColor",
         "nonPlanarFace",
         "normalAt",
@@ -780,9 +767,6 @@
         "profile",
         "projectPointOnEdge",
         "projectPointOnFace",
-        "propagateAllOrigins",
-        "propagateRoles",
-        "provenanceEquals",
         "punchHole",
         "punchSolidOf",
         "quatRotate",
@@ -819,11 +803,8 @@
         "reverseShape",
         "reverseSurfaceU",
         "revolve",
-        "roleNameEquals",
-        "roleOfOrdinal",
         "rotate",
         "rotateBrep",
-        "runtimeLineage",
         "scale",
         "scaleBrep",
         "scanAst",
@@ -1105,7 +1086,6 @@
         "FunctionEntry",
         "GroupName",
         "HalfSpaceParams",
-        "HashEvolution",
         "HostArg",
         "HostCallRef",
         "HostEnv",
@@ -1434,10 +1414,6 @@
         "AXES": {
           "kind": "value",
           "sig": "val: { [x: string]: Vec3; }"
-        },
-        "AXIS_THRESHOLD": {
-          "kind": "value",
-          "sig": "val: 0.9"
         },
         "AlignAnchor": {
           "kind": "type",
@@ -2227,10 +2203,6 @@
           "kind": "type",
           "sig": "interface {normal: [number, number, number]; origin: [number, number, number]}"
         },
-        "HashEvolution": {
-          "kind": "type",
-          "sig": "interface {deleted: ReadonlySet<number>; modified: ReadonlyMap<number, readonly number[]>}"
-        },
         "HostArg": {
           "kind": "type",
           "sig": "type = JsonValue | HostRef"
@@ -2435,13 +2407,9 @@
           "kind": "type",
           "sig": "type = \"E_TOPO_DUPLICATE_STMT\" | \"E_TOPO_NO_ANCHOR\" | \"E_TOPO_UNTRACKED_INPUT\""
         },
-        "LineageGraph": {
-          "kind": "value+type",
-          "sig": "class ctor(() => LineageGraph) static{construct () => LineageGraph} instance{attachEvolution(stmt: StmtId, evolution: EvolutionRecord) => void; attachShapeTable(shape: object, roleTable: ReadonlyMap<string, ReadonlyMap<string, RoleValue>>) => void; clear() => void; node(stmt: StmtId) => LineageNode | undefined; nodeConsuming(part: PartName) => LineageNode | undefined; nodeOfPart(part: PartName) => LineageNode | undefined; nodes: Map<StmtId, LineageNode>; outputHandleOf(stmt: StmtId) => unknown; outputHandles: Map<StmtId, unknown>; outputTableOf(stmt: StmtId) => ReadonlyMap<string, ReadonlyMap<string, RoleValue>> | undefined; outputTables: Map<StmtId, ReadonlyMap<string, ReadonlyMap<string, RoleValue>>>; outputTablesByPart: Map<PartName, ReadonlyMap<string, ReadonlyMap<string, RoleValue>>>; partOwner: Map<PartName, StmtId>; recordOutput(stmt: StmtId, roleTable?: ReadonlyMap<string, ReadonlyMap<string, RoleValue>> | undefined, solid?: unknown, part?: PartName | undefined) => void; register(draft: LineageDraft, deps: LineageDeps) => LineageNode; size: number; stmtIds() => StmtId[]; stmtOf(part: PartName) => StmtId | undefined; tableOfPart(part: PartName) => ReadonlyMap<string, ReadonlyMap<string, RoleValue>> | undefined; tableOfShape(shape: object) => ReadonlyMap<string, ReadonlyMap<string, RoleValue>> | undefined; tablesByShape: WeakMap<object, ReadonlyMap<string, ReadonlyMap<string, RoleValue>>>} ; decl: LineageGraph"
-        },
         "LineageNode": {
           "kind": "type",
-          "sig": "interface {evolution?: EvolutionRecord | undefined; inputs: readonly PartName[]; op: string; outputs: readonly PartName[]; provenance: { readonly kind: \"kernel\"; readonly newFaces: NewFaceRule; } | { readonly kind: \"construct\"; readonly newFaces: Extract<NewFaceRule, { via: \"explicit\"; }>; } | { readonly kind: \"identity\"; } | { readonly kind: \"subdivide\"; } | { readonly kind: \"replicate\"; readonly k: number; } | { readonly kind: \"unmodeled\"; readonly reason: string; }; stmt: string & { readonly [__stmtId]: true; }}"
+          "sig": "interface {inputs: readonly PartName[]; op: string; outputs: readonly PartName[]; provenance: { readonly kind: \"kernel\"; readonly newFaces: NewFaceRule; } | { readonly kind: \"construct\"; readonly newFaces: Extract<NewFaceRule, { via: \"explicit\"; }>; } | { readonly kind: \"identity\"; } | { readonly kind: \"subdivide\"; } | { readonly kind: \"replicate\"; readonly k: number; } | { readonly kind: \"unmodeled\"; readonly reason: string; }; stmt: string & { readonly [__stmtId]: true; }}"
         },
         "LoftAdvancedOptions": {
           "kind": "type",
@@ -3253,7 +3221,7 @@
         },
         "ShapeSlot": {
           "kind": "type",
-          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; elementNames?: Record<string, string> | undefined; evolution?: unknown; evolutionSource?: unknown; faceEvolution?: Map<number, number[]> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown; topoJournal?: TopoJournal | undefined}"
+          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; elementNames?: Record<string, string> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown; topoJournal?: TopoJournal | undefined}"
         },
         "ShellJoinType": {
           "kind": "type",
@@ -3791,10 +3759,6 @@
           "kind": "value",
           "sig": "fn: (obs: readonly FaceGeomObs[]) => (string | undefined)[]"
         },
-        "assignRoles": {
-          "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, shape: BrepHandle, opType: string) => Map<string, RoleEntry>"
-        },
         "attachPmiMethods": {
           "kind": "value",
           "sig": "fn: (shape: Shape) => Shape & ShapePmiMethods"
@@ -3830,10 +3794,6 @@
         "box": {
           "kind": "value",
           "sig": "val: ((params: Record<string, unknown>) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
-        },
-        "boxRoleFromNormal": {
-          "kind": "value",
-          "sig": "fn: (n: readonly [number, number, number]) => RoleName | undefined"
         },
         "brepSolidToStep": {
           "kind": "value",
@@ -4727,10 +4687,6 @@
           "kind": "value",
           "sig": "fn: (shape: Shape) => boolean"
         },
-        "isHashEvolution": {
-          "kind": "value",
-          "sig": "fn: (e: EvolutionRecord) => boolean"
-        },
         "isHostCallRef": {
           "kind": "value",
           "sig": "fn: (a: HostArg) => boolean"
@@ -4947,10 +4903,6 @@
           "kind": "value",
           "sig": "fn: (cur: ShapeMeta | undefined, spec: ShapeMeta) => ShapeMeta"
         },
-        "mergeRoleTables": {
-          "kind": "value",
-          "sig": "fn: (targetTable: RoleTable, targetEvo: HashEvolution, toolTable: RoleTable, toolEvo: HashEvolution, outStmt: StmtId, seamCount: number) => RoleTable"
-        },
         "meshOp": {
           "kind": "value",
           "sig": "fn: <T>(name: string, fn: T) => T"
@@ -4982,14 +4934,6 @@
         "nameOf": {
           "kind": "value",
           "sig": "fn: (shape: object) => PartName | undefined"
-        },
-        "newFaceRuleEquals": {
-          "kind": "value",
-          "sig": "fn: (a: NewFaceRule, b: NewFaceRule) => boolean"
-        },
-        "nextHashes": {
-          "kind": "value",
-          "sig": "fn: (hashes: readonly number[], evolution: HashEvolution) => number[]"
         },
         "nextPrimitiveColor": {
           "kind": "value",
@@ -5155,18 +5099,6 @@
           "kind": "value",
           "sig": "fn: (face: Shape, point: Vec3) => Vec3"
         },
-        "propagateAllOrigins": {
-          "kind": "value",
-          "sig": "fn: (roles: RoleTable, evolution: HashEvolution) => RoleTable"
-        },
-        "propagateRoles": {
-          "kind": "value",
-          "sig": "fn: (roles: RoleTable, origin: StmtId, evolution: HashEvolution) => RoleTable"
-        },
-        "provenanceEquals": {
-          "kind": "value",
-          "sig": "fn: (a: Provenance, b: Provenance) => boolean"
-        },
         "punchHole": {
           "kind": "value",
           "sig": "val: ((params: Record<string, unknown>) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
@@ -5311,14 +5243,6 @@
           "kind": "value",
           "sig": "val: ((...args: unknown[]) => Promise<import(\"<ROOT>/packages/core/src/sdk\").Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
-        "roleNameEquals": {
-          "kind": "value",
-          "sig": "fn: (a: RoleName, b: RoleName) => boolean"
-        },
-        "roleOfOrdinal": {
-          "kind": "value",
-          "sig": "fn: (roles: ReadonlyMap<string, RoleValue>, ordinalToHash: readonly number[], ordinal: number) => string | undefined"
-        },
         "rotate": {
           "kind": "value",
           "sig": "val: ((...args: unknown[]) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
@@ -5326,10 +5250,6 @@
         "rotateBrep": {
           "kind": "value",
           "sig": "fn: (kernel: BrepEngineApi, solid: BrepHandle, angles: Vec3, pivot?: Vec3 | undefined) => BrepHandle"
-        },
-        "runtimeLineage": {
-          "kind": "value",
-          "sig": "val: LineageGraph"
         },
         "scale": {
           "kind": "value",
@@ -6960,7 +6880,7 @@
         },
         "ShapeSlot": {
           "kind": "type",
-          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; elementNames?: Record<string, string> | undefined; evolution?: unknown; evolutionSource?: unknown; faceEvolution?: Map<number, number[]> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown; topoJournal?: TopoJournal | undefined}"
+          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; elementNames?: Record<string, string> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown; topoJournal?: TopoJournal | undefined}"
         },
         "ShellJoinType": {
           "kind": "type",
@@ -10315,7 +10235,7 @@
         },
         "mirrorBrep": {
           "kind": "value",
-          "sig": "fn: (...args: unknown[]) => Result<{ solid: BrepHandle; faceEvolution: Map<number, number[]>; planeNormal?: Vec3; roleTable?: unknown; }>"
+          "sig": "fn: (...args: unknown[]) => Result<{ solid: BrepHandle; faceEvolution: Map<number, number[]>; planeNormal?: Vec3; }>"
         },
         "offsetBrep": {
           "kind": "value",
@@ -10323,7 +10243,7 @@
         },
         "rotateBrep": {
           "kind": "value",
-          "sig": "fn: (...args: unknown[]) => Result<{ solid: BrepHandle; faceEvolution: Map<number, number[]>; planeNormal?: Vec3; roleTable?: unknown; }>"
+          "sig": "fn: (...args: unknown[]) => Result<{ solid: BrepHandle; faceEvolution: Map<number, number[]>; planeNormal?: Vec3; }>"
         },
         "shellBrep": {
           "kind": "value",
@@ -11313,18 +11233,6 @@
         "mergeMeshes": {
           "kind": "value",
           "sig": "fn: (members: (Shape | CompoundShape)[]) => Shape"
-        }
-      }
-    },
-    "./api/construct-roles": {
-      "valueExports": [
-        "recordConstructRoles"
-      ],
-      "typeExports": [],
-      "signatures": {
-        "recordConstructRoles": {
-          "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, solid: BrepHandle, opName: string) => Map<string, number[]>"
         }
       }
     },
@@ -14213,7 +14121,7 @@
         },
         "ShapeSlot": {
           "kind": "type",
-          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; elementNames?: Record<string, string> | undefined; evolution?: unknown; evolutionSource?: unknown; faceEvolution?: Map<number, number[]> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown; topoJournal?: TopoJournal | undefined}"
+          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; elementNames?: Record<string, string> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown; topoJournal?: TopoJournal | undefined}"
         },
         "ShellJoinType": {
           "kind": "type",
@@ -16227,24 +16135,6 @@
         }
       }
     },
-    "./api/internal/replica-role-table": {
-      "valueExports": [
-        "buildReplicaRoleTable"
-      ],
-      "typeExports": [
-        "ReplicaTransform"
-      ],
-      "signatures": {
-        "ReplicaTransform": {
-          "kind": "type",
-          "sig": "interface {inverse(c: BrepVec3) => BrepVec3; label: string}"
-        },
-        "buildReplicaRoleTable": {
-          "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, input: Shape, resultSolid: BrepHandle, replicas: ReplicaTransform[], outStmt: string) => RoleTable"
-        }
-      }
-    },
     "./api/internal/resolve-edge-inputs": {
       "valueExports": [
         "isTopoKeyEdgeEntry",
@@ -16275,34 +16165,6 @@
         "topoKeyEdgeEntries": {
           "kind": "value",
           "sig": "fn: (edges: unknown) => TopoKey[]"
-        }
-      }
-    },
-    "./api/internal/result-roles": {
-      "valueExports": [
-        "roleTableForConstruct",
-        "stampResultRolesFromShapes",
-        "withResultRoles"
-      ],
-      "typeExports": [
-        "ResultRoleMode"
-      ],
-      "signatures": {
-        "ResultRoleMode": {
-          "kind": "type",
-          "sig": "type = \"construct\" | \"identity\" | \"reconcile\""
-        },
-        "roleTableForConstruct": {
-          "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, resultSolid: BrepHandle, op: string, outOrigin: string) => RoleTable"
-        },
-        "stampResultRolesFromShapes": {
-          "kind": "value",
-          "sig": "fn: (op: string, shapes: readonly Shape[], resultSolid: BrepHandle, outOrigin: string) => RoleTable"
-        },
-        "withResultRoles": {
-          "kind": "value",
-          "sig": "fn: <F>(op: string, impl: F, mode: ResultRoleMode) => F"
         }
       }
     },
@@ -16594,7 +16456,7 @@
         },
         "finishModelImport": {
           "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, data: ModelImportData) => ModelImportResult"
+          "sig": "fn: (_kernel: BrepEngineApi, data: ModelImportData) => ModelImportResult"
         },
         "importStepAssemblyModel": {
           "kind": "value",
@@ -16736,6 +16598,7 @@
         "attachJournal",
         "attachNoTracking",
         "attachTopoJournal",
+        "buildConstructBirthJournal",
         "buildExtrudeBirthJournal",
         "buildPrimitiveBirthJournal",
         "buildRevolveBirthJournal",
@@ -16762,11 +16625,11 @@
         },
         "attachBooleanJournal": {
           "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, inputs: readonly Shape[], result: Shape, operation: string) => void"
+          "sig": "fn: (kernel: BrepEngineApi, inputs: readonly Shape[], result: Shape, operation: string, history?: import(\"<ROOT>/packages/core/src/topology/journal/overlay-journal\").SubShapeHistory | undefined) => void"
         },
         "attachBooleanJournalSafely": {
           "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, inputs: readonly Shape[], result: Shape, operation: string) => void"
+          "sig": "fn: (kernel: BrepEngineApi, inputs: readonly Shape[], result: Shape, operation: string, history?: import(\"<ROOT>/packages/core/src/topology/journal/overlay-journal\").SubShapeHistory | undefined) => void"
         },
         "attachJournal": {
           "kind": "value",
@@ -16779,6 +16642,10 @@
         "attachTopoJournal": {
           "kind": "value",
           "sig": "fn: (shape: Shape | undefined, journal: TopoJournal | undefined) => void"
+        },
+        "buildConstructBirthJournal": {
+          "kind": "value",
+          "sig": "fn: (op: string, kernel: BrepEngineApi, solid: BrepHandle, origin: string | undefined) => TopoJournal"
         },
         "buildExtrudeBirthJournal": {
           "kind": "value",
@@ -19752,7 +19619,6 @@
         "faceHashesOrEmpty",
         "isFaceTopoRef",
         "isHandleAlive",
-        "recoverEdgeFaceRole",
         "resolveFaceGeometry"
       ],
       "typeExports": [
@@ -19794,10 +19660,6 @@
         "isHandleAlive": {
           "kind": "value",
           "sig": "fn: (kernel: BrepEngineApi, handle: BrepHandle) => boolean"
-        },
-        "recoverEdgeFaceRole": {
-          "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, part: PartName, faceOrdinal: number, ordinalToHash: readonly number[]) => { origin: StmtId; role: string; } | undefined"
         },
         "resolveFaceGeometry": {
           "kind": "value",
@@ -21631,17 +21493,16 @@
     "./brep/face-evolution": {
       "valueExports": [
         "HASH_UPPER_BOUND",
-        "booleanWithRoleTable",
-        "chamferWithRoleTable",
-        "closedShellWithRoleTable",
-        "constructRoleTable",
+        "booleanWithHistory",
+        "chamferWithHistory",
+        "closedShellWithHistory",
         "cutWithHistoryBrep",
         "decodeDeleted",
         "decodeEvolution",
         "decodeHashEvolution",
-        "directEditWithRoleTable",
-        "drillBrepWithRoleTable",
-        "filletWithRoleTable",
+        "directEditWithHistory",
+        "drillBrepWithHistory",
+        "filletWithHistory",
         "fuseWithHistoryBrep",
         "getFaceHashes",
         "getUnionFaceHashes",
@@ -21649,14 +21510,12 @@
         "identityHashEvolution",
         "intersectWithHistoryBrep",
         "mirrorWithHashEvolution",
-        "reconcileRoleTableByGeom",
         "rotateWithHashEvolution",
         "scaleWithHashEvolution",
-        "shellOutwardWithRoleTable",
+        "shellOutward",
         "shellWithHashEvolution",
-        "shellWithRoleTable",
+        "shellWithHistory",
         "splitHashEvolutionByOrigin",
-        "stampRoleTableByGeom",
         "translateWithHashEvolution"
       ],
       "typeExports": [
@@ -21681,21 +21540,17 @@
           "kind": "type",
           "sig": "interface {hashesA: number[]; hashesB: number[]; union: number[]}"
         },
-        "booleanWithRoleTable": {
+        "booleanWithHistory": {
           "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, op: \"cut\" | \"fuse\" | \"intersect\", a: BrepHandle, b: BrepHandle, tableA: ReadonlyMap<unknown, unknown>, tableB: ReadonlyMap<unknown, unknown>, outStmt: string) => { result: BrepHandle; faceEvolution: FaceEvolution; hashEvolution: HashEvolution; edges?: EdgeSubShapeEvolution; roleTable: ReadonlyMap<unknown, unknown>; }"
+          "sig": "fn: (kernel: BrepEngineApi, op: \"cut\" | \"fuse\" | \"intersect\", a: BrepHandle, b: BrepHandle) => { result: BrepHandle; faceEvolution: FaceEvolution; hashEvolution: HashEvolution; edges?: EdgeSubShapeEvolution; evolution: BrepEvolutionData; }"
         },
-        "chamferWithRoleTable": {
+        "chamferWithHistory": {
           "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, solid: BrepHandle, edgeHandles: BrepHandle[], distance: number, inputRoleTable: ReadonlyMap<unknown, unknown>, outPart: string) => { result: BrepHandle; faceEvolution: FaceEvolution; roleTable: ReadonlyMap<unknown, unknown>; evolution: BrepEvolutionData; }"
+          "sig": "fn: (kernel: BrepEngineApi, solid: BrepHandle, edgeHandles: BrepHandle[], distance: number) => { result: BrepHandle; faceEvolution: FaceEvolution; evolution: BrepEvolutionData; }"
         },
-        "closedShellWithRoleTable": {
+        "closedShellWithHistory": {
           "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, solid: BrepHandle, thickness: number, tolerance: number, inputRoleTable: ReadonlyMap<unknown, unknown>, outStmt: string, joinType?: OcctJoinName, outward?: boolean) => { result: BrepHandle; faceEvolution: FaceEvolution; roleTable: ReadonlyMap<unknown, unknown>; evolution: BrepEvolutionData; evolutionInputCounts: [{ face: number; edge: number; }, { face: number; edge: number; }]; }"
-        },
-        "constructRoleTable": {
-          "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, resultSolid: BrepHandle, outOrigin: string, rolePrefix: string) => ReadonlyMap<unknown, unknown>"
+          "sig": "fn: (kernel: BrepEngineApi, solid: BrepHandle, thickness: number, tolerance: number, joinType?: OcctJoinName, outward?: boolean) => { result: BrepHandle; faceEvolution: FaceEvolution; evolution: BrepEvolutionData; evolutionInputCounts: [{ face: number; edge: number; }, { face: number; edge: number; }]; }"
         },
         "cutWithHistoryBrep": {
           "kind": "value",
@@ -21713,17 +21568,17 @@
           "kind": "value",
           "sig": "fn: (evo: BrepEvolutionData) => HashEvolution"
         },
-        "directEditWithRoleTable": {
+        "directEditWithHistory": {
           "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, op: \"chamfer\" | \"fillet\", solid: BrepHandle, edgeHandles: BrepHandle[], radius: number, inputRoleTable: ReadonlyMap<unknown, unknown>, outPart: string) => { result: BrepHandle; faceEvolution: FaceEvolution; roleTable: ReadonlyMap<unknown, unknown>; evolution: BrepEvolutionData; }"
+          "sig": "fn: (kernel: BrepEngineApi, op: \"chamfer\" | \"fillet\", solid: BrepHandle, edgeHandles: BrepHandle[], radius: number) => { result: BrepHandle; faceEvolution: FaceEvolution; evolution: BrepEvolutionData; }"
         },
-        "drillBrepWithRoleTable": {
+        "drillBrepWithHistory": {
           "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, solid: BrepHandle, toolSolid: BrepHandle, inputRoleTable: ReadonlyMap<unknown, unknown>, outStmt: string) => { result: BrepHandle; faceEvolution: FaceEvolution; roleTable: ReadonlyMap<unknown, unknown>; evolution: BrepEvolutionData; }"
+          "sig": "fn: (kernel: BrepEngineApi, solid: BrepHandle, toolSolid: BrepHandle) => { result: BrepHandle; faceEvolution: FaceEvolution; evolution: BrepEvolutionData; }"
         },
-        "filletWithRoleTable": {
+        "filletWithHistory": {
           "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, solid: BrepHandle, edgeHandles: BrepHandle[], radius: number, inputRoleTable: ReadonlyMap<unknown, unknown>, outPart: string) => { result: BrepHandle; faceEvolution: FaceEvolution; roleTable: ReadonlyMap<unknown, unknown>; evolution: BrepEvolutionData; }"
+          "sig": "fn: (kernel: BrepEngineApi, solid: BrepHandle, edgeHandles: BrepHandle[], radius: number) => { result: BrepHandle; faceEvolution: FaceEvolution; evolution: BrepEvolutionData; }"
         },
         "fuseWithHistoryBrep": {
           "kind": "value",
@@ -21753,10 +21608,6 @@
           "kind": "value",
           "sig": "fn: (kernel: BrepEngineApi, shape: BrepHandle, point: readonly [number, number, number], normal: readonly [number, number, number]) => { result: BrepHandle; evolution: HashEvolution; faceEvolution: FaceEvolution; }"
         },
-        "reconcileRoleTableByGeom": {
-          "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, inputSolid: BrepHandle, resultSolid: BrepHandle, inputTable: ReadonlyMap<unknown, unknown>, outOrigin: string, rolePrefix: string) => ReadonlyMap<unknown, unknown>"
-        },
         "rotateWithHashEvolution": {
           "kind": "value",
           "sig": "fn: (kernel: BrepEngineApi, shape: BrepHandle, axisPoint: readonly [number, number, number], axisDir: readonly [number, number, number], angleRad: number) => { result: BrepHandle; evolution: HashEvolution; faceEvolution: FaceEvolution; }"
@@ -21765,25 +21616,21 @@
           "kind": "value",
           "sig": "fn: (kernel: BrepEngineApi, shape: BrepHandle, center: readonly [number, number, number], factor: number) => { result: BrepHandle; evolution: HashEvolution; }"
         },
-        "shellOutwardWithRoleTable": {
+        "shellOutward": {
           "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, solid: BrepHandle, faces: readonly BrepHandle[], thickness: number, tolerance: number, inputRoleTable: ReadonlyMap<unknown, unknown>, outStmt: string, joinType?: OcctJoinName) => { result: BrepHandle; roleTable: ReadonlyMap<unknown, unknown>; }"
+          "sig": "fn: (kernel: BrepEngineApi, solid: BrepHandle, faces: readonly BrepHandle[], thickness: number, tolerance: number, joinType?: OcctJoinName) => BrepHandle"
         },
         "shellWithHashEvolution": {
           "kind": "value",
           "sig": "fn: (kernel: BrepEngineApi, solid: BrepHandle, faces: BrepHandle[], thickness: number, tolerance: number, joinType?: OcctJoinName) => { result: BrepHandle; evolution: HashEvolution; faceEvolution: FaceEvolution; nativeEvolution: BrepEvolutionData; }"
         },
-        "shellWithRoleTable": {
+        "shellWithHistory": {
           "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, solid: BrepHandle, faces: BrepHandle[], thickness: number, tolerance: number, inputRoleTable: ReadonlyMap<unknown, unknown>, outStmt: string, joinType?: OcctJoinName) => { result: BrepHandle; faceEvolution: FaceEvolution; roleTable: ReadonlyMap<unknown, unknown>; evolution: BrepEvolutionData; }"
+          "sig": "fn: (kernel: BrepEngineApi, solid: BrepHandle, faces: BrepHandle[], thickness: number, tolerance: number, joinType?: OcctJoinName) => { result: BrepHandle; faceEvolution: FaceEvolution; evolution: BrepEvolutionData; }"
         },
         "splitHashEvolutionByOrigin": {
           "kind": "value",
           "sig": "fn: (evo: BrepEvolutionData, hashesA: readonly number[], hashesB: readonly number[]) => { a: HashEvolution; b: HashEvolution; }"
-        },
-        "stampRoleTableByGeom": {
-          "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, inputSolids: readonly BrepHandle[], inputTable: ReadonlyMap<unknown, unknown>, resultSolid: BrepHandle, outOrigin: string, rolePrefix: string) => ReadonlyMap<unknown, unknown>"
         },
         "translateWithHashEvolution": {
           "kind": "value",
@@ -22059,7 +21906,6 @@
     "./browser": {
       "valueExports": [
         "AXES",
-        "AXIS_THRESHOLD",
         "AppendPrefixError",
         "BrowserEventSink",
         "BrowserFontProvider",
@@ -22078,7 +21924,6 @@
         "FetchAssetResolver",
         "HOST_REF_KINDS",
         "LineageError",
-        "LineageGraph",
         "NAMED_VIEW",
         "NRAD_DEFAULT",
         "NRAD_MAX",
@@ -22137,7 +21982,6 @@
         "asset",
         "assignEdgeGeomKeys",
         "assignFaceGeomKeys",
-        "assignRoles",
         "attachPmiMethods",
         "axisFromFace",
         "bandProfiles",
@@ -22147,7 +21991,6 @@
         "booleanOp",
         "bounds3D",
         "box",
-        "boxRoleFromNormal",
         "brepSolidToStep",
         "buildFaceIdsForPart",
         "buildJoint",
@@ -22356,7 +22199,6 @@
         "isErr",
         "isExprWhitelist",
         "isFace",
-        "isHashEvolution",
         "isHostCallRef",
         "isHostExprRef",
         "isHostParamRef",
@@ -22410,15 +22252,12 @@
         "mechanismDOF",
         "mergeAppearance",
         "mergeMeta",
-        "mergeRoleTables",
         "meshToAsciiStl",
         "meshToStepBrep",
         "migrateLegacyRefs",
         "migratePmiItem",
         "migratePmiSet",
         "nameOf",
-        "newFaceRuleEquals",
-        "nextHashes",
         "nextPrimitiveColor",
         "nonPlanarFace",
         "normalAt",
@@ -22459,9 +22298,6 @@
         "profile",
         "projectPointOnEdge",
         "projectPointOnFace",
-        "propagateAllOrigins",
-        "propagateRoles",
-        "provenanceEquals",
         "punchHole",
         "punchSolidOf",
         "quatRotate",
@@ -22492,11 +22328,8 @@
         "reverseShape",
         "reverseSurfaceU",
         "revolve",
-        "roleNameEquals",
-        "roleOfOrdinal",
         "rotate",
         "rotateBrep",
-        "runtimeLineage",
         "scale",
         "scaleBrep",
         "scanAst",
@@ -22703,7 +22536,6 @@
         "EntityResolutionEnv",
         "Err",
         "EventSink",
-        "EvolutionRecord",
         "ExecuteOptions",
         "ExecutionAnchor",
         "ExecutionFallbackReason",
@@ -22755,7 +22587,6 @@
         "FunctionEntry",
         "GroupName",
         "HalfSpaceParams",
-        "HashEvolution",
         "HostArg",
         "HostCallRef",
         "HostEnv",
@@ -23060,10 +22891,6 @@
         "AXES": {
           "kind": "value",
           "sig": "val: { [x: string]: Vec3; }"
-        },
-        "AXIS_THRESHOLD": {
-          "kind": "value",
-          "sig": "val: 0.9"
         },
         "AlignAnchor": {
           "kind": "type",
@@ -23545,10 +23372,6 @@
           "kind": "type",
           "sig": "interface {emit(event: \"part-brep-lost\", detail: { partName: PartName; callee: string; reason: string; }) => void}"
         },
-        "EvolutionRecord": {
-          "kind": "type",
-          "sig": "type = Map<number, number[]> | HashEvolution"
-        },
         "ExecuteOptions": {
           "kind": "type",
           "sig": "interface {afterStatement?: ((stmtId: string, lineNo: number) => void | Promise<void>) | undefined; beforeStatement?: ((stmtId: string, index: number) => void) | undefined; captureTraceObjects?: boolean | undefined; entryKey?: string | undefined; executionTimeoutMs?: number | undefined; params?: Record<string, unknown> | undefined; startIndex?: number | undefined; topology?: \"auto\" | \"brep\" | \"off\" | undefined; topologyTimeoutMs?: number | undefined; trace?: ((ev: OpTraceEvent) => void) | undefined}"
@@ -23765,10 +23588,6 @@
           "kind": "type",
           "sig": "interface {normal: [number, number, number]; origin: [number, number, number]}"
         },
-        "HashEvolution": {
-          "kind": "type",
-          "sig": "interface {deleted: ReadonlySet<number>; modified: ReadonlyMap<number, readonly number[]>}"
-        },
         "HostArg": {
           "kind": "type",
           "sig": "type = JsonValue | HostRef"
@@ -23965,13 +23784,9 @@
           "kind": "type",
           "sig": "type = \"E_TOPO_DUPLICATE_STMT\" | \"E_TOPO_NO_ANCHOR\" | \"E_TOPO_UNTRACKED_INPUT\""
         },
-        "LineageGraph": {
-          "kind": "value+type",
-          "sig": "class ctor(() => LineageGraph) static{construct () => LineageGraph} instance{attachEvolution(stmt: StmtId, evolution: EvolutionRecord) => void; attachShapeTable(shape: object, roleTable: ReadonlyMap<string, ReadonlyMap<string, RoleValue>>) => void; clear() => void; node(stmt: StmtId) => LineageNode | undefined; nodeConsuming(part: PartName) => LineageNode | undefined; nodeOfPart(part: PartName) => LineageNode | undefined; nodes: Map<StmtId, LineageNode>; outputHandleOf(stmt: StmtId) => unknown; outputHandles: Map<StmtId, unknown>; outputTableOf(stmt: StmtId) => ReadonlyMap<string, ReadonlyMap<string, RoleValue>> | undefined; outputTables: Map<StmtId, ReadonlyMap<string, ReadonlyMap<string, RoleValue>>>; outputTablesByPart: Map<PartName, ReadonlyMap<string, ReadonlyMap<string, RoleValue>>>; partOwner: Map<PartName, StmtId>; recordOutput(stmt: StmtId, roleTable?: ReadonlyMap<string, ReadonlyMap<string, RoleValue>> | undefined, solid?: unknown, part?: PartName | undefined) => void; register(draft: LineageDraft, deps: LineageDeps) => LineageNode; size: number; stmtIds() => StmtId[]; stmtOf(part: PartName) => StmtId | undefined; tableOfPart(part: PartName) => ReadonlyMap<string, ReadonlyMap<string, RoleValue>> | undefined; tableOfShape(shape: object) => ReadonlyMap<string, ReadonlyMap<string, RoleValue>> | undefined; tablesByShape: WeakMap<object, ReadonlyMap<string, ReadonlyMap<string, RoleValue>>>} ; decl: LineageGraph"
-        },
         "LineageNode": {
           "kind": "type",
-          "sig": "interface {evolution?: EvolutionRecord | undefined; inputs: readonly PartName[]; op: string; outputs: readonly PartName[]; provenance: { readonly kind: \"kernel\"; readonly newFaces: NewFaceRule; } | { readonly kind: \"construct\"; readonly newFaces: Extract<NewFaceRule, { via: \"explicit\"; }>; } | { readonly kind: \"identity\"; } | { readonly kind: \"subdivide\"; } | { readonly kind: \"replicate\"; readonly k: number; } | { readonly kind: \"unmodeled\"; readonly reason: string; }; stmt: string & { readonly [__stmtId]: true; }}"
+          "sig": "interface {inputs: readonly PartName[]; op: string; outputs: readonly PartName[]; provenance: { readonly kind: \"kernel\"; readonly newFaces: NewFaceRule; } | { readonly kind: \"construct\"; readonly newFaces: Extract<NewFaceRule, { via: \"explicit\"; }>; } | { readonly kind: \"identity\"; } | { readonly kind: \"subdivide\"; } | { readonly kind: \"replicate\"; readonly k: number; } | { readonly kind: \"unmodeled\"; readonly reason: string; }; stmt: string & { readonly [__stmtId]: true; }}"
         },
         "LoadBrepAssemblyPart": {
           "kind": "type",
@@ -24683,7 +24498,7 @@
         },
         "ShapeSlot": {
           "kind": "type",
-          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; elementNames?: Record<string, string> | undefined; evolution?: unknown; evolutionSource?: unknown; faceEvolution?: Map<number, number[]> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown; topoJournal?: TopoJournal | undefined}"
+          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; elementNames?: Record<string, string> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown; topoJournal?: TopoJournal | undefined}"
         },
         "ShellJoinType": {
           "kind": "type",
@@ -25205,10 +25020,6 @@
           "kind": "value",
           "sig": "fn: (obs: readonly FaceGeomObs[]) => (string | undefined)[]"
         },
-        "assignRoles": {
-          "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, shape: BrepHandle, opType: string) => Map<string, RoleEntry>"
-        },
         "attachPmiMethods": {
           "kind": "value",
           "sig": "fn: (shape: Shape) => Shape & ShapePmiMethods"
@@ -25244,10 +25055,6 @@
         "box": {
           "kind": "value",
           "sig": "val: ((params: Record<string, unknown>) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
-        },
-        "boxRoleFromNormal": {
-          "kind": "value",
-          "sig": "fn: (n: readonly [number, number, number]) => RoleName | undefined"
         },
         "brepSolidToStep": {
           "kind": "value",
@@ -26081,10 +25888,6 @@
           "kind": "value",
           "sig": "fn: (shape: Shape) => boolean"
         },
-        "isHashEvolution": {
-          "kind": "value",
-          "sig": "fn: (e: EvolutionRecord) => boolean"
-        },
         "isHostCallRef": {
           "kind": "value",
           "sig": "fn: (a: HostArg) => boolean"
@@ -26297,10 +26100,6 @@
           "kind": "value",
           "sig": "fn: (cur: ShapeMeta | undefined, spec: ShapeMeta) => ShapeMeta"
         },
-        "mergeRoleTables": {
-          "kind": "value",
-          "sig": "fn: (targetTable: RoleTable, targetEvo: HashEvolution, toolTable: RoleTable, toolEvo: HashEvolution, outStmt: StmtId, seamCount: number) => RoleTable"
-        },
         "meshToAsciiStl": {
           "kind": "value",
           "sig": "fn: (positions: Float32Array<ArrayBufferLike>, indices: Uint32Array<ArrayBufferLike>) => string"
@@ -26324,14 +26123,6 @@
         "nameOf": {
           "kind": "value",
           "sig": "fn: (shape: object) => PartName | undefined"
-        },
-        "newFaceRuleEquals": {
-          "kind": "value",
-          "sig": "fn: (a: NewFaceRule, b: NewFaceRule) => boolean"
-        },
-        "nextHashes": {
-          "kind": "value",
-          "sig": "fn: (hashes: readonly number[], evolution: HashEvolution) => number[]"
         },
         "nextPrimitiveColor": {
           "kind": "value",
@@ -26493,18 +26284,6 @@
           "kind": "value",
           "sig": "fn: (face: Shape, point: Vec3) => Vec3"
         },
-        "propagateAllOrigins": {
-          "kind": "value",
-          "sig": "fn: (roles: RoleTable, evolution: HashEvolution) => RoleTable"
-        },
-        "propagateRoles": {
-          "kind": "value",
-          "sig": "fn: (roles: RoleTable, origin: StmtId, evolution: HashEvolution) => RoleTable"
-        },
-        "provenanceEquals": {
-          "kind": "value",
-          "sig": "fn: (a: Provenance, b: Provenance) => boolean"
-        },
         "punchHole": {
           "kind": "value",
           "sig": "val: ((params: Record<string, unknown>) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
@@ -26625,14 +26404,6 @@
           "kind": "value",
           "sig": "val: ((...args: unknown[]) => Promise<import(\"<ROOT>/packages/core/src/sdk\").Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
-        "roleNameEquals": {
-          "kind": "value",
-          "sig": "fn: (a: RoleName, b: RoleName) => boolean"
-        },
-        "roleOfOrdinal": {
-          "kind": "value",
-          "sig": "fn: (roles: ReadonlyMap<string, RoleValue>, ordinalToHash: readonly number[], ordinal: number) => string | undefined"
-        },
         "rotate": {
           "kind": "value",
           "sig": "val: ((...args: unknown[]) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
@@ -26640,10 +26411,6 @@
         "rotateBrep": {
           "kind": "value",
           "sig": "fn: (kernel: BrepEngineApi, solid: BrepHandle, angles: Vec3, pivot?: Vec3 | undefined) => BrepHandle"
-        },
-        "runtimeLineage": {
-          "kind": "value",
-          "sig": "val: LineageGraph"
         },
         "scale": {
           "kind": "value",
@@ -27140,7 +26907,7 @@
         },
         "DirectExecutor": {
           "kind": "value+type",
-          "sig": "class ctor((options: DirectExecutorOptions) => DirectExecutor) static{construct (options: DirectExecutorOptions) => DirectExecutor} instance{activeLine: number | undefined; append(code: string, opts?: DirectExecOpts | undefined) => Promise<DirectExecOutcome>; applyPendingAssemblyTransforms() => void; blockOutputs: Map<string, number>; calleeOf(callNode: any) => string | undefined; changedSet: Set<string>; clearRoundState() => void; collectAllCtxNames(nodes: any[]) => Set<string>; collectFnAwaitEdits(fnNode: any, allCtxNames: Set<string>, nsNames: string[]) => any[]; collectFnBodyOuterRefs(node: any, allCtxNames: Set<string>, params: string[], nsNames: string[]) => string[]; collectFnReferences(n: any, refs: Set<string>) => void; collectFnRootCallEdits(fnNode: any, code: string, declared: Set<string>, lineNo: number, params: readonly string[]) => { start: number; end: number; text: string; }[]; collectFnShadowNames(body: any, shadow: Set<string>) => void; collectPatternNames(pattern: any, names: Set<string>) => void; collectRefs(callNode: any) => string[]; consumeTracker: ConsumeTracker; containsNamespaceCall(node: any) => boolean; ctx: { [x: string]: unknown; }; ctxHas(name: string) => boolean; currentWrittenKeys: ReadonlySet<string>; deleteCtxVars(keys: readonly string[]) => void; detectedUnitsOut: Map<PartName, string>; detectedUnitsSnapshot: Map<PartName, string>; emitCall(callNode: any, code: string, declared: Set<string>, lineNo: number, locals?: ReadonlySet<string> | undefined, rootBindings?: string | Readonly<Record<string, string>> | undefined, rootSite?: RootCallSite | undefined) => string; emitCallArgs(callNode: any, code: string, declared: Set<string>, lineNo: number, locals?: ReadonlySet<string> | undefined) => string[]; emitControlledBlock(blockNode: any, code: string, declared: Set<string>, lineNo: number, outerLocals: ReadonlySet<string>, paramsText: string) => string; emitControlledBranch(branch: any, code: string, declared: Set<string>, lineNo: number, locals: ReadonlySet<string>) => string; emitControlledIf(stmt: any, code: string, declared: Set<string>, lineNo: number, locals: ReadonlySet<string>) => string; emitControlledStmts(stmts: any[], code: string, declared: Set<string>, lineNo: number, outerLocals: ReadonlySet<string>) => string; emitLocalCallArgs(callNode: any, fnName: string, code: string, declared: Set<string>, lineNo: number, locals?: ReadonlySet<string> | undefined) => string[]; execBackend: ExecBackend; execCtx: ExecutionContext; execute(code: string, opts?: DirectExecOpts | undefined) => Promise<DirectExecOutcome>; executedLines: Set<number>; executedUnitLines: number[]; fnParams: Map<string, string[]>; fullCode: string; geometryVarNames() => Set<PartName>; getBlockOutputs() => Map<string, number>; getChanged() => string[] | undefined; getConsumedLine(name: string) => number | undefined; getConsumedSnapshot() => ReadonlyMap<string, number>; getCtxVar(name: string) => unknown; getInplaceWrites() => Map<number, string>; getKeepByLine(lineNo: number) => ExecKeepRecord | undefined; getUnitTimings() => UnitTiming[]; hasCtxFn(name: string) => boolean; hoistBlockText(text: string, declared: Set<string>) => string; hoistText(text: string, declared: Set<string>, skip?: ReadonlySet<string> | undefined) => string; importModelsOut: Map<PartName, ImportModel>; importModelsSnapshot: Map<PartName, ImportModel>; inplaceWrites: Map<number, string>; keepByLine: Map<number, ExecKeepRecord>; kinematicsOut: Map<PartName, AssemblyKinematicsPose>; kinematicsSnapshot: Map<PartName, AssemblyKinematicsPose>; listCtxKeys() => string[]; listKeepLines() => number[]; markConsume(unit: TransformedUnit, opts: DirectExecOpts | undefined) => string[]; missingPrefixVar(code: string) => { unitLine: number; varName: string; } | undefined; multiPartCountOut: Map<PartName, number>; multiPartCountSnapshot: Map<PartName, number>; nameAndSyncSlot(value: object, name: PartName) => void; namespaces: Namespaces; parseAndTransform(code: string, extraKnownNames?: string[] | undefined, skipSecurity?: boolean) => TransformedUnit[]; parseBody(code: string) => { nodes: ASTNode[]; lineOffset: number; parseText: string; }; precheckConsume(unit: TransformedUnit, opts: DirectExecOpts | undefined) => void; registerKeepByLine(names: PartName[], decl: { kept: boolean; hidden: boolean; }) => void; registerOutputIdentity(value: unknown, name: PartName) => void; releaseConsumed(names: readonly string[], opts: DirectExecOpts | undefined) => void; replayFrom(code: string, startLine: number, opts?: DirectExecOpts | undefined) => Promise<DirectExecOutcome>; reset() => void; rootSiteFor(node: any, code: string, lineNo: number) => RootCallSite; runCode(code: string, opts?: DirectExecOpts | undefined, preParsedUnits?: TransformedUnit[] | undefined) => Promise<DirectExecOutcome>; runUnit(unit: TransformedUnit) => Promise<void>; runUnitTracked(unit: TransformedUnit, idx: number, opts: DirectExecOpts | undefined) => Promise<{ ok: boolean; failedAt: DirectExecFailedAt | undefined; }>; securityPolicy: \"balanced\" | \"off\" | \"strict\"; setCtxVar(name: string, value: unknown) => void; setFaceEvolutionHook?: ((partName: PartName, evo: unknown) => void) | undefined; setNamespaces(namespaces: Namespaces) => void; setRoleTableHook?: ((partName: PartName, roleTable: unknown) => void) | undefined; setSolidHook?: ((partName: PartName, solid: BrepHandle, shape?: Shape) => void) | undefined; transformArg(node: any, code: string, declared: Set<string>, lineNo: number, locals?: ReadonlySet<string> | undefined) => string; transformBlock(node: any, code: string, declared: Set<string>, lineNo: number) => TransformedUnit; transformExpressionStatement(node: any, code: string, declared: Set<string>, lineNo: number) => TransformedUnit; transformFunction(node: any, code: string, declared: Set<string>, lineNo: number, allCtxNames: Set<string>) => TransformedUnit; transformTopNode(node: any, code: string, declared: Set<string>, lineNo: number, lineOffset: number, allCtxNames: Set<string>) => TransformedUnit | null; transformVariable(node: any, code: string, declared: Set<string>, lineNo: number) => TransformedUnit; unitRanges(code: string) => { ranges: UnitRange[]; lineOffset: number; }; unitRangesWithWrites(code: string) => { lineNo: number; endLine: number; writes: string[]; }[]; unitTimings: UnitTiming[]; update(_oldCode: string, newCode: string, opts?: DirectExecOpts | undefined) => Promise<DirectExecOutcome>; volumetricOf(name: string) => boolean | undefined; walkChildNodes(n: any, walk: (c: ASTNode) => void) => void; walkFnPattern(n: any, refs: Set<string>) => void; withCtx<T>(fn: () => T) => T; writebackTarget(callNode: any, declared: Set<string>) => string | undefined; writtenKeys: Set<string>} ; decl: DirectExecutor"
+          "sig": "class ctor((options: DirectExecutorOptions) => DirectExecutor) static{construct (options: DirectExecutorOptions) => DirectExecutor} instance{activeLine: number | undefined; append(code: string, opts?: DirectExecOpts | undefined) => Promise<DirectExecOutcome>; applyPendingAssemblyTransforms() => void; blockOutputs: Map<string, number>; calleeOf(callNode: any) => string | undefined; changedSet: Set<string>; clearRoundState() => void; collectAllCtxNames(nodes: any[]) => Set<string>; collectFnAwaitEdits(fnNode: any, allCtxNames: Set<string>, nsNames: string[]) => any[]; collectFnBodyOuterRefs(node: any, allCtxNames: Set<string>, params: string[], nsNames: string[]) => string[]; collectFnReferences(n: any, refs: Set<string>) => void; collectFnRootCallEdits(fnNode: any, code: string, declared: Set<string>, lineNo: number, params: readonly string[]) => { start: number; end: number; text: string; }[]; collectFnShadowNames(body: any, shadow: Set<string>) => void; collectPatternNames(pattern: any, names: Set<string>) => void; collectRefs(callNode: any) => string[]; consumeTracker: ConsumeTracker; containsNamespaceCall(node: any) => boolean; ctx: { [x: string]: unknown; }; ctxHas(name: string) => boolean; currentWrittenKeys: ReadonlySet<string>; deleteCtxVars(keys: readonly string[]) => void; detectedUnitsOut: Map<PartName, string>; detectedUnitsSnapshot: Map<PartName, string>; emitCall(callNode: any, code: string, declared: Set<string>, lineNo: number, locals?: ReadonlySet<string> | undefined, rootBindings?: string | Readonly<Record<string, string>> | undefined, rootSite?: RootCallSite | undefined) => string; emitCallArgs(callNode: any, code: string, declared: Set<string>, lineNo: number, locals?: ReadonlySet<string> | undefined) => string[]; emitControlledBlock(blockNode: any, code: string, declared: Set<string>, lineNo: number, outerLocals: ReadonlySet<string>, paramsText: string) => string; emitControlledBranch(branch: any, code: string, declared: Set<string>, lineNo: number, locals: ReadonlySet<string>) => string; emitControlledIf(stmt: any, code: string, declared: Set<string>, lineNo: number, locals: ReadonlySet<string>) => string; emitControlledStmts(stmts: any[], code: string, declared: Set<string>, lineNo: number, outerLocals: ReadonlySet<string>) => string; emitLocalCallArgs(callNode: any, fnName: string, code: string, declared: Set<string>, lineNo: number, locals?: ReadonlySet<string> | undefined) => string[]; execBackend: ExecBackend; execCtx: ExecutionContext; execute(code: string, opts?: DirectExecOpts | undefined) => Promise<DirectExecOutcome>; executedLines: Set<number>; executedUnitLines: number[]; fnParams: Map<string, string[]>; fullCode: string; geometryVarNames() => Set<PartName>; getBlockOutputs() => Map<string, number>; getChanged() => string[] | undefined; getConsumedLine(name: string) => number | undefined; getConsumedSnapshot() => ReadonlyMap<string, number>; getCtxVar(name: string) => unknown; getInplaceWrites() => Map<number, string>; getKeepByLine(lineNo: number) => ExecKeepRecord | undefined; getUnitTimings() => UnitTiming[]; hasCtxFn(name: string) => boolean; hoistBlockText(text: string, declared: Set<string>) => string; hoistText(text: string, declared: Set<string>, skip?: ReadonlySet<string> | undefined) => string; importModelsOut: Map<PartName, ImportModel>; importModelsSnapshot: Map<PartName, ImportModel>; inplaceWrites: Map<number, string>; keepByLine: Map<number, ExecKeepRecord>; kinematicsOut: Map<PartName, AssemblyKinematicsPose>; kinematicsSnapshot: Map<PartName, AssemblyKinematicsPose>; listCtxKeys() => string[]; listKeepLines() => number[]; markConsume(unit: TransformedUnit, opts: DirectExecOpts | undefined) => string[]; missingPrefixVar(code: string) => { unitLine: number; varName: string; } | undefined; multiPartCountOut: Map<PartName, number>; multiPartCountSnapshot: Map<PartName, number>; nameAndSyncSlot(value: object, name: PartName) => void; namespaces: Namespaces; parseAndTransform(code: string, extraKnownNames?: string[] | undefined, skipSecurity?: boolean) => TransformedUnit[]; parseBody(code: string) => { nodes: ASTNode[]; lineOffset: number; parseText: string; }; precheckConsume(unit: TransformedUnit, opts: DirectExecOpts | undefined) => void; registerKeepByLine(names: PartName[], decl: { kept: boolean; hidden: boolean; }) => void; registerOutputIdentity(value: unknown, name: PartName) => void; releaseConsumed(names: readonly string[], opts: DirectExecOpts | undefined) => void; replayFrom(code: string, startLine: number, opts?: DirectExecOpts | undefined) => Promise<DirectExecOutcome>; reset() => void; rootSiteFor(node: any, code: string, lineNo: number) => RootCallSite; runCode(code: string, opts?: DirectExecOpts | undefined, preParsedUnits?: TransformedUnit[] | undefined) => Promise<DirectExecOutcome>; runUnit(unit: TransformedUnit) => Promise<void>; runUnitTracked(unit: TransformedUnit, idx: number, opts: DirectExecOpts | undefined) => Promise<{ ok: boolean; failedAt: DirectExecFailedAt | undefined; }>; securityPolicy: \"balanced\" | \"off\" | \"strict\"; setCtxVar(name: string, value: unknown) => void; setFaceEvolutionHook?: ((partName: PartName, evo: unknown) => void) | undefined; setNamespaces(namespaces: Namespaces) => void; setSolidHook?: ((partName: PartName, solid: BrepHandle, shape?: Shape) => void) | undefined; transformArg(node: any, code: string, declared: Set<string>, lineNo: number, locals?: ReadonlySet<string> | undefined) => string; transformBlock(node: any, code: string, declared: Set<string>, lineNo: number) => TransformedUnit; transformExpressionStatement(node: any, code: string, declared: Set<string>, lineNo: number) => TransformedUnit; transformFunction(node: any, code: string, declared: Set<string>, lineNo: number, allCtxNames: Set<string>) => TransformedUnit; transformTopNode(node: any, code: string, declared: Set<string>, lineNo: number, lineOffset: number, allCtxNames: Set<string>) => TransformedUnit | null; transformVariable(node: any, code: string, declared: Set<string>, lineNo: number) => TransformedUnit; unitRanges(code: string) => { ranges: UnitRange[]; lineOffset: number; }; unitRangesWithWrites(code: string) => { lineNo: number; endLine: number; writes: string[]; }[]; unitTimings: UnitTiming[]; update(_oldCode: string, newCode: string, opts?: DirectExecOpts | undefined) => Promise<DirectExecOutcome>; volumetricOf(name: string) => boolean | undefined; walkChildNodes(n: any, walk: (c: ASTNode) => void) => void; walkFnPattern(n: any, refs: Set<string>) => void; withCtx<T>(fn: () => T) => T; writebackTarget(callNode: any, declared: Set<string>) => string | undefined; writtenKeys: Set<string>} ; decl: DirectExecutor"
         },
         "DirectExecutorOptions": {
           "kind": "type",
@@ -28134,7 +27901,7 @@
         },
         "ShapeSlot": {
           "kind": "type",
-          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; elementNames?: Record<string, string> | undefined; evolution?: unknown; evolutionSource?: unknown; faceEvolution?: Map<number, number[]> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown; topoJournal?: TopoJournal | undefined}"
+          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; elementNames?: Record<string, string> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown; topoJournal?: TopoJournal | undefined}"
         },
         "StatementId": {
           "kind": "type",
@@ -30431,7 +30198,6 @@
     "./node": {
       "valueExports": [
         "AXES",
-        "AXIS_THRESHOLD",
         "AppendPrefixError",
         "BREPKIT_BREP_ENGINE_ID",
         "BREP_MOCK_ENGINE_ID",
@@ -30459,7 +30225,6 @@
         "INCH",
         "LIB_ROLES",
         "LineageError",
-        "LineageGraph",
         "M",
         "MESH_OP_META",
         "MICRON",
@@ -30524,7 +30289,6 @@
         "asset",
         "assignEdgeGeomKeys",
         "assignFaceGeomKeys",
-        "assignRoles",
         "attachPmiMethods",
         "axisFromFace",
         "bandProfiles",
@@ -30534,7 +30298,6 @@
         "booleanOp",
         "bounds3D",
         "box",
-        "boxRoleFromNormal",
         "brepSolidToStep",
         "buildAssemblySelectorManifest",
         "buildFaceIdsForPart",
@@ -30769,7 +30532,6 @@
         "isErr",
         "isExprWhitelist",
         "isFace",
-        "isHashEvolution",
         "isHostCallRef",
         "isHostExprRef",
         "isHostParamRef",
@@ -30825,7 +30587,6 @@
         "mechanismDOF",
         "mergeAppearance",
         "mergeMeta",
-        "mergeRoleTables",
         "meshOp",
         "meshToAsciiStl",
         "meshToStepBrep",
@@ -30834,8 +30595,6 @@
         "migratePmiItem",
         "migratePmiSet",
         "nameOf",
-        "newFaceRuleEquals",
-        "nextHashes",
         "nextPrimitiveColor",
         "nonPlanarFace",
         "normalAt",
@@ -30882,9 +30641,6 @@
         "projectKeyOf",
         "projectPointOnEdge",
         "projectPointOnFace",
-        "propagateAllOrigins",
-        "propagateRoles",
-        "provenanceEquals",
         "punchHole",
         "punchSolidOf",
         "quatRotate",
@@ -30922,11 +30678,8 @@
         "reverseShape",
         "reverseSurfaceU",
         "revolve",
-        "roleNameEquals",
-        "roleOfOrdinal",
         "rotate",
         "rotateBrep",
-        "runtimeLineage",
         "scale",
         "scaleBrep",
         "scanAst",
@@ -31217,7 +30970,6 @@
         "FunctionEntry",
         "GroupName",
         "HalfSpaceParams",
-        "HashEvolution",
         "HostArg",
         "HostCallRef",
         "HostEnv",
@@ -31551,10 +31303,6 @@
         "AXES": {
           "kind": "value",
           "sig": "val: { [x: string]: Vec3; }"
-        },
-        "AXIS_THRESHOLD": {
-          "kind": "value",
-          "sig": "val: 0.9"
         },
         "AlignAnchor": {
           "kind": "type",
@@ -32388,10 +32136,6 @@
           "kind": "type",
           "sig": "interface {normal: [number, number, number]; origin: [number, number, number]}"
         },
-        "HashEvolution": {
-          "kind": "type",
-          "sig": "interface {deleted: ReadonlySet<number>; modified: ReadonlyMap<number, readonly number[]>}"
-        },
         "HostArg": {
           "kind": "type",
           "sig": "type = JsonValue | HostRef"
@@ -32596,13 +32340,9 @@
           "kind": "type",
           "sig": "type = \"E_TOPO_DUPLICATE_STMT\" | \"E_TOPO_NO_ANCHOR\" | \"E_TOPO_UNTRACKED_INPUT\""
         },
-        "LineageGraph": {
-          "kind": "value+type",
-          "sig": "class ctor(() => LineageGraph) static{construct () => LineageGraph} instance{attachEvolution(stmt: StmtId, evolution: EvolutionRecord) => void; attachShapeTable(shape: object, roleTable: ReadonlyMap<string, ReadonlyMap<string, RoleValue>>) => void; clear() => void; node(stmt: StmtId) => LineageNode | undefined; nodeConsuming(part: PartName) => LineageNode | undefined; nodeOfPart(part: PartName) => LineageNode | undefined; nodes: Map<StmtId, LineageNode>; outputHandleOf(stmt: StmtId) => unknown; outputHandles: Map<StmtId, unknown>; outputTableOf(stmt: StmtId) => ReadonlyMap<string, ReadonlyMap<string, RoleValue>> | undefined; outputTables: Map<StmtId, ReadonlyMap<string, ReadonlyMap<string, RoleValue>>>; outputTablesByPart: Map<PartName, ReadonlyMap<string, ReadonlyMap<string, RoleValue>>>; partOwner: Map<PartName, StmtId>; recordOutput(stmt: StmtId, roleTable?: ReadonlyMap<string, ReadonlyMap<string, RoleValue>> | undefined, solid?: unknown, part?: PartName | undefined) => void; register(draft: LineageDraft, deps: LineageDeps) => LineageNode; size: number; stmtIds() => StmtId[]; stmtOf(part: PartName) => StmtId | undefined; tableOfPart(part: PartName) => ReadonlyMap<string, ReadonlyMap<string, RoleValue>> | undefined; tableOfShape(shape: object) => ReadonlyMap<string, ReadonlyMap<string, RoleValue>> | undefined; tablesByShape: WeakMap<object, ReadonlyMap<string, ReadonlyMap<string, RoleValue>>>} ; decl: LineageGraph"
-        },
         "LineageNode": {
           "kind": "type",
-          "sig": "interface {evolution?: EvolutionRecord | undefined; inputs: readonly PartName[]; op: string; outputs: readonly PartName[]; provenance: { readonly kind: \"kernel\"; readonly newFaces: NewFaceRule; } | { readonly kind: \"construct\"; readonly newFaces: Extract<NewFaceRule, { via: \"explicit\"; }>; } | { readonly kind: \"identity\"; } | { readonly kind: \"subdivide\"; } | { readonly kind: \"replicate\"; readonly k: number; } | { readonly kind: \"unmodeled\"; readonly reason: string; }; stmt: string & { readonly [__stmtId]: true; }}"
+          "sig": "interface {inputs: readonly PartName[]; op: string; outputs: readonly PartName[]; provenance: { readonly kind: \"kernel\"; readonly newFaces: NewFaceRule; } | { readonly kind: \"construct\"; readonly newFaces: Extract<NewFaceRule, { via: \"explicit\"; }>; } | { readonly kind: \"identity\"; } | { readonly kind: \"subdivide\"; } | { readonly kind: \"replicate\"; readonly k: number; } | { readonly kind: \"unmodeled\"; readonly reason: string; }; stmt: string & { readonly [__stmtId]: true; }}"
         },
         "LoftAdvancedOptions": {
           "kind": "type",
@@ -33426,7 +33166,7 @@
         },
         "ShapeSlot": {
           "kind": "type",
-          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; elementNames?: Record<string, string> | undefined; evolution?: unknown; evolutionSource?: unknown; faceEvolution?: Map<number, number[]> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown; topoJournal?: TopoJournal | undefined}"
+          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; elementNames?: Record<string, string> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown; topoJournal?: TopoJournal | undefined}"
         },
         "ShellJoinType": {
           "kind": "type",
@@ -33976,10 +33716,6 @@
           "kind": "value",
           "sig": "fn: (obs: readonly FaceGeomObs[]) => (string | undefined)[]"
         },
-        "assignRoles": {
-          "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, shape: BrepHandle, opType: string) => Map<string, RoleEntry>"
-        },
         "attachPmiMethods": {
           "kind": "value",
           "sig": "fn: (shape: Shape) => Shape & ShapePmiMethods"
@@ -34015,10 +33751,6 @@
         "box": {
           "kind": "value",
           "sig": "val: ((params: Record<string, unknown>) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
-        },
-        "boxRoleFromNormal": {
-          "kind": "value",
-          "sig": "fn: (n: readonly [number, number, number]) => RoleName | undefined"
         },
         "brepSolidToStep": {
           "kind": "value",
@@ -34956,10 +34688,6 @@
           "kind": "value",
           "sig": "fn: (shape: Shape) => boolean"
         },
-        "isHashEvolution": {
-          "kind": "value",
-          "sig": "fn: (e: EvolutionRecord) => boolean"
-        },
         "isHostCallRef": {
           "kind": "value",
           "sig": "fn: (a: HostArg) => boolean"
@@ -35180,10 +34908,6 @@
           "kind": "value",
           "sig": "fn: (cur: ShapeMeta | undefined, spec: ShapeMeta) => ShapeMeta"
         },
-        "mergeRoleTables": {
-          "kind": "value",
-          "sig": "fn: (targetTable: RoleTable, targetEvo: HashEvolution, toolTable: RoleTable, toolEvo: HashEvolution, outStmt: StmtId, seamCount: number) => RoleTable"
-        },
         "meshOp": {
           "kind": "value",
           "sig": "fn: <T>(name: string, fn: T) => T"
@@ -35215,14 +34939,6 @@
         "nameOf": {
           "kind": "value",
           "sig": "fn: (shape: object) => PartName | undefined"
-        },
-        "newFaceRuleEquals": {
-          "kind": "value",
-          "sig": "fn: (a: NewFaceRule, b: NewFaceRule) => boolean"
-        },
-        "nextHashes": {
-          "kind": "value",
-          "sig": "fn: (hashes: readonly number[], evolution: HashEvolution) => number[]"
         },
         "nextPrimitiveColor": {
           "kind": "value",
@@ -35408,18 +35124,6 @@
           "kind": "value",
           "sig": "fn: (face: Shape, point: Vec3) => Vec3"
         },
-        "propagateAllOrigins": {
-          "kind": "value",
-          "sig": "fn: (roles: RoleTable, evolution: HashEvolution) => RoleTable"
-        },
-        "propagateRoles": {
-          "kind": "value",
-          "sig": "fn: (roles: RoleTable, origin: StmtId, evolution: HashEvolution) => RoleTable"
-        },
-        "provenanceEquals": {
-          "kind": "value",
-          "sig": "fn: (a: Provenance, b: Provenance) => boolean"
-        },
         "punchHole": {
           "kind": "value",
           "sig": "val: ((params: Record<string, unknown>) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
@@ -35568,14 +35272,6 @@
           "kind": "value",
           "sig": "val: ((...args: unknown[]) => Promise<import(\"<ROOT>/packages/core/src/sdk\").Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
-        "roleNameEquals": {
-          "kind": "value",
-          "sig": "fn: (a: RoleName, b: RoleName) => boolean"
-        },
-        "roleOfOrdinal": {
-          "kind": "value",
-          "sig": "fn: (roles: ReadonlyMap<string, RoleValue>, ordinalToHash: readonly number[], ordinal: number) => string | undefined"
-        },
         "rotate": {
           "kind": "value",
           "sig": "val: ((...args: unknown[]) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
@@ -35583,10 +35279,6 @@
         "rotateBrep": {
           "kind": "value",
           "sig": "fn: (kernel: BrepEngineApi, solid: BrepHandle, angles: Vec3, pivot?: Vec3 | undefined) => BrepHandle"
-        },
-        "runtimeLineage": {
-          "kind": "value",
-          "sig": "val: LineageGraph"
         },
         "scale": {
           "kind": "value",
@@ -36898,7 +36590,7 @@
         },
         "ShapeSlot": {
           "kind": "type",
-          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; elementNames?: Record<string, string> | undefined; evolution?: unknown; evolutionSource?: unknown; faceEvolution?: Map<number, number[]> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown; topoJournal?: TopoJournal | undefined}"
+          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; elementNames?: Record<string, string> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown; topoJournal?: TopoJournal | undefined}"
         },
         "TessellationDensity": {
           "kind": "type",
@@ -37303,7 +36995,7 @@
         },
         "BrepHolder": {
           "kind": "type",
-          "sig": "interface {evolutionSource?: unknown; faceEvolution?: Map<number, number[]> | undefined; planeNormal?: Vec3 | undefined; roleTable?: unknown; solid: unknown; topoJournal?: TopoJournal | undefined}"
+          "sig": "interface {planeNormal?: Vec3 | undefined; solid: unknown; topoJournal?: TopoJournal | undefined}"
         },
         "BrepImpl": {
           "kind": "type",
@@ -37387,7 +37079,7 @@
         },
         "ShapeSlot": {
           "kind": "type",
-          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; elementNames?: Record<string, string> | undefined; evolution?: unknown; evolutionSource?: unknown; faceEvolution?: Map<number, number[]> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown; topoJournal?: TopoJournal | undefined}"
+          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; elementNames?: Record<string, string> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown; topoJournal?: TopoJournal | undefined}"
         },
         "ShapeType": {
           "kind": "type",
@@ -37514,7 +37206,6 @@
         "fromBrepFace",
         "getSlot",
         "hasBrep",
-        "inputRoleTable",
         "isCompound",
         "isCompoundLike",
         "isCurveShape",
@@ -37543,7 +37234,7 @@
       "signatures": {
         "BrepHolder": {
           "kind": "type",
-          "sig": "interface {evolutionSource?: unknown; faceEvolution?: Map<number, number[]> | undefined; planeNormal?: Vec3 | undefined; roleTable?: unknown; solid: unknown; topoJournal?: TopoJournal | undefined}"
+          "sig": "interface {planeNormal?: Vec3 | undefined; solid: unknown; topoJournal?: TopoJournal | undefined}"
         },
         "CompoundShape": {
           "kind": "type",
@@ -37571,7 +37262,7 @@
         },
         "ShapeSlot": {
           "kind": "type",
-          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; elementNames?: Record<string, string> | undefined; evolution?: unknown; evolutionSource?: unknown; faceEvolution?: Map<number, number[]> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown; topoJournal?: TopoJournal | undefined}"
+          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; elementNames?: Record<string, string> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown; topoJournal?: TopoJournal | undefined}"
         },
         "SolidShape": {
           "kind": "type",
@@ -37624,10 +37315,6 @@
         "hasBrep": {
           "kind": "value",
           "sig": "fn: (shape: Shape) => boolean"
-        },
-        "inputRoleTable": {
-          "kind": "value",
-          "sig": "fn: (shape: object) => unknown"
         },
         "isCompound": {
           "kind": "value",
@@ -39926,6 +39613,7 @@
         "incidentRole",
         "indexedRole",
         "instanceRole",
+        "journalOfShape",
         "mapRoleOrigin",
         "namedRole",
         "normalizeRole",
@@ -40028,6 +39716,10 @@
           "kind": "value",
           "sig": "fn: (base: Role, index: number) => Role"
         },
+        "journalOfShape": {
+          "kind": "value",
+          "sig": "fn: (shape: object | null | undefined) => TopoJournal | undefined"
+        },
         "mapRoleOrigin": {
           "kind": "value",
           "sig": "fn: (role: Role, mapOrigin: (origin: FeatureOrigin) => FeatureOrigin) => Role"
@@ -40068,17 +39760,13 @@
     },
     "./topology/naming": {
       "valueExports": [
-        "AXIS_THRESHOLD",
         "LineageError",
-        "LineageGraph",
         "PROVENANCE_KINDS",
         "ROLE_NAME_KINDS",
         "RoleNameError",
         "TopoRefError",
         "assignEdgeGeomKeys",
         "assignFaceGeomKeys",
-        "assignRoles",
-        "boxRoleFromNormal",
         "buildPartNaming",
         "captureCylinderFaceAxis",
         "captureEdgeAxis",
@@ -40096,27 +39784,17 @@
         "hashesOf",
         "hole",
         "imported",
-        "isHashEvolution",
         "isTopoRef",
         "makeRoleValue",
-        "mergeRoleTables",
         "migrateLegacyRefs",
-        "newFaceRuleEquals",
-        "nextHashes",
         "observeEdgeGeom",
         "observeFaceGeom",
         "originOf",
         "parseRoleName",
-        "propagateAllOrigins",
-        "propagateRoles",
-        "provenanceEquals",
         "replica",
         "resolveTopoArgs",
         "resolveTopoRef",
         "resolveTopoValue",
-        "roleNameEquals",
-        "roleOfOrdinal",
-        "runtimeLineage",
         "semantic",
         "splinter",
         "wall"
@@ -40130,14 +39808,12 @@
         "EdgeHint",
         "EdgeNaming",
         "EdgeTopoRef",
-        "EvolutionRecord",
         "FaceCandidateEntry",
         "FaceGeomObs",
         "FaceHint",
         "FaceIdentity",
         "FaceNaming",
         "FaceTopoRef",
-        "HashEvolution",
         "LineageDeps",
         "LineageDraft",
         "LineageErrorCode",
@@ -40171,10 +39847,6 @@
         "VertexTopoRef"
       ],
       "signatures": {
-        "AXIS_THRESHOLD": {
-          "kind": "value",
-          "sig": "val: 0.9"
-        },
         "AxisHint": {
           "kind": "type",
           "sig": "interface {direction: [number, number, number]; origin: [number, number, number]}"
@@ -40207,10 +39879,6 @@
           "kind": "type",
           "sig": "type = TopoKey & { readonly kind: \"edge\"; }"
         },
-        "EvolutionRecord": {
-          "kind": "type",
-          "sig": "type = Map<number, number[]> | HashEvolution"
-        },
         "FaceCandidateEntry": {
           "kind": "type",
           "sig": "interface {geomKey?: string | undefined; handle?: BrepHandle | undefined; hash?: number | undefined; ordinal: number; row?: Readonly<{ surfaceType?: string; normal?: readonly number[]; center?: readonly number[]; area?: number; axis?: { origin?: readonly number[] | null; direction?: readonly number[] | null; }; }> | undefined}"
@@ -40235,10 +39903,6 @@
           "kind": "type",
           "sig": "type = TopoKey & { readonly kind: \"face\"; }"
         },
-        "HashEvolution": {
-          "kind": "type",
-          "sig": "interface {deleted: ReadonlySet<number>; modified: ReadonlyMap<number, readonly number[]>}"
-        },
         "LineageDeps": {
           "kind": "type",
           "sig": "interface {currentStmt() => { readonly id: string; } | undefined; nameOf(shape: object) => PartName | undefined}"
@@ -40255,13 +39919,9 @@
           "kind": "type",
           "sig": "type = \"E_TOPO_DUPLICATE_STMT\" | \"E_TOPO_NO_ANCHOR\" | \"E_TOPO_UNTRACKED_INPUT\""
         },
-        "LineageGraph": {
-          "kind": "value+type",
-          "sig": "class ctor(() => LineageGraph) static{construct () => LineageGraph} instance{attachEvolution(stmt: StmtId, evolution: EvolutionRecord) => void; attachShapeTable(shape: object, roleTable: ReadonlyMap<string, ReadonlyMap<string, RoleValue>>) => void; clear() => void; node(stmt: StmtId) => LineageNode | undefined; nodeConsuming(part: PartName) => LineageNode | undefined; nodeOfPart(part: PartName) => LineageNode | undefined; nodes: Map<StmtId, LineageNode>; outputHandleOf(stmt: StmtId) => unknown; outputHandles: Map<StmtId, unknown>; outputTableOf(stmt: StmtId) => ReadonlyMap<string, ReadonlyMap<string, RoleValue>> | undefined; outputTables: Map<StmtId, ReadonlyMap<string, ReadonlyMap<string, RoleValue>>>; outputTablesByPart: Map<PartName, ReadonlyMap<string, ReadonlyMap<string, RoleValue>>>; partOwner: Map<PartName, StmtId>; recordOutput(stmt: StmtId, roleTable?: ReadonlyMap<string, ReadonlyMap<string, RoleValue>> | undefined, solid?: unknown, part?: PartName | undefined) => void; register(draft: LineageDraft, deps: LineageDeps) => LineageNode; size: number; stmtIds() => StmtId[]; stmtOf(part: PartName) => StmtId | undefined; tableOfPart(part: PartName) => ReadonlyMap<string, ReadonlyMap<string, RoleValue>> | undefined; tableOfShape(shape: object) => ReadonlyMap<string, ReadonlyMap<string, RoleValue>> | undefined; tablesByShape: WeakMap<object, ReadonlyMap<string, ReadonlyMap<string, RoleValue>>>} ; decl: LineageGraph"
-        },
         "LineageNode": {
           "kind": "type",
-          "sig": "interface {evolution?: EvolutionRecord | undefined; inputs: readonly PartName[]; op: string; outputs: readonly PartName[]; provenance: { readonly kind: \"kernel\"; readonly newFaces: NewFaceRule; } | { readonly kind: \"construct\"; readonly newFaces: Extract<NewFaceRule, { via: \"explicit\"; }>; } | { readonly kind: \"identity\"; } | { readonly kind: \"subdivide\"; } | { readonly kind: \"replicate\"; readonly k: number; } | { readonly kind: \"unmodeled\"; readonly reason: string; }; stmt: string & { readonly [__stmtId]: true; }}"
+          "sig": "interface {inputs: readonly PartName[]; op: string; outputs: readonly PartName[]; provenance: { readonly kind: \"kernel\"; readonly newFaces: NewFaceRule; } | { readonly kind: \"construct\"; readonly newFaces: Extract<NewFaceRule, { via: \"explicit\"; }>; } | { readonly kind: \"identity\"; } | { readonly kind: \"subdivide\"; } | { readonly kind: \"replicate\"; readonly k: number; } | { readonly kind: \"unmodeled\"; readonly reason: string; }; stmt: string & { readonly [__stmtId]: true; }}"
         },
         "MigrateLegacyRefsOptions": {
           "kind": "type",
@@ -40395,14 +40055,6 @@
           "kind": "value",
           "sig": "fn: (obs: readonly FaceGeomObs[]) => (string | undefined)[]"
         },
-        "assignRoles": {
-          "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, shape: BrepHandle, opType: string) => Map<string, RoleEntry>"
-        },
-        "boxRoleFromNormal": {
-          "kind": "value",
-          "sig": "fn: (n: readonly [number, number, number]) => RoleName | undefined"
-        },
         "buildPartNaming": {
           "kind": "value",
           "sig": "fn: (input: PartNamingInput) => PartNaming"
@@ -40471,10 +40123,6 @@
           "kind": "value",
           "sig": "fn: (index: number) => RoleName"
         },
-        "isHashEvolution": {
-          "kind": "value",
-          "sig": "fn: (e: EvolutionRecord) => boolean"
-        },
         "isTopoRef": {
           "kind": "value",
           "sig": "fn: (v: unknown) => boolean"
@@ -40483,21 +40131,9 @@
           "kind": "value",
           "sig": "fn: (hashes?: readonly number[] | undefined, geomKeys?: readonly string[] | undefined) => RoleEntry"
         },
-        "mergeRoleTables": {
-          "kind": "value",
-          "sig": "fn: (targetTable: RoleTable, targetEvo: HashEvolution, toolTable: RoleTable, toolEvo: HashEvolution, outStmt: StmtId, seamCount: number) => RoleTable"
-        },
         "migrateLegacyRefs": {
           "kind": "value",
           "sig": "fn: (refs: readonly unknown[], sourceAtCapture: string | undefined, options?: MigrateLegacyRefsOptions) => MigrateLegacyRefsResult"
-        },
-        "newFaceRuleEquals": {
-          "kind": "value",
-          "sig": "fn: (a: NewFaceRule, b: NewFaceRule) => boolean"
-        },
-        "nextHashes": {
-          "kind": "value",
-          "sig": "fn: (hashes: readonly number[], evolution: HashEvolution) => number[]"
         },
         "observeEdgeGeom": {
           "kind": "value",
@@ -40515,18 +40151,6 @@
           "kind": "value",
           "sig": "fn: (text: string) => RoleName | null"
         },
-        "propagateAllOrigins": {
-          "kind": "value",
-          "sig": "fn: (roles: RoleTable, evolution: HashEvolution) => RoleTable"
-        },
-        "propagateRoles": {
-          "kind": "value",
-          "sig": "fn: (roles: RoleTable, origin: StmtId, evolution: HashEvolution) => RoleTable"
-        },
-        "provenanceEquals": {
-          "kind": "value",
-          "sig": "fn: (a: Provenance, b: Provenance) => boolean"
-        },
         "replica": {
           "kind": "value",
           "sig": "fn: (k: number, inner: RoleName) => RoleName"
@@ -40543,18 +40167,6 @@
           "kind": "value",
           "sig": "fn: (value: unknown, lookup: ContextLookup) => unknown"
         },
-        "roleNameEquals": {
-          "kind": "value",
-          "sig": "fn: (a: RoleName, b: RoleName) => boolean"
-        },
-        "roleOfOrdinal": {
-          "kind": "value",
-          "sig": "fn: (roles: ReadonlyMap<string, RoleValue>, ordinalToHash: readonly number[], ordinal: number) => string | undefined"
-        },
-        "runtimeLineage": {
-          "kind": "value",
-          "sig": "val: LineageGraph"
-        },
         "semantic": {
           "kind": "value",
           "sig": "fn: (name: string) => RoleName"
@@ -40566,147 +40178,6 @@
         "wall": {
           "kind": "value",
           "sig": "fn: (index: number) => RoleName"
-        }
-      }
-    },
-    "./topology/naming/lineage": {
-      "valueExports": [
-        "LineageError",
-        "LineageGraph",
-        "PROVENANCE_KINDS",
-        "isHashEvolution",
-        "newFaceRuleEquals",
-        "provenanceEquals",
-        "roleNameEquals",
-        "runtimeLineage"
-      ],
-      "typeExports": [
-        "EvolutionRecord",
-        "LineageDeps",
-        "LineageDraft",
-        "LineageErrorCode",
-        "LineageNode",
-        "NewFaceRule",
-        "Provenance",
-        "ProvenanceKind"
-      ],
-      "signatures": {
-        "EvolutionRecord": {
-          "kind": "type",
-          "sig": "type = Map<number, number[]> | HashEvolution"
-        },
-        "LineageDeps": {
-          "kind": "type",
-          "sig": "interface {currentStmt() => { readonly id: string; } | undefined; nameOf(shape: object) => PartName | undefined}"
-        },
-        "LineageDraft": {
-          "kind": "type",
-          "sig": "interface {inputs: readonly object[]; op: string; outputs: readonly [PartName, ...PartName[]]; provenance: { readonly kind: \"kernel\"; readonly newFaces: NewFaceRule; } | { readonly kind: \"construct\"; readonly newFaces: Extract<NewFaceRule, { via: \"explicit\"; }>; } | { readonly kind: \"identity\"; } | { readonly kind: \"subdivide\"; } | { readonly kind: \"replicate\"; readonly k: number; } | { readonly kind: \"unmodeled\"; readonly reason: string; }; stmt: string & { readonly [__stmtId]: true; }}"
-        },
-        "LineageError": {
-          "kind": "value+type",
-          "sig": "class ctor((code: LineageErrorCode, message: string, stmt?: string | undefined) => LineageError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (code: LineageErrorCode, message: string, stmt?: string | undefined) => LineageError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: \"E_TOPO_DUPLICATE_STMT\" | \"E_TOPO_NO_ANCHOR\" | \"E_TOPO_UNTRACKED_INPUT\"; message: string; name: string; stack?: string | undefined; stmt?: string | undefined} ; decl: LineageError"
-        },
-        "LineageErrorCode": {
-          "kind": "type",
-          "sig": "type = \"E_TOPO_DUPLICATE_STMT\" | \"E_TOPO_NO_ANCHOR\" | \"E_TOPO_UNTRACKED_INPUT\""
-        },
-        "LineageGraph": {
-          "kind": "value+type",
-          "sig": "class ctor(() => LineageGraph) static{construct () => LineageGraph} instance{attachEvolution(stmt: StmtId, evolution: EvolutionRecord) => void; attachShapeTable(shape: object, roleTable: ReadonlyMap<string, ReadonlyMap<string, RoleValue>>) => void; clear() => void; node(stmt: StmtId) => LineageNode | undefined; nodeConsuming(part: PartName) => LineageNode | undefined; nodeOfPart(part: PartName) => LineageNode | undefined; nodes: Map<StmtId, LineageNode>; outputHandleOf(stmt: StmtId) => unknown; outputHandles: Map<StmtId, unknown>; outputTableOf(stmt: StmtId) => ReadonlyMap<string, ReadonlyMap<string, RoleValue>> | undefined; outputTables: Map<StmtId, ReadonlyMap<string, ReadonlyMap<string, RoleValue>>>; outputTablesByPart: Map<PartName, ReadonlyMap<string, ReadonlyMap<string, RoleValue>>>; partOwner: Map<PartName, StmtId>; recordOutput(stmt: StmtId, roleTable?: ReadonlyMap<string, ReadonlyMap<string, RoleValue>> | undefined, solid?: unknown, part?: PartName | undefined) => void; register(draft: LineageDraft, deps: LineageDeps) => LineageNode; size: number; stmtIds() => StmtId[]; stmtOf(part: PartName) => StmtId | undefined; tableOfPart(part: PartName) => ReadonlyMap<string, ReadonlyMap<string, RoleValue>> | undefined; tableOfShape(shape: object) => ReadonlyMap<string, ReadonlyMap<string, RoleValue>> | undefined; tablesByShape: WeakMap<object, ReadonlyMap<string, ReadonlyMap<string, RoleValue>>>} ; decl: LineageGraph"
-        },
-        "LineageNode": {
-          "kind": "type",
-          "sig": "interface {evolution?: EvolutionRecord | undefined; inputs: readonly PartName[]; op: string; outputs: readonly PartName[]; provenance: { readonly kind: \"kernel\"; readonly newFaces: NewFaceRule; } | { readonly kind: \"construct\"; readonly newFaces: Extract<NewFaceRule, { via: \"explicit\"; }>; } | { readonly kind: \"identity\"; } | { readonly kind: \"subdivide\"; } | { readonly kind: \"replicate\"; readonly k: number; } | { readonly kind: \"unmodeled\"; readonly reason: string; }; stmt: string & { readonly [__stmtId]: true; }}"
-        },
-        "NewFaceRule": {
-          "kind": "type",
-          "sig": "type = { readonly via: \"byAdjacency\"; } | { readonly via: \"explicit\"; readonly vocab: readonly RoleName[]; }"
-        },
-        "PROVENANCE_KINDS": {
-          "kind": "value",
-          "sig": "val: readonly [\"kernel\", \"construct\", \"identity\", \"subdivide\", \"replicate\", \"unmodeled\"]"
-        },
-        "Provenance": {
-          "kind": "type",
-          "sig": "type = { readonly kind: \"kernel\"; readonly newFaces: NewFaceRule; } | { readonly kind: \"construct\"; readonly newFaces: Extract<NewFaceRule, { via: \"explicit\"; }>; } | { readonly kind: \"identity\"; } | { readonly kind: \"subdivide\"; } | { readonly kind: \"replicate\"; readonly k: number; } | { readonly kind: \"unmodeled\"; readonly reason: string; }"
-        },
-        "ProvenanceKind": {
-          "kind": "type",
-          "sig": "type = \"construct\" | \"identity\" | \"kernel\" | \"replicate\" | \"subdivide\" | \"unmodeled\""
-        },
-        "isHashEvolution": {
-          "kind": "value",
-          "sig": "fn: (e: EvolutionRecord) => boolean"
-        },
-        "newFaceRuleEquals": {
-          "kind": "value",
-          "sig": "fn: (a: NewFaceRule, b: NewFaceRule) => boolean"
-        },
-        "provenanceEquals": {
-          "kind": "value",
-          "sig": "fn: (a: Provenance, b: Provenance) => boolean"
-        },
-        "roleNameEquals": {
-          "kind": "value",
-          "sig": "fn: (a: RoleName, b: RoleName) => boolean"
-        },
-        "runtimeLineage": {
-          "kind": "value",
-          "sig": "val: LineageGraph"
-        }
-      }
-    },
-    "./topology/naming/roles": {
-      "valueExports": [
-        "AXIS_THRESHOLD",
-        "assignRoles",
-        "boxRoleFromNormal",
-        "mergeRoleTables",
-        "nextHashes",
-        "propagateAllOrigins",
-        "propagateRoles",
-        "roleOfOrdinal"
-      ],
-      "typeExports": [
-        "HashEvolution"
-      ],
-      "signatures": {
-        "AXIS_THRESHOLD": {
-          "kind": "value",
-          "sig": "val: 0.9"
-        },
-        "HashEvolution": {
-          "kind": "type",
-          "sig": "interface {deleted: ReadonlySet<number>; modified: ReadonlyMap<number, readonly number[]>}"
-        },
-        "assignRoles": {
-          "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, shape: BrepHandle, opType: string) => Map<string, RoleEntry>"
-        },
-        "boxRoleFromNormal": {
-          "kind": "value",
-          "sig": "fn: (n: readonly [number, number, number]) => RoleName | undefined"
-        },
-        "mergeRoleTables": {
-          "kind": "value",
-          "sig": "fn: (targetTable: RoleTable, targetEvo: HashEvolution, toolTable: RoleTable, toolEvo: HashEvolution, outStmt: StmtId, seamCount: number) => RoleTable"
-        },
-        "nextHashes": {
-          "kind": "value",
-          "sig": "fn: (hashes: readonly number[], evolution: HashEvolution) => number[]"
-        },
-        "propagateAllOrigins": {
-          "kind": "value",
-          "sig": "fn: (roles: RoleTable, evolution: HashEvolution) => RoleTable"
-        },
-        "propagateRoles": {
-          "kind": "value",
-          "sig": "fn: (roles: RoleTable, origin: StmtId, evolution: HashEvolution) => RoleTable"
-        },
-        "roleOfOrdinal": {
-          "kind": "value",
-          "sig": "fn: (roles: ReadonlyMap<string, RoleValue>, ordinalToHash: readonly number[], ordinal: number) => string | undefined"
         }
       }
     },
@@ -41877,7 +41348,7 @@
         },
         "ShapeSlot": {
           "kind": "type",
-          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; elementNames?: Record<string, string> | undefined; evolution?: unknown; evolutionSource?: unknown; faceEvolution?: Map<number, number[]> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown; topoJournal?: TopoJournal | undefined}"
+          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; elementNames?: Record<string, string> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown; topoJournal?: TopoJournal | undefined}"
         },
         "SmlibKernel": {
           "kind": "type",

@@ -20,9 +20,7 @@ import { applySelectionFromOwner, SelectorMeshUnsupportedError } from './api/int
 // 见 api/modeling-attach.ts 文件头）；类型面直接声明。
 import { applyModelingAttach } from './api/modeling-attach'
 import type { ShapeModelingMethods } from './api/modeling-methods'
-import { getRuntimeState, registerFunctionBrep, nameOf, getCurrentStmt, adoptNativeHandle, recordHandleAllocation, bindShapeExecutionContext, type ShapeSlot } from './runtime-state'
-import { asStmtId } from './identity'
-import { runtimeLineage } from './topology/naming/lineage'
+import { getRuntimeState, registerFunctionBrep, nameOf, adoptNativeHandle, recordHandleAllocation, bindShapeExecutionContext, type ShapeSlot } from './runtime-state'
 import { kindOfHandle, type ShapeKind } from './shape-kind'
 import type { TopoJournal } from './topology/journal/types'
 
@@ -260,47 +258,20 @@ function attachBrep(s: Shape, holder: BrepHolder): void {
   // must not release this handle. Returns undefined in the 'eager' mode.
   const nativeRef = adoptNativeHandle(holder.solid)
   if (nativeRef) slot.nativeRef = nativeRef
-  if (holder.faceEvolution) slot.faceEvolution = holder.faceEvolution
-  if (holder.evolutionSource) slot.evolutionSource = holder.evolutionSource
   if (holder.topoJournal) slot.topoJournal = holder.topoJournal
   // 【缺省方向改造】平面法向提示（extrude 缺省方向的来源）：随 BREP 产物登记，
   // 变换链（translate/rotate/scale/mirror）负责共变传播。仅在存在时写入。
   if (holder.planeNormal) slot.planeNormal = holder.planeNormal
-  // 1.10 前置③：roleTable **不再写 slot**（字段已删）——权威落点是下方血缘图
-  // 旁挂（语句键 + part 键），解析缓存 miss 由回走重算恢复。
   state.slots.set(s, slot)
-  // 1.10 前置③：roleTable 权威旁挂（**语句键**）在血缘图。part 键的记录在
-  // define-op.wrapped（impl 返回后 anchor.outputs 名字已定）——此处 shape 还未
-  // 被 executor 命名，nameOf(s) 为 undefined，不能在这里记 part 键。
-  const stmt = getCurrentStmt()
-  if (stmt && (holder.roleTable || holder.solid !== undefined)) {
-    runtimeLineage.recordOutput(
-      asStmtId(stmt.id),
-      holder.roleTable as ReadonlyMap<string, ReadonlyMap<string, readonly number[]>> | undefined,
-      holder.solid,
-    )
-  }
-  // 选择器读**内联输入**的兜底口：这份 Shape 出生时带的表按**对象**再记一份。
-  // 语句键会被同语句的后续内联产物覆盖，part 键要等 executor 命名——选择器作用在
-  // 无名中间产物上时只有对象键是精确的（`cad.chamfer(cad.box(...), …)`）。
-  if (holder.roleTable) {
-    runtimeLineage.attachShapeTable(s, holder.roleTable as ReadonlyMap<string, ReadonlyMap<string, readonly number[]>>)
-  }
   // 函数 BREP 域（§5.6）：函数体内 op 产生的新句柄登记到当前域，函数返回后统一释放
   registerFunctionBrep(holder.solid)
 }
 
-/** BREP 句柄 + 面演化 + 拓扑命名 RoleTable（对应 OCCT 的 ShapeHandle）。类型为 unknown 以保持零依赖。 */
+/**
+ * BREP 句柄持有器（对应 OCCT 的 ShapeHandle）。类型为 unknown 以保持零依赖。
+ */
 export interface BrepHolder {
   solid: unknown
-  faceEvolution?: Map<number, number[]>
-  /** Structured evolution source (hash-keyed face map, edge items, caps). */
-  evolutionSource?: unknown
-  /**
-   * 1.10 前置③：产形 op 交付 role 表的唯一入口。fromBrep 把它**旁挂到血缘图**
-   * （语句键 + part 键）；slot 侧的缓存存储已删（ShapeSlot 不再有该字段）。
-   */
-  roleTable?: unknown
   /**
    * 【缺省方向改造】产出平面法向提示（世界坐标单位向量）：profile / sketchOnPlane
    * 这类「按已知平面构面」的 op 随形状登记，供 `cad.extrude` 缺省方向使用，
@@ -466,24 +437,7 @@ export function ensureSlot(shape: object): ShapeSlot {
   return slot
 }
 
-/**
- * 读输入 Shape 的 roleTable（op 实现读**输入**表的唯一读口，1.10 前置③）。
- *
- * 语义 = 旧 `getSlot(shape)?.roleTable`：权威落点在血缘图的 part 键旁挂
- * （上一条语句 fromBrep 时记录），slot 缓存字段已删除。未记录 → undefined
- * （mesh 产物 / 无命名）。
- *
- * @param shape - the input shape whose role table to read.
- * @returns the role table (unknown — callers assert their table type), or undefined.
- */
-export function inputRoleTable(shape: object): unknown | undefined {
-  const name = nameOf(shape)
-  // 先读「按对象」的出生表，miss 再回 part 键（与 topo-resolve 的读口同序）。
-  // 无名内联产物只有对象键可读；有名字时对象键也更精确——part 键会被同语句里
-  // 后续内联产物覆盖成别人的表（`cad.fillet(cad.chamfer(...))` 实测）。
-  return runtimeLineage.tableOfShape(shape) ?? (name ? runtimeLineage.tableOfPart(name) : undefined)
-}
-/**
+ /**
  * 该 Shape 是否在 BREP 链上（有 OCCT 句柄）。引擎分派与 UI 查询用。
  *
  * @param shape - the shape to test.

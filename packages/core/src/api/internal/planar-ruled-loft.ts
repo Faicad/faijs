@@ -18,7 +18,6 @@ import type { Shape } from '../../shape/types'
 import { fromBrep } from '../../shape'
 import { solidToShape } from '../../brep/brep-ops'
 import { reportRuntimeNoticeOnce } from '../../runtime-state'
-import { recordConstructRoles } from '../construct-roles'
 import { toProfileRingsView } from './profile-wire'
 import { FaijsError, faijsError } from '../faijs-error'
 
@@ -377,7 +376,6 @@ export function tryPlanarRuledLoft(
 
   const stats = surfaceTypeStats(kernel, solid)
   const out = fromBrep(solidToShape(kernel, solid), { solid })
-  recordConstructRoles(kernel, solid, 'loft')
   out.meta = {
     ...(out.meta ?? {}),
     metadata: {
