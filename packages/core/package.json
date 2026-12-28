@@ -1,6 +1,6 @@
 {
   "name": "@faicad/faijs",
-  "version": "0.54.7",
+  "version": "0.54.8",
   "faijs": {
     "lib": {
       "role": "host"
@@ -287,7 +287,7 @@
       "types": "./dist/topology/naming/index.d.ts",
       "default": "./dist/topology/naming/index.js"
     },
-        "./topology/naming/types": {
+    "./topology/naming/types": {
       "types": "./dist/topology/naming/types.d.ts",
       "default": "./dist/topology/naming/types.js"
     },

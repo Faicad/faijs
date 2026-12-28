@@ -1,6 +1,6 @@
 {
   "name": "@faicad/faijs-mesh",
-  "version": "0.54.7",
+  "version": "0.54.8",
   "faijs": {
     "lib": {
       "role": "host"
