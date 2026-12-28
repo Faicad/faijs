@@ -51,20 +51,34 @@ export function journalRemovedKey(kind: TopoKeyKind, origin: FeatureOrigin, role
   return `${kind}\0${origin}\0${roleIndexKey(role)}`
 }
 
-function decodeRemovedKey(key: string): { kind: TopoKeyKind; origin: FeatureOrigin; role: Role } | undefined {
+interface RawRemovedKey {
+  readonly kind: TopoKeyKind
+  readonly origin: FeatureOrigin
+  readonly roleKey: string
+}
+
+function parseRemovedKeyRaw(key: string): RawRemovedKey | undefined {
   const i = key.indexOf('\0')
+  if (i < 0) return undefined
   const j = key.indexOf('\0', i + 1)
-  if (i < 0 || j < 0) return undefined
+  if (j < 0) return undefined
   const kind = key.slice(0, i)
   if (kind !== 'face' && kind !== 'edge' && kind !== 'vertex') return undefined
-  const origin = key.slice(i + 1, j)
+  // Removed keys are written from canonical journalRemovedKey(kind, origin, role)
+  // output, so the suffix is already the normalized roleIndexKey JSON string.
+  return { kind, origin: key.slice(i + 1, j), roleKey: key.slice(j + 1) }
+}
+
+function decodeRemovedKey(key: string): { kind: TopoKeyKind; origin: FeatureOrigin; role: Role } | undefined {
+  const raw = parseRemovedKeyRaw(key)
+  if (!raw) return undefined
   let role: Role
   try {
-    role = normalizeRole(JSON.parse(key.slice(j + 1)) as Role)
+    role = normalizeRole(JSON.parse(raw.roleKey) as Role)
   } catch {
     return undefined
   }
-  return { kind, origin, role }
+  return { kind: raw.kind, origin: raw.origin, role }
 }
 
 function deltaMapOf(journal: TopoJournal, kind: TopoKeyKind): ReadonlyMap<string, TrackedEntity> {
@@ -99,34 +113,54 @@ export function lookupJournal(
   return { status: 'missing' }
 }
 
-/**
- *  Lists effective live entries for one kind across overlay layers.
- * @param journal - journal value.
- * @param kind - kind value.
- * @returns Array<{ origin: FeatureOrigin; entity: TrackedEntity }>
- */
-export function listLiveEntries(
+interface LiveBucketEntry {
+  readonly bucket: string
+  readonly origin: FeatureOrigin
+  readonly roleKey: string
+  readonly entity: TrackedEntity
+}
+
+function collectLiveBucketEntries(
   journal: TopoJournal | undefined,
   kind: TopoKeyKind,
-): Array<{ origin: FeatureOrigin; entity: TrackedEntity }> {
+): LiveBucketEntry[] {
   if (journal === undefined) return []
-  const seen = new Map<string, { origin: FeatureOrigin; entity: TrackedEntity }>()
+  const seen = new Map<string, { origin: FeatureOrigin; roleKey: string; entity: TrackedEntity }>()
   const blocked = new Set<string>()
   for (let layer: TopoJournal | undefined = journal; layer !== undefined; layer = layer.parent) {
     for (const key of layer.removed) {
-      const decoded = decodeRemovedKey(key)
-      if (decoded && decoded.kind === kind) {
-        const b = journalBucketKey(decoded.origin, decoded.role)
+      const raw = parseRemovedKeyRaw(key)
+      if (raw !== undefined && raw.kind === kind) {
+        const b = `${raw.origin}\0${raw.roleKey}`
         if (!seen.has(b)) blocked.add(b)
       }
     }
     for (const [bucket, entity] of deltaMapOf(layer, kind)) {
       if (seen.has(bucket) || blocked.has(bucket)) continue
-      const origin = bucket.slice(0, bucket.indexOf('\0'))
-      seen.set(bucket, { origin, entity })
+      const sep = bucket.indexOf('\0')
+      const origin = bucket.slice(0, sep)
+      const roleKey = bucket.slice(sep + 1)
+      seen.set(bucket, { origin, roleKey, entity })
     }
   }
-  return [...seen.values()]
+  const out: LiveBucketEntry[] = []
+  for (const [bucket, { origin, roleKey, entity }] of seen) {
+    out.push({ bucket, origin, roleKey, entity })
+  }
+  return out
+}
+
+/**
+ *  Lists effective live entries for one kind across overlay layers.
+ * @param journal - journal value.
+ * @param kind - kind value.
+ * @returns Array<{ origin, entity }>
+ */
+export function listLiveEntries(
+  journal: TopoJournal | undefined,
+  kind: TopoKeyKind,
+): Array<{ origin: FeatureOrigin; entity: TrackedEntity }> {
+  return collectLiveBucketEntries(journal, kind).map(({ origin, entity }) => ({ origin, entity }))
 }
 
 /**
@@ -143,8 +177,10 @@ export function findByRole(
 ): Array<{ origin: FeatureOrigin; entity: TrackedEntity }> {
   if (journal === undefined) return []
   const target = normalizeRole(role, kind)
-  const key = roleIndexKey(target)
-  return listLiveEntries(journal, kind).filter(({ entity }) => roleIndexKey(entity.role) === key)
+  const roleKey = JSON.stringify(target)
+  return collectLiveBucketEntries(journal, kind)
+    .filter((entry) => entry.roleKey === roleKey)
+    .map(({ origin, entity }) => ({ origin, entity }))
 }
 
 /**

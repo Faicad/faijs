@@ -451,6 +451,7 @@
     "gen:brepkit-surface": "tsx scripts/gen-brepkit-surface.ts",
     "scan:occt-ops": "tsx scripts/scan-occt-op-coverage.ts",
     "check:api-coverage": "tsx ../../scripts/check-api-test-coverage.ts --package=core",
-    "bench": "vitest run --config vitest.perf.config.ts"
+    "bench": "vitest run --config vitest.perf.config.ts",
+    "bench:topology": "vitest bench --run --config vitest.topology-bench.config.ts"
   }
 }
