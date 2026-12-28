@@ -9,7 +9,7 @@
  */
 import type { ReferenceId } from '../../identity'
 import type { TopoKey, Role, TopoKeyKind } from './types'
-import { lookupJournal, findByOrdinal } from './overlay-journal'
+import { lookupJournal, findByOrdinal, listLiveEntries } from './overlay-journal'
 import { journalOfShape } from './shape-journal'
 import { normalizeRole } from './role'
 
@@ -204,4 +204,23 @@ export function referenceIdToTopoKey(
   if (keyHit.entity.ordinals[0] !== match.rec.ordinal0) return undefined
   touchRecord(match.mapKey, match.rec)
   return match.rec.key
+}
+
+/**
+ * Issues bridge records for every live, uniquely-ordinal topology key on one
+ * Shape snapshot that has registered display rows so production runtime pickup
+ * can reverse-resolve a renderer ReferenceId without host-side key enumeration.
+ * @internal
+ * @param shape - immutable Shape snapshot.
+ * @param occurrenceId - occurrence label used by the display rows.
+ */
+export function seedDisplayReferences(shape: object, occurrenceId: string): void {
+  const journal = journalOfShape(shape)
+  if (journal === undefined || journal.noTracking === true) return
+  for (const kind of ['face', 'edge', 'vertex'] as const) {
+    for (const { origin, entity } of listLiveEntries(journal, kind)) {
+      if (entity.state !== 'alive' || entity.ordinals.length !== 1) continue
+      topoKeyToReferenceId(shape, occurrenceId, { kind, origin, role: entity.role })
+    }
+  }
 }

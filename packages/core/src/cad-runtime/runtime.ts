@@ -47,10 +47,10 @@ import { buildSolidTopologyRuntime, buildCompoundTopologyRuntime } from '../brep
 import type { SolidTopologyResult } from '../brep/brep-topology'
 import { solidToShape } from '../brep/brep-ops'
 import type { ImportModel } from '../shape/import-model'
-import { DisplayCrosswalk } from '../topology/display-crosswalk'
+import { DisplayCrosswalk, resolveDisplayFaceHit, type DisplayFaceHit } from '../topology/display-crosswalk'
 import { buildTopologyFromMesh } from '../brep/brep-topology'
 import type { BrepMeshResult } from '../brep/engine/types'
-import { asPartName, type PartName } from '../identity'
+import { asPartName, type PartName, type ReferenceId } from '../identity'
 import { DirectExecutor, type Namespaces, type DirectExecOpts } from './direct-executor'
 import type { ExecBackendChoice } from './exec-backend'
 import { ModuleRegistry, ModuleRegistryError, isRelativeSpecifier } from './module-registry'
@@ -96,6 +96,14 @@ export { computeContentKey } from './content-key'
 export { stableFingerprint } from './content-key'
 import { isCompoundLike, brepOf, getSlot, ensureSlot, type CompoundShape } from '../shape'
 import { journalOfShape } from '../topology/journal/shape-journal'
+import { topoKeyForOrdinal } from '../topology/journal/naming-events'
+import {
+  referenceIdToTopoKey,
+  registerSelectorRuntimeDisplayRows,
+  seedDisplayReferences,
+  topoKeyToReferenceId,
+} from '../topology/journal/view-bridge'
+import type { TopoKey } from '../topology/journal/types'
 import { evolutionOf } from '../topology/evolution-query'
 import { getShapeKind, isVolumetric } from '../shape-kind'
 import { getBrepApi } from '../brep/handle-bridge'
@@ -915,6 +923,9 @@ export class CadRuntime {
 
   /** Monotonic display topology revision per display key (increments only on topology changes). */
   private displayTopologyRevisions = new Map<string, number>()
+
+  /** Per-snapshot SelectorRuntime cache feeding production view-pick row registration. */
+  private viewBridgeSelectors = new WeakMap<object, SelectorRuntime>()
 
   /** 面演化映射缓存（PartName → FaceEvolution），随 solidCache 一并持久。 */
   private faceEvolutionCache = new Map<PartName, Map<number, number[]>>()
@@ -4072,6 +4083,142 @@ export class CadRuntime {
     const cw = DisplayCrosswalk.build(port, this.kernel, solid, mesh)
     shape[DISPLAY_CROSSWALK] = cw
     return cw
+  }
+
+  /**
+   * Production pickup preparation: binds the current Shape snapshot's real
+   * `SelectorRuntime` display row tables (`faceReferenceByRowIndex`,
+   * `edgeReferenceByRowIndex`, `vertexReferenceByRowIndex`) into the internal
+   * view bridge. Called only on the worker/runtime side that owns Shape + journal.
+   * @param partName - part name or compound leaf display key.
+   * @returns the snapshot shape and selector runtime, or undefined when unavailable.
+   */
+  private prepareViewBridge(partName: string): { shape: Shape; selector: SelectorRuntime } | undefined {
+    const shape = this.lookupDisplayShape(partName)
+    if (!shape) return undefined
+    let selector = this.viewBridgeSelectors.get(shape as object)
+    if (selector === undefined) {
+      const built = this.buildBrepTopology(asPartName(partName))
+      if (!built) return undefined
+      selector = built
+      this.viewBridgeSelectors.set(shape as object, selector)
+      registerSelectorRuntimeDisplayRows(shape as object, selector)
+    }
+    return { shape, selector }
+  }
+
+  /**
+   * Resolves a renderer-picked display `ReferenceId` (from faijs SelectorRuntime
+   * row tables) back to the runtime durable `TopoKey`. Runs on the worker side
+   * holding the Shape/journal; stale snapshots, split/untracked elements, and
+   * unknown refs return undefined.
+   * @param partName - part name or compound leaf display key.
+   * @param refId - display ReferenceId emitted for the current snapshot.
+   * @param occurrenceId - optional occurrence label for multi-occurrence shapes.
+   * @returns runtime TopoKey, or undefined.
+   */
+  resolvePickedReference(
+    partName: PartName | string,
+    refId: ReferenceId | string,
+    occurrenceId?: string,
+  ): TopoKey | undefined {
+    const prepared = this.prepareViewBridge(String(partName))
+    if (!prepared) return undefined
+    const occ = occurrenceId ?? String(prepared.selector.singleOccurrenceId ?? 'o1')
+    seedDisplayReferences(prepared.shape as object, occ)
+    return referenceIdToTopoKey(prepared.shape as object, refId, occurrenceId)
+  }
+
+  /**
+   * Resolves a runtime `TopoKey` to the display `ReferenceId` owned by the current
+   * Shape snapshot's SelectorRuntime row tables. Returns undefined when the key is
+   * not live/uniquely-mapped or the part has no display rows.
+   * @param partName - part name or compound leaf display key.
+   * @param occurrenceId - occurrence label used by the display rows.
+   * @param key - runtime TopoKey.
+   * @returns display ReferenceId, or undefined.
+   */
+  resolvePickToReference(
+    partName: PartName | string,
+    occurrenceId: string,
+    key: TopoKey,
+  ): ReferenceId | undefined {
+    const prepared = this.prepareViewBridge(String(partName))
+    if (!prepared) return undefined
+    return topoKeyToReferenceId(prepared.shape as object, occurrenceId, key)
+  }
+
+  /**
+   * Production handle-display pickup: maps a renderer face-group hit through
+   * `DisplayCrosswalk` (`resolveDisplayFaceHit` → `faceIndex1`) to the BREP face
+   * ordinal and then to the durable runtime `TopoKey` using the same journal
+   * ordinal that SelectorRuntime's face row table indexes.
+   * @param partName - part name or compound leaf display key.
+   * @param hit - renderer face hit (`{ mesh: { id, generation }, faceGroupIndex }`).
+   * @param occurrenceId - optional occurrence label for multi-occurrence shapes.
+   * @returns runtime face TopoKey, or undefined for stale/untracked/unmapped hits.
+   */
+  resolvePickedFaceHit(
+    partName: PartName | string,
+    hit: DisplayFaceHit,
+    occurrenceId?: string,
+  ): TopoKey | undefined {
+    const prepared = this.prepareViewBridge(String(partName))
+    if (!prepared) return undefined
+    if (!this.getDisplayCrosswalk(prepared.shape)) return undefined
+    const resolved = resolveDisplayFaceHit(prepared.shape, hit)
+    if (!resolved) return undefined
+    const ordinal0 = resolved.faceIndex1 - 1
+    if (!prepared.selector.faceReferenceByRowIndex.has(ordinal0)) return undefined
+    const key = topoKeyForOrdinal(journalOfShape(prepared.shape as object), 'face', ordinal0)
+    if (!key) return undefined
+    const occ = occurrenceId ?? String(prepared.selector.singleOccurrenceId ?? 'o1')
+    seedDisplayReferences(prepared.shape as object, occ)
+    return topoKeyToReferenceId(prepared.shape as object, occ, key) === undefined ? undefined : key
+  }
+
+  /**
+   * Pure-data cross-worker RPC endpoint for the topology view bridge. The main
+   * thread sends only plain `{ partKey, refId, occurrenceId }` or runtime
+   * `TopoKey` objects (never Shape/BrepHandle/journal); this worker-side method
+   * runs against the held Shape snapshot and returns plain data.
+   * @param request - RPC request object.
+   * @returns `{ ok: true, result }` with a TopoKey/ReferenceId or null, or a coded error.
+   */
+  handleViewBridgeRpc(
+    request:
+      | { readonly op: 'referenceIdToTopoKey'; readonly partKey: string; readonly refId: string; readonly occurrenceId?: string }
+      | { readonly op: 'topoKeyToReferenceId'; readonly partKey: string; readonly occurrenceId: string; readonly key: TopoKey },
+  ): {
+    readonly ok: true
+    readonly result: TopoKey | ReferenceId | null
+  } | {
+    readonly ok: false
+    readonly code: string
+    readonly message: string
+  } {
+    if (!request || typeof request !== 'object' || typeof (request as { op?: unknown }).op !== 'string') {
+      return { ok: false, code: 'E_VIEW_BRIDGE_RPC_INVALID', message: 'view bridge RPC request must be an object with op' }
+    }
+    if (request.op === 'referenceIdToTopoKey') {
+      if (typeof request.partKey !== 'string' || typeof request.refId !== 'string') {
+        return { ok: false, code: 'E_VIEW_BRIDGE_RPC_INVALID', message: 'referenceIdToTopoKey requires string partKey and refId' }
+      }
+      if (request.occurrenceId !== undefined && typeof request.occurrenceId !== 'string') {
+        return { ok: false, code: 'E_VIEW_BRIDGE_RPC_INVALID', message: 'referenceIdToTopoKey occurrenceId must be a string when provided' }
+      }
+      return { ok: true, result: this.resolvePickedReference(request.partKey, request.refId, request.occurrenceId) ?? null }
+    }
+    if (request.op === 'topoKeyToReferenceId') {
+      if (typeof request.partKey !== 'string' || typeof request.occurrenceId !== 'string') {
+        return { ok: false, code: 'E_VIEW_BRIDGE_RPC_INVALID', message: 'topoKeyToReferenceId requires string partKey and occurrenceId' }
+      }
+      if (!request.key || typeof request.key !== 'object' || typeof request.key.kind !== 'string' || typeof request.key.origin !== 'string') {
+        return { ok: false, code: 'E_VIEW_BRIDGE_RPC_INVALID', message: 'topoKeyToReferenceId requires a runtime TopoKey object' }
+      }
+      return { ok: true, result: this.resolvePickToReference(request.partKey, request.occurrenceId, request.key) ?? null }
+    }
+    return { ok: false, code: 'E_VIEW_BRIDGE_RPC_INVALID', message: `unknown view bridge RPC op: ${String((request as { op?: unknown }).op)}` }
   }
 
   /**

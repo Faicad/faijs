@@ -32,6 +32,10 @@ import { __resetEngineRegistriesForTests } from '../support/engine-registry-rese
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { getActiveBrepEngine } from '../../src/brep/engine/registry'
 import { asPartName, type PartName } from '../../src/identity'
+import { journalOfShape } from '../../src/topology/journal/shape-journal'
+import { findByOrdinal } from '../../src/topology/journal/overlay-journal'
+import { resolveTopoKey } from '../../src/topology/journal/resolve-topo-key'
+import type { TopoKey } from '../../src/topology/journal/types'
 
 interface FakeHandlePort extends KernelMeshHandlePort {
   calls: {
@@ -734,4 +738,101 @@ describe('handle display mode coverage extensions', () => {
     expect(badAsset.failedAt?.code).toBe('E_IMPORT_FORMAT_UNSUPPORTED')
     kernel.release(solid)
   })
+})
+
+describe('R6.2 production pickup alignment + face-hit path', () => {
+  it('DisplayCrosswalk faceIndex1, SelectorRuntime rowIndex and journal ordinal agree on real OCCT shapes', async () => {
+    const scripts = [
+      'const part0 = cad.box(10, 20, 30)',
+      "const b = cad.box(10, 10, 10)\nconst part0 = cad.fillet(b, { edges: 'all', radius: 1 })",
+      "const b = cad.box(20, 20, 10)\nconst part0 = cad.shell(b, { openFaces: ['>Z'], thickness: 1 })",
+      'const a = cad.box(10, 10, 10)\nconst b = cad.box(10, 10, 10, { pnt: [5, 5, 5] })\nconst part0 = cad.union(a, b)',
+      'const part0 = cad.cylinder(5, 12)',
+      'const part0 = cad.sphere(6)',
+    ]
+    for (const script of scripts) {
+      const port = makePort()
+      const rt = makeRuntime(port)
+      const res = await rt.execute(script, { topology: 'off' })
+      expect(res.failedAt, script).toBeUndefined()
+      const shape = res.outputs.get(asPartName('part0')) as Shape
+      const solid = brepOf(shape) as BrepHandle
+      const selector = rt.buildBrepTopology(asPartName('part0'))
+      expect(selector, script).toBeDefined()
+      const cw = rt.getDisplayCrosswalk(shape)
+      expect(cw, script).toBeDefined()
+      const journal = journalOfShape(shape as unknown as object)
+      expect(journal, script).toBeDefined()
+      const faces = kernel.getSubShapes(solid, 'face')
+      const edges = kernel.getSubShapes(solid, 'edge')
+      expect(cw!.rows.length, script).toBe(faces.length)
+      expect(selector!.faces.length, script).toBe(faces.length)
+      for (let i = 0; i < faces.length; i++) {
+        expect(cw!.rows[i]!.faceIndex1, script).toBe(i + 1)
+        expect(kernel.isSame(cw!.rows[i]!.brepHandle, faces[i]!), script).toBe(true)
+        const faceRow = selector!.faceReferenceByRowIndex.get(i)
+        expect(faceRow?.rowIndex, `${script} face row ${i}`).toBe(i)
+        const hit = findByOrdinal(journal!, 'face', i)
+        if (!hit || 'ambiguous' in hit) {
+          // Unsupported shape-specific faces keep no fabricated journal role;
+          // production face-hit pickup must return undefined for them.
+          expect(rt.resolvePickedFaceHit(
+            'part0',
+            { mesh: { id: shape.mesh!.id, generation: shape.mesh!.generation }, faceGroupIndex: i },
+            'o1',
+          ), `${script} untracked face hit ${i}`).toBeUndefined()
+          continue
+        }
+        expect(hit.entity.ordinals[0], script).toBe(i)
+        const key: TopoKey = { kind: 'face', origin: hit.origin, role: hit.entity.role }
+        expect(rt.resolvePickToReference('part0', 'o1', key), `${script} face bridge ${i}`).toBe(faceRow!.id)
+        // Production display hit path: crosswalk faceIndex1 -> BREP face -> TopoKey.
+        const picked = rt.resolvePickedFaceHit(
+          'part0',
+          { mesh: { id: shape.mesh!.id, generation: shape.mesh!.generation }, faceGroupIndex: i },
+          'o1',
+        )
+        expect(picked, `${script} face hit ${i}`).toEqual(key)
+        const resolved = resolveTopoKey(key, { shape, kernel, journal: journal! })
+        expect(kernel.isSame(resolved as BrepHandle, faces[i]!), `${script} face handle ${i}`).toBe(true)
+      }
+      for (let i = 0; i < selector!.edges.length; i++) {
+        const edgeRow = selector!.edgeReferenceByRowIndex.get(i)
+        expect(edgeRow?.rowIndex, `${script} edge row ${i}`).toBe(i)
+        const hit = findByOrdinal(journal!, 'edge', i)
+        if (!hit || 'ambiguous' in hit) {
+          expect(rt.resolvePickedReference('part0', edgeRow!.id, 'o1'), `${script} untracked edge pick ${i}`)
+            .toBeUndefined()
+          continue
+        }
+        expect(hit.entity.ordinals[0], script).toBe(i)
+        const key: TopoKey = { kind: 'edge', origin: hit.origin, role: hit.entity.role }
+        expect(rt.resolvePickToReference('part0', 'o1', key), `${script} edge bridge ${i}`).toBe(edgeRow!.id)
+        expect(rt.resolvePickedReference('part0', edgeRow!.id, 'o1'), `${script} edge pick ${i}`).toEqual(key)
+        const resolved = resolveTopoKey(key, { shape, kernel, journal: journal! })
+        expect(edges.some((e) => kernel.isSame(e, resolved as BrepHandle)), `${script} edge handle ${i}`).toBe(true)
+      }
+      for (let i = 0; i < selector!.vertices.length; i++) {
+        const vertexRow = selector!.vertexReferenceByRowIndex.get(i)
+        expect(vertexRow?.rowIndex, `${script} vertex row ${i}`).toBe(i)
+        const hit = findByOrdinal(journal!, 'vertex', i)
+        if (!hit || 'ambiguous' in hit) {
+          expect(rt.resolvePickedReference('part0', vertexRow!.id, 'o1'), `${script} untracked vertex pick ${i}`)
+            .toBeUndefined()
+          continue
+        }
+        expect(hit.entity.ordinals[0], script).toBe(i)
+        const key: TopoKey = { kind: 'vertex', origin: hit.origin, role: hit.entity.role }
+        expect(rt.resolvePickToReference('part0', 'o1', key), `${script} vertex bridge ${i}`).toBe(vertexRow!.id)
+        expect(rt.resolvePickedReference('part0', vertexRow!.id, 'o1'), `${script} vertex pick ${i}`).toEqual(key)
+      }
+      // Stale mesh generation face hit is rejected through the production path.
+      expect(rt.resolvePickedFaceHit(
+        'part0',
+        { mesh: { id: shape.mesh!.id, generation: shape.mesh!.generation + 1 }, faceGroupIndex: 0 },
+        'o1',
+      )).toBeUndefined()
+      rt.dispose()
+    }
+  }, 180_000)
 })

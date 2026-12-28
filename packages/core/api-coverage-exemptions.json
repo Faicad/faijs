@@ -9,12 +9,6 @@
     },
     {
       "kind": "l1",
-      "name": "AXIS_THRESHOLD",
-      "category": "type-or-constant",
-      "reason": "类型、错误类或单位/常量导出；运行时由类型测试或消费方类型检查覆盖，不属于行为测试面。"
-    },
-    {
-      "kind": "l1",
       "name": "BlueprintSketcher",
       "category": "type-or-constant",
       "reason": "类型、错误类或单位/常量导出；运行时由类型测试或消费方类型检查覆盖，不属于行为测试面。"
@@ -88,6 +82,12 @@
     {
       "kind": "l1",
       "name": "LIB_ROLES",
+      "category": "type-or-constant",
+      "reason": "类型、错误类或单位/常量导出；运行时由类型测试或消费方类型检查覆盖，不属于行为测试面。"
+    },
+    {
+      "kind": "l1",
+      "name": "LineageError",
       "category": "type-or-constant",
       "reason": "类型、错误类或单位/常量导出；运行时由类型测试或消费方类型检查覆盖，不属于行为测试面。"
     },
@@ -291,6 +291,12 @@
     },
     {
       "kind": "l1",
+      "name": "booleanWithHistory",
+      "category": "advanced-api",
+      "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
+    },
+    {
+      "kind": "l1",
       "name": "bsplineToSegments",
       "category": "advanced-api",
       "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
@@ -411,7 +417,7 @@
     },
     {
       "kind": "l1",
-      "name": "directEditWithRoleTable",
+      "name": "directEditWithHistory",
       "category": "advanced-api",
       "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
     },
@@ -426,6 +432,12 @@
       "name": "disposeOcct",
       "category": "internal-bridge",
       "reason": "低层宿主/内核/zip/版本桥接辅助导出，供适配层调用；端到端行为由集成套件覆盖。"
+    },
+    {
+      "kind": "l1",
+      "name": "drillBrepWithHistory",
+      "category": "advanced-api",
+      "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
     },
     {
       "kind": "l1",
@@ -525,12 +537,6 @@
     },
     {
       "kind": "l1",
-      "name": "filletWithRoleTable",
-      "category": "advanced-api",
-      "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
-    },
-    {
-      "kind": "l1",
       "name": "foot",
       "category": "advanced-api",
       "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
@@ -538,6 +544,12 @@
     {
       "kind": "l1",
       "name": "gatherSubShapes",
+      "category": "advanced-api",
+      "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
+    },
+    {
+      "kind": "l1",
+      "name": "geomKeysOf",
       "category": "advanced-api",
       "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
     },
@@ -681,6 +693,12 @@
     },
     {
       "kind": "l1",
+      "name": "makeRoleValue",
+      "category": "advanced-api",
+      "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
+    },
+    {
+      "kind": "l1",
       "name": "maxPointDistance",
       "category": "advanced-api",
       "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
@@ -718,12 +736,6 @@
     {
       "kind": "l1",
       "name": "polygonCentroid",
-      "category": "advanced-api",
-      "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
-    },
-    {
-      "kind": "l1",
-      "name": "propagateAllOrigins",
       "category": "advanced-api",
       "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
     },
