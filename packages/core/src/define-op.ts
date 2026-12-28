@@ -67,7 +67,6 @@ import type { BrepHandle } from './brep/engine/types'
 import type { DimName, DimDecl, DimSpec } from './units'
 import type { OpArgKeySpec } from './lang/arg-key-spec'
 import { type Provenance, runtimeLineage } from './topology/naming/part-lineage'
-import type { EvolutionSource } from './topology/evolution-types'
 import { resolveOpOrigin } from './topology/journal/origin-context'
 import { flushPendingPmi, registerPmiParents, registerPmiTransform } from './api/pmi/registry'
 import type { PmiAffine } from './api/pmi/affine'
@@ -159,11 +158,10 @@ export function isGeometryInput(v: unknown): v is Shape {
  * several defineOps within one statement, and only the first one must register.
  */
 
-/** BREP implementation result: a raw handle, or a handle plus face/edge evolution. */
+/** BREP implementation result: a raw handle, or a handle plus optional plane hint. */
 export interface BrepResult {
   solid: BrepHandle
   faceEvolution?: Map<number, number[]>
-  evolutionSource?: EvolutionSource
 }
 
 /** Product of a BREP implementation: a raw handle, { solid, faceEvolution }, a wrapped Shape, or (with `outputs`) a record of named products. */

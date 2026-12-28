@@ -81,22 +81,6 @@ export interface SpineGeneratedFaces {
   facePositions: number[]
 }
 
-/**
- * Structured evolution source attached by an op implementation via fromBrep
- * (`holder.evolutionSource`). The snapshot builder prefers it over the legacy
- * ordinal `faceEvolution` map.
- */
-export interface EvolutionSource {
-  /** Hash-keyed face evolution (single/multi-input). */
-  hash?: HashEvolution
-  /** Edge-level evolution view decoded from native history. */
-  edges?: EdgeSubShapeEvolution
-  /** Sweep cap face positions. */
-  caps?: CapsEvolution
-  /** Faces generated jointly by a spine edge and a profile edge. */
-  spineFaces?: SpineGeneratedFaces[]
-}
-
 /** One face-level evolution relation record. */
 export interface EvolutionRecord {
   relation: 'modified' | 'generated' | 'deleted' | 'unchanged'

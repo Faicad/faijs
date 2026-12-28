@@ -3,35 +3,16 @@
  *
  * 从「part 的源行 + topoJournal」生成命名行，供宿主 O(1) 反查。
  * 数组下标 ↔ 0 基 ordinal；命名行只携带 { topoKey, hint }。
- *
- * Phase 1.6/1.7 换型（§4.1/§4.2）：
- * - RoleTable 外层键与 naming 行的 origin 一律是 **StmtId**（不再 PartName）。
- * - role 是 RoleName 的线格式串（无 'box:' 前缀）。
- * - **无身份面显式 `role: null`**——`''` 静默兜底已删（G6）；mesh 来源只填 hint。
+ * 拓扑身份只在 BREP 面的 TopoJournal 中；mesh/primitive 来源只填 hint。
  */
 
-import type { StmtId, PartName } from '../../identity'
-import type { RoleTable, FaceNaming, EdgeNaming, PartNaming, VertexHint } from './types'
-import { geomKeysOf, hashesOf, type RoleValue } from './types'
+import type { PartName } from '../../identity'
+import type { FaceNaming, EdgeNaming, PartNaming, VertexHint } from './types'
 import { faceRowToHint, edgeRowToHint } from './geom-hint'
-
-/** 序号 → role 反查（旧 RoleTable 兼容读口）。 */
-function roleOfOrdinal(
-  roles: ReadonlyMap<string, RoleValue>,
-  ordinalToHash: readonly number[],
-  ordinal: number,
-): string | undefined {
-  const hash = ordinalToHash[ordinal - 1]
-  if (hash === undefined) return undefined
-  for (const [role, value] of roles) {
-    if (hashesOf(value).includes(hash)) return role
-  }
-  return undefined
-}
 import type { TopoJournal } from '../journal/types'
 import { topoKeyForOrdinal } from '../journal/naming-events'
 
-/** 面的源行数据（FaceRow 子集，够生成 hint + 反查）。axis 为宿主注入的轴快照（装配轴约束用）。 */
+/** 面的源行数据（FaceRow 子集，够生成 hint）。axis 为宿主注入的轴快照（装配轴约束用）。 */
 export interface NamingFaceRow {
   readonly surfaceType?: string
   readonly normal?: readonly number[] | null
@@ -47,7 +28,7 @@ export interface NamingEdgeRow {
   readonly axis?: { readonly origin?: readonly number[] | null; readonly direction?: readonly number[] | null } | null
 }
 
-/** 生成 PartNaming 的输入。 */
+/** 点的源行数据（VertexRow 子集）。 */
 export interface NamingVertexRow {
   readonly position?: readonly number[] | null
 }
@@ -55,18 +36,14 @@ export interface NamingVertexRow {
 /** Input topology rows and optional tracking journal for building a PartNaming snapshot. */
 export interface PartNamingInput {
   readonly source: 'brep' | 'primitive' | 'mesh'
-  /** 该 part 变量名（仅 UI 显示兜底用；身份一律走 roleTable 的 StmtId）。 */
+  /** 该 part 变量名（仅 UI 显示兜底用；拓扑身份来自 journal 的 origin）。 */
   readonly partName: PartName
-  /** 面命名源行（序号 1 起 ↔ 数组下标 0 起）。 */
+  /** 面命名源行（数组下标 ↔ 0 基 ordinal）。 */
   readonly faces: readonly NamingFaceRow[]
-  /** 边命名源行（序号 1 起 ↔ 数组下标 0 起）。 */
+  /** 边命名源行（数组下标 ↔ 0 基 ordinal）。 */
   readonly edges: readonly NamingEdgeRow[]
-  /** 点命名源行（可选；数组下标 ↔ 0 基 ordinal）。 */
+  /** 点命名源行（数组下标 ↔ 0 基 ordinal）。 */
   readonly vertices?: readonly NamingVertexRow[]
-  /** BREP：RoleTable（可能多 origin，键=StmtId）；mesh/primitive 缺省。 */
-  readonly roleTable?: RoleTable
-  /** BREP：subShapeHashes(shape,'face')，序号 → hash 对照（roleOfOrdinal 用）。 */
-  readonly ordinalToHash?: readonly number[]
   /** 每条边的两邻面序号（1 起；来自 manifest faceEdgeRows/edgeFaceRows）。mesh 无邻接 → undefined。 */
   readonly edgeFaceOrdinals?: ReadonlyArray<readonly [number, number] | null>
   /** 结构化拓扑账本（提供时命名行附带 topoKey）。 */
@@ -74,45 +51,9 @@ export interface PartNamingInput {
 }
 
 /**
- * 逐 origin 反查一个面的 {origin, role}（布尔合流后 RoleTable 含多个 origin）。
- *
- * 两段式（S3）：先按 hash 全表扫（occt 同轮加速）；hash 未命中且调用方给了
- * `geomKey` 时，按几何键再扫一遍（smlib 的 hash 跨 op 必变，几何键才是可用身份）。
- * naming 构建（`buildPartNaming`）不传 `geomKey`——它跑在刚建表的同一快门内，
- * hash 恒有效；几何键只服务选择器路径（`ctx.faces[i].geomKey`）。
- *
- * @param table - the RoleTable (may have several origins after a boolean merge; keys are StmtId strings).
- * @param ordinalToHash - ordinal → hash array (subShapeHashes).
- * @param ordinal - the face ordinal (1-based).
- * @param geomKey - the face's geom key (optional; enables the second pass).
- * @returns the owning origin (StmtId) and role, or undefined when no origin tracks it.
- */
-export function findOriginRole(
-  table: RoleTable,
-  ordinalToHash: readonly number[],
-  ordinal: number,
-  geomKey?: string,
-): { origin: StmtId; role: string } | undefined {
-  for (const [origin, roles] of table) {
-    const role = roleOfOrdinal(roles, ordinalToHash, ordinal)
-    if (role !== undefined) return { origin: origin as StmtId, role }
-  }
-  if (geomKey !== undefined) {
-    for (const [origin, roles] of table) {
-      for (const [role, value] of roles) {
-        if (geomKeysOf(value).includes(geomKey)) return { origin: origin as StmtId, role }
-      }
-    }
-  }
-  return undefined
-}
-
-/**
  * 生成一个 part 的命名数据（§3.7 ExecutionResult.naming 元素）。
  *
- * Phase 1.8（D6）：mesh 伪拓扑已删——primitive/mesh 来源**不再派生 role**
- * （拓扑身份是 BREP 专有能力，§3）；primitive 分支与 mesh 一致只填 hint。
- * G6：无身份面显式 `role: null`（`''` 兜底已删）。
+ * mesh/primitive 来源不派生拓扑身份（拓扑身份是 BREP 专有能力，§3），只填 hint。
  *
  * @param input - the part naming input.
  * @returns the PartNaming rows.

@@ -2,15 +2,15 @@
  * api selectors-to-refs — CadQuery 选择器 → TopoRef 桥（方案 2026-10-12 §3.2）
  *
  * 把 CadQuery 字符串选择器（`">Z"`、`"|Z"`、`"%PLANE"`、命名视图 `"top"`、
- * 集合表达式 `"|Z and %PLANE"` …）求值成内核句柄，再经命名层（RoleTable + 血缘）
+ * 集合表达式 `"|Z and %PLANE"` …）求值成内核句柄，再经该形状的 TopoJournal
  * 反查合成 `FaceTopoRef` / `EdgeTopoRef`，或直接投影成顶点坐标（`P3`）——让
  * `cad.*` op 的拓扑参数能吃下字符串选择器（AI 生成 faijs 代码的目标形态），
  * 而不破坏「选择器子系统与命名/TopoRef 系统物理隔离」的红线。
  *
  * 职责边界（方案 §3.2 R4）：本文件是选择器与命名系统之间**唯一的显式通道**。
  * 句柄 → TopoRef 反查复用 `edge-ref.ts` / `face-ref.ts` 已示范的路径
- * （`captureEdgeHint` / `captureFaceHint` / `findOriginRole` /
- * `recoverEdgeFaceRole`），不重写命名逻辑。
+ * （`captureEdgeHint` / `captureFaceHint` / TopoJournal 活 key 反查），
+ * 不重写命名逻辑。
  *
  * 错误红线（方案 §3.2 R1，与 faijs 红线一致）：选择器选中的**无名实体**
  * （role 缺失，如 3MF 网格链）→ 抛 `TopoRefError`，不静默降级；网格零件没有

@@ -113,7 +113,6 @@ import type { PmiItem } from '../api/pmi/types'
 import { pmiOf } from '../api/pmi/registry'
 import { buildPartNaming, type PartNamingInput } from '../topology/naming/build-naming'
 import { faceRowToHint } from '../topology/naming/geom-hint'
-import { HASH_UPPER_BOUND } from '../brep/face-evolution'
 import { scanDeterminism, type DeterminismViolation, type DeterminismPolicy } from '../lang/determinism-scanner'
 
 
@@ -927,12 +926,6 @@ export class CadRuntime {
   /** Per-snapshot SelectorRuntime cache feeding production view-pick row registration. */
   private viewBridgeSelectors = new WeakMap<object, SelectorRuntime>()
 
-  /** 面演化映射缓存（PartName → FaceEvolution），随 solidCache 一并持久。 */
-  private faceEvolutionCache = new Map<PartName, Map<number, number[]>>()
-
-  /** 拓扑命名 RoleTable 缓存（PartName → RoleTable，§2.3），与 faceEvolutionCache 同生命周期。 */
-  private roleTableCache = new Map<PartName, unknown>()
-
   /** OCCT 内核引用（环境级单例，initOcctWasm() 幂等；mesh 模式为 null）。供顶替释放用。 */
   private kernel: BrepEngineApi | null = null
 
@@ -944,8 +937,8 @@ export class CadRuntime {
    */
 
   /**
-   * 惰性初始化的 BREP 链：solidCache / faceEvolutionCache 引用实例持久 Map，
-   * kernel 取环境单例。首次需要时创建一次，跨 execute 复用（不再每次新建）。
+   * 惰性初始化的 BREP 链：solidCache 引用实例持久 Map，kernel 取环境单例。
+   * 首次需要时创建一次，跨 execute 复用（不再每次新建）。
    */
   private brepChain: BrepChainState | null = null
 
@@ -1406,8 +1399,6 @@ export class CadRuntime {
     this.directExecutor = new DirectExecutor({
       namespaces: this.namespaces,
       setSolid: (partName, solid, shape) => { this.setSolidAndTess(partName, solid, shape) },
-      setFaceEvolution: (partName, evo) => { this.faceEvolutionCache.set(partName, evo as Map<number, number[]>) },
-      setRoleTable: (partName, roleTable) => { this.roleTableCache.set(partName, roleTable) },
       security: this.securityPolicy,
       executionContext: this.execCtx,
       ...(options.execBackend !== undefined ? { execBackend: options.execBackend } : {}),
@@ -1529,8 +1520,6 @@ export class CadRuntime {
     this.brepChain = {
       solidCache: this.solidCache,
       kernel,
-      faceEvolutionCache: this.faceEvolutionCache,
-      roleTableCache: this.roleTableCache,
       meshShapeCache: new Map<PartName, BrepMeshResult>(),
     }
     return this.brepChain
@@ -2376,8 +2365,6 @@ export class CadRuntime {
     const de = new DirectExecutor({
       namespaces: { ...this.libs } as Namespaces,
       setSolid: (partName, solid, shape) => { this.setSolidAndTess(partName, solid, shape) },
-      setFaceEvolution: (partName, evo) => { this.faceEvolutionCache.set(partName, evo as Map<number, number[]>) },
-      setRoleTable: (partName, roleTable) => { this.roleTableCache.set(partName, roleTable) },
       executionContext: this.execCtx,
       security: 'strict',
     })
@@ -3045,9 +3032,8 @@ export class CadRuntime {
   /**
    * 构建一个 part 的命名输入（§3.7）。
    *
-   * - BREP：roleTableCache 反查 {origin, role} + subShapeHashes 序号对照 + 面/边行 hint；
-   * - primitive：assignPrimitiveFaceRoles 按固定面序给语义 role（§5.2，与 BREP 同一套命名器）；
-   * - mesh：只填 hint（role=''，§5.3）。
+   * - BREP：从形状自身的 TopoJournal 生成 { topoKey, hint } 行；
+   * - mesh：只填 hint（topoKey 为 null）。
    */
   private buildNamingInput(partName: PartName, partTopo: PartTopology): PartNamingInput | undefined {
     const faces = (partTopo.data.faces ?? []) as Array<{
@@ -3059,47 +3045,15 @@ export class CadRuntime {
     const edgeFaceOrdinals = this.edgeFaceOrdinalsOf(partTopo.data)
 
     if (partTopo.source === 'brep') {
-      const roleTable = this.roleTableCache.get(partName) as PartNamingInput['roleTable']
-      const solid = this.solidCache.get(partName)
-      let ordinalToHash: readonly number[] | undefined
-      if (solid !== undefined && this.kernel) {
-        ordinalToHash = Array.from(this.kernel.subShapeHashes(solid, 'face', HASH_UPPER_BOUND))
-      } else if (this.kernel) {
-        // compound 终端（多零件 load / 装配）：无单一 solidCache 键——按 children
-        // 声明序逐成员 subShapeHashes 拼接（与 buildCompoundTopologyRuntime 的合并
-        // 面序同源：buildAssemblySelectorManifest 按 parts 数组序拼 face 行，序号
-        // 对齐合并拓扑的 ordinal）。任一成员无 BREP solid → 放弃（保持 undefined，
-        // 面/边行 role 显式 null，不伪造）。
-        const v = this.directExecutor.getCtxVar(partName)
-        if (isCompoundLike(v)) {
-          const merged: number[] = []
-          for (const child of (v as CompoundShape).children ?? []) {
-            const cs = brepOf(child) as BrepHandle | undefined
-            if (cs === undefined) {
-              merged.length = 0
-              break
-            }
-            merged.push(...Array.from(this.kernel.subShapeHashes(cs, 'face', HASH_UPPER_BOUND)))
-          }
-          if (merged.length > 0) ordinalToHash = merged
-        }
-      }
       const journal = journalOfShape(this.directExecutor.getCtxVar(partName) as object | undefined)
       return {
         source: 'brep',
         partName,
         faces,
         edges,
-        roleTable,
-        ordinalToHash,
         edgeFaceOrdinals,
         ...(journal !== undefined ? { journal } : {}),
       }
-    }
-    if (partTopo.source === 'primitive') {
-      // Phase 1.8（D6）：primitive 不再派生伪拓扑 role——拓扑身份是 BREP 专有能力，
-      // primitive/mesh 一致只填 hint（naming 行 origin/role 显式 null）。
-      return { source: partTopo.source, partName, faces, edges, edgeFaceOrdinals }
     }
     return { source: partTopo.source, partName, faces, edges, edgeFaceOrdinals }
   }
@@ -4793,7 +4747,6 @@ export class CadRuntime {
    * 清理清单（§4.4）：
    * - `solidCache`：先删键，再按剩余引用释放（共享句柄守卫，见 disposeSolidHandle）；
    * - `brepChain.meshShapeCache`：删键（跨轮保留，不清会返回旧 solid 的三角化）；
-   * - `faceEvolutionCache` / `roleTableCache`：删键（与 runtime 同 Map 引用，删键即生效）；
    * - `topologyCache` / `statementCache`：删键（collectDirectResult 按新几何重新填充）。
    */
   /**
@@ -4892,9 +4845,6 @@ export class CadRuntime {
       // 同密度精化的幂等记录（引用判据已随 mesh 删除失配，这里删是卫生动作）
       this.refinedDensityCache.delete(name)
       this.releaseDisplayMeshHandle(name)
-      // faceEvolutionCache / roleTableCache (same Map refs as runtime's)
-      this.faceEvolutionCache.delete(name)
-      this.roleTableCache.delete(name)
       // topologyCache / statementCache
       this.topologyCache.delete(name)
       this.statementCache.delete(name)
@@ -5208,8 +5158,6 @@ export class CadRuntime {
         this.disposeSolidHandle(handle)
       }
     }
-    this.faceEvolutionCache.clear()
-    this.roleTableCache.clear()
     this.statementCache.clear()
     this.topologyCache.clear()
     this.namingCache.clear()

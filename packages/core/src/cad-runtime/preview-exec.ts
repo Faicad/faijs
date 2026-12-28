@@ -28,8 +28,6 @@ export interface PreviewExec {
   readonly kernels: { brep: null; csg?: HostPorts['csg']; sdf?: HostPorts['sdf'] }
   readonly getSolid: (shape: Shape) => BrepHandle | undefined
   readonly setSolid: (shape: Shape, solid: BrepHandle) => void
-  readonly getFaceEvolution: (shape: Shape) => Map<number, number[]> | undefined
-  readonly setFaceEvolution: (shape: Shape, evo: Map<number, number[]>) => void
   readonly dependentsOf: () => Shape[]
   readonly touch: () => void
   readonly keep: () => void
@@ -56,8 +54,6 @@ export function createPreviewExec(ports?: Partial<HostPorts>): PreviewExec {
   const brepChain: BrepChainState = {
     solidCache: new Map(),
     kernel: null,
-    faceEvolutionCache: new Map(),
-    roleTableCache: new Map(),
     meshShapeCache: new Map(),
   }
 
@@ -72,8 +68,6 @@ export function createPreviewExec(ports?: Partial<HostPorts>): PreviewExec {
     setSolid: (shape: Shape, solid: BrepHandle): void => {
       ensureSlot(shape).solid = solid
     },
-    getFaceEvolution: () => undefined,
-    setFaceEvolution: () => {},
     dependentsOf: () => [],
     touch: () => {},
     // 预览无 internalKeep 登记（函数体 keep 声明在预览场景无消费方）

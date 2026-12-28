@@ -561,9 +561,7 @@ export interface ShapeSlot {
    * `cad.extrude` 缺省方向的优先来源，缺省时回落内核 surfaceNormal。
    */
   planeNormal?: Vec3
-  // 1.10 前置③：roleTable 槽字段已删除——权威落点在血缘图旁挂
-  // （topology/naming/part-lineage.ts 的 recordOutput / tableOfPart），
-  // 解析缓存 miss 由回走重算恢复（api/topo-resolve.ts）。
+  /** 拓扑身份只在 BREP 形状自身的 TopoJournal 中；此槽不再承载命名表。 */
   /** mesh/primitive 面 hint 快照（§3.6 setTopology 注入时由 runtime 提炼写入，解析兜底用）。 */
   faceHints?: unknown
   /**

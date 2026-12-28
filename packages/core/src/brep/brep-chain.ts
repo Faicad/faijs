@@ -82,24 +82,6 @@ export interface BrepChainState {
   /** BREP 引擎实例；null 表示宿主尚未装配 BREP 引擎（不是 mesh 模式）。 */
   kernel: BrepEngineApi | null
   /**
-   * P5-2: 面演化映射缓存（statementId → FaceEvolution）。
-   *
-   * 每个布尔/变换操作执行后，存储面 ordinal 映射（输入 ordinal → 输出 ordinal 列表）。
-   * 用于面引用在确定性重放下的稳定性验证和未来的面迁移功能。
-   *
-   * FaceEvolution = Map<number, number[]>（inOrdinal → outOrdinal[]）
-   */
-  faceEvolutionCache?: Map<PartName, Map<number, number[]>>
-  /**
-   * 拓扑命名 RoleTable 持久缓存（PartName → RoleTable，§2.3 of
-   *
-   * 与 faceEvolutionCache 完全同生命周期：runtime 实例级持久、按语句增量同步、
-   * dispose 一并 clear。RoleTable 是执行内状态，不序列化、不进 .faijs、不进
-   * ExecutionResult.naming（宿主只拿 §3.7 的纯数据）。hash 是会话内活句柄索引，
-   * 跨实例/会话重建时整体重建。
-   */
-  roleTableCache?: Map<PartName, unknown>
-  /**
    * 三角化缓存：PartName → WasmMesh（含 faceGroups）。
    *
    * BREP op 调用 solidToShape 三角化后，把完整 WasmMesh 缓存到此 Map。
@@ -119,8 +101,6 @@ export function createBrepChainState(): BrepChainState {
   return {
     solidCache: new Map(),
     kernel: null,
-    faceEvolutionCache: new Map(),
-    roleTableCache: new Map(),
     meshShapeCache: new Map(),
   }
 }
@@ -138,8 +118,6 @@ export async function initBrepChainState(): Promise<BrepChainState> {
   return {
     solidCache: new Map(),
     kernel: engine.primitives,
-    faceEvolutionCache: new Map(),
-    roleTableCache: new Map(),
     meshShapeCache: new Map(),
   }
 }

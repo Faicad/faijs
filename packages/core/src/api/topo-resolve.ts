@@ -2,10 +2,10 @@
  * topo-resolve — 运行期 TopoRef 解析（装配/钻孔等面引用 op 共享，§6.2）
  *
  * 与 core/topology/naming 的分工：
- * - naming（core）负责纯解析：给 ReactsContext + FaceTopoRef → ordinal/handle；
- * - 本模块（api 层）是「活 Shape → React块(ResolutionContext)」的引擎胶水：
- *   从 Shape 身份槽读出运行期数据（BREP 活句柄 + RoleTable，或 setTopology 注入的
- *   面 hint 快照），并把解析结果还原成求解需要的几何（center/normal/surfaceType）。
+ * - naming（core）负责纯解析：给 ResolutionContext + TopoKey → ordinal/handle；
+ * - 本模块（api 层）是「活 Shape → ResolutionContext」的引擎胶水：
+ *   从 Shape 的 TopoJournal 读出跟踪状态与活句柄，或使用 setTopology 注入的
+ *   面 hint 快照，并把解析结果还原成求解需要的几何（center/normal/surfaceType）。
  *
  * 这样 drill（面 → 法向）与 compound/assembly（约束固定/移动面 → 几何）共用同一
  * 条「TopoRef 执行期派生」通道，且不动 core 的纯 naming 层职责。

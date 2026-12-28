@@ -612,7 +612,6 @@ export interface BrepChainState {
   solidCache: Map<PartName, BrepHandle>       // present = on the BREP chain
   kernel: BrepEngineApi | null                // active BREP engine (nullable for historical reasons)
   partTransform?: { position: Vec3; scale?: Vec3 }
-  faceEvolutionCache?: Map<PartName, Map<number, number[]>>
   meshShapeCache?: Map<PartName, WasmMesh>    // tessellation cache (topology mesh = display mesh)
 }
 ```
@@ -731,7 +730,7 @@ export interface HostPorts {
 
 ### 10.2.1 布尔默认恢复与阵列刀体差集
 
-布尔 op（`union` / `subtract` / `intersect`、别名及 `cad.boolean`）默认鲁棒：主内核结果抛错或未通过出口体检时，两条布尔路径共用同一固定恢复阶梯——`explode-solids` → `unify-inputs` → `grouped-boolean` → `fuzzy-*`（仅当调用方未传 `fuzzyValue`/`glue` 时自动使用 `fuzzyValue = 1e-6`）。每一级都由同一体检复检，首个通过级被采纳并发 `W_BOOLEAN_AUTO_RECOVERED`（`details.method`），如实说明丢失面演化/roleTable；全部失败仍抛既有错误码，`details.attempts` 记录每一级结果。主路径通过的行为逐位不变，也不发新 notice。为避免高面数 NURBS 装配卡顿，输入总面数超过 128 时跳过 R2–R4（在 `attempts` 记 `skipped`），R1 仍执行。
+布尔 op（`union` / `subtract` / `intersect`、别名及 `cad.boolean`）默认鲁棒：主内核结果抛错或未通过出口体检时，两条布尔路径共用同一固定恢复阶梯——`explode-solids` → `unify-inputs` → `grouped-boolean` → `fuzzy-*`（仅当调用方未传 `fuzzyValue`/`glue` 时自动使用 `fuzzyValue = 1e-6`）。每一级都由同一体检复检，首个通过级被采纳并发 `W_BOOLEAN_AUTO_RECOVERED`（`details.method`），如实说明该结果的拓扑账本追踪已丢失（对其解析持久 `TopoKey` 会抛 `E_TOPO_NO_ROLE_TABLE`）。全部失败仍抛既有错误码，`details.attempts` 记录每一级结果。主路径通过的行为逐位不变，也不发新 notice。为避免高面数 NURBS 装配卡顿，输入总面数超过 128 时跳过 R2–R4（在 `attempts` 记 `skipped`），R1 仍执行。
 
 阵列刀体做差集用 `cad.pattern(tool, rule, { as: 'shapes' })`（独立副本、源保留、不融合）配合 `cad.boolean([base], tools, 'subtract')`（一次成组 OCCT 布尔调用），不要反复调用 `cad.subtract`。`cad.pattern` 同时支持 `{ mode: 'sites', sites: [[x,y,z], …] }` 三维绝对位置表。
 
@@ -833,26 +832,26 @@ planegcs 草图求解器经 `setSketchSolverInitFn(fn)` 注入（对齐 `setOcct
 
 - `ExecuteOptions.topology`：`'auto'`（默认）为**在 BREP 链上的终端**自动构建 BREP 真拓扑；`'brep'` 为所有在链上的输出构建（含非终端）；`'off'` 不自动构建。
 - **BREP 真拓扑**由引擎在收尾时构建，复用身份槽的三角化缓存，保证拓扑 mesh = 显示 mesh，随 `ExecutionResult.topology` 携带。
-- **拓扑只在 BREP 面存在。** 只有 `cad` 产出的 BREP 形状携带拓扑（faces/edges/vertices、`TopoRef`、`RoleTable`、选择器、拓扑表）。`cad_mesh` 完全不支持拓扑：mesh 形状没有拓扑表行、绝不携带 `role`/`origin`，并且拒绝拓扑引用/选择器（`E_TOPO_MESH_UNSUPPORTED` / `E_SHAPE_TYPE_NO_BREP`）。旧 `'primitive'`/`'mesh'` 拓扑来源值（包括经 `runtime.setTopology` 注入的 mesh 拓扑）是旧单 `cad` 双链时代遗留、已废弃，不是受支持的 mesh 拓扑面。mesh 形状上的 `faceRanges` 只是显示三角分组，不是拓扑。
+- **拓扑只在 BREP 面存在。** 只有 `cad` 产出的 BREP 形状携带拓扑（faces/edges/vertices、`TopoKey`、`TopoJournal`、选择器、拓扑表）。`cad_mesh` 完全不支持拓扑：mesh 形状没有拓扑表行、绝不携带 `role`/`origin`，并且拒绝拓扑引用/选择器（`E_TOPO_MESH_UNSUPPORTED` / `E_SHAPE_TYPE_NO_BREP`）。旧 `'primitive'`/`'mesh'` 拓扑来源值（包括经 `runtime.setTopology` 注入的 mesh 拓扑）是旧单 `cad` 双链时代遗留、已废弃，不是受支持的 mesh 拓扑面。mesh 形状上的 `faceRanges` 只是显示三角分组，不是拓扑。
 - 宿主重建 SelectorRuntime 用 `buildSelectorRuntimeMaps`（从 BREP `topology` 的 `SelectorRuntimeData` 构建）。
 
 ### 11.1 TopoRef 命名层（跨历史身份）
 
-- **两层职责**：快照内地址层（`FaceId`/`EdgeId` 序号、`SelectorManifest`/`SelectorRuntime`）服务拾取/渲染，保持不变；跨历史层（`TopoRef` + `RoleTable`）在重放后命名「同一个面/边/点」。
-- **`TopoRef` 是纯数据、JSON 安全**：写进 `.faijs` op 参数（face / edge / vertex / derived-face 四类）。解析方向单向——`TopoRef` → 解析器 → 当前序号或活 BREP 句柄；绝不反向把序号当稳定身份存进脚本。
-- **`ExecutionResult.naming: Map<PartName, {source, faceNaming, edgeNaming}>`** 与 `topology` 并列携带命名行（序号 1 起 ↔ 下标）；宿主把拾取到的 Reference 序号反查到命名行，经 `captureTopoRef(row)` 造 `TopoRef`。
-- **`RoleTable` 只是执行内状态**（Shape 身份槽 + runtime 持久 `roleTableCache`，与 `faceEvolutionCache` 同生命周期）；绝不序列化。hash 是会话内活句柄；跨会话整体重建，`TopoRef` 的稳定性来自 role/hint 数据。
-- **解析显式三态**：成功 `exact` / `geometric-fallback`；失败抛 `TopoRefError`（`E_TOPO_DELETED` / `E_TOPO_AMBIGUOUS` / `E_TOPO_NOT_FOUND`）——绝不静默拿序号硬取。
+- **两层职责**：快照内地址层（`FaceId`/`EdgeId` 序号、`SelectorManifest`/`SelectorRuntime`）服务拾取/渲染，保持不变；跨历史身份层是持久运行时 `TopoKey`（`{ kind: 'face' | 'edge' | 'vertex', origin, role: Role }`，`TopoRef` 是别名），由 Shape 自带的不可变 `TopoJournal` 账本承载。
+- **`TopoKey` 在外部边界是纯数据、JSON 安全**（`ExportedTopoKey { kind, origin, role: string }`），写进 `.faijs` op 参数；运行时 API 携带结构化 `Role` 对象树。`encodeRole` / `decodeRole` / `exportTopoKey` / `importTopoKey` 是唯一边界转换；把字符串 role 交给运行时 API 会抛 `E_TOPO_ROLE_INVALID`。解析方向单向——key → journal 查询 → 当前序号/活 BREP 句柄；绝不反向把序号当稳定身份存进脚本。
+- **`ExecutionResult.naming: Map<PartName, {source, faceNaming, edgeNaming, vertexNaming}>`** 与 `topology` 并列携带命名行（数组下标 ↔ 0 基 ordinal）；每行是 `{ topoKey: TopoKey | null, hint }`。宿主把拾取到的 Reference 序号反查到命名行，经 `captureTopoRef(row)` 造 `TopoKey`（`topoKey` 为 `null` 时抛 `E_TOPO_NOT_FOUND`）；不存在 hint/面列表兜底。
+- **`TopoJournal` 是唯一的执行期拓扑载体**，直接挂在 Shape 上且绝不序列化；运行时不再持有并行的演化或角色缓存。账本层是不可变叠加层，深链会自动压缩；根的 `lastOp` 持有演化快照（`cad.evolution`），绝不从祖先继承。
+- **只做精确解析**：`resolveTopoKey` 与 `resolveTopoRef` 严格通过 journal 查询解析。失败抛 `TopoRefError`，错误码包括 `E_TOPO_NO_ROLE_TABLE`（no-tracking 形状）、`E_TOPO_NOT_FOUND`（缺失或越界）、`E_TOPO_DELETED`（墓碑删除）、`E_TOPO_AMBIGUOUS`（split/多 ordinal）、`E_TOPO_ORIGIN_INVALID` / `E_TOPO_ORIGIN_LEGACY`、`E_TOPO_ROLE_INVALID`；不存在几何打分兜底。
 - **接缝边永不是候选**（`api/selectors-to-refs.ts`）：邻面不足两张的边是单张面的参数空间接缝，不是两张面之间的真边。选择器展开时跳过它；若某个选择器只匹配到这类边，报 `E_SELECTOR_EMPTY`，文案点明 `seam`、解释"只有一张邻面 → 曲面接缝边"，并给下一步（收窄选择器，或用 `edgeRef(序号)` 直接点名）。`E_TOPO_NOT_FOUND` 从此只表示"根本没有这一行拓扑"，两种错误不再混在一起。
-- **来源能力分级**：只有 BREP 形状参与拓扑命名与 role 传播；role 是沿 BREP 演化传播的语义+位置身份。当前契约不存在 primitive 假拓扑或 mesh 链拓扑来源；旧 `'primitive'`/`'mesh'` 拓扑来源值只是旧双链时代遗留、已废弃。
-- **mesh 没有拓扑身份。** `cad_mesh` 形状只是网格数据：引用 mesh 形状的面/边会抛 `E_TOPO_MESH_UNSUPPORTED`；mesh 几何绝不产生 `role`/`origin`/`TopoRef`。三角网格文件（STL/3MF）经 `cad_mesh.load` 加载且不携带拓扑；`cad.load` 只接受 BREP 可承载源（STEP/BREP 等）。
-- **身份坐标 = `(StmtId, RoleName)`**（Phase 1.6/1.7）：`origin` 是产出语句的 StmtId（不是 PartName）；`role` 是结构化 RoleName，序列化为规范串（`top` / `wall:3` / `replica[2]/wall:3` / `splinter(top)#1` / `gen:fillet:0` / `imported:5`）。`.faijs` 里的线形态是字符串对 `{origin, role}`；display（PartName）仅用于 UI，不参与身份、不参与解析。
+- **来源能力分级**：只有 BREP 形状参与拓扑命名与 role 传播；结构化 role 沿 BREP journal 演化传播。当前契约不存在 primitive 假拓扑或 mesh 链拓扑来源；未追踪形状挂显式 `noTracking` journal（无 `lastOp`、无 parent、无墓碑），对其解析抛 `E_TOPO_NO_ROLE_TABLE`（message 含 `no-tracking`）。
+- **mesh 没有拓扑身份。** `cad_mesh` 形状只是网格数据：引用 mesh 形状的面/边会抛 `E_TOPO_MESH_UNSUPPORTED`；mesh 几何绝不产生 `role`/`origin`/`TopoKey`。三角网格文件（STL/3MF）经 `cad_mesh.load` 加载且不携带拓扑；`cad.load` 只接受 BREP 可承载源（STEP/BREP 等）。
+- **身份坐标 = `(kind, origin, role)`**：`origin` 是运行时 origin（`var:<标识符>` 或校验通过的显式 `originKey`，绝不是裸 `PartName` 或旧 `sN`）；`role` 是八种结构化 `Role` 变体之一（`named`、`indexed`、`instance`、`adjacent`、`xsect`、`incident`、`fillet-face`、`fillet-rim`），仅在外部边界经 `encodeRole` 序列化为规范 JSON 串。`display` / `PartName` 仅用于 UI，不参与身份、不参与解析。
 
 ### 11.2 面身份与面编号（单一真源）
 
-一个面在跨内核 / 跨执行之间的身份**有且仅有** `FaceTopoRef{origin, role}`；`hint` 只是**仅用于打分的兜底**，绝不作身份。一个**面编号**不是身份。
+一个面在跨内核 / 跨执行之间的身份**有且仅有**运行时 `TopoKey`（`kind: 'face'`，结构化 `origin` 与 `Role`；外部 JSON 形态为 `ExportedTopoKey`）；`hint` 只是显示元数据，绝不参与身份或解析。一个**面编号**不是身份。
 
-- **I0 — 唯一身份。** 唯一可移植的面单元是 `FaceTopoRef{origin, role}`。面编号**仅**在当前内核的当前执行内有效：它绝不准写进 `.faijs` / sceneCode、绝不持久化、绝不构成跨内核 API 契约的一部分。
+- **I0 — 唯一身份。** 唯一可移植的面单元是持久 `TopoKey`（经 `exportTopoKey` / `importTopoKey` 在 `ExportedTopoKey` 间转换）。面编号**仅**在当前内核的当前执行内有效：它绝不准写进 `.faijs` / sceneCode、绝不持久化、绝不构成跨内核 API 契约的一部分。
 - **I1 — 唯一网格。** 一个 BREP part 在每次执行中**只**三角化一次。拓扑由**那一次**三角化构建（显示网格在一个内部符号槽 `BREP_TESS` 中承载它），而不是来自第二次 `meshShape` 调用——不接受「参数相同」之类的等价论证（显式 `segments` 推得的 deflection 每次调用都不同）。
 - **I2 — 唯一编号。** `faceIds` 下标 / `faceRanges` 下标 / `faceRuns.faceRow` / 拓扑面表行 / naming 数组下标是**同一个数字**；不得存在第二套编号系统。
 - **I3 — 自洽。** 对每一面行 `r`，其 `(triangleStart, triangleCount)` 覆盖的三角形，面积 / 质心 / 法向等于该行自身记录的 `area` / `center` / `normal`（在容差内）。
@@ -861,7 +860,7 @@ planegcs 草图求解器经 `setSketchSolverInitFn(fn)` 注入（对齐 `setOcct
 - **I6 — 破坏即抛错。** 任何被违反的不变量都抛 `E_TOPO_FACE_MESH_MISMATCH`；禁止静默钳制 / 降级（面向宿主的 `buildFaceIdsForPart` 是守门者）。
 - **I7 — 宿主只消费。** faijs 保证 I1–I6；宿主（web / weapp）只做「查 → 用」，不维护第二套映射。一旦不一致，宿主必须快速失败，而非重算。
 - **第三方生成顺序不是契约。**  vendored/移植几何生成器的三角形顺序，只是某条链自身 `faceRanges` 的实现细节；任何实现都不得把第三方库的三角形顺序当作 API 契约来引用。
-- **非 BREP 形状没有拓扑。** 把 `FaceTopoRef`/`EdgeTopoRef` 交给 mesh 形状会显式失败（`E_TOPO_MESH_UNSUPPORTED` / `E_SHAPE_TYPE_NO_BREP`）；不存在按几何兜底解析，也没有可解析的 mesh 拓扑表行。
+- **非 BREP 形状没有拓扑。** 把 `TopoKey`（`FaceTopoRef` / `EdgeTopoRef` / `VertexTopoRef`）交给 mesh 形状会显式失败（`E_TOPO_MESH_UNSUPPORTED` / `E_SHAPE_TYPE_NO_BREP`）；不存在按几何兜底解析，也没有可解析的 mesh 拓扑表行。
 
 ---
 
@@ -869,7 +868,7 @@ planegcs 草图求解器经 `setSketchSolverInitFn(fn)` 注入（对齐 `setOcct
 
 - `group` / `assembly` 的产物是 **compound Shape**（属于 shape、进 terminals、在 UI 显示）；自身无独立 mesh，几何由成员承载。
 - `ExecutionResult.compounds: Map<PartName, PartName[]>` 由引擎收尾时从 compound 的 children 反查 ctx 变量名生成；宿主据此建场景树层级，不对成员做二次活跃性判定。
-- **约束面**：`assembly({ constraints })` 接受遗留 `face_mate` 形态（归一化为 `mate`）以及 `mate` / `align` / `coincident` / `concentric` / `distance` / `angle` / `parallel` / `perpendicular` / `fixed`——全部 JSON 可序列化（C1）、`a` = 参考 / `b` = 依赖（C4）、变换永不存进约束（C6）。实体在执行时经 TopoRef 通道解析（`api/assembly/entities.ts`）；圆柱 / 圆边轴实体需要 `FaceHint.axis` / `EdgeHint.axis`（缺轴 → `E_TOPO_NOT_FOUND`，绝不静默）。`mate`（中心对齐、法向反向）与 `coincident`（仅共面）语义不同，永不互相映射。
+- **约束面**：`assembly({ constraints })` 接受遗留 `face_mate` 形态（归一化为 `mate`）以及 `mate` / `align` / `coincident` / `concentric` / `distance` / `angle` / `parallel` / `perpendicular` / `fixed`——全部 JSON 可序列化（C1）、`a` = 参考 / `b` = 依赖（C4）、变换永不存进约束（C6）。实体在执行时经 `TopoKey` journal 通道解析（`api/assembly/entities.ts`）；圆柱 / 圆边轴实体需要从活 BREP 面/边采得的轴，或来自 `FaceHint.axis` / `EdgeHint.axis` 快照的轴（缺轴 → `E_TOPO_NOT_FOUND`，绝不静默）。`mate`（中心对齐、法向反向）与 `coincident`（仅共面）语义不同，永不互相映射。
 - **求解器**：`solveConstraints`（`api/assembly/solvers/chain-solver.ts`——原 brepjs `solverAdapter` 的同源移植）是求解内核（拓扑轮次、链式组合、DOF / `converged` / `unsupported` 诊断——vendor 树删除前已与原实现逐项 parity 对拍）。输出为**每成员终态位姿**（每个被定位成员一条 `AssemblyTransform`；恒等位姿不输出）。不收敛抛错并携带 `unsupported` 明细；成员名为空在求解前抛错。
 - **全局求解器**（`solver: 'global'`）：替代的纯 TS 内核（`api/assembly/solvers/global-solver.ts`，Levenberg-Marquardt + 中心差分 Jacobian），复刻 CadQuery `solver.py` 的成本语义（9 种成本形式、四元数模长参数化、`Plane = Axis(π)+Point(0)`、`Axis = Axis(0)+Point(0)`、包围盒对角线尺度）。经 `cad.assembly({ solver: 'global' })` 选择。
 - **求解 ≠ 传播**（职责分离）：约束求解在**库**（`solveAssembly` → `setPendingAssemblyTransforms` 登记结果）；变换的**应用与下游失效在引擎**（`takePendingAssemblyTransforms` → 成员 mesh 与 BREP solid 同步变换 → `computeDownstream` 重算下游 → 变量名进 `ExecutionResult.changed`；direct 执行器应用待定变换时无需 DAG 重算）。
@@ -1188,11 +1187,11 @@ cad.exportStep(shape: Shape | CompoundShape, options?: {
 
 ### 20.3 `cad.evolution(shape)`
 
-返回最近一次特征操作的演化快照 `ShapeEvolution`：`op`、`coverage`（`'none' | 'roles' | 'exact'`）、`records[]`，以及分组视图 `generated`、`modified`、`deleted`、`unchanged` 与 `unattributed`。记录遵循 hash 键四关系契约：每条记录携带 `relation`（`'generated' | 'modified' | 'deleted' | 'unchanged'`）、`from` / `to` 面引用与 `inputIndex` / `inputOrdinal` 归属，使 `subtract`、`union` 等多输入操作能区分记录来自哪个输入。快照为纯 JSON 数据，不含会话 hash；`ExecutionResult.evolution` 按输出名提供同一快照。`coverage` 仅在 op 附带经核验的面映射时为 `'exact'`，仅有角色表时为 `'roles'`，基本体或缺少映射的路径为 `'none'`。
+返回最近一次特征操作的演化快照 `ShapeEvolution`：`op`、`coverage`（`'exact' | 'none'`）、`records[]`，以及分组视图 `generated`、`modified`、`deleted`、`unchanged` 与 `unattributed`。记录从 Shape 的 `TopoJournal` 身份层推导：输入活面按 `(origin, role)` `TopoKey` 与输出活面匹配；`from` / `to` 是运行时 `TopoKey` 数组，`inputIndex` 是 op 顶层几何输入下标，`inputOrdinal` / `outputOrdinals` 是 0 基面序号，`inputOrdinals` 在无持久 key 时携带独立的 0 基输入序号。快照由 journal 身份层构建时 `coverage` 为 `'exact'`；形状无追踪 journal 或根 `lastOp` 无快照时为 `'none'`。快照为纯 JSON 数据，不含会话 hash；`ExecutionResult.evolution` 按输出名提供同一快照。
 
-存在原生子形状历史时附带可选边级数据：`edges` 分组给出 `modified`、`generated`、`deleted`、`unchanged` 边条目，含 `inputIndex`、`inputOrdinal` 与 `targets[]`（`kind: 'face' | 'edge' | 'vertex'`、`hash`、`outputOrdinal` 与 `ref`）；`caps` 给出 `first` / `last` 端盖面引用；`spineFaces` 列出由 `(spineEdgePos, profileEdgePos)` 联合生成的扫掠面。空的边组与端盖组直接省略，不输出空数组。
+可选边级数据也从 journal 边身份层推导：`edges` 分组给出 `generated`、`modified`、`deleted`、`unchanged` 条目，形态为 `{ input: { inputIndex, kind, inputOrdinal, hash?, ref? }, relation, targets: [{ kind, outputOrdinal, hash?, ref? }] }`（序号均 0 基）；`caps` 在存在时携带 `{ first, last }` 0 基结果面位置；`spineFaces` 列出由 `(spineEdgePos, profileEdgePos)` 联合生成的扫掠面 `{ spineEdgePos, profileEdgePos, facePositions }`。空的边组与端盖组直接省略，不输出空数组。
 
-`cad.evolution` 只投影根 journal 的 `lastOp`：最近一次 op 未写 `lastOp`（或产出 `noTracking` journal）时返回 `op: null`、`coverage: 'none'` 与空 `records`，绝不回退到上一次 op 的快照。直接（非脚本）调用仅当显式传入 `originKey` 时才暴露演化（基本体、`extrude`、`loft`、`sweep`）；`cad.boolean` 与 `union` / `subtract` / `intersect` 走同一套 journal 传播。
+`cad.evolution` 只投影根 journal 的 `lastOp`：最近一次 op 未写 `lastOp`（或产出 `noTracking` journal）时返回 `op: null`、`coverage: 'none'` 与空 `records`，绝不回退到上一次 op 的快照。直接（非脚本）调用仅当 op 创建了可追踪 journal（例如基本体 / `extrude` 显式传入 `originKey`）时才暴露演化；`cad.boolean` 与 `union` / `subtract` / `intersect` 走同一套 journal 传播。
 
 `cad.evolutionImages(snapshot, { inputIndex?, kind, ordinals })` 把输入面/边序号映射到结果拓扑引用：面查询只返回 `modified` 与 `unchanged` 记录的 `to` 面引用；边查询只返回 `edges.modified` 与 `edges.unchanged` 的目标引用。`generated` 与 `deleted` 被排除，`inputIndex` 缺省为 `0`。
 
@@ -1246,10 +1245,10 @@ cad.exportStep(shape: Shape | CompoundShape, options?: {
 - `TopoErrorCode` 新增 `E_TOPO_UNKNOWN_KIND`、`E_TOPO_ORIGIN_LEGACY`、`E_TOPO_ORIGIN_REBIND`、`E_TOPO_ORIGIN_INVALID`、`E_TOPO_ROLE_INVALID`；静态诊断新增 `E_ORIGIN_STATIC_REBIND`（S3：重赋值 RHS 为 op 调用但不引用同名变量）与 `E_ORIGIN_MULTI_BIND`（S2：同一词法作用域内出现第二个同名持久形状绑定点，诊断带两处位置；`lang/origin-rules.ts` 零 topology 依赖且在解析期重复声明与 S3 之后运行，故 `E_CONTROL_FLOW` / `E_STATEMENT` / `E_REFERENCE` / `E_VAR_REDECLARED` 优先码不变；跨函数同名局部不静态误杀，由运行期 `E_TOPO_ORIGIN_REBIND` 防线兜底）。
 - `hasRoleSupport(opKind, kind, role, engineId)` 是运行期门禁：`createBirthJournal` 与 `propagateJournal` 只写入能力表认可的 role（`brepkit` 恒 false、`smlib` 默认 false、仅 OCCT 权威通道）；不支持或通道不可用的路径给每个返回 Shape 挂显式 `noTracking` journal。继承型 op（translate/rotate/scale/clone/copy/mirror/fillet/chamfer/shell 等）传显式 `originKey` 时经 `rebaseJournalOrigin` 重定位全部继承 origin、嵌套 Role origin 与墓碑；不传则继承源 origin；无关谱系复用同一 `originKey` 抛 `E_TOPO_ORIGIN_REBIND`。
 - `renameOriginInSource` 基于 AST 作用域重命名变量绑定；`renameOriginInRefs` 与 `renameOriginInExportedRefs` 改写运行时与导出引用列表（含嵌套 Role 中的 origin）。
-- `cad.faceRef(shape, faceOrdinal)` 与 `cad.edgeRef(shape, edgeOrdinal)`（1 起序号）返回运行时 `TopoKey`（`role` 为结构化 `Role`，非字符串），不携带 `hint` 或 `faces`。非 BREP 形状抛 `E_TOPO_MESH_UNSUPPORTED`；无追踪 journal 抛 `E_TOPO_NO_ROLE_TABLE`（不再回退旧 `roleTable` / `{ faces, hint }`，message 含 `no-tracking`）；越界或无归属序号抛 `E_TOPO_NOT_FOUND`；序号属于 `split` 条目（该条目 `ordinals` 多值，即“一个 key 对应多个 ordinal”）抛 `E_TOPO_AMBIGUOUS`。`resolveTopoRef`（参数类型 `TopoRefInput`）与 `resolveTopoKey` 接受运行时 `TopoKey`；`resolveTopoRef` 还接受 `ExportedTopoKey`，而 `resolveTopoKey` 拒绝字符串 `role`。消费方在 `upTo`（`extrude`、`drill`/`pocket`/`punchHole`/`fai_drill`）、`shell.openFaces`、`draft.faces` 与 `fai_drill.face` 接受持久 `TopoKey` 时，于执行期在 `baseFeature`（`fai_drill.face` 在宿主体）上查 journal 并现场采样几何。
+- `cad.faceRef(shape, faceOrdinal)` 与 `cad.edgeRef(shape, edgeOrdinal)`（1 起序号）返回运行时 `TopoKey`（`role` 为结构化 `Role`，非字符串），不携带 `hint` 或 `faces`。非 BREP 形状抛 `E_TOPO_MESH_UNSUPPORTED`；无追踪 journal 抛 `E_TOPO_NO_ROLE_TABLE`（不再回退旧名称表或 `{ faces, hint }`，message 含 `no-tracking`）；越界或无归属序号抛 `E_TOPO_NOT_FOUND`；序号属于 `split` 条目（该条目 `ordinals` 多值，即“一个 key 对应多个 ordinal”）抛 `E_TOPO_AMBIGUOUS`。`resolveTopoRef` 与 `resolveTopoKey` 都只接受运行时 `TopoKey`（不接受 `ExportedTopoKey` 或字符串 `role`——调用方须先经 `importTopoKey` 跨 JSON 边界）。消费方在 `upTo`（`extrude`、`drill`/`pocket`/`punchHole`/`fai_drill`）、`shell.openFaces`、`draft.faces` 与 `fai_drill.face` 接受持久 `TopoKey` 时，于执行期在 `baseFeature`（`fai_drill.face` 在宿主体）上查 journal 并现场采样几何。
 - `fillet`/`chamfer` 的边槽接受运行时 `TopoKey`、导出 `TopoKey`（`role` 为合法 JSON role 串，经 `importTopoKey` 一次解码）、选择器字符串、`Selection`、Edge `Shape` 与 `'all'`；旧 `{ kind: 'edge', faces: [...] }` 条目一律以 `E_FILLET_BAD_EDGE_REF` / `E_CHAMFER_BAD_EDGE_REF` 拒绝。`kind` 非 `'edge'` 的 `TopoKey` 抛同一 op 参数校验错误，不抛 `E_TOPO_UNKNOWN_KIND`（后者保留给非法 `kind` 字面量）。
 - `ROLE_KIND_MATRIX` 固定 8×3 兼容矩阵：`named`/`indexed`/`instance` 对三种 kind 全允许；`adjacent` 仅限边（恰 2 个不同面）与顶点（至少 3 个不同面）；`xsect`/`fillet-rim` 仅限边；`fillet-face` 仅限面；`incident` 仅限顶点（至少 2 条不同边）。禁止组合抛 `E_TOPO_ROLE_INVALID`。
-- `TopoJournal.lastOp` 类型收敛为 `JournalLastOp`（`{ readonly op: string }`），仅由根账本持有。命名行（`PartNaming.faceNaming` / `edgeNaming` / `vertexNaming`）携带 `topoKey: TopoKey | null`，`PartNaming.vertexNaming` 存放 `{ hint: VertexHint, topoKey: TopoKey | null }` 行；当行声明了 `topoKey` 字段时 `captureTopoRef(row)` 返回 `row.topoKey`（为 `null` 时抛 `E_TOPO_NOT_FOUND`）。
+- `TopoJournal.lastOp` 类型收敛为 `JournalLastOp`（`{ readonly op: string; readonly snapshot?: ShapeEvolution }`），仅由根账本持有。命名行（`PartNaming.faceNaming` / `edgeNaming` / `vertexNaming`）携带 `topoKey: TopoKey | null` 与对应 hint（`FaceHint` / `EdgeHint` / `VertexHint`）；`PartNaming.vertexNaming` 始终存在（可能为空）；`captureTopoRef(row)` 返回 `row.topoKey`，为 `null` 时抛 `E_TOPO_NOT_FOUND`。
 - OCCT 上的 journal 覆盖（R0/R1）：基本体 `box`、`cylinder`、`cone`、`sphere`、`wedge`、`torus`、`ellipsoid` 与 `extrude`/`pad`、`revolve` 产出出生 journal；变换、布尔（含 `cad.boolean`，与 `union`/`subtract`/`intersect` 同一套 journal 传播）、`fillet`/`chamfer`、`shell`（开口、全封闭、向外三条路径）与 `fai_drill`（simple/tapped 孔）传播 journal。`loft`、`sweep`、`linearPattern`、`circularPattern`、`gridPattern`、`rectangularPattern`、`mirrorJoin`、布尔 `unify: true` 以及导入/重建路径（`import_step`、`import_brep`、`cad.load`、`fromMesh`）统一挂显式空 `noTracking` journal（无 `lastOp`、无 parent、无墓碑），不再伪造序号或实例角色，对其调用 `faceRef`/`edgeRef`/`resolveTopoKey` 抛 `E_TOPO_NO_ROLE_TABLE`。`propagateJournal` 遇到历史/hash 通道不可用、截断或长度不一致时，也把整次输出降级为同样的显式空 `noTracking` journal。`holeType: 'screw'` 以及尚未接通历史映射的算子（`drill`、`pocket`、`punchHole`、`offset`、`splitByPlane`、`draft`、`boss` 等）保持未追踪，对其解析抛 `E_TOPO_NO_ROLE_TABLE`。
-- `@faicad/faijs/topology/naming` 中的 `migrateLegacyRefs(refs, sourceAtCapture, options?)` 与 `legacyRoleToRole(text)` 是显式离线迁移工具，`resolveTopoKey` / `resolveTopoRef` / `resolveTopoArgs` 的运行期解析链绝不调用它们。只转换词表明确无歧义的旧 role 字符串（`'top'` → `namedRole('top')`，`'wall:3'` → `indexedRole('wall', 3)`）；`sN` origin 仅在 `sourceAtCapture` 可解析且第 `N` 行确为单值左值绑定语句（`let/const/var x = ...` 或 `x = <op>`）时改写为 `var:<name>`。缺失/被编辑过的源码、匿名语句、无法匹配的 role、旧 `{ faces }` 条目与未映射的 PartName origin 一律进入 `unmigrated`（原输入下标），不做猜测。`isTopoRef` / `originOf` / `resolveTopoArgs` 只认持久拓扑键（`kind` 为 `face`/`edge`/`vertex`，带非空字符串 `origin` 与 `role`）；无 `origin` 的旧 `{ faces }` / `{ between }` 对象不算拓扑键。
-- 视图桥为内部模块（`topology/journal/view-bridge.ts`）：`topoKeyToReferenceId` 与 `referenceIdToTopoKey` 校验发放时的 Shape 快照令牌，重算后的新 Shape 使用旧 `ReferenceId` 返回 `undefined`。桥绝不自造 `ReferenceId` 字符串：显示 ID 必须经 `registerShapeDisplayRows` 或 `registerSelectorRuntimeDisplayRows` 从 faijs `SelectorRuntime` 显示行映射（`faceReferenceByRowIndex` / `edgeReferenceByRowIndex` / `vertexReferenceByRowIndex`，以 0 基序号索引）绑定；未绑定 key 返回 `undefined`。`cad.evolution` 继续作为公开演化入口，`cad.history` 仅保留为运行时别名。
+- `@faicad/faijs/topology/naming` 中的 `migrateLegacyRefs(refs, sourceAtCapture, options?)` 是显式离线迁移工具，`resolveTopoKey` / `resolveTopoRef` / `resolveTopoArgs` 的运行期解析链绝不调用它。只转换词表明确无歧义的旧 role 字符串（`'top'` → `namedRole('top')`，`'wall:3'` → `indexedRole('wall', 3)`）；`sN` origin 仅在 `sourceAtCapture` 可解析且第 `N` 行确为单值左值绑定语句（`let/const/var x = ...` 或 `x = <op>`）时改写为 `var:<name>`。缺失/被编辑过的源码、匿名语句、无法匹配的 role、旧 `{ faces }` 条目与未映射的 PartName origin 一律进入 `unmigrated`（原输入下标），不做猜测；需要上下文才能确定的映射通过显式 `partNameToOrigin` / `roleMap` 选项提供。`isTopoRef` / `originOf` / `resolveTopoArgs` 只认运行时持久 `TopoKey` 对象（`kind` 为 `face`/`edge`/`vertex`、非空字符串 `origin`、结构化 `role` 对象）；无 `origin` 的旧 `{ faces }` / `{ between }` 对象与字符串 role 都不算拓扑键。
+- 视图桥为内部模块（`topology/journal/view-bridge.ts`）：`topoKeyToReferenceId` 与 `referenceIdToTopoKey` 校验发放时的 Shape 快照令牌与 `occurrenceId`（记录持有 Shape 的 WeakRef 并有界 LRU），重算后的新 Shape 使用旧 `ReferenceId` 返回 `undefined`。桥绝不自造 `ReferenceId` 字符串：显示 ID 必须经 `registerShapeDisplayRows` 或 `registerSelectorRuntimeDisplayRows` 从 faijs `SelectorRuntime` 显示行映射（`faceReferenceByRowIndex` / `edgeReferenceByRowIndex` / `vertexReferenceByRowIndex`，以 0 基序号索引）绑定；未绑定 key 返回 `undefined`。生产拾取入口挂在 `CadRuntime` 上：`resolvePickedReference(partName, refId, occurrenceId?)` 把拾取到的显示 `ReferenceId` 映射回运行时 `TopoKey`；`resolvePickToReference(partName, occurrenceId, key)` 把运行时 `TopoKey` 映射回显示 `ReferenceId`；`resolvePickedFaceHit(partName, hit, occurrenceId?)` 经 `DisplayCrosswalk` 把渲染器面组命中映射到 BREP 面序号并用同一 journal 序号校验；过期、split、未追踪或未映射输入一律返回 `undefined`。运行时按 Shape 快照惰性缓存准备好的 `SelectorRuntime`，注册其显示行并按需 seed 桥记录。`handleViewBridgeRpc(request)` 是跨 worker 的纯数据端点，接受 `{ op: 'referenceIdToTopoKey', partKey, refId, occurrenceId? }` 或 `{ op: 'topoKeyToReferenceId', partKey, occurrenceId, key }`（绝不传 Shape/journal/句柄对象），返回 `{ ok: true, result }`（`TopoKey` / `ReferenceId` / `null`）或 `{ ok: false, code: 'E_VIEW_BRIDGE_RPC_INVALID', message }`。`cad.evolution` 继续作为公开演化入口，`cad.history` 仅保留为运行时别名。

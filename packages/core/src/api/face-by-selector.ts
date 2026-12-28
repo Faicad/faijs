@@ -4,8 +4,8 @@
  * `faceRef(shape, N)` 按面序号取引用，而序号是内核枚举序、跨内核漂移，
  * 其 JSDoc 已明确「不用于脚本生成；生成脚本应使用 TopoRef 字面量或
  * CadQuery 选择器字符串」。本模块补的就是后半句缺的那一环：按轴向
- * 选择器（`'>Z'` / `'<X'` / `'top'` …）定位面，再经 `findOriginRole`
- * 反查血统，产出能直接喂给 PMI `target` 的 `FaceTopoRef`。
+ * 选择器（`'>Z'` / `'<X'` / `'top'` …）定位面，再经该形状的 TopoJournal
+ * 反查唯一活 key，产出能直接喂给 PMI `target` 的 `FaceTopoRef`。
  *
  * 为什么不复用 `cadquery-selectors/face.ts#resolveFaceSelector`：
  * ① 它是 async，而 `addDatum({ target: ... })` 在脚本里是同步语句，

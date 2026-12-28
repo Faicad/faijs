@@ -28,7 +28,6 @@ import { __resetEngineRegistriesForTests } from '../../support/engine-registry-r
 import { registerSmlibBrepEngine } from '../../../src/brep/engine/adapters/smlib'
 import { registerOcctBrepEngine } from '../../../src/brep/engine/adapters/occt'
 import type { SelectorRuntimeData } from '../../../src/topology/build-selector-runtime'
-import { findOriginRole } from '../../../src/topology/naming/build-naming'
 import { createApiNamespaceWithEditorOps } from '../../support/editor-ops'
 
 /**
@@ -89,19 +88,5 @@ describe('S3: smlib 选择器靠几何键找回身份', () => {
   it('A2 两内核拓扑一致：面数 / 边数逐项相等', () => {
     expect(smlib.faces).toBe(occt.faces)
     expect(smlib.edges).toBe(occt.edges)
-  })
-
-  it('A3 hash 全失效时，两级匹配靠几何键找回 (origin, role)', () => {
-    // 这一格正是 smlib 的真实处境：role 的 hash 列表在本轮已清空（跨 op 必变），
-    // 只剩几何键；选择器手上的面只有 geomKey。
-    const table = new Map([
-      ['s0', new Map([['top', { geomKeys: ['face|planar|0.000,0.000,1.000|20.000,15.000,20.000|pl(20.000)'] }]])],
-    ]) as unknown as Parameters<typeof findOriginRole>[0]
-    expect(findOriginRole(table, [], 1, 'face|planar|0.000,0.000,1.000|20.000,15.000,20.000|pl(20.000)')).toEqual({
-      origin: 's0',
-      role: 'top',
-    })
-    // 几何键不命中 → 仍然是显式的 undefined（不猜）
-    expect(findOriginRole(table, [], 1, 'face|planar|0.000,0.000,1.000|9.000,9.000,9.000|pl(9.000)')).toBeUndefined()
   })
 })

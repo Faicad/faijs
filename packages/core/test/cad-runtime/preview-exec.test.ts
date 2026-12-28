@@ -7,7 +7,7 @@ describe('createPreviewExec', () => {
     expect(exec.mode).toBe('mesh')
     expect(exec.kernels.brep).toBeNull()
     expect(exec.brepChain.solidCache.size).toBe(0)
-    expect(exec.brepChain.faceEvolutionCache?.size).toBe(0)
+    expect(exec.brepChain.meshShapeCache?.size).toBe(0)
   })
 
   it('defaults events to a no-op emitter', () => {

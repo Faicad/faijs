@@ -47,7 +47,6 @@ import { HOF_WITH_CALLBACK } from '../lang/syntax-capabilities'
 import { isSimplePattern, collectPatternBindings } from '../lang/arrow-patterns'
 import { PURE_SYNC_GLOBAL_FNS } from '../lang/arrow-pure-calls'
 import { getSlot, ensureSlot, brepOf, isShape, isCompoundLike } from '../shape'
-import { identityEvolution } from '../brep/face-evolution'
 import { captureFaceHint } from '../topology/naming/geom-hint'
 import { volumetricOfValue } from '../shape-kind'
 import { isMeshShape, BREP_TESS, type Shape } from '../shape/types'
@@ -496,10 +495,6 @@ export interface DirectExecutorOptions {
    * 避免"新 solid + 旧 mesh"错配。
    */
   setSolid?: (partName: PartName, solid: BrepHandle, shape?: Shape) => void
-  /** 身份槽 → faceEvolutionCache 同步（T3；与 ModuleExecutor.setFaceEvolution 同语义）。 */
-  setFaceEvolution?: (partName: PartName, evo: unknown) => void
-  /** 身份槽 → roleTableCache 同步（T3；与 ModuleExecutor.setRoleTable 同语义）。 */
-  setRoleTable?: (partName: PartName, roleTable: unknown) => void
   /** 安全策略档位（A2 接入点：parseAndTransform 第一行过 Scanner；缺省 'strict'） */
   security?: SecurityPolicy
   /**
@@ -526,7 +521,6 @@ export class DirectExecutor {
   private readonly securityPolicy: SecurityPolicy
   /** T3：身份槽同步钩子（runtime 注入） */
   private readonly setSolidHook?: (partName: PartName, solid: BrepHandle, shape?: Shape) => void
-  private readonly setFaceEvolutionHook?: (partName: PartName, evo: unknown) => void
     /** 当前完整源码（append 拼接用） */
   private fullCode = ''
   /** 函数体 keep 登记（exec.keep/exec.keepHidden 执行期登记；键 = 单元行号） */
@@ -583,7 +577,6 @@ export class DirectExecutor {
     this.execCtx = options.executionContext ?? getGlobalExecutionContext()
     this.namespaces = bindNamespacesToExecutionContext(options.namespaces, this.execCtx) as Namespaces
     this.setSolidHook = options.setSolid
-    this.setFaceEvolutionHook = options.setFaceEvolution
         this.securityPolicy = options.security ?? 'strict'
     this.execBackend = resolveExecBackend(options.execBackend ?? 'vm')
   }
@@ -915,7 +908,7 @@ export class DirectExecutor {
     }
   }
 
-  /** `setName` + 身份槽 → PartName 键控缓存（solid/faceEvolution/roleTable）同步。 */
+  /** `setName` + 身份槽 → PartName 键控 solidCache 同步。 */
   private nameAndSyncSlot(value: object, name: PartName): void {
     setName(value, name)
     const slot = getSlot(value)
@@ -1082,7 +1075,7 @@ export class DirectExecutor {
         const member = children[t.index]
         const name = memberNames[t.index]
         if (!member || typeof member !== 'object') continue
-        // 变量名 = solidCache/faceEvolutionCache 的键（语句产出时 setName 登记，与
+        // 变量名 = solidCache 的键（语句产出时 setName 登记，与
         // 逐单元 setSolid 同步同源）。装配 memberNames 是 CadQuery 风格的短名
         // （约束 DSL 引用用），不能当缓存键用——否则更新写空、变量名键仍指向
         // 已 release 的悬空句柄（导出阶段 buildBrepTopology → INVALID_SHAPE_ID）。
@@ -1093,7 +1086,6 @@ export class DirectExecutor {
         const solid = brepOf(member) as BrepHandle | undefined
         if (kernel && solid) {
           const transformed = applyTransformBrep(kernel, solid, t.quaternion, t.pivot, t.translation)
-          const newEvo = identityEvolution(kernel, transformed)
           const slot = ensureSlot(member)
           slot.solid = transformed
           // 刚体变换后旧 BREP_TESS 槽里的 faceGroups/三角化仍对应变换前句柄：
@@ -1118,7 +1110,6 @@ export class DirectExecutor {
           if (cacheKeys.length === 0 && cacheKey) cacheKeys.push(cacheKey)
           for (const key of cacheKeys) {
             this.setSolidHook?.(asPartName(key), transformed, member as Shape)
-            this.setFaceEvolutionHook?.(asPartName(key), newEvo)
           }
           if (cacheKeys.length === 0 || !this.setSolidHook) {
             try { kernel.release(solid) } catch { /* 已释放 */ }
@@ -1243,9 +1234,8 @@ export class DirectExecutor {
           for (const w of unit.writes) this.blockOutputs.set(w, unit.lineNo)
         }
         for (const w of unit.writes) {
-          // T3：身份槽 → PartName 键控缓存同步（与 ModuleExecutor.afterStatement
-          // 的 slot→solidCache/faceEvolutionCache/roleTableCache 同步同语义）。
-          // buildBrepTopology/directBrepSolids/buildNamingInput 依赖此缓存命中。
+          // T3：身份槽 → PartName 键控 solidCache 同步。
+          // buildBrepTopology/directBrepSolids 依赖此缓存命中。
           this.registerOutputIdentity(this.ctx[w], asPartName(w))
         }
         // T3/T4: Assembly transform propagation — same semantics as
