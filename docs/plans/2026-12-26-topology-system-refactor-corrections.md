@@ -235,3 +235,12 @@
   - `test/api/extrude-history.test.ts`：R5 `evo.edges[].targets` 只含 0 基 `kind:'edge'` 目标，不再含旧 M3 face targets；4 个 `indexed('wall', i)` 侧面由 `evo.generated` 的结构化角色断言。
   - `test/brep/engine/brepkit-clone-fix.test.ts`：clone 的 identity 血统在 occt × brepkit 三版本均继承 6 个源语义面；fillet 仅在有原生历史通道的 occt 上产出 `named`/`fillet-face`，brepkit 三版本诚实 `noTracking`、零伪造角色。
 - **本机定向验证**：受影响 8 files / 78 tests 全绿；核心拓扑定向 7 files / 31 tests 全绿；改动文件 `eslint` 与 core `tsc --noEmit` 全绿。未跑 CI profile 或全量回归。
+
+### 8.10 R6.6 `15f5ef1b` 剩余 CI 失败修复（2026-12-28）
+
+- `15f5ef1be2e06d4af93caf1f745cf95f51394268` 的 GitHub `CI` run `52225508312` 失败（`OSV Scan` 成功）；与上一 HEAD `234e1b09` 日志对比，剩余 4 类错误全部是 R4/R5 硬切前已存在、且此前被 10 条 annotations 掩盖的存量问题：
+  - `guard:exports-imports`：3 个集成测试经包子路径 `@faicad/faijs/topology/naming/part-lineage` 白盒 import 未声明导出；改为仓内标准相对路径 `../../../core/src/topology/naming/part-lineage`（p4-l3-e2e / lineage-wiring / v53-lib-brep-dispatch）。
+  - `test/extra/ops/fai-drill-tapped.test.ts`：`drillBrepPath` 自 R0/R3.6 删除 `hole:N` 序号伪角色后不再产出孔壁 `FaceTopoRef`，`item.target` 显式缺席；断言由 `toBeDefined()` 改为 `toBeUndefined()`。
+  - `test/extra/ops/fai-drill-tapper.test.ts`：旧用例传字符串 role 被 R4/R5 硬切判 `E_TOPO_ROLE_INVALID`；拆成两条——结构化 `TopoKey` 在无命名上下文裸形状上报 `E_TOPO_NO_ROLE_TABLE`，旧字符串 role 报 `E_TOPO_ROLE_INVALID`。
+  - `packages/tests/faijs/fillet/fillet-per-edge-brepkit.test.ts`：brepkit 的 XZ 草图+定向 extrude 是显式 `noTracking` 形状，`cad.edgeRef` 拒绝无持久身份的边；保留原几何，改用 CadQuery 几何选择器 `cad.edges(part0, expr)` 逐条选 12 条边（Selection 携活句柄、不依赖 TopoKey），缺陷清单按新选择序标定为 `failures=[2,4]` / `degenerate=[0,1,7]`（2 条 `E_FILLET_RADIUS_TOO_LARGE` + 3 条 `E_FILLET_DEGENERATE_MESH`，与原缺陷总数及语义一致）。
+- **本机单步验证**：`check-package-exports-imports.mjs` OK；core 2 files / 40 tests、tests 4 files / 14 tests 全绿；改动文件 `eslint`、core + tests `tsc --noEmit` 全绿。未跑 CI profile 或全量回归。

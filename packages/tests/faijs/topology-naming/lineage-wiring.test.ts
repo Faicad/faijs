@@ -15,7 +15,7 @@ import { describe, it, expect, beforeAll } from 'vitest'
 import { registerOcctBrepEngine } from '@faicad/faijs'
 import { createNodePorts } from '@faicad/faijs/node'
 import { asStmtId } from '@faicad/faijs/identity'
-import { runtimeLineage } from '@faicad/faijs/topology/naming/part-lineage'
+import { runtimeLineage } from '../../../core/src/topology/naming/part-lineage'
 import { createEditorRuntime } from '../_support/editor-runtime'
 
 /**

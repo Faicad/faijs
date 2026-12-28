@@ -25,7 +25,7 @@ import type { LibNamespace } from '@faicad/faijs/runtime-state'
 import { box as apiBox, cylinder as apiCylinder, union as apiUnion } from '@faicad/faijs/api'
 import { asPartName } from '@faicad/faijs/identity'
 import type { Shape } from '@faicad/faijs/shape/types'
-import type { Provenance } from '@faicad/faijs/topology/naming/part-lineage'
+import type { Provenance } from '../../../core/src/topology/naming/part-lineage'
 import { createEditorRuntime } from '../_support/editor-runtime'
 
 /**

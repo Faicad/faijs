@@ -280,11 +280,19 @@ describe('fai_drill_tapper — 放置词汇与 compound（faceNormal / partIndex
     expect(pmiThreads(r as Shape)[0]!.thread.handedness).toBe('left')
   })
 
-  it('face：无命名上下文的裸形状上给 FaceTopoRef → 显式报错（不静默回落）', async () => {
+  it('face：无命名上下文的裸形状上给结构化 FaceTopoRef → 显式报错（不静默回落）', async () => {
+    await expect(fai_drill_tapper(block(), {
+      position: [0, 0, 10], direction: 'normal',
+      drill: 'Ø2.5 完全贯穿', tap: 'M3-6H',
+      face: { kind: 'face', origin: 'var:bare', role: { type: 'named', name: 'top' } },
+    })).rejects.toThrow(/E_TOPO_NO_ROLE_TABLE|E_TOPO_NOT_FOUND|no naming context/)
+  })
+
+  it('face：R4/R5 硬切拒绝字符串 role 的旧 FaceTopoRef', async () => {
     await expect(fai_drill_tapper(block(), {
       position: [0, 0, 10], direction: 'normal',
       drill: 'Ø2.5 完全贯穿', tap: 'M3-6H',
       face: { kind: 'face', origin: 's1', role: 'top' },
-    })).rejects.toThrow(/E_TOPO_ORIGIN_LEGACY|E_TOPO_NOT_FOUND|no naming context/)
+    })).rejects.toThrow(/E_TOPO_ROLE_INVALID/)
   })
 })

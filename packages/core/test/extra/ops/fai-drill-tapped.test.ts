@@ -140,10 +140,9 @@ describe('fai_drill — tapped 的 PMI 一条含两类信息', () => {
     // 定位
     expect(item.axis.origin).toEqual([0, 0, 10])
     expect(item.axis.direction).toEqual([0, 0, -1])
-    // BREP 链额外给出孔壁面引用（mesh 链没有）
-    expect(item.target).toBeDefined()
-    expect(item.target!.kind).toBe('face')
-    expect(item.target!.role).toMatch(/^hole:/)
+    // R4/R5：旧 `hole:N` 序号伪角色已删除，op 不再伪造孔壁 FaceTopoRef；
+    // PMI 只保留几何定位 axis + 螺纹规格，target 显式缺席（与 mesh 链一致）。
+    expect(item.target).toBeUndefined()
     // 显示文本两类信息齐全
     expect(item.label).toBe('M6-6H ↓14（底孔 Φ5 ↓16，攻丝）')
     expect(formatThreadHole(item)).toBe(item.label)
