@@ -107,7 +107,6 @@ describe('STEP import hot paths never precompute member measurements', () => {
           },
         ],
       } as unknown as PortImportResult
-      let shape: CompoundShape
       const data = handleImportResultToData(kernel, result, { mode })
       expect(data.parts).toHaveLength(2)
       for (const p of data.parts) {
@@ -115,7 +114,7 @@ describe('STEP import hot paths never precompute member measurements', () => {
         for (const key of MEASURE_KEYS) expect(p.assemblyMember).not.toHaveProperty(key)
       }
       const out = finishModelImport(kernel, data)
-      shape = out.shape as CompoundShape
+      const shape = out.shape as CompoundShape
       expect(shape.kind).toBe('compound')
       expect(shape.children).toHaveLength(2)
       expect(shape.children.map((c) => c.meta?.name)).toEqual(['left', 'right'])
