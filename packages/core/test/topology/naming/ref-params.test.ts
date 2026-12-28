@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest'
-import { isTopoRef, resolveTopoValue } from '../../../src/topology/naming/ref-params'
+import { isTopoRef, originOf, resolveTopoArgs, resolveTopoValue } from '../../../src/topology/naming/ref-params'
 import { TopoRefError } from '../../../src/topology/naming/types'
 
 describe('isTopoRef', () => {
-  it('recognizes durable topology keys (runtime TopoKey and exported role string)', () => {
+  it('recognizes durable topology keys (runtime TopoKey) and rejects exported role strings', () => {
     expect(isTopoRef({ kind: 'face', origin: 'var:p', role: { type: 'named', name: 'top' } })).toBe(true)
-    expect(isTopoRef({ kind: 'edge', origin: 'var:p', role: '{"type":"named","name":"e1"}' })).toBe(true)
+    // R4 hard cut: exported JSON form (string role) must be imported via importTopoKey first.
+    expect(isTopoRef({ kind: 'edge', origin: 'var:p', role: '{"type":"named","name":"e1"}' })).toBe(false)
     expect(isTopoRef({ kind: 'vertex', origin: 'var:p', role: { type: 'named', name: 'v1' } })).toBe(true)
   })
   it('rejects non-objects, null, arrays, other kinds and legacy shapes', () => {
@@ -51,5 +52,32 @@ describe('resolveTopoValue', () => {
     expect(() =>
       resolveTopoValue({ level: { items: [{ ref: { kind: 'face', origin: 'nope', role: { type: 'named', name: 'top' } } }] } }, NO_LOOKUP),
     ).toThrowError(/origin "nope" has no input shape/)
+  })
+})
+
+describe('originOf', () => {
+  it('returns the origin carried on the durable topology key', () => {
+    const key = { kind: 'face', origin: 'var:p', role: { type: 'named', name: 'top' } } as const
+    expect(originOf(key)).toBe('var:p')
+    const nested = { kind: 'edge', origin: 'stock:v1', role: { type: 'named', name: 'e1' } } as const
+    expect(originOf(nested)).toBe('stock:v1')
+  })
+})
+
+describe('resolveTopoArgs', () => {
+  const NO_LOOKUP = () => undefined
+
+  it('returns a new object with plain params unchanged', () => {
+    const params = { radius: 2, nested: { label: 'x', flags: [true, null] } }
+    const out = resolveTopoArgs(params, NO_LOOKUP)
+    expect(out).toEqual(params)
+    expect(out).not.toBe(params)
+  })
+
+  it('looks up the origin of a TopoRef inside params and throws when missing', () => {
+    const seen: string[] = []
+    const ref = { kind: 'face', origin: 'ghost', role: { type: 'named', name: 'top' } } as const
+    expect(() => resolveTopoArgs({ ref }, (origin) => { seen.push(origin); return undefined })).toThrowError(TopoRefError)
+    expect(seen).toEqual(['ghost'])
   })
 })

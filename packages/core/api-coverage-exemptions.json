@@ -3,12 +3,6 @@
   "entries": [
     {
       "kind": "l1",
-      "name": "AMBIGUITY_THRESHOLD",
-      "category": "type-or-constant",
-      "reason": "类型、错误类或单位/常量导出；运行时由类型测试或消费方类型检查覆盖，不属于行为测试面。"
-    },
-    {
-      "kind": "l1",
       "name": "AUTHORED_LEAF",
       "category": "type-or-constant",
       "reason": "类型、错误类或单位/常量导出；运行时由类型测试或消费方类型检查覆盖，不属于行为测试面。"
