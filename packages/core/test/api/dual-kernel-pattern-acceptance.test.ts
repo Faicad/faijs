@@ -11,7 +11,8 @@
  *
  * 另钉两条非数值契约：
  * - P1-9 阵列后**入参仍可用**（内核返回数组只含新造副本，不含入参句柄）；
- * - P1-10 `replica[...]` 角色表两内核都在（grid → `replica[0]/replica[0]/`，linear → `replica[0]/`）。
+ * - P1-10 R4/R5 结构化 `instance` 角色：occt linear 按 0 基定义槽位发 `instance(base, k)`；
+ *   grid compound 与非 occt 内核按支持表诚实 `noTracking`（命名行 topoKey 为 null）。
  *
  * Run: npx vitest run packages/core/test/api/dual-kernel-pattern-acceptance.test.ts --maxWorkers=1
  */
@@ -178,14 +179,12 @@ describe('P1 双内核阵列验收（occt vs smlib）', () => {
     }
   }, 300_000)
 
-  it('P1-10 replica 角色表：grid→`replica[0]/replica[0]/`，linear→`replica[0]/` 两内核都在', async () => {
-    /** 取某零件命名行里以 `replica[...]` 开头的 role（面行，含 `replica[k]/inner` 前缀）。 */
-    const replicaRoles = (result: ExecutionResult, part: string): string[] => {
+  it('P1-10 结构化 instance 角色：occt linear 按定义槽位编号，grid/非 occt 诚实 noTracking', async () => {
+    /** 取命名行 topoKey.role（结构化 Role 编码串）；无持久身份为 null。 */
+    const faceRoles = (result: ExecutionResult, part: string): Array<string | null> => {
       const naming = result.naming?.get(asPartName(part))
       expect(naming, `no naming for ${part}`).toBeTruthy()
-      return naming!.faceNaming
-        .map((row) => (row.topoKey ? encodeRole(row.topoKey.role) : ''))
-        .filter((role) => role.includes('instance'))
+      return naming!.faceNaming.map((row) => (row.topoKey ? encodeRole(row.topoKey.role) : null))
     }
 
     for (const engine of ['occt', 'smlib'] as const) {
@@ -195,19 +194,25 @@ describe('P1 双内核阵列验收（occt vs smlib）', () => {
       const runtime = new CadRuntime(hostPorts(), { cad: createApiNamespaceWithEditorOps() })
       const gridResult = await runtime.execute(GRID)
       expect(gridResult.failedAt, `${engine} grid: ${gridResult.failedAt?.message}`).toBeUndefined()
-      const gridKeys = replicaRoles(gridResult, 'g')
-      expect(
-        gridKeys.some((k) => k.startsWith('replica[0]/replica[0]/')),
-        `${engine} grid replica roles = ${gridKeys.slice(0, 4).join(', ')}`,
-      ).toBe(true)
+      // grid compound 无精确逐槽位权威映射 → 不伪造持久 key（R2.1/R3.3）。
+      expect(faceRoles(gridResult, 'g').every((r) => r === null), `${engine} grid noTracking`).toBe(true)
 
       const linearResult = await runtime.execute(LINEAR)
       expect(linearResult.failedAt, `${engine} linear: ${linearResult.failedAt?.message}`).toBeUndefined()
-      const linearKeys = replicaRoles(linearResult, 'arr')
-      expect(
-        linearKeys.some((k) => k.startsWith('replica[0]/')),
-        `${engine} linear replica roles = ${linearKeys.slice(0, 4).join(', ')}`,
-      ).toBe(true)
+      const linearRoles = faceRoles(linearResult, 'arr')
+      if (engine === 'occt') {
+        const slotIndices = new Set(
+          linearRoles
+            .filter((r): r is string => r !== null)
+            .map((r) => JSON.parse(r) as { type?: string; index?: number })
+            .filter((r) => r.type === 'instance')
+            .map((r) => r.index),
+        )
+        expect([...slotIndices].sort((a, b) => a! - b!), `${engine} linear instance slots`).toEqual([0, 1, 2])
+      } else {
+        // 非 occt 引擎支持表恒 false：不发放持久角色。
+        expect(linearRoles.every((r) => r === null), `${engine} linear noTracking`).toBe(true)
+      }
     }
   }, 300_000)
 })

@@ -759,7 +759,8 @@ export function computeBooleanIncidentRoles(
  * @param kernel - kernel value.
  * @param inputSolid - inputSolid value.
  * @param outputSolid - outputSolid value.
- * @param journal - journal value.
+ * @param journal - provisional output journal value.
+ * @param inputJournal - input shape journal (source of parent edge adjacent face roles).
  * @param generatedFaceRoles - generatedFaceRoles value.
  * @param outOrigin - outOrigin value.
  * @returns Array<{ key: TopoKey; ordinal: number }>
@@ -769,6 +770,7 @@ export function computeFilletRimRoles(
   inputSolid: BrepHandle,
   outputSolid: BrepHandle,
   journal: TopoJournal,
+  inputJournal: TopoJournal,
   generatedFaceRoles: readonly { key: TopoKey; ordinal: number }[],
   outOrigin: string | undefined,
 ): Array<{ key: TopoKey; ordinal: number }> {
@@ -799,6 +801,56 @@ export function computeFilletRimRoles(
         faceKeyByOrdinal.set(ordinal, { kind: 'face', origin, role: entity.role })
       }
     }
+    // Only boundary edges adjacent to one of the parent edge's two original
+    // adjacent faces are genuine fillet rim sides ('a'/'b'). The remaining
+    // boundaries of a generated fillet face (e.g. the two end arcs meeting
+    // top/bottom faces of a box) are not sides of the parent edge; assigning
+    // them the same `fillet-rim(parent, 'rim')` bucket would create an artificial
+    // 4-way split that makes every rim edge unselectable by durable reference.
+    // Derive those two faces geometrically from the input solid so nested
+    // `fillet-rim` parents on multi-step dressup chains work too (their role
+    // carries a parent edge key, not `adjacent.faces`).
+    const parentFaceKeys = new Map<string, Set<string>>()
+    const inputFaces = kernel.getSubShapes(inputSolid, 'face')
+    const inputEdges = kernel.getSubShapes(inputSolid, 'edge')
+    const inputFaceKeyByOrdinal = new Map<number, TopoKey>()
+    const inputEdgeKeyByOrdinal = new Map<number, TopoKey>()
+    try {
+      for (const { origin, entity } of listLiveEntries(inputJournal, 'face')) {
+        if (entity.ordinals.length !== 1 || entity.state !== 'alive') continue
+        inputFaceKeyByOrdinal.set(entity.ordinals[0]!, { kind: 'face', origin, role: entity.role })
+      }
+      for (const { origin, entity } of listLiveEntries(inputJournal, 'edge')) {
+        if (entity.ordinals.length !== 1 || entity.state !== 'alive') continue
+        inputEdgeKeyByOrdinal.set(entity.ordinals[0]!, { kind: 'edge', origin, role: entity.role })
+      }
+      for (const parent of parentByFilletFace.values()) {
+        const bucketKey = `${parent.origin}\0${roleIndexKey(parent.role)}`
+        if (parentFaceKeys.has(bucketKey)) continue
+        let edgeOrdinal: number | undefined
+        for (const [ordinal, key] of inputEdgeKeyByOrdinal) {
+          if (key.origin === parent.origin && sameRole(key.role, parent.role)) { edgeOrdinal = ordinal; break }
+        }
+        const edgeHandle = edgeOrdinal !== undefined ? inputEdges[edgeOrdinal] : undefined
+        const faces = new Set<string>()
+        if (edgeHandle !== undefined) {
+          for (let fi = 0; fi < inputFaces.length; fi++) {
+            const faceEdges = kernel.getSubShapes(inputFaces[fi]!, 'edge')
+            try {
+              if (!faceEdges.some((fe) => kernel.isSame(fe, edgeHandle))) continue
+            } finally {
+              for (const fe of faceEdges) { try { kernel.release(fe) } catch { /* ignore */ } }
+            }
+            const fk = inputFaceKeyByOrdinal.get(fi)
+            if (fk !== undefined) faces.add(roleIndexKey(fk.role))
+          }
+        }
+        parentFaceKeys.set(bucketKey, faces)
+      }
+    } finally {
+      for (const f of inputFaces) { try { kernel.release(f) } catch { /* ignore */ } }
+      for (const e of inputEdges) { try { kernel.release(e) } catch { /* ignore */ } }
+    }
     const boundaryByParent = new Map<string, { parent: TopoKey; sides: Array<{ edgeOrdinal: number; neighborKey: TopoKey }> }>()
     for (let ei = 0; ei < outputEdges.length; ei++) {
       const edge = outputEdges[ei]!
@@ -818,8 +870,12 @@ export function computeFilletRimRoles(
       if (adjacentGenerated.length !== 1 || adjacentNeighbors.length !== 1) continue
       const parent = adjacentGenerated[0]!.parent
       const bucketKey = `${parent.origin}\0${roleIndexKey(parent.role)}`
+      const parentFaces = parentFaceKeys.get(bucketKey)
+      if (parentFaces === undefined || parentFaces.size === 0) continue
+      const neighborKey = adjacentNeighbors[0]!
+      if (!parentFaces.has(roleIndexKey(neighborKey.role))) continue
       const bucket = boundaryByParent.get(bucketKey) ?? { parent, sides: [] }
-      bucket.sides.push({ edgeOrdinal: ei, neighborKey: adjacentNeighbors[0]! })
+      bucket.sides.push({ edgeOrdinal: ei, neighborKey })
       boundaryByParent.set(bucketKey, bucket)
     }
     const roles: Array<{ key: TopoKey; ordinal: number }> = []

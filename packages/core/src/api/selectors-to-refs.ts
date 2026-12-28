@@ -100,8 +100,8 @@ function faceHandleToRef(
 }
 
 /**
- * 边句柄 → `EdgeTopoRef`：与 `edge-ref.ts` 同构——逐面枚举其边找邻面（不依赖
- * 邻接表下标对齐），两邻面的 role 对合成限定符 + 几何 hint。
+ * 边句柄 → `EdgeTopoRef`：从现场边候选表定位 0 基枚举序，再经该 Shape 的
+ * `TopoJournal` 反查唯一持久 `TopoKey`（R4/R5 硬切后不再走 roleTable 邻面组合）。
  *
  * **邻面不足两面 → 返回 `undefined`（跳过，不报错）**：那是参数曲面的**接缝边**
  * （seam：几何首尾同一位置，拓扑上只挂在这张面自己身上）或退化边。接缝边不是
@@ -111,11 +111,11 @@ function faceHandleToRef(
  * `E_SELECTOR_EMPTY`。
  *
  * @param kernel - the active BREP engine.
- * @param shape - the live input shape (for nameOf lineage recovery).
+ * @param shape - the live input shape (for journal durable key lookup).
  * @param ctx - the naming resolution context built from the shape.
  * @param handle - the selected edge handle.
  * @returns the EdgeTopoRef, or `undefined` for a seam/degenerate edge (only one adjacent face).
- * @throws {TopoRefError} 邻面的命名血缘真的缺项时（`E_TOPO_NOT_FOUND`）。
+ * @throws {TopoRefError} 选中边没有持久拓扑账本时（`E_TOPO_NOT_FOUND`）。
  */
 function edgeHandleToRef(
   kernel: BrepEngineApi,
@@ -123,22 +123,20 @@ function edgeHandleToRef(
   ctx: ResolutionContext,
   handle: BrepHandle,
 ): EdgeTopoRef | undefined {
-  void ctx
-  void kernel
-  const faceOrdinals: number[] = []
-  for (const f of ctx.faces) {
-    if (f.handle === undefined) continue
-    if (kernel.getSubShapes(f.handle, 'edge').some((eh) => kernel.isSame(eh, handle))) {
-      faceOrdinals.push(f.ordinal)
-    }
+  const adjacentFaces = ctx.faces.filter(
+    (f) => f.handle !== undefined && kernel.getSubShapes(f.handle, 'edge').some((eh) => kernel.isSame(eh, handle)),
+  )
+  if (adjacentFaces.length < 2) return undefined
+  const idx = ctx.edges?.findIndex((e) => e.handle !== undefined && kernel.isSame(e.handle, handle)) ?? -1
+  if (idx < 0) {
+    throw new TopoRefError('E_TOPO_NOT_FOUND', 'edge', 'selector: resolved edge is not in the naming context')
   }
-  if (faceOrdinals.length < 2) return undefined
-  const journal = journalOfShape(shape as object)
-  for (const fo of faceOrdinals.slice(0, 2)) {
-    const key = topoKeyForOrdinal(journal, 'edge', fo - 1)
-    if (key !== null) return key as EdgeTopoRef
+  const ordinal = (ctx.edges![idx]?.ordinal ?? idx + 1) - 1
+  const key = topoKeyForOrdinal(journalOfShape(shape as object), 'edge', ordinal)
+  if (key === null) {
+    throw new TopoRefError('E_TOPO_NOT_FOUND', 'edge', `selector: resolved edge ordinal ${ordinal + 1} has no durable topoKey`)
   }
-  throw new TopoRefError('E_TOPO_NOT_FOUND', 'edge', 'selector: resolved edge has no durable topoKey')
+  return key as EdgeTopoRef
 }
 
 /**

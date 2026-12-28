@@ -753,7 +753,7 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
     })
     let journal = provisional
     if (provisional !== undefined && generatedRoles.length > 0) {
-      const rimRoles = computeFilletRimRoles(kernel, solid, resultSolid, provisional, generatedRoles, origin)
+      const rimRoles = computeFilletRimRoles(kernel, solid, resultSolid, provisional, sourceJournal, generatedRoles, origin)
       if (rimRoles.length > 0) {
         journal = propagateTrackedJournal({
           kernel,

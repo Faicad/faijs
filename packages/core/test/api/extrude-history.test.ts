@@ -44,28 +44,40 @@ async function squareProfile(api: Record<string, (...args: unknown[]) => Promise
 }
 
 describe('extrude native history (M3)', () => {
-  it('pure unidirectional extrude yields exact face/edge/caps evolution', async () => {
+  it('pure unidirectional extrude yields exact journal-backed face/edge evolution', async () => {
     const api = cad()
     const profile = await squareProfile(api)
     const out = (await api.extrude(profile, { length: 7, originKey: 'ext:part' })) as Shape
     const evo = evolutionOf(out)
 
+    // R4.4: evolution truth comes exclusively from root journal.lastOp.snapshot;
+    // refs are structured TopoKey objects with 0-based outputOrdinals.
     expect(evo.op).toBe('extrude')
     expect(evo.coverage).toBe('exact')
-    expect(evo.caps).toBeDefined()
-    expect(evo.caps!.first.length).toBeGreaterThan(0)
-    expect(evo.caps!.last.length).toBeGreaterThan(0)
-    // Profile face survives verbatim (hash in result): unchanged record for input 0.
-    const unchangedProfile = evo.unchanged.find((r) => r.inputIndex === 0 && r.inputOrdinal === 0)
-    expect(unchangedProfile).toBeDefined()
-    // Profile edges generate the 4 side wall faces.
+    expect(evo.records.length).toBe(6)
+    expect(evo.generated.length).toBe(6)
+    const roles = evo.generated.flatMap((r) => r.to).map((k) => JSON.stringify(k.role))
+    expect(roles).toContain(JSON.stringify({ type: 'named', name: 'cap-bottom' }))
+    expect(roles).toContain(JSON.stringify({ type: 'named', name: 'cap-top' }))
+    for (let i = 0; i < 4; i++) {
+      expect(roles).toContain(JSON.stringify({ type: 'indexed', base: 'wall', index: i }))
+    }
+    for (const record of evo.generated) {
+      expect(record.outputOrdinals?.length).toBeGreaterThan(0)
+      for (const ref of record.to) {
+        expect(ref.origin).toBe('ext:part')
+        expect(typeof ref.role).toBe('object')
+        expect('hint' in ref).toBe(false)
+      }
+    }
+    // R5: edge evolution targets are 0-based edge ordinals from the output
+    // journal identity layer (no M3 face targets); the 4 side wall faces are
+    // asserted above through the structured `indexed('wall', i)` face roles.
     expect(evo.edges).toBeDefined()
     expect(evo.edges!.generated.length).toBeGreaterThanOrEqual(4)
-    const sideFaces = evo.edges!.generated.flatMap((i) => i.targets).filter((t) => t.kind === 'face')
-    expect(sideFaces.length).toBeGreaterThanOrEqual(4)
-    expect(sideFaces.every((t) => t.ref !== undefined)).toBe(true)
-    // Result has 6 faces: 1 unchanged profile + 5 generated (4 walls + end cap).
-    expect(evo.generated.length).toBe(5)
+    const generatedEdgeOrdinals = evo.edges!.generated.flatMap((i) => i.targets)
+    expect(generatedEdgeOrdinals.every((t) => t.kind === 'edge' && Number.isInteger(t.outputOrdinal))).toBe(true)
+    expect(evo.unchanged.length).toBe(0)
   })
 
   it('geometry matches baseline kernel.extrude (volume / bbox / faces / surface types)', async () => {

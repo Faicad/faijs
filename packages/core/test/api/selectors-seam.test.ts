@@ -23,10 +23,9 @@ import { configureBackends, CONTRACT_VERSION, type Backends } from '../../src/ru
 import { getBrepApi } from '../../src/brep/handle-bridge'
 import { brepOf } from '../../src/shape'
 import type { Shape } from '../../src/shape/types'
-import { box } from '../../src/api/primitives'
 import { cylinder } from '../../src/api/primitives'
-import { subtract } from '../../src/api/boolean'
 import { fillet } from '../../src/api/fillet'
+import { executeScript } from '../../src/node-host/execute-script'
 import { resolveSelectorToEdgeRefs, expandEdgeSelectorRefs } from '../../src/api/selectors-to-refs'
 
 beforeAll(async () => {
@@ -70,9 +69,15 @@ async function rejectionOf(p: Promise<unknown>): Promise<Error & { code?: string
  * 变成真边（邻面数 = 2），bug 不复现——所以夹具必须居中。
  */
 async function plateWithHole(): Promise<Shape> {
-  const plate = (await box({ width: 40, depth: 40, height: 10 })) as Shape
-  const hole = (await cylinder({ radius: 4, height: 30, pnt: [20, 20, 0] })) as Shape
-  return (await subtract(plate, hole)) as Shape
+  // R4/R5 硬切后选择器→TopoRef 桥必须经 Shape 的 TopoJournal 反查唯一持久 key：
+  // 经脚本执行让 subtract 产物挂上真实 journal（裸 API 直接调用无身份账本）。
+  const r = await executeScript(`
+const plate = cad.box(40, 40, 10)
+const hole = cad.cylinder(4, 30, { pnt: [20, 20, 0] })
+const p = cad.subtract(plate, hole)
+`, { includeOutputs: true })
+  if (r.failedAt) throw new Error(r.failedAt.message)
+  return r.outputs!.get('p') as Shape
 }
 
 describe('孔后圆角（接缝边不得进入候选集）', () => {

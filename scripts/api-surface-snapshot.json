@@ -16629,7 +16629,7 @@
         },
         "computeFilletRimRoles": {
           "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, inputSolid: BrepHandle, outputSolid: BrepHandle, journal: TopoJournal, generatedFaceRoles: readonly { key: TopoKey; ordinal: number; }[], outOrigin: string | undefined) => { key: TopoKey; ordinal: number; }[]"
+          "sig": "fn: (kernel: BrepEngineApi, inputSolid: BrepHandle, outputSolid: BrepHandle, journal: TopoJournal, inputJournal: TopoJournal, generatedFaceRoles: readonly { key: TopoKey; ordinal: number; }[], outOrigin: string | undefined) => { key: TopoKey; ordinal: number; }[]"
         },
         "generatedFaceOrdinals": {
           "kind": "value",

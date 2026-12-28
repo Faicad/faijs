@@ -219,4 +219,19 @@
 - **文档生成物与配对同步**：`docs/api-contract.i18n.yaml` 记录新的中英文 blob hash；`gen-ops-api-inventory.ts` 重生成 `docs/ops-api-inventory.{md,zh.md,i18n.yaml}` 且 `--check` 同步；`api-surface-snapshot.mjs --check` OK（100 export keys / 330 concrete subpaths）；`gen-type-tests.mjs --check` OK（330 concrete subpaths）；`check-api-test-coverage --package=core` 通过（L1 1155 exports / 160 exemptions，L2 204 APIs / 315 params）。
 - **构建与包入口**：`npm run build -w @faicad/faijs` exit 0；`node packages/faijs-all/build.mjs --no-build-deps` 重生成 `index.js`/`index.d.ts`（runtime exports=903，旧 `findOriginRole`/`RoleTable` 等符号已移除）；`gen-api-dts.ts` 重生成无 diff。
 - **本机单步验证**：core `tsc --noEmit --incremental false` exit 0；定向 eslint exit 0；定向 vitest 30 files / 160 tests 全绿（见 §8.3）；`npm run doc-sync` 全部 10 项门禁通过（ops inventory、script-face JSDoc、md links、md wrap、translation pairing、type-equiv、mermaid、export JSDoc、doc-typecheck、doc-refs）；`node --input-type=module` 导入 `packages/faijs-all/index.js` 成功（903 exports，`findOriginRole`/`RoleTable` 均不存在）。本机弱机未跑整条 CI profile 或全量测试。
-- **已知未修（不属本轮验收，留档备查）**：OCCT 原生连续 fillet/chamfer 历史会把大量边标 deleted，`computeFilletRimRoles` 当前会对 4 条 boundary edge 同赋 `side:'rim'` 造成 split；R6.4 bench 因此用真实 OCCT 直接 API 对 `getEdges(prev)` 首选边构造 19 次 chamfer 链，不使用 journal edge selector。若后续要支持基于 journal `edgeRef` 的多步 dressup 选择器，需单独修复该传播/rim 分配问题。
+- **原已留档未修项（现已在 R6.6 修复，保留原始现象备查）**：OCCT 原生连续 fillet/chamfer 历史会把大量边标 deleted，`computeFilletRimRoles` 原对单条父边新生的 4 条 boundary edge 全部同赋 `side:'rim'`，在 journal 中形成 4 路 `state:'split'`，`resolveTopoKey` 抛 `E_TOPO_AMBIGUOUS`，导致 R6.4 bench 只能用真实 OCCT 直接 API 对 `getEdges(prev)` 首选边构造 19 次 chamfer 链、无法使用 journal edge selector。
+- **修复（R6.6）**：`computeFilletRimRoles` 新增 `inputJournal` 参数，按输入 solid 的 face/edge 句柄与 `kernel.isSame` 几何推导每条父边的两张原邻面角色键；只把邻接这两张原邻面的新生边界边纳入 `fillet-rim`（按原方案 L284 的 `roleIndexKey` 字典序分配 `'a'`/`'b'`），端弧边界不再混入同一 `'rim'` 桶。因推导基于几何句柄而非 `adjacent.faces`，嵌套 `fillet-rim` 父边同样成立。`fillet.ts` / `chamfer.ts` 传入 `sourceJournal`。
+- **修复证据**：新增 `packages/core/test/topology-journal/dressup-journal-selector.test.ts`（2 tests）：① 单步 `chamfer`/`fillet` 后恰好 2 条唯一 `alive` 的 `fillet-rim` 边（`side:'a'`/`'b'`），零 split；② 4 步 `cad.chamfer` 链完全由 `cad.edgeRef` + 嵌套 `cad.topo('edge', ..., { type:'fillet-rim', parent, side })` 驱动，`w1=2` 与 `w1=3` 均通过，证明第一步宽度变化不破坏后续 journal 选边。本机定向复验 8 files / 78 tests 全绿。
+
+### 8.9 R6.6 main HEAD CI annotations 修复（2026-12-28）
+
+- 发现 `main` HEAD `234e1b09320e5470c0a639c8ed76df0ef011dbc0` 的 GitHub `CI` run `52217690187` 失败（10 条 annotations，`OSV Scan` 成功）。全部为 R4/R5 硬切后的旧断言/旧 API 残留，逐项在本机定向复现并修复：
+  - `packages/core/src/api/selectors-to-refs.ts`：`edgeHandleToRef` 原用面 ordinal 调 `topoKeyForOrdinal(..., 'edge', fo-1)`，改为从 `ctx.edges` 反查真实边 ordinal 后取 journal `TopoKey`；接缝/退化边（`<2` 邻面）仍返回 `undefined`。修复 `selectors-seam.test.ts` 2 条 `E_TOPO_NOT_FOUND`。
+  - `packages/core/src/api/fillet-variable.ts`：删除无用 `isTopoKeyEdgeEntry` import 与空 `if` 块（`Empty block statement` annotation）。
+  - `test/parity-engines/query-parity.test.ts`：`faceBySelector` 断言升级到结构化 `TopoKey`（`origin:'var:a'`、`role:{type:'named',name:'top'}`）。
+  - `test/api/revolve-probe.test.ts`：删除依赖已移除 `runtimeLineage.outputTablesByPart` 的旧探针，改为有效 XZ 截面 revolve 的 `TopoJournal` 回归（`rev-face`/`bottom`/`top`）。
+  - `test/api/dual-kernel-pattern-acceptance.test.ts`：P1-10 更新为 `instanceRole` 0 基定义槽位与 brepkit/grid 诚实 `noTracking`。
+  - `test/api/extrude.test.ts`：双向 `backwardLength` 路径无权威 profile-segment 历史，R3.2/R4/R5 口径为显式 `noTracking`，断言从伪造 `cap-top`/`cap-bottom`/`wall` 角色改为零伪造 `topoKey===null`。
+  - `test/api/extrude-history.test.ts`：R5 `evo.edges[].targets` 只含 0 基 `kind:'edge'` 目标，不再含旧 M3 face targets；4 个 `indexed('wall', i)` 侧面由 `evo.generated` 的结构化角色断言。
+  - `test/brep/engine/brepkit-clone-fix.test.ts`：clone 的 identity 血统在 occt × brepkit 三版本均继承 6 个源语义面；fillet 仅在有原生历史通道的 occt 上产出 `named`/`fillet-face`，brepkit 三版本诚实 `noTracking`、零伪造角色。
+- **本机定向验证**：受影响 8 files / 78 tests 全绿；核心拓扑定向 7 files / 31 tests 全绿；改动文件 `eslint` 与 core `tsc --noEmit` 全绿。未跑 CI profile 或全量回归。

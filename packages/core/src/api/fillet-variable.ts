@@ -19,7 +19,6 @@ import { defineOp } from '../sdk'
 import type { EdgeTopoRef } from '../topology/naming'
 import { resolveTopoRef, TopoRefError } from '../topology/naming'
 import type { TopoKey } from '../topology/journal/types'
-import { isTopoKeyEdgeEntry } from './internal/resolve-edge-inputs'
 import type { Provenance } from '../topology/naming/part-lineage'
 import { buildEdgeResolutionContext } from './topo-resolve'
 import { resolveSelectorToEdgeRefs } from './selectors-to-refs'
@@ -50,10 +49,6 @@ function filletVariableBrep(input: Shape, edge: FilletVariableEdge, startRadius:
   }
   if (!edgeRef || (edgeRef as { kind?: unknown }).kind !== 'edge') {
     throw faijsError('E_FILLETVAR_BAD_EDGE_REF', 'edge must be an EdgeTopoRef (as consumed by cad.fillet) or a selector string', { hint: 'filletVariable 的 edge 必须是 EdgeRef（由 cad.edges 取得）或选择器字符串。' })
-  }
-  const topoKeyInput = isTopoKeyEdgeEntry(edgeRef)
-  if (!topoKeyInput) {
-
   }
   for (const r of [startRadius, endRadius]) {
     if (typeof r !== 'number' || !Number.isFinite(r) || r <= 0) {

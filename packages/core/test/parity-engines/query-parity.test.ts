@@ -539,7 +539,8 @@ const CASES: readonly QueryCase[] = [
     check: (p) => {
       const { o, s } = bothValues(p)
       expectParity(o, s)
-      expectParity(o, { kind: 'face', origin: 's1', role: 'top', hint: { kind: 'face', surfaceType: 'plane', normal: [0, 0, 1], center: [10, 5, 10] } })
+      // R4/R5 硬切：双引擎均返回结构化 Role 的持久 TopoKey（无 hint/字符串 role）。
+      expectParity(o, { kind: 'face', origin: 'var:a', role: { type: 'named', name: 'top' } })
     },
   },
   {

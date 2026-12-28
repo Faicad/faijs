@@ -7,7 +7,7 @@
  * 覆盖：
  * 1. 双向几何（双引擎各跑一遍）：XY 面 20×10 矩形，
  *    `{ length:10, backwardLength:5, normal:[0,0,1] }` → 包围盒 z∈[-5,10]、
- *    体积 = 20×10×15、角色表 cap:top（+L1 端）/ cap:bottom（−L2 端）/ wall×4。
+ *    体积 = 20×10×15；双向路径无权威历史通道，R3.2/R4/R5 口径为诚实 noTracking。
  * 2. 兼容性：`backwardLength:0` 与缺省 → 与现状单向几何一致（bbox / 体积）。
  * 3. 校验：`backwardLength>0 && mode:'backward'` → E_EXTRUDE_BACKWARD_CONFLICT；
  *    `backwardLength>0 && upTo` → E_EXTRUDE_BACKWARD_UPTO。
@@ -23,7 +23,6 @@ import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepki
 import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { createRuntime } from '../../src/cad-runtime/runtime'
 import { createNodePorts } from '../../src/node-host'
-import { encodeRole } from '../../src/topology/journal/role'
 import { asPartName } from '../../src/identity'
 import type { CadRuntime, ExecutionResult } from '../../src/cad-runtime/runtime'
 import type { BrepEngineApi } from '../../src/brep/engine/primitives'
@@ -91,7 +90,7 @@ const FACE_BOOL_PREFIX = `
 
 /** 双引擎共享的用例集（describe 级隔离注册引擎后调用）。 */
 function extrudeTwoSidedTests(engine: string): void {
-  it(`${engine}: 双向几何 bbox z∈[-5,10]、体积 20×10×15、角色表完整`, async () => {
+  it(`${engine}: 双向几何 bbox z∈[-5,10]、体积 20×10×15、诚实 noTracking`, async () => {
     await executeOk(`${SKETCH_RECT}
       let part0 = cad.extrude(sk0, { length: 10, backwardLength: 5, normal: [0, 0, 1] })
     `, (kernel, result) => {
@@ -102,11 +101,11 @@ function extrudeTwoSidedTests(engine: string): void {
       expect(bb.max[0] - bb.min[0]).toBeCloseTo(20, 6)
       expect(bb.max[1] - bb.min[1]).toBeCloseTo(10, 6)
       expect(volumeOf(kernel, solid)).toBeCloseTo(20 * 10 * 15, 6)
-      // 角色表：cap:top（+L1 端 z=10）/ cap:bottom（−L2 端 z=-5）/ wall×4
-      const roles = (result.naming?.get(asPartName('part0'))?.faceNaming ?? []).map((f) => (f.topoKey ? encodeRole(f.topoKey.role) : 'null'))
-      expect(roles.some((r) => r.includes('"top"'))).toBe(true)
-      expect(roles.some((r) => r.includes('"bottom"'))).toBe(true)
-      expect(roles.some((r) => r.includes('"wall"'))).toBe(true)
+      // R3.2/R4/R5：双向拉伸走裸内核 translate+extrude，无权威 profile-segment
+      // 历史通道，按诚实 noTracking 口径输出空 journal（不伪造 cap/wall 角色）。
+      const faceNaming = result.naming?.get(asPartName('part0'))?.faceNaming ?? []
+      expect(faceNaming.length).toBeGreaterThanOrEqual(6)
+      expect(faceNaming.every((f) => f.topoKey === null)).toBe(true)
     })
   }, 120000)
 

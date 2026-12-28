@@ -29,7 +29,9 @@ import { CadRuntime } from '../../../src/cad-runtime/runtime'
 import type { ExecutionResult } from '../../../src/cad-runtime/runtime'
 import { createApiNamespaceWithEditorOps, registerEditorExtensions } from '../../support/editor-ops'
 import { brepOf } from '../../../src/shape'
-import { encodeRole } from '../../../src/topology/journal/role'
+import { decodeRole, encodeRole } from '../../../src/topology/journal/role'
+import { journalOfShape } from '../../../src/topology/journal/shape-journal'
+import { listLiveEntries } from '../../../src/topology/journal/overlay-journal'
 import { asPartName } from '../../../src/identity'
 import type { Shape } from '../../../src/shape/types'
 import {
@@ -158,27 +160,53 @@ describe('brepkit-clone-fix（clone 能力路由回归）', () => {
         expect(filleted.volume, `[${engine.label}] fillet via edgeRef(clone) volume`).toBeLessThan(8000)
         expect(filleted.volume, `[${engine.label}] fillet via edgeRef(clone) keeps most volume`).toBeGreaterThan(7900)
 
-        // clone 的面角色继承源 box 的语义角色（sibling naming 行引用同一批 role），
-        // 只有 fillet 新造面挂 gen:fillet:<i>。
+        // R4/R5：clone 的 identity 血统在所有引擎上都继承源 box 的语义角色；
+        // 下游 fillet 仅在拥有原生历史通道的引擎（occt）上产出结构化角色，
+        // brepkit 三版本无权威历史通道 → 诚实 noTracking，不伪造 fillet 角色。
         const srcNaming = result.naming?.get(asPartName('b'))
-        const filletNaming = result.naming?.get(asPartName('f'))
-        expect(filletNaming, `[${engine.label}] fillet naming`).toBeDefined()
+        const cloneShape = result.outputs.get('c' as never) as never
+        const filletShape = result.outputs.get('f' as never) as never
+        const cloneJournal = journalOfShape(cloneShape)
+        const filletJournal = journalOfShape(filletShape)
+        expect(cloneJournal, `[${engine.label}] clone journal`).toBeDefined()
+        expect(cloneJournal!.noTracking, `[${engine.label}] clone tracked`).not.toBe(true)
+        const BOX_FACE_NAMES = new Set(['top', 'bottom', 'left', 'right', 'front', 'back'])
         const srcRoles = new Set(srcNaming!.faceNaming.map((r) => (r.topoKey ? encodeRole(r.topoKey.role) : '')))
-        const filletRoles = filletNaming!.faceNaming.map((r) => (r.topoKey ? encodeRole(r.topoKey.role) : ''))
-        for (const r of filletRoles) {
-          expect(r, `[${engine.label}] fillet face role`).toBeTruthy()
-          // 继承面保留源语义 role；改型幸存面可能被内核映射回原面（无新 gen），
-          // 故只要求「语义 role 或生成面词汇」，不强制每引擎都出新 gen 面。
-          expect(
-            /^(top|bottom|left|right|front|back)$/.test(r) || r.startsWith('gen:'),
-            `[${engine.label}] role ${r} semantic or generated`,
-          ).toBe(true)
-        }
-        expect(filletRoles.filter((r) => srcRoles.has(r)).length, `[${engine.label}] inherited semantic faces`).toBeGreaterThanOrEqual(5)
         expect(
-          [...srcRoles].every((r) => /^(top|bottom|left|right|front|back)$/.test(r)),
+          [...srcRoles].every((r) => {
+            const role = decodeRole(r)
+            return role.type === 'named' && BOX_FACE_NAMES.has(role.name)
+          }),
           `[${engine.label}] box source roles semantic, got [${[...srcRoles].join(', ')}]`,
         ).toBe(true)
+        const cloneRoles = listLiveEntries(cloneJournal, 'face').map((e) => encodeRole(e.entity.role))
+        expect(cloneRoles.length, `[${engine.label}] clone inherited semantic faces`).toBe(6)
+        expect(
+          cloneRoles.every((r) => srcRoles.has(r)),
+          `[${engine.label}] clone roles inherit source box roles, got [${cloneRoles.join(', ')}]`,
+        ).toBe(true)
+
+        const filletNaming = result.naming?.get(asPartName('f'))
+        expect(filletNaming, `[${engine.label}] fillet naming`).toBeDefined()
+        const filletRoles = filletNaming!.faceNaming.map((r) => (r.topoKey ? encodeRole(r.topoKey.role) : ''))
+        if (filletJournal?.noTracking === true) {
+          expect(
+            filletRoles.every((r) => r === ''),
+            `[${engine.label}] noTracking fillet emits no fake roles`,
+          ).toBe(true)
+        } else {
+          for (const r of filletRoles) {
+            expect(r, `[${engine.label}] fillet face role`).toBeTruthy()
+            // R4/R5 硬切：命名行 topoKey.role 是结构化 Role 对象（编码为 JSON 串），
+            // 继承面保留源语义 role，occt 的改型新生面为 fillet-face。
+            const role = decodeRole(r)
+            expect(
+              role.type === 'named' || role.type === 'fillet-face',
+              `[${engine.label}] role ${r} semantic or fillet-face`,
+            ).toBe(true)
+          }
+          expect(filletRoles.filter((r) => srcRoles.has(r)).length, `[${engine.label}] inherited semantic faces`).toBeGreaterThanOrEqual(5)
+        }
       }
     },
     180000,
