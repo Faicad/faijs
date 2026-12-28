@@ -16385,8 +16385,7 @@
         "contentHashHex",
         "dedupeMemberNames",
         "finishModelImport",
-        "importStepAssemblyModel",
-        "measureMember"
+        "importStepAssemblyModel"
       ],
       "typeExports": [
         "ModelImportData",
@@ -16409,7 +16408,7 @@
         },
         "StepAssemblyMemberInfo": {
           "kind": "type",
-          "sig": "interface {bbox: { xmin: number; ymin: number; zmin: number; xmax: number; ymax: number; zmax: number; } | null; centerOfMass: { x: number; y: number; z: number; } | null; color: [number, number, number] | null; faceCount: number | null; location?: number[] | undefined; name: string; path: string; volume: number | null}"
+          "sig": "interface {color: [number, number, number] | null; location?: number[] | undefined; name: string; path: string}"
         },
         "contentHashHex": {
           "kind": "value",
@@ -16426,10 +16425,6 @@
         "importStepAssemblyModel": {
           "kind": "value",
           "sig": "fn: (kernel: BrepEngineApi, buffer: ArrayBuffer, opts?: { mode?: DisplayMeshMode; } | undefined) => Promise<ModelImportResult>"
-        },
-        "measureMember": {
-          "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, handle: BrepHandle) => MemberMeasure"
         }
       }
     },
@@ -19323,7 +19318,7 @@
       "signatures": {
         "StepPlacement": {
           "kind": "type",
-          "sig": "interface {bbox?: BrepBoundingBox | null | undefined; centerOfMass?: BrepVec3 | null | undefined; faceCount?: number | null | undefined; location: number[] | null; name: string; path?: string | undefined; volume?: number | null | undefined}"
+          "sig": "interface {location: number[] | null; name: string; path?: string | undefined}"
         },
         "stepPlacements": {
           "kind": "value",

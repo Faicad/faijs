@@ -3749,7 +3749,7 @@ console.log(placements[0]?.location)
 |---|---|---|---|---|
 | `shape` | `Shape` | ✅ | — | `import_step` 产出的 Shape |
 
-**同步**。object[] 每项 `{ name, path, location: number[12] | null, bbox, centerOfMass, volume, faceCount }`；`location` 为 3×4 行主序 `[r00,r01,r02,tx,r10,r11,r12,ty,r20,r21,r22,tz]`。
+**同步**。object[] 每项 `{ name, path?, location: number[12] | null }`；`location` 为 3×4 行主序 `[r00,r01,r02,tx,r10,r11,r12,ty,r20,r21,r22,tz]`。
 
 > 只读元数据；内核几何/faceDetails/edgeDetails 已经是世界坐标，切勿再把 `location` 乘到它们上面。
 

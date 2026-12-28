@@ -13,7 +13,7 @@ function shapeWithMetadata(metadata: Record<string, unknown>): Shape {
 }
 
 describe('cad.stepPlacements', () => {
-  it('returns 12-element row-major location and member fields in order', () => {
+  it('returns only name/path/location even when legacy JSON carries measurement keys', () => {
     const members = [
       {
         name: 'partA',
@@ -28,14 +28,16 @@ describe('cad.stepPlacements', () => {
     const placements = stepPlacements(shapeWithMetadata({
       'faijs:assemblyMembers': JSON.stringify(members),
     }))
-    expect(placements).toHaveLength(1)
-    expect(placements[0]).toMatchObject({
-      name: 'partA',
-      path: 'root/partA',
-      location: [1, 0, 0, 10, 0, 1, 0, 20, 0, 0, 1, 30],
-      volume: 8,
-      faceCount: 6,
-    })
+    expect(placements).toEqual([
+      {
+        name: 'partA',
+        path: 'root/partA',
+        location: [1, 0, 0, 10, 0, 1, 0, 20, 0, 0, 1, 30],
+      },
+    ])
+    for (const key of ['bbox', 'centerOfMass', 'volume', 'faceCount']) {
+      expect(placements[0]).not.toHaveProperty(key)
+    }
   })
 
   it('returns an empty array when metadata is missing or invalid', () => {
@@ -44,11 +46,11 @@ describe('cad.stepPlacements', () => {
     expect(stepPlacements(shapeWithMetadata({ 'faijs:assemblyMembers': '{"a":1}' }))).toEqual([])
   })
 
-  it('keeps null location when a member has no placement matrix', () => {
+  it('keeps null location and omits path when a member has no placement matrix or path', () => {
     const placements = stepPlacements(shapeWithMetadata({
       'faijs:assemblyMembers': JSON.stringify([{ name: 'flat', location: null }]),
     }))
-    expect(placements[0]?.name).toBe('flat')
-    expect(placements[0]?.location).toBeNull()
+    expect(placements).toEqual([{ name: 'flat', location: null }])
+    expect(placements[0]).not.toHaveProperty('path')
   })
 })

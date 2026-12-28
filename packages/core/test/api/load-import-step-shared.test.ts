@@ -119,10 +119,23 @@ describe('cad.load STEP forwards to the shared import_step assembly implementati
       expect(m0.index).toBe(0)
       expect(typeof m0.path).toBe('string')
       expectColor(m0.color, [1, 0, 0])
-      const members = JSON.parse(comp.meta?.metadata?.['faijs:assemblyMembers'] as string) as Array<{ name: string; color: number[] | null }>
+      const m0Raw = comp.children[0]!.meta?.metadata?.['faijs:assemblyMember'] as string
+      const m1Raw = comp.children[1]!.meta?.metadata?.['faijs:assemblyMember'] as string
+      for (const raw of [m0Raw, m1Raw]) {
+        const parsed = JSON.parse(raw) as Record<string, unknown>
+        for (const key of ['bbox', 'volume', 'centerOfMass', 'faceCount']) {
+          expect(parsed).not.toHaveProperty(key)
+        }
+      }
+      const members = JSON.parse(comp.meta?.metadata?.['faijs:assemblyMembers'] as string) as Array<Record<string, unknown> & { name: string; color: number[] | null }>
       expect(members.map((m) => m.name)).toEqual(['left', 'right'])
       expectColor(members[0]!.color, [1, 0, 0])
       expectColor(members[1]!.color, [0, 0, 1])
+      for (const m of members) {
+        for (const key of ['bbox', 'volume', 'centerOfMass', 'faceCount']) {
+          expect(m).not.toHaveProperty(key)
+        }
+      }
       expect(JSON.parse(comp.meta?.metadata?.['faijs:assembly'] as string)).toBeTruthy()
     }
 

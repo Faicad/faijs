@@ -11,7 +11,7 @@ import type { BrepEngineApi } from '../../brep/engine/primitives'
 import { solidToShapeWithMode } from '../../brep/brep-ops'
 import { getDisplayMeshMode } from '../../runtime-state'
 import { OpError } from './result-unwrap'
-import { measureMember, type ModelImportData, type ModelImportPart, type StepAssemblyMemberInfo } from './step-model-import'
+import { type ModelImportData, type ModelImportPart, type StepAssemblyMemberInfo } from './step-model-import'
 import type { ImportAssemblyNode } from '../../shape/import-model'
 import type { UnitName } from '../../units'
 
@@ -134,10 +134,11 @@ function buildAssemblyColumns(
 
 /**
  * Convert a port import result into the shared `ModelImportData` part list (BREP handles,
- * display shells built via the explicit display mode, and assembly metadata measured by the
- * active kernel). Used by every handle-mode import entry.
+ * display shells built via the explicit display mode, and structural assembly metadata).
+ * Never measures members — volume/center of mass/bbox/face count are explicit queries on
+ * the imported shapes after import. Used by every handle-mode import entry.
  *
- * @param kernel - active BREP engine (measures member metadata)
+ * @param kernel - active BREP engine
  * @param result - port import result (`parts` + optional `assembly` + `unit`).
  * @param opts - explicit display mesh mode captured at entry (defaults to current).
  * @returns unified model import data for `finishModelImport`.
@@ -178,7 +179,6 @@ export function handleImportResultToData(
       color,
       ...(location ? { location } : {}),
       path: p.occurrencePath ?? `o${idx}`,
-      ...measureMember(kernel, solid),
     }
     return {
       index: idx,

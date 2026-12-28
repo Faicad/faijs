@@ -206,10 +206,13 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
   let healRecord: StepHealRecord | undefined
 
   // ── P1-7: optional tolerance self-heal (never moves geometry points) ──
-  const beforeTol = inspectTolerances(kernel, solid)
-  const beforeHealth = inspectShapeHealth(kernel, solid)
+  // Diagnostics are explicit: a plain import (no `diagnose`, no `heal`) never pays for
+  // tolerance / shape-health / topology scans.
+  const wantsDiagnostics = diagnose || healReq !== undefined
+  const beforeTol = wantsDiagnostics ? inspectTolerances(kernel, solid) : undefined
+  const beforeHealth = wantsDiagnostics ? inspectShapeHealth(kernel, solid) : undefined
   if (healReq === undefined) {
-    if (diagnose && (beforeTol.outlier_vertices > 0 || beforeTol.outlier_edges > 0)) {
+    if (diagnose && beforeTol && (beforeTol.outlier_vertices > 0 || beforeTol.outlier_edges > 0)) {
       emitToleranceOutlier(beforeTol, 'import_step')
     }
   } else {
@@ -221,12 +224,12 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
     const fixOrientation = cfg.fixOrientation ?? true
     const sew = cfg.sew === true
     const unifySameDomain = cfg.unifySameDomain === true
-    const beforeSummary = tolSummary(beforeTol, beforeHealth.is_valid)
+    const beforeSummary = tolSummary(beforeTol!, beforeHealth!.is_valid)
     const hasAnomaly =
-      beforeTol.outlier_vertices > 0 ||
-      beforeTol.outlier_edges > 0 ||
-      beforeHealth.is_valid === false
-    const maxObserved = Math.max(beforeTol.max_vertex ?? 0, beforeTol.max_edge ?? 0)
+      beforeTol!.outlier_vertices > 0 ||
+      beforeTol!.outlier_edges > 0 ||
+      beforeHealth!.is_valid === false
+    const maxObserved = Math.max(beforeTol!.max_vertex ?? 0, beforeTol!.max_edge ?? 0)
     const effectiveTol = maxTolerance === 'auto'
       ? Math.max(0.01, maxObserved * 2)
       : maxTolerance
@@ -358,7 +361,7 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
           `[faijs] import_step: STEP heal skipped (${record.reason}); keeping the original shape`,
           { code: 'W_STEP_HEAL_SKIPPED', severity: 'warn', op: 'import_step', details: { reason: record.reason } },
         )
-        if (diagnose) emitToleranceOutlier(beforeTol, 'import_step')
+        if (diagnose) emitToleranceOutlier(beforeTol!, 'import_step')
       }
     }
   }
@@ -395,8 +398,8 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
       shape.meta = shapeMeta
     }
   }
-  const topo = inspectTopologyCounts(kernel, solid)
-  if (diagnose) {
+  const topo = diagnose ? inspectTopologyCounts(kernel, solid) : undefined
+  if (diagnose && topo) {
     if (topo.open_edges > 0) {
       reportRuntimeNotice(
         `[faijs] import_step: open shell detected — ${topo.open_edges} edge(s) belong to a single face`,
@@ -420,7 +423,9 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
       )
     }
   }
-  const stepHealth = { ...topo, solid_count: beforeHealth.solid_count, is_valid: beforeHealth.is_valid }
+  const stepHealth = topo && beforeHealth
+    ? { ...topo, solid_count: beforeHealth.solid_count, is_valid: beforeHealth.is_valid }
+    : undefined
   if (healRecord !== undefined) {
     const shapeMeta: ShapeMeta = {
       ...(shape.meta ?? {}),

@@ -1206,7 +1206,7 @@ cad.exportStep(shape: Shape | CompoundShape, options?: {
 ### 20.6 新增查询、轮廓段型与复合体口径
 
 - `cad.booleanDiagnose(shapeA, shapeB, options?)` 共享 `step-compare` 的双向布尔诊断，返回 `volumeA`、`volumeB`、`aMinusB`、`bMinusA`、`sourceTolerance`、`withinTolerance` 与可选 `perturbation`；输入形状不被消费。
-- `cad.stepPlacements(shape)` 只读返回 `import_step` 写入的 `faijs:assemblyMembers` 元数据数组（`name / path / location / bbox / centerOfMass / volume / faceCount`），`location` 为 3×4 行主序 12 元数组，缺失时返回 `[]`。
+- `cad.stepPlacements(shape)` 只读返回 `import_step` 写入的 `faijs:assemblyMembers` 元数据中的放置字段（`name / path / location`），`location` 为 3×4 行主序 12 元数组，缺失时返回 `[]`。成员体积、质心、包围盒与面数不写入装配元数据——导入完成后对选定的子 Shape 显式调用 `cad.volume` / `cad.centerOfMass` / `cad.bounds3D` / `cad.faceCount` 查询。
 - `import_step` 产出的 Shape、`faceDetails`、`edgeDetails` 的坐标均为世界坐标；`location` 已在导入时烘焙进内核句柄，切勿再次乘 `stepPlacements` 的 `location`。规范名是 `cad.import_step` 与 `cad.exportStep`（历史命名不对称）。
 - `cad.profile` 的 `contours` 段型支持 `line / arc / circle / ellipse / hyperbola / parabola / spline`，可用 `threePointArc`、`centerAngleArc`、`centerStartEndArc({ fit: 'endpoints' })` 指定圆弧；`spline` 的 `first` / `last` 表示裁剪参数。`cad.loft` 支持 `as: 'solid' | 'surface'`。
 - `compareStepBuffers` 默认 `pairingStrategy: 'fingerprint'`（可选 `'com' | 'index'`），报告含 `engineVersion` 与 `compareOptions`，`booleanDiff.diagnostics` 增加 `residualBbox` / `suspectCause` 与源容差摘要；`suspectCause` 仅为诊断解释，不改 `equivalent` 判定。

@@ -172,6 +172,11 @@ describe('XCAF multi-level assembly path', () => {
     const tree = JSON.parse(comp.meta?.metadata?.['faijs:assembly'] as string) as Array<Record<string, unknown>>
     const members = JSON.parse(comp.meta?.metadata?.['faijs:assemblyMembers'] as string) as Array<Record<string, unknown>>
     expect(members).toHaveLength(6)
+    for (const m of members) {
+      for (const key of ['bbox', 'volume', 'centerOfMass', 'faceCount']) {
+        expect(m).not.toHaveProperty(key)
+      }
+    }
 
     const parts: PortImportResult['parts'] = []
     const toRich = (node: Record<string, unknown>): HandleImportAssemblyNode => {
@@ -220,6 +225,9 @@ describe('XCAF multi-level assembly path', () => {
       const expectedLoc = members[i]!.location as number[] | undefined
       expect(m.location).toHaveLength(12)
       for (let k = 0; k < 12; k++) expect(m.location![k]).toBeCloseTo(expectedLoc![k]!, 6)
+      for (const key of ['bbox', 'volume', 'centerOfMass', 'faceCount']) {
+        expect(m).not.toHaveProperty(key)
+      }
     }
     const pub = data.assembly as unknown as { name: string; children?: Array<{ name: string; children?: unknown[] }> }
     expect(pub.name).toBe('multi_root')

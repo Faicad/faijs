@@ -9,7 +9,7 @@
  * @async false
  * @qual ok
  * @name stepPlacements
- * @returns object[] 每项 `{ name, path, location: number[12] | null, bbox, centerOfMass, volume, faceCount }`；`location` 为 3×4 行主序 `[r00,r01,r02,tx,r10,r11,r12,ty,r20,r21,r22,tz]`。
+ * @returns object[] 每项 `{ name, path?, location: number[12] | null }`；`location` 为 3×4 行主序 `[r00,r01,r02,tx,r10,r11,r12,ty,r20,r21,r22,tz]`。
  * @param shape - `import_step` 产出的 Shape。type:Shape required:true
  * @note 只读元数据；内核几何/faceDetails/edgeDetails 已经是世界坐标，切勿再把 `location` 乘到它们上面。
  * @example
@@ -17,17 +17,12 @@
  * console.log(placements[0]?.location)
  */
 import type { Shape } from '../shape/types'
-import type { BrepBoundingBox, BrepVec3 } from '../brep/engine/types'
 
 /** One STEP assembly member's stored placement metadata (world coords already baked into kernel handles). */
 export interface StepPlacement {
   name: string
   path?: string
   location: number[] | null
-  bbox?: BrepBoundingBox | null
-  centerOfMass?: BrepVec3 | null
-  volume?: number | null
-  faceCount?: number | null
 }
 
 /**
@@ -52,10 +47,6 @@ export function stepPlacements(shape: Shape): StepPlacement[] {
       name: typeof m.name === 'string' ? m.name : '',
       ...(typeof m.path === 'string' ? { path: m.path } : {}),
       location: loc,
-      ...(m.bbox !== undefined ? { bbox: m.bbox as BrepBoundingBox | null } : {}),
-      ...(m.centerOfMass !== undefined ? { centerOfMass: m.centerOfMass as BrepVec3 | null } : {}),
-      ...(m.volume !== undefined ? { volume: m.volume as number | null } : {}),
-      ...(m.faceCount !== undefined ? { faceCount: m.faceCount as number | null } : {}),
     })
   }
   return out

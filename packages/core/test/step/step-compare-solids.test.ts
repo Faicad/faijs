@@ -18,6 +18,14 @@ import { compareStepBuffers } from '../../src/step/step-compare'
 import { formatCompareReport } from '../../src/step/step-compare-report'
 import { compareStepFiles } from '../../src/node-host/step-compare-files'
 import { importStepImpl } from '../../src/api/import-step'
+import {
+  volume as measureVolume,
+  centerOfMass as measureCenterOfMass,
+  faceCount as measureFaceCount,
+  bounds3D as measureBounds3D,
+} from '../../src/api/measurement'
+import { stepPlacements } from '../../src/api/step-placements'
+import type { Shape } from '../../src/shape/types'
 
 let stepTextA = ''
 let stepTextB = ''
@@ -164,20 +172,16 @@ describe('WP-5 multi-solid compare report', () => {
 })
 
 describe('WP-5 assembly import metadata and export roundtrip', () => {
-  it('import_step assembly exposes per-member bbox/volume/COM/faceCount and children', async () => {
+  it('import_step assembly exposes structural member metadata only and children', async () => {
     const shape = await importStepImpl({ path: 'asm.step', assembly: true })
     expect((shape as CompoundShape).kind).toBe('compound')
     const comp = shape as CompoundShape
     expect(comp.children).toHaveLength(2)
     const membersRaw = comp.meta?.metadata?.['faijs:assemblyMembers']
     expect(typeof membersRaw).toBe('string')
-    const members = JSON.parse(membersRaw as string) as Array<{
+    const members = JSON.parse(membersRaw as string) as Array<Record<string, unknown> & {
       name: string
       color?: [number, number, number] | null
-      bbox: { xmin: number; xmax: number } | null
-      volume: number | null
-      centerOfMass: { x: number } | null
-      faceCount: number | null
     }>
     expect(members.map((m) => m.name)).toEqual(['left', 'right'])
     expect(members[0]!.color).toBeTruthy()
@@ -185,14 +189,32 @@ describe('WP-5 assembly import metadata and export roundtrip', () => {
     expect(members[1]!.color).toBeTruthy()
     expect(members[1]!.color![2]).toBeGreaterThan(0.9)
     for (const m of members) {
-      expect(m.bbox).toBeTruthy()
-      expect(m.volume).toBeCloseTo(1000, 2)
-      expect(m.centerOfMass).toBeTruthy()
-      expect(m.faceCount).toBe(6)
+      for (const key of ['bbox', 'volume', 'centerOfMass', 'faceCount']) {
+        expect(m).not.toHaveProperty(key)
+      }
     }
     expect(comp.children[0]!.meta?.name).toBe('left')
     expect(comp.children[1]!.meta?.name).toBe('right')
     expect(comp.meta?.name).toBe('imported')
+    // Measurements are explicit queries on the imported children, never precomputed into metadata.
+    for (const child of comp.children) {
+      expect(await measureVolume(child)).toBeCloseTo(1000, 2)
+      expect(await measureFaceCount(child)).toBe(6)
+      const com = await measureCenterOfMass(child)
+      expect(com).toBeTruthy()
+      expect(Number.isFinite(com.x)).toBe(true)
+      const bounds = await measureBounds3D(child)
+      expect(bounds.max[0] - bounds.min[0]).toBeCloseTo(10, 2)
+      expect(bounds.max[1] - bounds.min[1]).toBeCloseTo(10, 2)
+    }
+    // stepPlacements only returns placement fields.
+    const placements = stepPlacements(comp as unknown as Shape)
+    expect(placements).toHaveLength(2)
+    for (const p of placements) {
+      for (const key of ['bbox', 'volume', 'centerOfMass', 'faceCount']) {
+        expect(p).not.toHaveProperty(key)
+      }
+    }
   })
 
   it('exportStep keeps member count, names, colors and geometry (roundtrip equivalent)', async () => {
@@ -212,12 +234,17 @@ describe('WP-5 assembly import metadata and export roundtrip', () => {
     const again = await importStepImpl({ path: 'asm.step', assembly: true }) as CompoundShape
     expect(again.children).toHaveLength(2)
     expect(again.children.map((c) => c.meta?.name)).toEqual(['left', 'right'])
-    const members = JSON.parse(again.meta?.metadata?.['faijs:assemblyMembers'] as string) as Array<{ name: string; color?: [number, number, number] | null }>
+    const members = JSON.parse(again.meta?.metadata?.['faijs:assemblyMembers'] as string) as Array<Record<string, unknown> & { name: string; color?: [number, number, number] | null }>
     expect(members.map((m) => m.name)).toEqual(['left', 'right'])
     expect(members[0]!.color).toBeTruthy()
     expect(members[0]!.color![0]).toBeGreaterThan(0.9)
     expect(members[1]!.color).toBeTruthy()
     expect(members[1]!.color![2]).toBeGreaterThan(0.9)
+    for (const m of members) {
+      for (const key of ['bbox', 'volume', 'centerOfMass', 'faceCount']) {
+        expect(m).not.toHaveProperty(key)
+      }
+    }
     currentAssemblyText = stepTextA
   })
 })

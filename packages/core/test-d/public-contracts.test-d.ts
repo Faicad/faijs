@@ -38,6 +38,7 @@ import { ok, err, isOk, isErr, unwrap, type Result, type Ok, type Err } from '@f
 import type { BrepError, BrepErrorKind } from '@faicad/faijs/result/errors'
 import type { CompoundShape } from '@faicad/faijs/shape'
 import type { PbrAppearance } from '@faicad/faijs/api/appearance'
+import { stepPlacements, type StepPlacement } from '@faicad/faijs/api/step-placements'
 
 // ── 1. createRuntime 与 HostPorts 端口契约 ───────────────────────────────────
 
@@ -265,3 +266,15 @@ declare const dovetail: DovetailSplitParams
 const _flapsDeg: number | undefined = dovetail.groove.flapsAngleDeg
 const _flapsRad: number | undefined = dovetail.groove.flapsAngleRad
 void [_flapsDeg, _flapsRad]
+
+// ── 8. stepPlacements 只暴露放置元数据（显示必需契约） ────────────────────────
+
+expectTypeOf(stepPlacements).toBeFunction()
+expectTypeOf<StepPlacement['name']>().toEqualTypeOf<string>()
+expectTypeOf<StepPlacement['path']>().toEqualTypeOf<string | undefined>()
+expectTypeOf<StepPlacement['location']>().toEqualTypeOf<number[] | null>()
+declare const placement: StepPlacement
+// @ts-expect-error stepPlacements no longer exposes member measurement summaries
+placement.volume
+// @ts-expect-error stepPlacements no longer exposes member measurement summaries
+placement.bbox

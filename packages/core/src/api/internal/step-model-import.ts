@@ -52,10 +52,6 @@ export interface StepAssemblyMemberInfo {
   color: [number, number, number] | null
   location?: number[]
   path: string
-  bbox: { xmin: number; ymin: number; zmin: number; xmax: number; ymax: number; zmax: number } | null
-  volume: number | null
-  centerOfMass: { x: number; y: number; z: number } | null
-  faceCount: number | null
 }
 
 /** One part of the shared model-import contract (XCAF, native, or host handle transport). */
@@ -200,33 +196,6 @@ function toBrepHandle(h: unknown): BrepHandle {
   return h as unknown as BrepHandle
 }
 
-type MemberMeasure = Pick<StepAssemblyMemberInfo, 'bbox' | 'volume' | 'centerOfMass' | 'faceCount'>
-
-/**
- * Measure one XCAF assembly member (bbox, volume, center of mass, face count).
- * Any missing measurement capability yields null fields; temporary face handles are released.
- *
- * @param kernel - Active BREP engine whose arena owns the handle.
- * @param handle - Solid shape handle to measure.
- * @returns Measured member geometry metadata.
- */
-export function measureMember(kernel: BrepEngineApi, handle: BrepHandle): MemberMeasure {
-  const h = handle as never
-  let bbox: MemberMeasure['bbox'] = null
-  let volume: number | null = null
-  let centerOfMass: MemberMeasure['centerOfMass'] = null
-  let faceCount: number | null = null
-  try { bbox = kernel.getBoundingBox(h) } catch { /* optional */ }
-  try { const v = kernel.getVolume(h); if (Number.isFinite(v)) volume = v } catch { /* optional */ }
-  try { centerOfMass = kernel.getCenterOfMass(h) } catch { /* optional */ }
-  try {
-    const faces = kernel.getSubShapes(h, 'face')
-    faceCount = faces.length
-    for (const f of faces) kernel.release(f)
-  } catch { /* optional */ }
-  return { bbox, volume, centerOfMass, faceCount }
-}
-
 /** Parse an XCAF STEP assembly into the shared model-import part list (no cache). */
 async function scanStepAssembly(
   kernel: BrepEngineApi,
@@ -279,7 +248,6 @@ async function scanStepAssembly(
           color,
           ...(leaf.location ? { location: leaf.location } : {}),
           path: leaf.labelPath,
-          ...measureMember(kernel, handle),
         },
       })
     }
