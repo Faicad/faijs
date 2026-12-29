@@ -893,6 +893,16 @@ export class DirectExecutor {
    */
   private registerOutputIdentity(value: unknown, name: PartName): void {
     if (value === null || typeof value !== 'object') return
+    // TopoKey data objects carry a Shape `origin` (and may carry nested Shape
+    // origins through Role); naming them as output records would overwrite the
+    // source Shape's identity name (e.g. `const f0 = cad.topo(...)` turning
+    // `part0` into `f0.origin`).
+    const rec = value as Record<string, unknown>
+    if (
+      (rec.kind === 'face' || rec.kind === 'edge' || rec.kind === 'vertex') &&
+      'origin' in rec &&
+      'role' in rec
+    ) return
     this.nameAndSyncSlot(value, name)
     // 非 Shape 的值：只可能是多产物 Record（成员是 Shape）或普通对象/数组。
     // 只认成员 Shape——普通对象（参数包等）不会被误命名。

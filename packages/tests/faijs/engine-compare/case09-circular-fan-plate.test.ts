@@ -68,22 +68,22 @@ let cutLenPlate = plateThick_6 + 2 * cutExtra_20
 let cutLenHub = plateThick_6 + hubHeight + 2 * cutExtra_20
 
 let part = cad.box(plateWidth_120, plateDepth_120, plateThick_6, { pnt: [-plateWidth_120 / 2, -plateDepth_120 / 2, 0] })
-let earTab = cad.box(earTabWidth_42_8, earTabHeight_43, plateThick_6, { pnt: [earCenterX - earTabWidth_42_8 / 2, earCenterY - earTabHeight_43 / 2, 0] })
-earTab = cad.fillet(earTab, { edges: '|Z', radius: earCornerR_14 })
+let earTabBase = cad.box(earTabWidth_42_8, earTabHeight_43, plateThick_6, { pnt: [earCenterX - earTabWidth_42_8 / 2, earCenterY - earTabHeight_43 / 2, 0] })
+let earTab = cad.fillet(earTabBase, { edges: '|Z', radius: earCornerR_14 })
 let earTabs = cad.circularPattern(earTab, [0, 0, 1], 4, DEGREE(90))
-part = cad.union(part, earTabs)
-let hub = cad.cone(hubBottomR, hubTopR, hubHeight, { pnt: [-2 * Math.max(hubBottomR, hubTopR) / 2 + Math.max(hubBottomR, hubTopR), -2 * Math.max(hubBottomR, hubTopR) / 2 + Math.max(hubBottomR, hubTopR), plateThick_6] })
-hub = cad.chamfer(hub, { edges: '<Z', type: 'equal', width: earChamfer_7_67 })
-part = cad.union(part, hub)
-part = cad.fillet(part, { edges: '|Z', radius: earRootR_3 })
+let partWithEars = cad.union(part, earTabs)
+let hubBase = cad.cone(hubBottomR, hubTopR, hubHeight, { pnt: [-2 * Math.max(hubBottomR, hubTopR) / 2 + Math.max(hubBottomR, hubTopR), -2 * Math.max(hubBottomR, hubTopR) / 2 + Math.max(hubBottomR, hubTopR), plateThick_6] })
+let hub = cad.chamfer(hubBase, { edges: '<Z', type: 'equal', width: earChamfer_7_67 })
+let partWithHub = cad.union(partWithEars, hub)
+let partFillet = cad.fillet(partWithHub, { edges: '|Z', radius: earRootR_3 })
 let earCboreTool = cad.cylinder(earCboreR, earCboreDepth_11, { pnt: [earCenterX - 1 * earCboreR + earCboreR, earCenterY - 1 * earCboreR + earCboreR, plateThick_6 - earCboreDepth_11] })
 let earCboreTools = cad.circularPattern(earCboreTool, [0, 0, 1], 4, DEGREE(90))
-part = cad.subtract(part, earCboreTools)
+let partWithCbore = cad.subtract(partFillet, earCboreTools)
 let earHoleTool = cad.cylinder(earHoleR, cutLenPlate, { pnt: [earCenterX - 1 * earHoleR + earHoleR, earCenterY - 1 * earHoleR + earHoleR, -cutExtra_20] })
 let earHoleTools = cad.circularPattern(earHoleTool, [0, 0, 1], 4, DEGREE(90))
-part = cad.subtract(part, earHoleTools)
+let partWithHoles = cad.subtract(partWithCbore, earHoleTools)
 let boreTool = cad.cylinder(boreR, cutLenHub, { pnt: [-1 * boreR + boreR, -1 * boreR + boreR, -cutExtra_20] })
-part = cad.subtract(part, boreTool)
+let partFinal = cad.subtract(partWithHoles, boreTool)
 `
 
 interface RunResult {
@@ -114,7 +114,7 @@ async function run(engine: 'occt' | 'smlib'): Promise<RunResult> {
   if (res.failedAt) {
     return { failedAt: `${res.failedAt.callee}: ${res.failedAt.message}`, bbox: null, outputs: res.outputs.size }
   }
-  const partShape = res.outputs.get('part' as never) as Shape | undefined
+  const partShape = res.outputs.get('partFinal' as never) as Shape | undefined
   return { failedAt: null, bbox: bboxOf(partShape), outputs: res.outputs.size }
 }
 
@@ -155,7 +155,7 @@ describe('case09 circular fan plate：双引擎执行', () => {
     const k = await initSmlibWasm()
     const rt = createRuntime(createNodePorts())
     const res = await rt.execute(CASE09_SCRIPT)
-    const partShape = res.outputs.get('part' as never) as Shape | undefined
+    const partShape = res.outputs.get('partWithEars' as never) as Shape | undefined
     expect(partShape).toBeDefined()
     const h = brepOf(partShape!) as number
     const slot = getSlot(partShape!)

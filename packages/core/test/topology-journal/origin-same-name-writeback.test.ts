@@ -599,3 +599,14 @@ const keep = [out]
     expect(sawPart1Bucket).toBe(true)
   }, 120_000)
 })
+describe('TopoKey variable binding identity', () => {
+  it('keeps the source Shape export name when a TopoKey is assigned to a variable', async () => {
+    const r = await executeScript(`
+let part0 = cad.box(10, 10, 10)
+const face = cad.topo('face', part0, { type: 'named', name: 'top' })
+`, { includeOutputs: true })
+    expect(r.failedAt).toBeUndefined()
+    const part0 = r.outputs!.get('part0') as Shape
+    expect(shapeVariableNameOf(part0)).toBe('part0')
+  }, 120_000)
+})

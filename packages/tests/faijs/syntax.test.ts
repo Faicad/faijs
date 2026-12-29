@@ -68,7 +68,7 @@ describe('syntax features', () => {
 
   it('chained operations preserve input references', () => {
     const code = `let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
-part0 = cad.translate({ offset: [5, 0, 0] }, part0)
+part0 = cad.translate(part0, { offset: [5, 0, 0] })
 part0 = cad.rotate(part0, DEGREE(45), { axis: [0,0,1] })`
     const summaries = analyzeCode(code)
     expect(summaries).toHaveLength(3)

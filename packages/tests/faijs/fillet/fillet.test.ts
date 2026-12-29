@@ -25,10 +25,10 @@ beforeAll(async () => {
   await registerOcctBrepEngine()
 }, 120000)
 
-/** box 20³ 的一条棱（top ∩ front）的导出 TopoKey JSON：origin='var:part0'，role 为相邻两面 Role 串。 */
+/** box 20³ 的一条棱（top ∩ front）的导出 TopoKey JSON：origin='part0'，role 为相邻两面 Role 串。 */
 const BOX_EDGE = JSON.stringify({
   kind: 'edge',
-  origin: 'var:part0',
+  origin: 'part0',
   role: JSON.stringify({
     type: 'adjacent',
     faces: [
@@ -66,7 +66,7 @@ describe('fillet e2e (BREP/OCCT)', () => {
   it('T-F1 equal radius=2: 面数 6→7, 体积减少 ≈(4-π)·r²·L/4, BREP 未断链', async () => {
     const code = `
       const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
-      const part1 = cad.fillet(part0, { edges: [${BOX_EDGE}], radius: 2 })
+      const part1 = cad.fillet(part0, { edges: [cad.importTopoKey(${BOX_EDGE})], radius: 2 })
     `
     const result = await runtime.execute(code, { topology: 'auto' })
     expect(result.failedAt).toBeUndefined()
@@ -81,7 +81,7 @@ describe('fillet e2e (BREP/OCCT)', () => {
   it('T-F2 roleTable 传播：圆角后 faceNaming.role 非空', async () => {
     const code = `
       const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
-      const part1 = cad.fillet(part0, { edges: [${BOX_EDGE}], radius: 2 })
+      const part1 = cad.fillet(part0, { edges: [cad.importTopoKey(${BOX_EDGE})], radius: 2 })
     `
     const result = await runtime.execute(code, { topology: 'auto' })
     expect(result.failedAt).toBeUndefined()
@@ -140,7 +140,7 @@ describe('fillet e2e (BREP/OCCT)', () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const code = `
       const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
-      const part1 = cad.fillet(part0, { edges: [${BOX_EDGE}], radius: 0 })
+      const part1 = cad.fillet(part0, { edges: [cad.importTopoKey(${BOX_EDGE})], radius: 0 })
     `
     try {
       const result = await runtime.execute(code, { topology: 'auto' })
@@ -159,7 +159,7 @@ describe('fillet e2e (BREP/OCCT)', () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const code = `
       const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
-      const part1 = cad.fillet(part0, { edges: [${BOX_EDGE}], radius: 100 })
+      const part1 = cad.fillet(part0, { edges: [cad.importTopoKey(${BOX_EDGE})], radius: 100 })
     `
     try {
       const result = await runtime.execute(code, { topology: 'auto' })
@@ -186,7 +186,7 @@ describe('fillet e2e (BREP/OCCT)', () => {
     // 必须可解析可执行（与裸数字 T-F1 同结果）。
     const code = `
       const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
-      const part1 = cad.fillet(part0, { edges: [${BOX_EDGE}], radius: 2 * MM })
+      const part1 = cad.fillet(part0, { edges: [cad.importTopoKey(${BOX_EDGE})], radius: 2 * MM })
     `
     const result = await runtime.execute(code, { topology: 'auto' })
     expect(result.failedAt).toBeUndefined()

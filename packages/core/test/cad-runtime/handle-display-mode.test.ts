@@ -34,7 +34,7 @@ import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { getActiveBrepEngine } from '../../src/brep/engine/registry'
 import { asPartName, type PartName } from '../../src/identity'
 import { journalOfShape } from '../../src/topology/journal/shape-journal'
-import { findByOrdinal } from '../../src/topology/journal/overlay-journal'
+import { findByOrdinal, findByRole } from '../../src/topology/journal/overlay-journal'
 import { resolveTopoKey } from '../../src/topology/journal/resolve-topo-key'
 import type { TopoKey } from '../../src/topology/journal/types'
 
@@ -783,7 +783,18 @@ describe('R6.2 production pickup alignment + face-hit path', () => {
           continue
         }
         expect(hit.entity.ordinals[0], script).toBe(i)
-        const key: TopoKey = { kind: 'face', origin: hit.origin, role: hit.entity.role }
+        const key: TopoKey = { kind: 'face', origin: shape, role: hit.entity.role }
+        // Anchor lookup returns ambiguous for duplicate roles (e.g. a union of
+        // two boxes keeps one `left` face from each input); bridge stays silent.
+        if (findByRole(journal!, 'face', hit.entity.role).length > 1) {
+          expect(rt.resolvePickToReference('part0', 'o1', key), `${script} ambiguous face bridge ${i}`).toBeUndefined()
+          expect(rt.resolvePickedFaceHit(
+            'part0',
+            { mesh: { id: shape.mesh!.id, generation: shape.mesh!.generation }, faceGroupIndex: i },
+            'o1',
+          ), `${script} ambiguous face hit ${i}`).toBeUndefined()
+          continue
+        }
         expect(rt.resolvePickToReference('part0', 'o1', key), `${script} face bridge ${i}`).toBe(faceRow!.id)
         // Production display hit path: crosswalk faceIndex1 -> BREP face -> TopoKey.
         const picked = rt.resolvePickedFaceHit(
@@ -805,7 +816,12 @@ describe('R6.2 production pickup alignment + face-hit path', () => {
           continue
         }
         expect(hit.entity.ordinals[0], script).toBe(i)
-        const key: TopoKey = { kind: 'edge', origin: hit.origin, role: hit.entity.role }
+        const key: TopoKey = { kind: 'edge', origin: shape, role: hit.entity.role }
+        if (findByRole(journal!, 'edge', hit.entity.role).length > 1) {
+          expect(rt.resolvePickToReference('part0', 'o1', key), `${script} ambiguous edge bridge ${i}`).toBeUndefined()
+          expect(rt.resolvePickedReference('part0', edgeRow!.id, 'o1'), `${script} ambiguous edge pick ${i}`).toBeUndefined()
+          continue
+        }
         expect(rt.resolvePickToReference('part0', 'o1', key), `${script} edge bridge ${i}`).toBe(edgeRow!.id)
         expect(rt.resolvePickedReference('part0', edgeRow!.id, 'o1'), `${script} edge pick ${i}`).toEqual(key)
         const resolved = resolveTopoKey(key, { shape, kernel, journal: journal! })
@@ -821,7 +837,12 @@ describe('R6.2 production pickup alignment + face-hit path', () => {
           continue
         }
         expect(hit.entity.ordinals[0], script).toBe(i)
-        const key: TopoKey = { kind: 'vertex', origin: hit.origin, role: hit.entity.role }
+        const key: TopoKey = { kind: 'vertex', origin: shape, role: hit.entity.role }
+        if (findByRole(journal!, 'vertex', hit.entity.role).length > 1) {
+          expect(rt.resolvePickToReference('part0', 'o1', key), `${script} ambiguous vertex bridge ${i}`).toBeUndefined()
+          expect(rt.resolvePickedReference('part0', vertexRow!.id, 'o1'), `${script} ambiguous vertex pick ${i}`).toBeUndefined()
+          continue
+        }
         expect(rt.resolvePickToReference('part0', 'o1', key), `${script} vertex bridge ${i}`).toBe(vertexRow!.id)
         expect(rt.resolvePickedReference('part0', vertexRow!.id, 'o1'), `${script} vertex pick ${i}`).toEqual(key)
       }
