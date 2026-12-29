@@ -356,6 +356,9 @@ export function buildThread(spec: ThreadSpec): ThreadResult {
 // （`E_BREP_UNSUPPORTED`）。这就是库级 `faijs.lib.platform` 保持中立（`[]`）时，
 // 用函数级声明记下的那条例外——本包其余零件在 brepkit 下照常可建。
 ;(buildThread as { kernel?: 'common' | 'occt' | 'smlib' }).kernel = 'occt'
+// 脚本面几何终端（library-dev-guide §2.6）：本函数产物是 `{ handle, ... }` 记录，
+// 不声明 `outputs` 时引擎把它当纯数据原样放行，`.fai.js` 拿不到 Shape、无法导出。
+;(buildThread as { outputs?: string[] }).outputs = ['handle']
 
 /** `Thread.square_off_ends`（thread.py:212）——立方体裁掉 z<0 / z>length 的两端。
  *
@@ -444,6 +447,7 @@ export function isoThread(p: IsoThreadParams): ThreadResult {
 }
 // 同上（经 buildThread 的直纹带）。
 ;(isoThread as { kernel?: 'common' | 'occt' | 'smlib' }).kernel = 'occt'
+;(isoThread as { outputs?: string[] }).outputs = ['handle']
 
 // ── TrapezoidalThread 基类 + AcmeThread / MetricTrapezoidalThread ──────────
 
@@ -531,6 +535,7 @@ export function acmeThread(p: TrapezoidalParams): ThreadResult {
 }
 // 同上（经 buildTrapezoidal → buildThread 的直纹带）。
 ;(acmeThread as { kernel?: 'common' | 'occt' | 'smlib' }).kernel = 'occt'
+;(acmeThread as { outputs?: string[] }).outputs = ['handle']
 
 /** `MetricTrapezoidalThread.standard_sizes`（thread.py:746）——ISO 2904 公制规格表。 */
 export const METRIC_TRAPEZOIDAL_SIZES: readonly string[] = [
@@ -596,6 +601,7 @@ export function metricTrapezoidalThread(p: TrapezoidalParams): ThreadResult {
 }
 // 同上（经 buildTrapezoidal → buildThread 的直纹带）。
 ;(metricTrapezoidalThread as { kernel?: 'common' | 'occt' | 'smlib' }).kernel = 'occt'
+;(metricTrapezoidalThread as { outputs?: string[] }).outputs = ['handle']
 
 // ── PlasticBottleThread（thread.py:926）────────────────────────────────────
 
@@ -729,3 +735,4 @@ export function plasticBottleThread(p: PlasticBottleThreadParams): ThreadResult 
 }
 // 同上（直接经 buildThread 的直纹带）。
 ;(plasticBottleThread as { kernel?: 'common' | 'occt' | 'smlib' }).kernel = 'occt'
+;(plasticBottleThread as { outputs?: string[] }).outputs = ['handle']

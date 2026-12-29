@@ -558,6 +558,9 @@ export function buildBearing(className: BearingClassName, p: BearingParams): Bea
     rollerCount,
   }
 }
+// 脚本面几何终端（library-dev-guide §2.6）：产物是 `{ handle, ... }` 记录，
+// 不声明 `outputs` 时引擎当纯数据放行，`.fai.js` 拿不到 Shape、无法导出。
+;(buildBearing as { outputs?: string[] }).outputs = ['handle']
 
 /** 圆锥派生量（与 buildBearing 内同式，供 cage 半径复用）。 */
 function coneLengthForTapered(row: Record<string, number | string>, className: BearingClassName): number {

@@ -758,6 +758,9 @@ export function buildNut(
   })
   return finalizeNut(r, className, p, handle)
 }
+// 脚本面几何终端（library-dev-guide §2.6）：产物是 `{ handle, ... }` 记录，
+// 不声明 `outputs` 时引擎当纯数据放行，`.fai.js` 拿不到 Shape、无法导出。
+;(buildNut as { outputs?: string[] }).outputs = ['handle']
 
 // ── 七个具体类 ────────────────────────────────────────────────────────────
 
@@ -773,6 +776,7 @@ export function hexNut(p: NutParams): NutResult {
     p,
   )
 }
+;(hexNut as { outputs?: string[] }).outputs = ['handle']
 
 /**
  * `HexNutWithFlange`（fastener.py:1123）——din1665，带法兰分支。
@@ -790,6 +794,7 @@ export function hexNutWithFlange(p: NutParams): NutResult {
     p,
   )
 }
+;(hexNutWithFlange as { outputs?: string[] }).outputs = ['handle']
 
 /**
  * `UnchamferedHexagonNut`（fastener.py:1176）——iso4036，无倒角。
@@ -803,6 +808,7 @@ export function unchamferedHexagonNut(p: NutParams): NutResult {
     p,
   )
 }
+;(unchamferedHexagonNut as { outputs?: string[] }).outputs = ['handle']
 
 /**
  * `SquareNut`（fastener.py:1200）——din557，四方。
@@ -816,6 +822,7 @@ export function squareNut(p: NutParams): NutResult {
     p,
   )
 }
+;(squareNut as { outputs?: string[] }).outputs = ['handle']
 
 /**
  * `DomedCapNut`（fastener.py:674）——din1587，球顶。
@@ -829,6 +836,7 @@ export function domedCapNut(p: NutParams): NutResult {
     p,
   )
 }
+;(domedCapNut as { outputs?: string[] }).outputs = ['handle']
 
 /**
  * `cq.Workplane.polarArray(radius, startAngle, endAngle, count)`（cadquery `cq.py`）——
@@ -923,6 +931,7 @@ export function bradTeeNut(p: NutParams): NutResult {
 
   return finalizeNut(r, 'BradTeeNut', p, nut)
 }
+;(bradTeeNut as { outputs?: string[] }).outputs = ['handle']
 
 /**
  * `HeatSetNut`（fastener.py:791）—— McMaster-Carr / Hilitchi 热熔铜螺母。
@@ -944,3 +953,4 @@ export function heatSetNut(p: NutParams): NutResult {
       `See docs/analysis/2026-09-14-cq-warehouse-nut-washer-probe.md`,
   )
 }
+;(heatSetNut as { outputs?: string[] }).outputs = ['handle']

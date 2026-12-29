@@ -384,3 +384,6 @@ export function buildSprocket(p: SprocketParams): SprocketResult {
     thickness,
   }
 }
+// 脚本面几何终端（library-dev-guide §2.6）：产物是 `{ handle, ... }` 记录，
+// 不声明 `outputs` 时引擎当纯数据放行，`.fai.js` 拿不到 Shape、无法导出。
+;(buildSprocket as { outputs?: string[] }).outputs = ['handle']

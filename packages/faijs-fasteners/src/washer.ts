@@ -260,6 +260,9 @@ export function buildWasher(
 export function plainWasher(p: WasherParams): WasherResult {
   return buildWasher('PlainWasher', plainWasherProfile, p)
 }
+// 脚本面几何终端（library-dev-guide §2.6）：产物是 `{ handle, ... }` 记录，
+// 不声明 `outputs` 时引擎当纯数据放行，`.fai.js` 拿不到 Shape、无法导出。
+;(plainWasher as { outputs?: string[] }).outputs = ['handle']
 
 /**
  * `ChamferedWasher`（fastener.py:2317）——iso7090。
@@ -269,6 +272,7 @@ export function plainWasher(p: WasherParams): WasherResult {
 export function chamferedWasher(p: WasherParams): WasherResult {
   return buildWasher('ChamferedWasher', chamferedWasherProfile, p)
 }
+;(chamferedWasher as { outputs?: string[] }).outputs = ['handle']
 
 /**
  * `CheeseHeadWasher`（fastener.py:2343）——iso7092。
@@ -278,3 +282,4 @@ export function chamferedWasher(p: WasherParams): WasherResult {
 export function cheeseHeadWasher(p: WasherParams): WasherResult {
   return buildWasher('CheeseHeadWasher', cheeseHeadWasherProfile, p)
 }
+;(cheeseHeadWasher as { outputs?: string[] }).outputs = ['handle']
