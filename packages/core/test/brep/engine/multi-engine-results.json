@@ -1715,7 +1715,7 @@
     {
       "op": "sweepAdvanced",
       "engine": "brepkit-2.129.15",
-      "error": "sweepRaw: [faijs/op] sweepRaw: E_SWEEP_FAILED: Sweep operation failed: sweepFull: Invalid shape ID: 141 [E_SWEEP_FAILED]",
+      "error": "sweepRaw: [faijs/op] sweepRaw: E_SWEEP_FAILED: Sweep operation failed: sweepFull: Invalid shape ID: 145 [E_SWEEP_FAILED]",
       "expected": true
     },
     {
@@ -1733,13 +1733,13 @@
     {
       "op": "thicken",
       "engine": "brepkit-2.129.15",
-      "error": "thicken: [faijs/op] thicken: E_INVALID_SHAPE_ID: thickenWithHistory: Invalid shape ID: 147 [E_INVALID_SHAPE_ID]",
+      "error": "thicken: [faijs/op] thicken: E_INVALID_SHAPE_ID: thickenWithHistory: Invalid shape ID: 151 [E_INVALID_SHAPE_ID]",
       "expected": true
     },
     {
       "op": "split",
       "engine": "brepkit-2.129.15",
-      "error": "split: [faijs/op] <anon>: E_INVALID_SHAPE_ID: split: Invalid shape ID: 149 [E_INVALID_SHAPE_ID]",
+      "error": "split: [faijs/op] <anon>: E_INVALID_SHAPE_ID: split: Invalid shape ID: 153 [E_INVALID_SHAPE_ID]",
       "expected": true
     },
     {
@@ -1763,7 +1763,7 @@
     {
       "op": "sweepAdvanced",
       "engine": "brepkit-4.1.49",
-      "error": "sweepRaw: [faijs/op] sweepRaw: E_SWEEP_FAILED: Sweep operation failed: sweepFull: Invalid shape ID: 141 [E_SWEEP_FAILED]",
+      "error": "sweepRaw: [faijs/op] sweepRaw: E_SWEEP_FAILED: Sweep operation failed: sweepFull: Invalid shape ID: 145 [E_SWEEP_FAILED]",
       "expected": true
     },
     {
@@ -1781,13 +1781,13 @@
     {
       "op": "thicken",
       "engine": "brepkit-4.1.49",
-      "error": "thicken: [faijs/op] thicken: E_INVALID_SHAPE_ID: thickenWithHistory: Invalid shape ID: 147 [E_INVALID_SHAPE_ID]",
+      "error": "thicken: [faijs/op] thicken: E_INVALID_SHAPE_ID: thickenWithHistory: Invalid shape ID: 151 [E_INVALID_SHAPE_ID]",
       "expected": true
     },
     {
       "op": "split",
       "engine": "brepkit-4.1.49",
-      "error": "split: [faijs/op] <anon>: E_INVALID_SHAPE_ID: split: Invalid shape ID: 149 [E_INVALID_SHAPE_ID]",
+      "error": "split: [faijs/op] <anon>: E_INVALID_SHAPE_ID: split: Invalid shape ID: 153 [E_INVALID_SHAPE_ID]",
       "expected": true
     },
     {
@@ -1811,7 +1811,7 @@
     {
       "op": "sweepAdvanced",
       "engine": "brepkit-4.0.32",
-      "error": "sweepRaw: [faijs/op] sweepRaw: E_SWEEP_FAILED: Sweep operation failed: sweepFull: Invalid shape ID: 141 [E_SWEEP_FAILED]",
+      "error": "sweepRaw: [faijs/op] sweepRaw: E_SWEEP_FAILED: Sweep operation failed: sweepFull: Invalid shape ID: 145 [E_SWEEP_FAILED]",
       "expected": true
     },
     {
@@ -1829,13 +1829,13 @@
     {
       "op": "thicken",
       "engine": "brepkit-4.0.32",
-      "error": "thicken: [faijs/op] thicken: E_INVALID_SHAPE_ID: thickenWithHistory: Invalid shape ID: 147 [E_INVALID_SHAPE_ID]",
+      "error": "thicken: [faijs/op] thicken: E_INVALID_SHAPE_ID: thickenWithHistory: Invalid shape ID: 151 [E_INVALID_SHAPE_ID]",
       "expected": true
     },
     {
       "op": "split",
       "engine": "brepkit-4.0.32",
-      "error": "split: [faijs/op] <anon>: E_INVALID_SHAPE_ID: split: Invalid shape ID: 149 [E_INVALID_SHAPE_ID]",
+      "error": "split: [faijs/op] <anon>: E_INVALID_SHAPE_ID: split: Invalid shape ID: 153 [E_INVALID_SHAPE_ID]",
       "expected": true
     },
     {

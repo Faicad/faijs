@@ -23,6 +23,7 @@ export type CommonExclusionCategory =
   | 'assembly-kinematics'
   | 'io-conversion'
   | 'host-structure'
+  | 'scalar-count-queries'
 
 /** 各类别的验收口径说明。 */
 export const COMMON_EXCLUSION_REASONS: Readonly<Record<CommonExclusionCategory, string>> = Object.freeze({
@@ -33,6 +34,7 @@ export const COMMON_EXCLUSION_REASONS: Readonly<Record<CommonExclusionCategory, 
   'assembly-kinematics': '装配/机构运动学/装配 placement 求解（纯数据或需多零件上下文，不是单实体几何 op）',
   'io-conversion': '导入导出/网格转换/视图投影/资源加载（文件、文本、SVG、STEP 输出，不是实体）',
   'host-structure': '画布结构/全局配置开关/维护或特殊加工 op（语义不属于通用实体对拍语料，由各自专项测试覆盖）',
+  'scalar-count-queries': '拓扑子形状计数查询（edgeN/faceN/vertexN，标量计数），由 subshape 专项测试覆盖',
 })
 
 /** 每个未覆盖成员的显式分类（类别 → 成员名列表；列表内名字必须在 CAD_KERNEL_MAP 中真实存在）。 */
@@ -61,7 +63,8 @@ export const COMMON_EXCLUSIONS: Readonly<Record<CommonExclusionCategory, readonl
     'importStep', 'import_step', 'load', 'projectSheet', 'projectView', 'viewCamera',
   ],
   'host-structure': [
-    'fai_drill_tapper', 'fixShape', 'group', 'healSolid', 'setBooleanOperandValidation',
-    'setUnits', 'topo',
+    'exportTopoKey', 'fai_drill_tapper', 'fixShape', 'group', 'healSolid', 'importTopoKey',
+    'setBooleanOperandValidation', 'setUnits', 'topo',
   ],
+  'scalar-count-queries': ['edgeN', 'faceN', 'vertexN'],
 })

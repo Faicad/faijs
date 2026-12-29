@@ -48,7 +48,7 @@ import { resolveEdgeInputsToHandles, topoKeyEdgeEntries, isTopoKeyEdgeEntry } fr
 import { attachJournal, attachNoTracking, computeFilletRimRoles, generatedFaceOrdinals, propagateTrackedJournal } from './internal/topo-tracking'
 import { decodeDirectEditHistory, filletFaceRolesFromHistory } from './internal/native-journal'
 import { journalOfShape } from '../topology/journal/shape-journal'
-import { resolveOpOrigin } from '../topology/journal/origin-context'
+import { resolveOpOriginShape } from '../topology/journal/origin-context'
 
 // ── 参数自校验（api 层被直接 import 时的防御层）──
 
@@ -97,8 +97,8 @@ export function assertChamferParams(
       throw faijsError('E_CHAMFER_BAD_EDGE_REF', 'every edge entry must be an EdgeTopoRef with kind:"edge"', { hint: 'chamfer 的边选择器必须来自 cad.edges(shape) 的 EdgeRef、选择器字符串或 "all"；检查边 ordinal 从 1 开始。' })
     }
     const rec = e as { origin?: unknown; role?: unknown }
-    if (typeof rec.origin === 'string' && rec.role !== undefined) continue
-    throw faijsError('E_CHAMFER_BAD_EDGE_REF', 'every edge entry must be a TopoKey { kind:"edge", origin, role }', { hint: '请用 cad.topo(...) 或 edgeRef 返回的 TopoKey；旧的仅含 {faces} 的对象已不受支持。' })
+    if (isShape(rec.origin) && rec.role !== null && typeof rec.role === 'object' && !Array.isArray(rec.role)) continue
+    throw faijsError('E_CHAMFER_BAD_EDGE_REF', 'every edge entry must be a TopoKey { kind:"edge", origin: Shape, role: Role }', { hint: '请用 cad.topo(...) 或 edgeRef 返回的 TopoKey；字符串 origin 与字符串 role 仅在导出边界有效。' })
   }
   const type = params.type
   if (type !== 'equal' && type !== 'twoDistances' && type !== 'distanceAngle') {
@@ -721,7 +721,7 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
   const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid })
   const sourceJournal = journalOfShape(input)
   if (sourceJournal !== undefined && sourceJournal.noTracking !== true && nativeEvo !== undefined) {
-    const origin = resolveOpOrigin(undefined, params.originKey)
+    const origin = resolveOpOriginShape(out)
     const generatedSet = new Set(generatedFaceOrdinals(kernel, solid, resultSolid, faceEvolution ?? new Map()))
     const generatedRoles = filletFaceRolesFromHistory({
       kernel,
@@ -748,7 +748,6 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
       history,
       ...(origin ? { origin } : {}),
       ...(generatedRoles.length > 0 ? { generatedRoles } : {}),
-      explicitOriginKey: params.originKey,
       lastOp: { op: 'chamfer' },
     })
     let journal = provisional
@@ -762,8 +761,7 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
           history,
           ...(origin ? { origin } : {}),
           generatedRoles: [...generatedRoles, ...rimRoles],
-          explicitOriginKey: params.originKey,
-          lastOp: { op: 'chamfer' },
+              lastOp: { op: 'chamfer' },
         }) ?? provisional
       }
     }

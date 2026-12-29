@@ -14,6 +14,7 @@ import { registerOcctBrepEngine } from '../../../src/brep/engine/adapters/occt'
 import { journalOfShape } from '../../../src/topology/journal/shape-journal'
 import { listLiveEntries } from '../../../src/topology/journal/overlay-journal'
 import type { TopoKey } from '../../../src/topology/journal/types'
+import { exportTopoKey } from '../../../src/topology/journal/role'
 
 if (!parentPort) throw new Error('worker parentPort missing')
 const port = parentPort
@@ -36,17 +37,18 @@ if (!journal || journal.noTracking) throw new Error('worker journal missing')
 const face = listLiveEntries(journal, 'face').find(({ entity }) => entity.state === 'alive' && entity.ordinals.length === 1)
 if (!face) throw new Error('no live face entry in worker journal')
 const key: TopoKey = { kind: 'face', origin: face.origin, role: face.entity.role }
+const exportedKey = exportTopoKey(key)
 const listed = runtime.handleViewBridgeRpc({
   op: 'topoKeyToReferenceId',
   partKey: String(asPartName('part0') as PartName),
   occurrenceId: 'o1',
-  key,
+  key: exportedKey,
 })
 if (!listed.ok || listed.result === null) throw new Error('initial topoKeyToReferenceId failed')
 port.postMessage({
   type: 'ready',
   refId: listed.result,
-  key,
+  key: exportedKey,
   selectorFaceRows: selector.faceReferenceByRowIndex.size,
 })
 

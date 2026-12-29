@@ -1,16 +1,18 @@
 /**
  * Structured topology roles and durable topology keys.
  *
- * Runtime keys keep `role` as an object tree. Only the external JSON boundary
- * (encodeRole / exportTopoKey) turns it into a string.
+ * Runtime keys keep `origin` as the actual Shape object evaluated from a script
+ * Shape variable and `role` as an object tree. Only the external JSON boundary
+ * (`exportTopoKey` / `encodeRole`) turns them into variable-name / role strings.
  */
+import type { Shape } from '../../shape/types'
 import type { TopoErrorCode } from '../naming/types'
 
 /** Sub-shape kinds that can carry persistent topology identity. */
 export type TopoKeyKind = 'face' | 'edge' | 'vertex'
 
-/** Runtime origin: `var:<binding>` or a validated explicit originKey. */
-export type FeatureOrigin = string
+/** Runtime origin: the Shape object produced by a script Shape variable. Never a string. */
+export type FeatureOrigin = Shape
 
 /** Structured role variants. */
 export type Role =
@@ -33,10 +35,10 @@ export interface TopoKey {
 /** Public runtime alias. */
 export type TopoRef = TopoKey
 
-/** External JSON form (role is encoded as a JSON string). */
+/** External JSON form: origin is the exported variable name, role is the encoded JSON string. */
 export interface ExportedTopoKey {
   readonly kind: TopoKeyKind
-  readonly origin: FeatureOrigin
+  readonly origin: string
   readonly role: string
 }
 
@@ -57,14 +59,15 @@ export interface JournalLastOp {
 
 /**
  * Immutable overlay journal attached to a Shape slot (process-local).
- * Tombstone keys are kind-qualified so different kinds never shadow each other.
+ * Outer map keys are birth-layer Shape object identities; inner keys are
+ * `roleIndexKey(role)` (deltas) or `${kind}\0${roleIndexKey(role)}` (tombstones).
  */
 export interface TopoJournal {
   readonly parent?: TopoJournal
-  readonly faceDeltas: ReadonlyMap<string, TrackedEntity>
-  readonly edgeDeltas: ReadonlyMap<string, TrackedEntity>
-  readonly vertexDeltas: ReadonlyMap<string, TrackedEntity>
-  readonly removed: ReadonlySet<string>
+  readonly faceDeltas: ReadonlyMap<FeatureOrigin, ReadonlyMap<string, TrackedEntity>>
+  readonly edgeDeltas: ReadonlyMap<FeatureOrigin, ReadonlyMap<string, TrackedEntity>>
+  readonly vertexDeltas: ReadonlyMap<FeatureOrigin, ReadonlyMap<string, TrackedEntity>>
+  readonly removed: ReadonlyMap<FeatureOrigin, ReadonlySet<string>>
   readonly lastOp?: JournalLastOp
   readonly noTracking?: boolean
 }

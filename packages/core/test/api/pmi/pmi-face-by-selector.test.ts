@@ -25,7 +25,7 @@ import { solid } from '../../../src/shape'
 import { faceBySelector } from '../../../src/api/face-by-selector'
 import { faceRef } from '../../../src/api/face-ref'
 import { TopoRefError, captureFaceHint } from '../../../src/topology/naming'
-import { encodeRole } from '../../../src/topology/journal/role'
+import { encodeRoleForTest } from '../../topology-journal/_support/shape-origin'
 import { resolveTopoKey } from '../../../src/topology/journal/resolve-topo-key'
 import { journalOfShape } from '../../../src/topology/journal/shape-journal'
 import { getBrepApi } from '../../../src/brep/handle-bridge'
@@ -67,8 +67,8 @@ describe('faceBySelector — 语义选择器 → FaceTopoRef', () => {
       .map((s) => faceBySelector(shape, s))
     for (const r of [top, bottom, right, left, upper, lower]) {
       expect(r!.kind).toBe('face')
-      expect(r!.origin.length).toBeGreaterThan(0)
-      expect(encodeRole(r!.role).length).toBeGreaterThan(0)
+      expect(r!.origin).toBe(shape)
+      expect(encodeRoleForTest(r!.role).length).toBeGreaterThan(0)
     }
     expect(coord(top!, 2)).toBeGreaterThan(coord(bottom!, 2))
     expect(coord(right!, 0)).toBeGreaterThan(coord(left!, 0))
@@ -83,7 +83,7 @@ describe('faceBySelector — 语义选择器 → FaceTopoRef', () => {
       ['back', '<Z'], ['right', '>X'], ['left', '<X'],
     ]
     for (const [view, axis] of pairs) {
-      expect(encodeRole(faceBySelector(shape, view).role)).toBe(encodeRole(faceBySelector(shape, axis).role))
+      expect(encodeRoleForTest(faceBySelector(shape, view).role)).toBe(encodeRoleForTest(faceBySelector(shape, axis).role))
     }
   })
 
@@ -145,6 +145,6 @@ part0.addDatum({ identifier: 'A', datumType: 'datumPlane', target: cad.faceBySel
     expect(datum).toBeDefined()
     expect(datum!.kind === 'datum' && datum!.target.kind).toBe('face')
     // TopoRef 是 face|edge 判别联合，`.role` 只在 FaceTopoRef 上——先收窄再访问
-    expect(datum!.kind === 'datum' && datum!.target.kind === 'face' && encodeRole(datum!.target.role).length).toBeGreaterThan(0)
+    expect(datum!.kind === 'datum' && datum!.target.kind === 'face' && encodeRoleForTest(datum!.target.role).length).toBeGreaterThan(0)
   })
 })

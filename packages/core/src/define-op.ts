@@ -41,7 +41,7 @@ import {
   pushRootBindingSite,
   pushRootOriginBindings,
   readRootOriginMarker,
-  validateExplicitOriginKey,
+  resolveOpOriginShape,
 } from './topology/journal/origin-context'
 import { asPartName, asStmtId, type PartName, type StmtId } from './identity'
 import { isShape, fromBrep, brepOf, type CompoundShape } from './shape'
@@ -56,10 +56,9 @@ import { getBrepApi } from './brep/handle-bridge'
 import {
   attachJournal,
   propagateIdentityJournal,
-  rebaseIfExplicitOriginKey,
   buildConstructBirthJournal,
 } from './api/internal/topo-tracking'
-import { TopoKeyError } from './topology/journal/types'
+import { TopoKeyError, failTopo } from './topology/journal/types'
 import { journalOfShape, setUntrackedJournal } from './topology/journal/shape-journal'
 import { getShapeKind, isVolumetric } from './shape-kind'
 import type { Shape } from './shape/types'
@@ -67,7 +66,6 @@ import type { BrepHandle } from './brep/engine/types'
 import type { DimName, DimDecl, DimSpec } from './units'
 import type { OpArgKeySpec } from './lang/arg-key-spec'
 import { type Provenance, runtimeLineage } from './topology/naming/part-lineage'
-import { resolveOpOrigin } from './topology/journal/origin-context'
 import { flushPendingPmi, registerPmiParents, registerPmiTransform } from './api/pmi/registry'
 import type { PmiAffine } from './api/pmi/affine'
 import { cadKernelOf } from './api/cad-kernel-map'
@@ -77,25 +75,25 @@ const AUTO_INHERIT_TOPOLOGY_OPS = new Set([
   'translate', 'rotate', 'scale', 'alignTo', 'locate', 'place', 'copy', 'clone', 'mirror',
 ])
 
-function explicitOriginKeyOfArgs(args: readonly unknown[]): unknown {
+/** Rejects any explicit `originKey` option/key at the single op boundary. */
+function assertNoExplicitOriginKey(args: readonly unknown[]): void {
   for (const arg of args) {
     if (arg && typeof arg === 'object' && !Array.isArray(arg) && 'originKey' in (arg as Record<string, unknown>)) {
-      return (arg as Record<string, unknown>).originKey
+      failTopo(
+        'E_TOPO_ORIGIN_INVALID',
+        'faijs does not support explicit originKey; origin can only be a script Shape variable',
+      )
     }
   }
-  return undefined
 }
 
 function autoPropagateInheritedJournal(
   opName: string | undefined,
   inputs: readonly Shape[],
   out: unknown,
-  explicitOriginKey?: unknown,
 ): void {
   const isInheritOp = opName !== undefined && AUTO_INHERIT_TOPOLOGY_OPS.has(opName)
-  // Explicit originKey must be honoured even on thin override ops without a
-  // `name` (e.g. replicate.clone delegating to generated/topology.clone).
-  if (explicitOriginKey === undefined && !isInheritOp) return
+  if (!isInheritOp) return
   if (inputs.length !== 1) return
   const input = inputs[0]!
   const output = Array.isArray(out) ? out[0] : out
@@ -106,19 +104,8 @@ function autoPropagateInheritedJournal(
   const kernel = getBrepApi()
   if (!kernel) return
   try {
-    const existing = journalOfShape(output as object)
-    if (explicitOriginKey !== undefined) {
-      // An op implementation may already have attached an inherited journal
-      // (e.g. thin override delegating to a generated defineOp). Rebase that
-      // journal too so explicit originKey has one consistent semantic.
-      const rebased = rebaseIfExplicitOriginKey(existing, explicitOriginKey)
-      if (rebased !== existing && rebased !== undefined) {
-        attachJournal(output as Shape, rebased)
-        return
-      }
-    }
-    if (existing !== undefined || !isInheritOp) return
-    const journal = propagateIdentityJournal(kernel, input, output as Shape, opName!, explicitOriginKey)
+    if (journalOfShape(output as object) !== undefined) return
+    const journal = propagateIdentityJournal(kernel, input, output as Shape, opName!)
     if (journal) attachJournal(output as Shape, journal)
   } catch (err) {
     // Identity invariant violations are never optional.
@@ -678,11 +665,6 @@ export function defineOp<A extends unknown[]>(
     }
   }
 
-  if (meta.argKeys) {
-    const keys = meta.argKeys as string[]
-    if (!keys.includes('originKey')) keys.push('originKey')
-  }
-
   // Async wrapper: implementations may be sync or async (api mesh paths are
   // often async, e.g. drill/engrave/boolean). The compiled .faijs product always
   // awaits the call, so returning a Promise is transparent.
@@ -690,6 +672,7 @@ export function defineOp<A extends unknown[]>(
     const capturedCtx = getActiveExecutionContext()
     const runCtx = <T>(fn: () => T): T => (capturedCtx ? withExecutionContext(capturedCtx, fn) : fn())
     const st = getRuntimeState()
+    const opDepth = st.opDepth ?? 0
     // Root RHS origin: VM rewrite appends a marker object after argument
     // evaluation (never visible to nested arg calls); the interpreter installs
     // one-shot bindings at its root call boundary.
@@ -700,35 +683,30 @@ export function defineOp<A extends unknown[]>(
     const markerSite = marker !== undefined && typeof lastRaw === 'object' && lastRaw !== null
       ? (lastRaw as Record<string, unknown>).__faijsRootBindingSite as RootOriginFrame['site']
       : undefined
+    // Only the outermost op consumes the one-shot root frame; nested ops called
+    // inside an implementation must not steal the outer statement's binding.
     const frame = marker !== undefined
       ? { bindings: marker, ...(markerSite ? { site: markerSite } : {}) }
-      : consumeCurrentRootOriginFrame()
-    const rootOriginBindings = marker ?? frame?.bindings
-    for (const rawArg of rawArgs) {
-      if (rawArg && typeof rawArg === 'object' && !Array.isArray(rawArg) && 'originKey' in rawArg) {
-        validateExplicitOriginKey((rawArg as Record<string, unknown>).originKey)
-      }
-    }
+      : (opDepth === 0 ? consumeCurrentRootOriginFrame() : undefined)
+    const rootOriginBindings = marker ?? (opDepth === 0 ? frame?.bindings : undefined)
+    assertNoExplicitOriginKey(rawArgs)
     // D11 (§4.2): faijs-native ops declare an object-form implementation, so a
     // positional call is boxed into the object form here — before
     // dispatch, so geometry inputs are collected from the normalized arg list.
     const callArgs = (
       meta.slotMap ? positionalToObject(rawArgs as unknown[], meta.slotMap, opLabel(meta)) : rawArgs
     ) as A
-    for (const callArg of callArgs as unknown[]) {
-      if (callArg && typeof callArg === 'object' && !Array.isArray(callArg) && 'originKey' in callArg) {
-        validateExplicitOriginKey((callArg as Record<string, unknown>).originKey)
-      }
-    }
+    assertNoExplicitOriginKey(callArgs as unknown[])
     // Read-only op trace (M1, op-trace.ts): undefined when no trace is active.
     const traceFrame = traceEnterOp(opPublicNameOf(wrapped) ?? opLabel(meta), callArgs as unknown[])
-    const opDepth = st.opDepth ?? 0
     st.opDepth = opDepth + 1
     pushRootOriginBindings(rootOriginBindings)
     pushRootBindingSite(frame?.site)
     let settled = false
+    let prevOpInputs = st.currentOpInputs
     const cleanup = (): void => {
       st.opDepth = Math.max(0, (st.opDepth ?? 0) - 1)
+      st.currentOpInputs = prevOpInputs
       popRootBindingSite()
       popRootOriginBindings()
     }
@@ -752,6 +730,8 @@ export function defineOp<A extends unknown[]>(
         ? meta.collectInputs(callArgs as unknown[])
         : (callArgs as unknown[]).filter(isGeometryInput)
     ) as Shape[]
+    prevOpInputs = st.currentOpInputs
+    st.currentOpInputs = inputs
     // 闸二（方案 2026-12-14-common-sense-gaps §5.3）：内核边界的 non-finite 守门。
     // NaN / Infinity 进 OCCT 不会报错，而是让布尔/变换进入不可终止状态、挂死进程
     // ——用户看到"机器卡了"而不是"参数写错了"。所以在**任何实现之前**统一扫一遍
@@ -864,14 +844,25 @@ export function defineOp<A extends unknown[]>(
       // Journal invariant: every Shape produced by an op carries a TopoJournal
       // (semantic birth journal for construct primitives, explicit noTracking
       // otherwise). Never leave journalOfShape === undefined.
+      let anonymousOutputBound = false
       for (const shape of outShapes) {
+        const outputKey = meta.outputs && !Array.isArray(out)
+          ? Object.keys(out).find((k) => (out as Record<string, unknown>)[k] === shape)
+          : undefined
+        // A variable bound to a compound result of independent copies (e.g.
+        // `as: "shapes"`) owns one canonical export name; only the first output
+        // Shape may claim it, the rest stay unbound for export.
+        const origin = outputKey !== undefined || !anonymousOutputBound
+          ? resolveOpOriginShape(shape, outputKey, inputs)
+          : undefined
+        if (outputKey === undefined) anonymousOutputBound = true
         if (journalOfShape(shape) !== undefined) continue
         const solid = brepOf(shape) as BrepHandle | undefined
-        if (meta.naming?.kind === 'construct' && solid !== undefined) {
+        if (origin !== undefined && meta.naming?.kind === 'construct' && solid !== undefined) {
           let kernel: ReturnType<typeof getBrepApi> | undefined
           try { kernel = getBrepApi() } catch { kernel = undefined }
           if (kernel !== undefined) {
-            const journal = buildConstructBirthJournal(meta.name ?? (opPublicNameOf(wrapped) ?? ''), kernel, solid, resolveOpOrigin())
+            const journal = buildConstructBirthJournal(meta.name ?? (opPublicNameOf(wrapped) ?? ''), kernel, solid, origin)
             if (journal.noTracking !== true) {
               attachJournal(shape, journal)
               continue
@@ -913,7 +904,7 @@ export function defineOp<A extends unknown[]>(
 
     const proceed = (r: unknown): Shape | Record<string, Shape> | Promise<Shape | Record<string, Shape>> => {
       const out = meta.outputs ? wrapByKeys(r, meta.outputs, wrapBrepOne) : wrapBrepOne(r)
-      autoPropagateInheritedJournal(meta.name, inputs, out, explicitOriginKeyOfArgs(callArgs))
+      autoPropagateInheritedJournal(meta.name, inputs, out)
       inheritInputAppearance(out, inputs)
       inheritInputMeta(out, inputs)
       if (anchor == null) inheritInputPmiWhenAnonymous(out, inputs)

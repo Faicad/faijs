@@ -20,7 +20,7 @@ import { describe, it, expect, beforeAll } from 'vitest'
 import { CadRuntime } from '../../src/cad-runtime/runtime'
 import type { ExecutionResult } from '../../src/cad-runtime/runtime'
 import type { HostPorts } from '../../src/cad-runtime/ports'
-import { encodeRole } from '../../src/topology/journal/role'
+import { encodeRoleForTest } from '../topology-journal/_support/shape-origin'
 import { asPartName } from '../../src/identity'
 import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
@@ -184,7 +184,7 @@ describe('P1 双内核阵列验收（occt vs smlib）', () => {
     const faceRoles = (result: ExecutionResult, part: string): Array<string | null> => {
       const naming = result.naming?.get(asPartName(part))
       expect(naming, `no naming for ${part}`).toBeTruthy()
-      return naming!.faceNaming.map((row) => (row.topoKey ? encodeRole(row.topoKey.role) : null))
+      return naming!.faceNaming.map((row) => (row.topoKey ? encodeRoleForTest(row.topoKey.role) : null))
     }
 
     for (const engine of ['occt', 'smlib'] as const) {

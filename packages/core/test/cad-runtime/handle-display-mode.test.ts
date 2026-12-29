@@ -13,7 +13,8 @@ import { meshHandle, fromHandle } from '../../src/brep/handle-bridge'
 import { DisplayCrosswalk, resolveDisplayFaceHit } from '../../src/topology/display-crosswalk'
 import { BREP_HANDLE_TESS, DISPLAY_CROSSWALK } from '../../src/shape/types'
 import { configureDisplayMeshMode, getDisplayMeshMode, configureTessellationTiming } from '../../src/runtime-state'
-import { isValidVariableName, assertValidOriginKey, isRuntimeOrigin } from '../../src/topology/journal/origin-validation'
+import { isValidVariableName, normalizeExportedOriginName, assertRuntimeOriginShape } from '../../src/topology/journal/origin-validation'
+import { fakeOriginShape } from '../topology-journal/_support/shape-origin'
 import { importModelViaHandlePort, handleImportResultToData } from '../../src/api/internal/handle-import'
 import { peekActiveBrepEngine } from '../../src/brep/engine/registry'
 import { FaijsError } from '../../src/api/faijs-error'
@@ -685,21 +686,19 @@ describe('handle display mode coverage extensions', () => {
     expect(isValidVariableName(7)).toBe(false)
     expect(isValidVariableName('1bad')).toBe(false)
     expect(isValidVariableName('bad name')).toBe(false)
-    expect(() => assertValidOriginKey('')).toThrow(/originKey/)
-    expect(() => assertValidOriginKey('x'.repeat(129))).toThrow(/originKey/)
-    expect(() => assertValidOriginKey('fcstd:a\u0001')).toThrow(/control/)
-    expect(() => assertValidOriginKey('var:x')).toThrow(/reserved/)
-    expect(() => assertValidOriginKey('stmt:x')).toThrow(/reserved/)
-    expect(() => assertValidOriginKey('nocolon')).toThrow(/namespace colon/)
-    expect(() => assertValidOriginKey('1bad:key')).toThrow(/invalid characters/)
-    expect(() => assertValidOriginKey('fcstd:Box001')).not.toThrow()
-    expect(isRuntimeOrigin(null)).toBe(false)
-    expect(isRuntimeOrigin('a\0b')).toBe(false)
-    expect(isRuntimeOrigin('stmt:x')).toBe(false)
-    expect(isRuntimeOrigin('var:1bad')).toBe(false)
-    expect(isRuntimeOrigin('nocolon')).toBe(false)
-    expect(isRuntimeOrigin('var:ok_1')).toBe(true)
-    expect(isRuntimeOrigin('fcstd:Box001')).toBe(true)
+    expect(() => normalizeExportedOriginName('')).toThrow(/E_TOPO_ORIGIN_INVALID/)
+    expect(() => normalizeExportedOriginName('a\u0001b')).toThrow(/E_TOPO_ORIGIN_INVALID/)
+    expect(() => normalizeExportedOriginName('var:x')).toThrow(/E_TOPO_ORIGIN_INVALID/)
+    expect(() => normalizeExportedOriginName('stmt:x')).toThrow(/E_TOPO_ORIGIN_INVALID/)
+    expect(() => normalizeExportedOriginName('fcstd:Box001')).toThrow(/E_TOPO_ORIGIN_INVALID/)
+    expect(() => normalizeExportedOriginName('1bad')).toThrow(/E_TOPO_ORIGIN_INVALID/)
+    expect(() => normalizeExportedOriginName('s12')).toThrow(/E_TOPO_ORIGIN_LEGACY/)
+    expect(normalizeExportedOriginName('ok_1')).toBe('ok_1')
+    for (const bad of [null, undefined, 'a\0b', 'stmt:x', 'var:1bad', 'nocolon', 'var:ok_1', 'fcstd:Box001', {}, []]) {
+      expect(() => assertRuntimeOriginShape(bad)).toThrow(/E_TOPO_ORIGIN_INVALID/)
+    }
+    expect(() => assertRuntimeOriginShape('s12')).toThrow(/E_TOPO_ORIGIN_LEGACY/)
+    expect(() => assertRuntimeOriginShape(fakeOriginShape())).not.toThrow()
 
     const port = makePort()
     await expect(importModelViaHandlePort(port, null, 'a.step', 'import_step')).rejects.toMatchObject({ code: 'E_OP_FAILED' })

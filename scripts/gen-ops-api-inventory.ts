@@ -497,6 +497,8 @@ function walkApiSources(dir: string, files: string[]): void {
 const NON_OP_SYMBOLS = new Set([
   'setBooleanOperandValidation', 'validateSolid', 'evolution', 'checkShape', 'history', 'topo',
   'isInside', 'importStep', 'setUnits',
+  // 拓扑引用导出/导入边界转换器（纯数据 DTO ↔ 运行时 TopoKey，不产几何）
+  'exportTopoKey', 'importTopoKey',
   // 只读查询/诊断函数（api-namespace 明确注释为非 op、不产几何）
   'faces', 'edges', 'vertices', 'explainSelection', 'checkProfile', 'checkSymmetry',
   // 纯数据轮廓段助手（api/profile-segments.ts：返回 plain ProfileSeg 对象，不产几何/BREP op）

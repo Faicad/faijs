@@ -11,6 +11,7 @@ import {
   registerSelectorRuntimeDisplayRows,
 } from '../../src/topology/journal/view-bridge'
 import { asReferenceId } from '../../src/identity'
+import { fakeOriginShape } from './_support/shape-origin'
 
 async function run(source: string) {
   const r = await executeScript(source, { includeOutputs: true })
@@ -50,7 +51,7 @@ const rebuilt = cad.translate(base, [1, 0, 0])
   it('returns undefined for split entries in both directions', () => {
     const shape = {}
     const splitRole = namedRole('e1')
-    const splitOrigin = 'ns:wave5-split'
+    const splitOrigin = fakeOriginShape('top')
     const journal = createBirthJournal({
       origin: splitOrigin,
       edges: [{ role: splitRole, ordinals: [0, 1] }],
@@ -69,7 +70,7 @@ const rebuilt = cad.translate(base, [1, 0, 0])
   it('evicts the oldest bridge record when capacity is exceeded', () => {
     const shape = {}
     const count = 4100
-    const capacityOrigin = 'ns:wave5-capacity'
+    const capacityOrigin = fakeOriginShape('top')
     const faces = Array.from({ length: count }, (_, i) => ({ role: namedRole(`f${i}`), ordinal: i }))
     setJournalOfShape(shape, createBirthJournal({ origin: capacityOrigin, faces }))
     const rows = new Map<number, { id: ReturnType<typeof asReferenceId> }>()
@@ -91,7 +92,7 @@ const rebuilt = cad.translate(base, [1, 0, 0])
   it('refreshes LRU order on read (old key read once survives while second-oldest is evicted)', () => {
     const shape = {}
     const capacity = 4096
-    const origin = 'ns:lru-refresh'
+    const origin = fakeOriginShape('top')
     const faces = Array.from({ length: capacity + 1 }, (_, i) => ({ role: namedRole(`f${i}`), ordinal: i }))
     setJournalOfShape(shape, createBirthJournal({ origin, faces }))
     const rows = new Map<number, { id: ReturnType<typeof asReferenceId> }>()
@@ -122,7 +123,7 @@ const key = cad.topo('face', base, { type: 'named', name: 'top' })
     const key = r.activeValues!.get('key') as TopoKey
     expect(journalOfShape(imported)?.noTracking).toBe(true)
     expect(topoKeyToReferenceId(imported, 'o1', key)).toBeUndefined()
-    expect(topoKeyToReferenceId(base, 'o1', { kind: 'face', origin: 'var:base', role: namedRole('missing') })).toBeUndefined()
+    expect(topoKeyToReferenceId(base, 'o1', { kind: 'face', origin: base, role: namedRole('missing') })).toBeUndefined()
   }, 120_000)
 })
 

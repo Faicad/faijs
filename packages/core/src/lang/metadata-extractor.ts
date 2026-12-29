@@ -3614,10 +3614,7 @@ function checkClosedObjectKeys(
   label: string,
   ctx: ValueParseCtx,
 ): void {
-  // R2.4: originKey is a universal opt-in identity option across cad ops;
-  // accepting it here lets closed argKeys/argKeySpec tables stay authoritative
-  // for their own op-specific keys without duplicating originKey in every table.
-  const allowedSet = new Set([...allowed, 'originKey'])
+  const allowedSet = new Set(allowed)
   const props = (objNode.properties ?? []).filter((p: ASTNode) => p?.type === 'Property')
   const unknown: string[] = props
     .map((p: ASTNode) => staticPropKey(p))

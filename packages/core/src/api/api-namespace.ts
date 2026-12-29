@@ -142,7 +142,7 @@ import { faceNormal, bboxCenter, bboxMin, bboxMax } from './geom'
 import { edgeRef } from './edge-ref'
 import { faceRef } from './face-ref'
 import { edgeN, faceN, vertexN } from './subshape'
-import { topo } from './topo'
+import { topo, exportTopoKey, scriptImportTopoKey } from './topo'
 import { jointTrajectory, inverseKinematics, mechanismDOF } from './assembly'
 import { asset } from './asset'
 import { import_brep } from './import-brep'
@@ -291,6 +291,8 @@ export function createApiNamespace(): LibNamespace {
     faceN,
     vertexN,
     topo,
+    exportTopoKey,
+    importTopoKey: scriptImportTopoKey,
     jointTrajectory, inverseKinematics, mechanismDOF,
     asset,
     // 平台几何 op（H11，方案 §4）：FCStd 迁移自此不再借用编辑器 op

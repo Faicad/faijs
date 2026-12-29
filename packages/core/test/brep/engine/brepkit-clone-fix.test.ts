@@ -29,7 +29,7 @@ import { CadRuntime } from '../../../src/cad-runtime/runtime'
 import type { ExecutionResult } from '../../../src/cad-runtime/runtime'
 import { createApiNamespaceWithEditorOps, registerEditorExtensions } from '../../support/editor-ops'
 import { brepOf } from '../../../src/shape'
-import { decodeRole, encodeRole } from '../../../src/topology/journal/role'
+import { encodeRoleForTest } from '../../topology-journal/_support/shape-origin'
 import { journalOfShape } from '../../../src/topology/journal/shape-journal'
 import { listLiveEntries } from '../../../src/topology/journal/overlay-journal'
 import { asPartName } from '../../../src/identity'
@@ -171,15 +171,15 @@ describe('brepkit-clone-fix（clone 能力路由回归）', () => {
         expect(cloneJournal, `[${engine.label}] clone journal`).toBeDefined()
         expect(cloneJournal!.noTracking, `[${engine.label}] clone tracked`).not.toBe(true)
         const BOX_FACE_NAMES = new Set(['top', 'bottom', 'left', 'right', 'front', 'back'])
-        const srcRoles = new Set(srcNaming!.faceNaming.map((r) => (r.topoKey ? encodeRole(r.topoKey.role) : '')))
+        const srcRoles = new Set(srcNaming!.faceNaming.map((r) => (r.topoKey ? encodeRoleForTest(r.topoKey.role) : '')))
         expect(
           [...srcRoles].every((r) => {
-            const role = decodeRole(r)
-            return role.type === 'named' && BOX_FACE_NAMES.has(role.name)
+            const role = JSON.parse(r) as { type: string; name?: string }
+            return role.type === 'named' && BOX_FACE_NAMES.has(role.name ?? '')
           }),
           `[${engine.label}] box source roles semantic, got [${[...srcRoles].join(', ')}]`,
         ).toBe(true)
-        const cloneRoles = listLiveEntries(cloneJournal, 'face').map((e) => encodeRole(e.entity.role))
+        const cloneRoles = listLiveEntries(cloneJournal, 'face').map((e) => encodeRoleForTest(e.entity.role))
         expect(cloneRoles.length, `[${engine.label}] clone inherited semantic faces`).toBe(6)
         expect(
           cloneRoles.every((r) => srcRoles.has(r)),
@@ -188,7 +188,7 @@ describe('brepkit-clone-fix（clone 能力路由回归）', () => {
 
         const filletNaming = result.naming?.get(asPartName('f'))
         expect(filletNaming, `[${engine.label}] fillet naming`).toBeDefined()
-        const filletRoles = filletNaming!.faceNaming.map((r) => (r.topoKey ? encodeRole(r.topoKey.role) : ''))
+        const filletRoles = filletNaming!.faceNaming.map((r) => (r.topoKey ? encodeRoleForTest(r.topoKey.role) : ''))
         if (filletJournal?.noTracking === true) {
           expect(
             filletRoles.every((r) => r === ''),
@@ -199,7 +199,7 @@ describe('brepkit-clone-fix（clone 能力路由回归）', () => {
             expect(r, `[${engine.label}] fillet face role`).toBeTruthy()
             // R4/R5 硬切：命名行 topoKey.role 是结构化 Role 对象（编码为 JSON 串），
             // 继承面保留源语义 role，occt 的改型新生面为 fillet-face。
-            const role = decodeRole(r)
+            const role = JSON.parse(r) as { type: string; name?: string }
             expect(
               role.type === 'named' || role.type === 'fillet-face',
               `[${engine.label}] role ${r} semantic or fillet-face`,

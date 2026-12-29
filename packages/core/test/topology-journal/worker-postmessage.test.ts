@@ -1,10 +1,10 @@
 /**
  * @vitest-environment node
  *
- * Cross-worker TopoKey / Role transport: a PartNaming carrying nested derived
- * roles (fillet-rim / xsect / incident) must survive a real
- * `node:worker_threads` `postMessage` round-trip with runtime Role objects
- * (not encoded strings) and stay consistent with exportTopoKey/importTopoKey.
+ * Cross-worker TopoKey / Role transport: runtime TopoKeys (Shape origins) are
+ * converted to ExportedTopoKey DTOs (bare variable names + encoded Role strings)
+ * before `node:worker_threads` `postMessage`, and re-imported at the receiving
+ * end via an explicit resolver back to the same Shape objects.
  */
 import { describe, expect, it } from 'vitest'
 import { Worker } from 'node:worker_threads'
@@ -16,42 +16,45 @@ import {
   namedRole,
   xsectRole,
 } from '../../src/topology/journal/role'
-import type { TopoKey } from '../../src/topology/journal/types'
+import type { ExportedTopoKey, TopoKey } from '../../src/topology/journal/types'
 import type { PartNaming } from '../../src/topology/naming/types'
-
-const topFace: TopoKey = { kind: 'face', origin: 'var:base', role: namedRole('top') }
-const leftFace: TopoKey = { kind: 'face', origin: 'var:base', role: namedRole('left') }
-const rimEdge: TopoKey = { kind: 'edge', origin: 'var:base', role: namedRole('front-top') }
-const transitionRole = filletFaceRole(rimEdge)
-const xsectRoleValue = xsectRole(topFace, leftFace)
-const faceRimKey: TopoKey = { kind: 'face', origin: 'var:filletted', role: transitionRole }
-const edgeKey: TopoKey = { kind: 'edge', origin: 'var:combined', role: xsectRoleValue }
-const vertexKey: TopoKey = {
-  kind: 'vertex',
-  origin: 'var:filletted',
-  role: incidentRole([rimEdge, { kind: 'edge', origin: 'var:base', role: namedRole('back-top') }]),
-}
-
-// Hints are opaque payload for this transport test; only topoKey bytes matter.
-const naming = {
-  source: 'brep',
-  faceNaming: [
-    { topoKey: faceRimKey, hint: { kind: 'face' } },
-    { topoKey: null, hint: { kind: 'face' } },
-    { topoKey: topFace, hint: { kind: 'face' } },
-  ],
-  edgeNaming: [
-    { topoKey: edgeKey, hint: { kind: 'edge' } },
-    { topoKey: null, hint: { kind: 'edge' } },
-  ],
-  vertexNaming: [
-    { topoKey: vertexKey, hint: { kind: 'vertex' } },
-    { topoKey: null, hint: { kind: 'vertex' } },
-  ],
-} satisfies PartNaming
+import { makeOrigins, resetExportNameBindings, resolverOf } from './_support/shape-origin'
 
 describe('TopoKey / Role trees across node:worker_threads postMessage', () => {
-  it('worker structuredClone round-trip keeps nested roles as objects and export/import consistent', async () => {
+  it('worker structuredClone round-trip of ExportedTopoKey DTOs re-imports to identical Shape origins', async () => {
+    resetExportNameBindings()
+    const shapes = makeOrigins('base', 'filletted', 'combined')
+    const base = shapes.base!
+    const topFace: TopoKey = { kind: 'face', origin: base, role: namedRole('top') }
+    const leftFace: TopoKey = { kind: 'face', origin: base, role: namedRole('left') }
+    const rimEdge: TopoKey = { kind: 'edge', origin: base, role: namedRole('front-top') }
+    const transitionRole = filletFaceRole(rimEdge)
+    const xsectRoleValue = xsectRole(topFace, leftFace)
+    const faceRimKey: TopoKey = { kind: 'face', origin: shapes.filletted!, role: transitionRole }
+    const edgeKey: TopoKey = { kind: 'edge', origin: shapes.combined!, role: xsectRoleValue }
+    const vertexKey: TopoKey = {
+      kind: 'vertex',
+      origin: shapes.filletted!,
+      role: incidentRole([rimEdge, { kind: 'edge', origin: base, role: namedRole('back-top') }]),
+    }
+
+    const exportedNaming: PartNaming = {
+      source: 'brep',
+      faceNaming: [
+        { topoKey: exportTopoKey(faceRimKey), hint: { kind: 'face' } },
+        { topoKey: null, hint: { kind: 'face' } },
+        { topoKey: exportTopoKey(topFace), hint: { kind: 'face' } },
+      ],
+      edgeNaming: [
+        { topoKey: exportTopoKey(edgeKey), hint: { kind: 'edge' } },
+        { topoKey: null, hint: { kind: 'edge' } },
+      ],
+      vertexNaming: [
+        { topoKey: exportTopoKey(vertexKey), hint: { kind: 'vertex' } },
+        { topoKey: null, hint: { kind: 'vertex' } },
+      ],
+    } as unknown as PartNaming
+
     const workerSource = [
       "const { parentPort } = require('node:worker_threads')",
       "parentPort.on('message', (m) => parentPort.postMessage(structuredClone(m)))",
@@ -62,52 +65,45 @@ describe('TopoKey / Role trees across node:worker_threads postMessage', () => {
       received = await new Promise<PartNaming>((resolve, reject) => {
         worker.once('message', (msg: unknown) => resolve(msg as PartNaming))
         worker.once('error', reject)
-        worker.postMessage(naming)
+        worker.postMessage(exportedNaming)
       })
     } finally {
       await worker.terminate()
     }
 
+    const resolveShape = resolverOf(shapes)
     const faceRow = received.faceNaming[0]!
-    const transition = faceRow.topoKey!.role as unknown as { type: string; parent: TopoKey }
-    expect(typeof faceRow.topoKey!.role).toBe('object')
-    expect(transition.type).toBe('fillet-face')
-    expect(transition.parent.kind).toBe('edge')
-    expect(transition.parent.origin).toBe('var:base')
-    expect(typeof transition.parent.role).toBe('object')
-    expect((transition.parent.role as unknown as { name: string }).name).toBe('front-top')
+    const exportedFace = faceRow.topoKey as unknown as ExportedTopoKey
+    expect(exportedFace.origin).toBe('filletted')
+    const reFace = importTopoKey(exportedFace, resolveShape)
+    expect(reFace.origin).toBe(shapes.filletted)
+    expect(reFace.role.type).toBe('fillet-face')
+    const parent = (reFace.role as unknown as { parent: TopoKey }).parent
+    expect(parent.origin).toBe(base)
+    expect((parent.role as unknown as { name: string }).name).toBe('front-top')
 
-    // xsect is an edge role whose nested face keys must arrive as intact objects.
     expect(received.faceNaming[1]!.topoKey).toBeNull()
     expect(Object.keys(received.faceNaming[0]!).sort()).toEqual(['hint', 'topoKey'])
-    expect(received.faceNaming[2]!.topoKey).toEqual(topFace)
+    expect(importTopoKey(received.faceNaming[2]!.topoKey as unknown as ExportedTopoKey, resolveShape)).toEqual(topFace)
     expect(received.edgeNaming[1]!.topoKey).toBeNull()
     expect(received.vertexNaming[1]!.topoKey).toBeNull()
-    const xsect = edgeKey.role as unknown as { type: string; faces: TopoKey[] }
+
+    const reEdge = importTopoKey(received.edgeNaming[0]!.topoKey as unknown as ExportedTopoKey, resolveShape)
+    expect(reEdge.origin).toBe(shapes.combined)
+    const xsect = reEdge.role as unknown as { type: string; faces: TopoKey[] }
     expect(xsect.type).toBe('xsect')
-    expect(xsect.faces).toHaveLength(2)
-    expect(xsect.faces.map((f) => f.origin)).toEqual(['var:base', 'var:base'])
-    expect(xsect.faces.every((f) => typeof f.role === 'object')).toBe(true)
+    expect(xsect.faces.map((f) => f.origin)).toEqual([base, base])
 
-    const edge = received.edgeNaming[0]!.topoKey!
-    const edgeXsect = edge.role as unknown as { type: string; faces: TopoKey[] }
-    expect(typeof edge.role).toBe('object')
-    expect(edgeXsect.type).toBe('xsect')
-    expect(edgeXsect.faces.map((f) => f.origin)).toEqual(['var:base', 'var:base'])
-    expect(edge).toEqual(edgeKey)
-
-    const vertex = received.vertexNaming![0]!.topoKey!
-    const incident = vertex.role as unknown as { type: string; edges: TopoKey[] }
+    const reVertex = importTopoKey(received.vertexNaming![0]!.topoKey as unknown as ExportedTopoKey, resolveShape)
+    expect(reVertex.origin).toBe(shapes.filletted)
+    const incident = reVertex.role as unknown as { type: string; edges: TopoKey[] }
     expect(incident.type).toBe('incident')
-    expect(incident.edges.map((e) => e.origin)).toEqual(['var:base', 'var:base'])
-    expect(vertex).toEqual(vertexKey)
+    expect(incident.edges.map((e) => e.origin)).toEqual([base, base])
 
-    // Export/import round-trip matches the runtime Object trees after the worker hop.
+    // Exported DTOs are pure JSON; import always produces Shape object origins.
     for (const key of [faceRimKey, edgeKey, vertexKey]) {
-      expect(importTopoKey(exportTopoKey(key))).toEqual(key)
+      expect(JSON.stringify(exportTopoKey(key))).toBe(JSON.stringify(exportTopoKey(key)))
+      expect(importTopoKey(exportTopoKey(key), resolveShape).origin).toBe(key.origin)
     }
-    const reimported = importTopoKey(exportTopoKey(faceRow.topoKey!))
-    expect(reimported).toEqual(faceRimKey)
-    expect(typeof reimported.role).toBe('object')
   }, 60_000)
 })

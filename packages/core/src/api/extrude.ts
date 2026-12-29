@@ -44,7 +44,7 @@ import { assertNonZeroSolidCount } from './internal/contour-closure'
 import { FaijsError, faijsError } from './faijs-error'
 import { buildExtrudeJournalFromHistory } from './internal/native-journal'
 import type { BrepEvolutionData } from '../brep/engine/types'
-import { resolveOpOrigin } from '../topology/journal/origin-context'
+import { resolveOpOriginShape } from '../topology/journal/origin-context'
 import { journalOfShape, setJournalOfShape, setUntrackedJournal } from '../topology/journal/shape-journal'
 
 
@@ -97,8 +97,6 @@ export interface ExtrudeOptions {
   through?: boolean | 'forward' | 'backward' | 'both' | { direction?: 'forward' | 'backward' | 'both'; margin?: number }
   /** true 时输出 I_EXTRUDE_FRAME（输入坐标系、解析方向、最终拉伸范围）。 */
   diagnose?: boolean
-  /** 显式出生拓扑 originKey（直接 API 调用用；脚本面缺省取变量绑定名）。 */
-  originKey?: string
 }
 
 interface NormalizedThrough {
@@ -221,7 +219,7 @@ function resolveFaceNormal(kernel: BrepEngineApi, shape: Shape): Vec3 | undefine
 /** All accepted keys of {@link ExtrudeOptions} (unknown keys are rejected). */
 const EXTRA_KNOWN_OPTION_KEYS: ReadonlySet<string> = new Set([
   'length', 'normal', 'mode', 'backwardLength', 'upTo', 'baseFeature', 'offset', 'upToOffset',
-  'combine', 'backwardUpTo', 'both', 'through', 'diagnose', 'originKey',
+  'combine', 'backwardUpTo', 'both', 'through', 'diagnose',
 ])
 
 /** Optimal string alignment distance (for "did you mean" hints). */
@@ -614,10 +612,9 @@ function attachExtrudeJournal(
   shape: Shape,
   solid: BrepHandle,
   normal: Vec3C,
-  originKey: unknown,
   exact?: { profile: BrepHandle; evo: BrepEvolutionData },
 ): void {
-  const origin = resolveOpOrigin(undefined, originKey)
+  const origin = resolveOpOriginShape(shape)
   if (origin === undefined) {
     setUntrackedJournal(shape)
     return
@@ -642,10 +639,10 @@ function attachExtrudeJournal(
 }
 
 /** Wrap a BREP solid handle with the construct role table for downstream naming. */
-function wrapExtrudedSolid(kernel: BrepEngineApi, solid: BrepHandle, normal: Vec3C, originKey?: unknown): Shape {
+function wrapExtrudedSolid(kernel: BrepEngineApi, solid: BrepHandle, normal: Vec3C): Shape {
   assertNonZeroSolidCount(kernel, 'extrude', solid, { stage: 'extrude-result' })
   const out = fromBrep(solidToShape(kernel, solid), { solid })
-  attachExtrudeJournal(kernel, out, solid, normal, originKey)
+  attachExtrudeJournal(kernel, out, solid, normal)
   return out
 }
 
@@ -713,9 +710,6 @@ export const extrude = defineOp({
     }
     const o = normalizeExtrudeOptions(params)
     assertExtrudeOptions(o)
-    const explicitOriginKey = params && typeof params === 'object' && !Array.isArray(params)
-      ? (params as Record<string, unknown>).originKey
-      : undefined
     // A2: 拉伸方向同时是链根建表的候选轴（extrudeConstructRoles 的 hintAxis），
     // 两条路径（定长 / up-to）都要用，故提到分支之前。
     // 【缺省方向改造】缺省（未给 normal）改为面法向；显式 normal / 向量形态不变。
@@ -763,7 +757,7 @@ export const extrude = defineOp({
       // fillet/chamfer 的 edgeRef 报 nameless shape）。upTo 路径不经过投影/
       // adoptOut，fromBrep 只在此走一次，roleTable 直挂 + solid 句柄登记。
       const upToShape = fromBrep(solidToShape(kernel, solid), { solid })
-      attachExtrudeJournal(kernel, upToShape, solid, normal, explicitOriginKey)
+      attachExtrudeJournal(kernel, upToShape, solid, normal)
       return upToShape
     }
 
@@ -775,7 +769,7 @@ export const extrude = defineOp({
       const solid = extrudeBidirectionalUpTo(kernel, inputSolid, o, normal)
       if (o.combine === 'cut') return cutFromBase(kernel, solid, o.baseFeature!)
       const backUpToShape = fromBrep(solidToShape(kernel, solid), { solid })
-      attachExtrudeJournal(kernel, backUpToShape, solid, normal, explicitOriginKey)
+      attachExtrudeJournal(kernel, backUpToShape, solid, normal)
       return backUpToShape
     }
 
@@ -795,7 +789,7 @@ export const extrude = defineOp({
         (inBb.min[0] + inBb.max[0]) / 2, (inBb.min[1] + inBb.max[1]) / 2, (inBb.min[2] + inBb.max[2]) / 2,
       ])
       if (o.combine === 'cut') return cutFromBase(kernel, solid, o.baseFeature!)
-      return wrapExtrudedSolid(kernel, solid, normal, explicitOriginKey)
+      return wrapExtrudedSolid(kernel, solid, normal)
     }
 
     // 长度形态：委托生成投影（生成投影自带 Result 翻转 / adopt 收养）
@@ -836,8 +830,8 @@ export const extrude = defineOp({
       // 实体语句」时跳过登记，下游 fillet/chamfer 的 edgeRef 报 nameless shape）。
       if (kernel && solid !== undefined) {
         // Branches that already attached a journal (native history / bidirectional
-        // wrap) must not claim the same originKey a second time.
-        if (journalOfShape(result) === undefined) attachExtrudeJournal(kernel, result, solid, normal, explicitOriginKey)
+        // wrap) must not re-attach it.
+        if (journalOfShape(result) === undefined) attachExtrudeJournal(kernel, result, solid, normal)
       }
       return result
     }
@@ -850,7 +844,7 @@ export const extrude = defineOp({
       if (faceHandle === undefined) throw new FaijsError('E_EXTRUDE_NO_BREP', '[api/extrude] bidirectional path: input is not BREP', { hint: 'extrude 需要 BREP 面/轮廓；请传草图、wire/face 或由 BREP 内核生成的形状，不要传纯网格形状。' })
       const solid = extrudeRangeKernel(kernel, faceHandle, normal, forwardLen, backwardLen)
       if (o.combine === 'cut') return cutFromBase(kernel, solid, o.baseFeature!)
-      result = wrapExtrudedSolid(kernel, solid, normal, explicitOriginKey)
+      result = wrapExtrudedSolid(kernel, solid, normal)
     } else {
       const v: Vec3 = [normal.x * forwardLen, normal.y * forwardLen, normal.z * forwardLen]
       const kernel = getBrepApi()
@@ -877,7 +871,7 @@ export const extrude = defineOp({
         const solid = evo.result
         assertNonZeroSolidCount(kernel, 'extrude', solid, { stage: 'extrude-result' })
         result = fromBrep(solidToShape(kernel, solid), { solid })
-        attachExtrudeJournal(kernel, result, solid, normal, explicitOriginKey, {
+        attachExtrudeJournal(kernel, result, solid, normal, {
           profile: profileHandle,
           evo,
         })

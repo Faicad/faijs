@@ -1,14 +1,12 @@
 /**
  * R1.3 ledger hardening: fixed propagation priority, explicit noTracking
- * poisoning, one flat parent for multi-input merge, no claim on failed birth,
+ * poisoning, one flat parent for multi-input merge, Shape-keyed ledger integrity,
  * and authoritative-hash-engine gating.
  */
 import { beforeEach, describe, expect, it } from 'vitest'
-import { clearOriginClaims } from '../../src/topology/journal/origin'
 import {
   createBirthJournal,
   createNoTrackingJournal,
-  journalBucketKey,
   journalRemovedKey,
   listLiveEntries,
   lookupJournal,
@@ -16,12 +14,13 @@ import {
   resetJournalBirthCounter,
 } from '../../src/topology/journal/overlay-journal'
 import { namedRole } from '../../src/topology/journal/role'
-import type { JournalLookupResult, TopoJournal } from '../../src/topology/journal/types'
+import type { JournalLookupResult } from '../../src/topology/journal/types'
 import { isAuthoritativeHashEngine } from '../../src/brep/engine/native-history'
 import { configureBackends, CONTRACT_VERSION, getBackends, type Backends } from '../../src/runtime-state'
 import { journalOfShape, setUntrackedJournal } from '../../src/topology/journal/shape-journal'
 import { executeScript } from '../../src/node-host/execute-script'
 import type { Shape } from '../../src/shape/types'
+import { fakeOriginShape } from './_support/shape-origin'
 
 function expectTopoError(fn: () => unknown, code: string): void {
   try {
@@ -60,26 +59,25 @@ const BOTTOM = namedRole('bottom')
 
 describe('R1.3 birth ledger integrity', () => {
   beforeEach(() => {
-    clearOriginClaims()
     resetJournalBirthCounter()
     setEngine('occt')
   })
 
   it('rejects invalid runtime origins instead of silently creating noTracking', () => {
-    expectTopoError(() => createBirthJournal({ origin: 's3', faces: [{ role: TOP, ordinal: 0 }] }), 'E_TOPO_ORIGIN_INVALID')
-    expectTopoError(() => createBirthJournal({ origin: 'stmt:7', faces: [{ role: TOP, ordinal: 0 }] }), 'E_TOPO_ORIGIN_INVALID')
-    expectTopoError(() => createBirthJournal({ origin: 'no-colon', faces: [{ role: TOP, ordinal: 0 }] }), 'E_TOPO_ORIGIN_INVALID')
+    expectTopoError(() => createBirthJournal({ origin: 's3' as never, faces: [{ role: TOP, ordinal: 0 }] }), 'E_TOPO_ORIGIN_LEGACY')
+    for (const bad of ['stmt:7', 'no-colon', 'var:a', 'fcstd:Pad001', { type: 'variable', name: 'a' }, null]) {
+      expectTopoError(() => createBirthJournal({ origin: bad as never, faces: [{ role: TOP, ordinal: 0 }] }), 'E_TOPO_ORIGIN_INVALID')
+    }
   })
 
-  it('does not consume a var: binding claim when birth entries are empty', () => {
-    const failed = createBirthJournal({ origin: 'var:b', faces: [] })
+  it('empty birth entries return explicit noTracking without writing a bucket', () => {
+    const shape = fakeOriginShape()
+    const failed = createBirthJournal({ origin: shape, faces: [] })
     expect(failed.noTracking).toBe(true)
-    const ok = createBirthJournal({ origin: 'var:b', faces: [{ role: TOP, ordinal: 0 }] })
+    expect(failed.faceDeltas.size).toBe(0)
+    const ok = createBirthJournal({ origin: shape, faces: [{ role: TOP, ordinal: 0 }] })
     expect(ok.noTracking).toBeUndefined()
-    expect(found(lookupJournal(ok, 'face', 'var:b', TOP)).ordinals).toEqual([0])
-    // A second claim on the same binding is still rejected.
-    const again = createBirthJournal({ origin: 'var:b', faces: [{ role: BOTTOM, ordinal: 1 }] })
-    expect(again.noTracking).toBe(true)
+    expect(found(lookupJournal(ok, 'face', shape, TOP)).ordinals).toEqual([0])
   })
 
   it('setUntrackedJournal writes the canonical no-lastOp empty journal', () => {
@@ -94,18 +92,18 @@ describe('R1.3 birth ledger integrity', () => {
 
 describe('R1.3 propagateJournal fixed priority and poisoning', () => {
   beforeEach(() => {
-    clearOriginClaims()
     resetJournalBirthCounter()
     setEngine('occt')
   })
 
   it('applies deleted > modified > unchanged-hash priority per (inputIndex, inOrdinal0)', () => {
-    const a = createBirthJournal({
-      origin: 'var:a',
+    const a = fakeOriginShape('top')
+    const birth = createBirthJournal({
+      origin: a,
       faces: [{ role: TOP, ordinal: 0 }, { role: BOTTOM, ordinal: 1 }],
     })
     const j = propagateJournal({
-      inputs: [{ journal: a, counts: { face: 2 }, hashes: { face: [101, 102] } }],
+      inputs: [{ journal: birth, counts: { face: 2 }, hashes: { face: [101, 102] } }],
       output: { counts: { face: 2 }, hashes: { face: [201, 202] } },
       history: {
         deleted: [{ kind: 'face', inputIndex: 0, inputOrdinal: 0, outputs: [] }],
@@ -114,18 +112,20 @@ describe('R1.3 propagateJournal fixed priority and poisoning', () => {
       lastOp: { op: 'subtract' },
     })
     expect(j.noTracking).toBeUndefined()
-    expect(lookupJournal(j, 'face', 'var:a', TOP).status).toBe('deleted')
-    expect(j.removed.has(journalRemovedKey('face', 'var:a', TOP))).toBe(true)
-    expect(found(lookupJournal(j, 'face', 'var:a', BOTTOM)).ordinals).toEqual([1])
+    expect(lookupJournal(j, 'face', a, TOP).status).toBe('deleted')
+    expect(j.removed.get(a)?.has(journalRemovedKey('face', a, TOP))).toBe(true)
+    expect(found(lookupJournal(j, 'face', a, BOTTOM)).ordinals).toEqual([1])
   })
 
   it('does not cross inputIndex buckets for equal ordinals', () => {
-    const a = createBirthJournal({ origin: 'var:a', faces: [{ role: TOP, ordinal: 0 }] })
-    const b = createBirthJournal({ origin: 'var:b', faces: [{ role: TOP, ordinal: 0 }] })
+    const a = fakeOriginShape('top')
+    const b = fakeOriginShape('top')
+    const ja = createBirthJournal({ origin: a, faces: [{ role: TOP, ordinal: 0 }] })
+    const jb = createBirthJournal({ origin: b, faces: [{ role: TOP, ordinal: 0 }] })
     const j = propagateJournal({
       inputs: [
-        { journal: a, counts: { face: 1 }, hashes: { face: [101] } },
-        { journal: b, counts: { face: 1 }, hashes: { face: [102] } },
+        { journal: ja, counts: { face: 1 }, hashes: { face: [101] } },
+        { journal: jb, counts: { face: 1 }, hashes: { face: [102] } },
       ],
       output: { counts: { face: 2 }, hashes: { face: [101, 202] } },
       history: {
@@ -134,30 +134,32 @@ describe('R1.3 propagateJournal fixed priority and poisoning', () => {
       lastOp: { op: 'fuse' },
     })
     expect(j.noTracking).toBeUndefined()
-    expect(found(lookupJournal(j, 'face', 'var:a', TOP)).ordinals).toEqual([0])
-    expect(found(lookupJournal(j, 'face', 'var:b', TOP)).ordinals).toEqual([1])
+    expect(found(lookupJournal(j, 'face', a, TOP)).ordinals).toEqual([0])
+    expect(found(lookupJournal(j, 'face', b, TOP)).ordinals).toEqual([1])
   })
 
   it('marks 0 hash hits as tombstone and >=2 hits as split (never passthrough)', () => {
-    const a = createBirthJournal({
-      origin: 'var:a',
+    const a = fakeOriginShape('top')
+    const birth = createBirthJournal({
+      origin: a,
       faces: [{ role: TOP, ordinal: 0 }, { role: BOTTOM, ordinal: 1 }],
     })
     const j = propagateJournal({
-      inputs: [{ journal: a, counts: { face: 2 }, hashes: { face: [101, 102] } }],
+      inputs: [{ journal: birth, counts: { face: 2 }, hashes: { face: [101, 102] } }],
       output: { counts: { face: 3 }, hashes: { face: [102, 102, 301] } },
       lastOp: { op: 'imprint' },
     })
     expect(j.noTracking).toBeUndefined()
-    expect(lookupJournal(j, 'face', 'var:a', TOP).status).toBe('deleted')
-    expect(found(lookupJournal(j, 'face', 'var:a', BOTTOM)).ordinals).toEqual([0, 1])
-    expect(found(lookupJournal(j, 'face', 'var:a', BOTTOM)).state).toBe('split')
+    expect(lookupJournal(j, 'face', a, TOP).status).toBe('deleted')
+    expect(found(lookupJournal(j, 'face', a, BOTTOM)).ordinals).toEqual([0, 1])
+    expect(found(lookupJournal(j, 'face', a, BOTTOM)).state).toBe('split')
   })
 
   it('poisons the entire propagation into explicit noTracking when a kernel kind is unavailable', () => {
-    const a = createBirthJournal({ origin: 'var:a', faces: [{ role: TOP, ordinal: 0 }] })
+    const a = fakeOriginShape('top')
+    const birth = createBirthJournal({ origin: a, faces: [{ role: TOP, ordinal: 0 }] })
     const j = propagateJournal({
-      inputs: [{ journal: a, counts: { face: 1 }, hashes: { face: [101] } }],
+      inputs: [{ journal: birth, counts: { face: 1 }, hashes: { face: [101] } }],
       output: { counts: { face: 1 }, hashes: { face: [101] } },
       history: { unavailableKinds: ['face'] },
       lastOp: { op: 'fillet' },
@@ -169,9 +171,10 @@ describe('R1.3 propagateJournal fixed priority and poisoning', () => {
   })
 
   it('poisons propagation when hash array length disagrees with explicit counts', () => {
-    const a = createBirthJournal({ origin: 'var:a', faces: [{ role: TOP, ordinal: 0 }] })
+    const a = fakeOriginShape('top')
+    const birth = createBirthJournal({ origin: a, faces: [{ role: TOP, ordinal: 0 }] })
     const j = propagateJournal({
-      inputs: [{ journal: a, counts: { face: 1 }, hashes: { face: [101] } }],
+      inputs: [{ journal: birth, counts: { face: 1 }, hashes: { face: [101] } }],
       output: { counts: { face: 3 }, hashes: { face: [101] } },
       lastOp: { op: 'cut' },
     })
@@ -180,22 +183,23 @@ describe('R1.3 propagateJournal fixed priority and poisoning', () => {
   })
 
   it('merges same-lineage sibling ordinals into one flat parent', () => {
+    const shared = fakeOriginShape('top')
     const root = createBirthJournal({
-      origin: 'part:shared',
+      origin: shared,
       faces: [{ role: TOP, ordinal: 0 }],
     })
     const rootInput = { journal: root, counts: { face: 1 }, hashes: { face: [101] } }
     const left = propagateJournal({
       inputs: [rootInput],
       output: { counts: { face: 2 }, hashes: { face: [101, 201] } },
-      origin: 'part:shared',
+      origin: shared,
       history: { modified: [{ kind: 'face', inputIndex: 0, inputOrdinal: 0, outputs: [0] }] },
       lastOp: { op: 'splitLeft' },
     })
     const right = propagateJournal({
       inputs: [rootInput],
       output: { counts: { face: 2 }, hashes: { face: [101, 301] } },
-      origin: 'part:shared',
+      origin: shared,
       history: { modified: [{ kind: 'face', inputIndex: 0, inputOrdinal: 0, outputs: [1] }] },
       lastOp: { op: 'splitRight' },
     })
@@ -210,31 +214,30 @@ describe('R1.3 propagateJournal fixed priority and poisoning', () => {
     })
     expect(merged.noTracking).toBeUndefined()
     expect(merged.parent?.parent).toBeUndefined()
-    expect(found(lookupJournal(merged.parent, 'face', 'part:shared', TOP)).ordinals).toEqual([0, 1])
-    expect(found(lookupJournal(merged.parent, 'face', 'part:shared', TOP)).state).toBe('split')
-    expect(found(lookupJournal(merged, 'face', 'part:shared', TOP)).ordinals).toEqual([0, 1])
-    expect(found(lookupJournal(merged, 'face', 'part:shared', TOP)).state).toBe('split')
+    expect(found(lookupJournal(merged.parent, 'face', shared, TOP)).ordinals).toEqual([0, 1])
+    expect(found(lookupJournal(merged.parent, 'face', shared, TOP)).state).toBe('split')
+    expect(found(lookupJournal(merged, 'face', shared, TOP)).ordinals).toEqual([0, 1])
+    expect(found(lookupJournal(merged, 'face', shared, TOP)).state).toBe('split')
   })
 
-  it('rejects unrelated birth lineages carrying the same origin in one multi-input op', () => {
-    const makeRaw = (origin: string): TopoJournal => ({
-      faceDeltas: new Map([[journalBucketKey(origin, TOP), {
-        role: TOP,
-        ordinals: [0],
-        state: 'alive',
-      }]]),
-      edgeDeltas: new Map(),
-      vertexDeltas: new Map(),
-      removed: new Set(),
+  it('keeps distinct Shape objects with identical roles isolated in one multi-input op', () => {
+    const a = fakeOriginShape('top')
+    const b = fakeOriginShape('top')
+    const ja = createBirthJournal({ origin: a, faces: [{ role: TOP, ordinal: 0 }] })
+    const jb = createBirthJournal({ origin: b, faces: [{ role: TOP, ordinal: 0 }] })
+    const j = propagateJournal({
+      inputs: [
+        { journal: ja, counts: { face: 1 }, hashes: { face: [101] } },
+        { journal: jb, counts: { face: 1 }, hashes: { face: [202] } },
+      ],
+      output: { counts: { face: 2 }, hashes: { face: [101, 202] } },
+      lastOp: { op: 'fuse' },
     })
-    expectTopoError(
-      () => propagateJournal({
-        inputs: [{ journal: makeRaw('part:shared') }, { journal: makeRaw('part:shared') }],
-        output: { counts: { face: 1 }, hashes: { face: [101] } },
-        lastOp: { op: 'fuse' },
-      }),
-      'E_TOPO_ORIGIN_REBIND',
-    )
+    expect(j.noTracking).toBeUndefined()
+    const origins = listLiveEntries(j, 'face').map((e) => e.origin)
+    expect(origins).toHaveLength(2)
+    expect(origins).toContain(a)
+    expect(origins).toContain(b)
   })
 })
 
@@ -267,7 +270,6 @@ const k = cad.faceRef(u, 1)
 
 describe('R1.3 authoritative hash engine gate', () => {
   beforeEach(() => {
-    clearOriginClaims()
     resetJournalBirthCounter()
     setEngine('occt')
   })
@@ -287,9 +289,10 @@ describe('R1.3 authoritative hash engine gate', () => {
 
   it('never propagates by hash equality on a non-authoritative engine', () => {
     setEngine('smlib')
-    const a = createBirthJournal({ origin: 'var:a', faces: [{ role: TOP, ordinal: 0 }] })
+    const a = fakeOriginShape('top')
+    const birth = createBirthJournal({ origin: a, faces: [{ role: TOP, ordinal: 0 }] })
     const j = propagateJournal({
-      inputs: [{ journal: a, counts: { face: 1 }, hashes: { face: [101] } }],
+      inputs: [{ journal: birth, counts: { face: 1 }, hashes: { face: [101] } }],
       output: { counts: { face: 1 }, hashes: { face: [101] } },
       lastOp: { op: 'cut' },
     })

@@ -17,7 +17,7 @@
 import type { NativeLifetimeMode, NativeRef } from './brep/native-lifetime'
 import type { PartName, StmtId } from './identity'
 import type { ImportModel } from './shape/import-model'
-import type { Vec3 } from './shape/types'
+import type { Shape, Vec3 } from './shape/types'
 import type { OpTraceSession } from './op-trace'
 import type { TopoJournal } from './topology/journal/types'
 
@@ -215,6 +215,8 @@ export interface FaijsRuntimeState {
   readonly shapeToName: WeakMap<object, PartName>
   /** 同语句 lineage 去重标记（define-op 写入；语句边界 setCurrentStmt 重置）。 */
   registeredStmtId: StmtId | undefined
+  /** Geometry inputs of the currently executing op (for derived-writeback export-name binding). */
+  currentOpInputs?: readonly Shape[]
   /** 宿主配置的全局三角化密度（createRuntime 写入；未配置为 undefined）。 */
   tessellation: TessellationDensity | undefined
   /**
@@ -302,12 +304,16 @@ export interface FaijsRuntimeState {
   currentRootOrigin?: string | readonly string[] | Readonly<Record<string, string>>
   /** R2.3: identity-paired root-origin frames for nested user function calls. */
   rootOriginFrames?: readonly RootOriginFrame[]
+  /** Reverse export-name table for the current script execution (`cad.importTopoKey` resolver). */
+  exportNameToShape?: Map<string, object>
+  /** Current script top-level variable table (for `cad.importTopoKey`). */
+  scriptTopLevelScope?: Record<string, unknown>
 }
 
 /** One root-call origin frame; identity is used to pop only its own frame. */
 export interface RootOriginFrame {
   readonly bindings: string | readonly string[] | Readonly<Record<string, string>> | undefined
-  readonly site?: { readonly scriptSourceId: string; readonly bindingSiteId: string }
+  readonly site?: { readonly scriptSourceId: string; readonly bindingSiteId: string; readonly topLevel?: boolean }
 }
 
 /**
@@ -597,6 +603,30 @@ export interface ShapeSlot {
   nativeRef?: NativeRef
   /** Process-local immutable topology identity journal (P1). */
   topoJournal?: TopoJournal
+  /** Canonical export variable name bound to this Shape (export boundary only). */
+  exportName?: string
+  /** Multiple conflicting export names detected (invariant guard; export throws E_TOPO_ORIGIN_AMBIGUOUS). */
+  exportNames?: Set<string>
+}
+
+/** Process-local stable numeric identity for Shape objects used inside string role index keys. */
+const shapeIdentityIds = new WeakMap<object, number>()
+let nextShapeIdentityId = 1
+
+/**
+ * Returns a stable process-local numeric id for a Shape object identity.
+ * Used only to serialize nested TopoKey origins inside internal role index keys;
+ * runtime TopoKey.origin always holds the Shape object itself.
+ * @param shape - Shape object.
+ * @returns positive integer id.
+ */
+export function shapeIdentityId(shape: object): number {
+  let id = shapeIdentityIds.get(shape)
+  if (id === undefined) {
+    id = nextShapeIdentityId++
+    shapeIdentityIds.set(shape, id)
+  }
+  return id
 }
 
 // ── Native handle lifetime (GC-driven) ──

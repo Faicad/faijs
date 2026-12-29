@@ -9,7 +9,7 @@ import type { BrepEngineApi } from '../../brep/engine/primitives'
 import type { Shape } from '../../shape/types'
 import type { TopoKey } from '../../topology/journal/types'
 import { failTopo } from '../../topology/journal/types'
-import { importTopoKey, normalizeTopoKey } from '../../topology/journal/role'
+import { normalizeTopoKey } from '../../topology/journal/role'
 import { resolveTopoKey } from '../../topology/journal/resolve-topo-key'
 import { journalOfShape } from '../../topology/journal/shape-journal'
 import { brepOf, isShape } from '../../shape'
@@ -24,18 +24,18 @@ export interface ResolveEdgeInputsOptions {
 }
 
 /**
- *  Returns true when an edge entry is a runtime/exported TopoKey (has origin+role).
+ *  Returns true when an edge entry has runtime TopoKey shape (Shape origin + role).
  * @param item - item value.
- * @returns item is TopoKey | { kind: 'edge'; origin: string; role: string }
+ * @returns item is TopoKey
  */
-export function isTopoKeyEdgeEntry(item: unknown): item is TopoKey | { kind: 'edge'; origin: string; role: string } {
+export function isTopoKeyEdgeEntry(item: unknown): item is TopoKey {
   if (!item || typeof item !== 'object' || Array.isArray(item)) return false
   const rec = item as Record<string, unknown>
-  return rec.kind === 'edge' && typeof rec.origin === 'string' && rec.role !== undefined
+  return rec.kind === 'edge' && isShape(rec.origin) && rec.role !== undefined
 }
 
 /**
- *  Normalizes a runtime or exported TopoKey entry and requires kind==='edge'.
+ *  Normalizes a runtime TopoKey entry and requires kind==='edge'.
  * @param item - item value.
  * @param opName - consuming op name ('fillet' or 'chamfer') for parameter error codes.
  * @returns TopoKey
@@ -54,7 +54,10 @@ export function toRuntimeEdgeTopoKey(item: unknown, opName: string = 'fillet'): 
     )
   }
   if (typeof rec.role === 'string') {
-    return importTopoKey({ kind: 'edge', origin: rec.origin as string, role: rec.role })
+    failTopo('E_TOPO_ROLE_INVALID', 'runtime TopoKey.role must be a structured Role object; convert exported JSON with importTopoKey first')
+  }
+  if ('originKey' in rec) {
+    failTopo('E_TOPO_ORIGIN_INVALID', 'faijs does not support explicit originKey; origin can only be a script Shape variable')
   }
   return normalizeTopoKey(rec, 'edge')
 }
@@ -207,8 +210,8 @@ export function resolveEdgeInputsToHandles(
     }
     // Legacy `{ faces: [...] }` edge refs are rejected outright (no runtime compatibility).
     if (item && typeof item === 'object' && (item as { kind?: unknown }).kind === 'edge') {
-      throw faijsError(code, `${op} edge object must be a runtime TopoKey (kind, origin, role) or exported TopoKey`, {
-        hint: '旧的只有 {faces} 的残缺对象已不受支持：请用 cad.topo(...) 或 edgeRef 构造 TopoKey。',
+      throw faijsError(code, `${op} edge object must be a runtime TopoKey (kind, Shape origin, structured role)`, {
+        hint: '旧的只有 {faces} 或字符串 origin 的残缺对象已不受支持：请用 cad.topo(kind, shape, role) 构造 TopoKey。',
       })
     }
     throw faijsError(code, `${op} edge entry has unsupported type ${typeof item}`, {

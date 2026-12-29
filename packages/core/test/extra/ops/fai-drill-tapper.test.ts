@@ -281,10 +281,11 @@ describe('fai_drill_tapper — 放置词汇与 compound（faceNormal / partIndex
   })
 
   it('face：无命名上下文的裸形状上给结构化 FaceTopoRef → 显式报错（不静默回落）', async () => {
-    await expect(fai_drill_tapper(block(), {
+    const bare = block()
+    await expect(fai_drill_tapper(bare, {
       position: [0, 0, 10], direction: 'normal',
       drill: 'Ø2.5 完全贯穿', tap: 'M3-6H',
-      face: { kind: 'face', origin: 'var:bare', role: { type: 'named', name: 'top' } },
+      face: { kind: 'face', origin: bare, role: { type: 'named', name: 'top' } },
     })).rejects.toThrow(/E_TOPO_NO_ROLE_TABLE|E_TOPO_NOT_FOUND|no naming context/)
   })
 

@@ -8,8 +8,8 @@ import { assignPrimitiveRoles } from '../../topology/journal/primitive-roles'
 import type { TopoErrorCode } from '../../topology/naming/types'
 import { TopoKeyError, type Role, type TopoJournal, type TopoKey, type TopoKeyKind } from '../../topology/journal/types'
 import { namedRole, normalizeRole, xsectRole, filletRimRole, incidentRole, roleIndexKey, sameRole, topoKeyIndexKey } from '../../topology/journal/role'
-import { resolveOpOrigin, validateExplicitOriginKey } from '../../topology/journal/origin-context'
-import { createBirthJournal, createNoTrackingJournal, listLiveEntries, propagateJournal, rebaseJournalOrigin } from '../../topology/journal/overlay-journal'
+import { resolveOpBirthOrigin } from '../../topology/journal/origin-context'
+import { createBirthJournal, createNoTrackingJournal, listLiveEntries, propagateJournal } from '../../topology/journal/overlay-journal'
 import type { EngineId } from '../../topology/journal/support-table'
 import { journalOfShape, setJournalOfShape, setUntrackedJournal } from '../../topology/journal/shape-journal'
 import { brepOf } from '../../shape'
@@ -80,7 +80,7 @@ export function buildConstructBirthJournal(
   op: string,
   kernel: BrepEngineApi,
   solid: BrepHandle,
-  origin: string | undefined,
+  origin: Shape | undefined,
 ): TopoJournal {
   const roles = assignPrimitiveRoles(kernel, solid, op)
   return buildPrimitiveBirthJournal(op, kernel, solid, origin, roles)
@@ -105,7 +105,7 @@ export function buildPrimitiveBirthJournal(
   op: string,
   kernel: BrepEngineApi,
   solid: BrepHandle,
-  origin: string | undefined,
+  origin: Shape | undefined,
   roles?: ReadonlyMap<string, unknown>,
 ): TopoJournal {
   if (origin === undefined) return createNoTrackingJournal()
@@ -223,31 +223,11 @@ export function buildPrimitiveBirthJournal(
  * @returns TopoJournal | undefined
  */
 /**
- * Rebases every origin in a propagated journal when an explicit originKey is
- * supplied (including nested Role trees and tombstones); inherits source
- * origins otherwise.
- * @param journal - propagated journal.
- * @param originKey - raw explicit originKey option (may be undefined).
- * @returns rebased or unchanged journal.
- */
-export function rebaseIfExplicitOriginKey(
-  journal: TopoJournal | undefined,
-  originKey: unknown,
-): TopoJournal | undefined {
-  if (journal === undefined || journal.noTracking === true) return journal
-  const key = validateExplicitOriginKey(originKey)
-  if (key === undefined) return journal
-  return rebaseJournalOrigin(journal, key)
-}
-
-/**
- * Propagates a journal through a rigid/identity transform and optionally rebases
- * it to an explicit originKey.
+ * Propagates a journal through a rigid/identity transform.
  * @param kernel - BREP engine API.
  * @param input - source Shape.
  * @param output - transformed Shape.
  * @param op - op name recorded as lastOp.
- * @param originKey - raw explicit originKey option (may be undefined).
  * @returns propagated TopoJournal or undefined when unavailable.
  */
 export function propagateIdentityJournal(
@@ -255,7 +235,6 @@ export function propagateIdentityJournal(
   input: Shape,
   output: Shape,
   op: string,
-  originKey?: unknown,
 ): TopoJournal | undefined {
   const source = journalOfShape(input)
   if (source === undefined) return undefined
@@ -271,7 +250,7 @@ export function propagateIdentityJournal(
     lastOp: { op },
     opKind: op,
   })
-  return rebaseIfExplicitOriginKey(journal, originKey)
+  return journal
 }
 
 /**
@@ -284,12 +263,11 @@ export function propagateTrackedJournal(input: {
   inputs: readonly Shape[]
   outputShape: Shape
   history?: Parameters<typeof propagateJournal>[0]['history']
-  origin?: string
+  origin?: Shape
   generatedRoles?: Parameters<typeof propagateJournal>[0]['output']['generatedRoles']
   lastOp?: import('../../topology/journal/types').JournalLastOp
   opKind?: string
   engineId?: EngineId
-  explicitOriginKey?: unknown
 }): TopoJournal | undefined {
   const { kernel, inputs, outputShape } = input
   const inputJournals = inputs.map((s) => journalOfShape(s))
@@ -320,7 +298,7 @@ export function propagateTrackedJournal(input: {
       : {}),
     ...(input.engineId !== undefined ? { engineId: input.engineId } : {}),
   })
-  return rebaseIfExplicitOriginKey(journal, input.explicitOriginKey)
+  return journal
 }
 
 /**
@@ -395,7 +373,7 @@ export function generatedFaceOrdinals(
 export function generatedFilletRoles(
   generatedOrdinals: readonly number[],
   parentEdgeKeys: readonly TopoKey[],
-  outOrigin: string | undefined,
+  outOrigin: Shape | undefined,
 ): Array<{ key: TopoKey; ordinal: number }> {
   if (outOrigin === undefined || generatedOrdinals.length === 0) return []
   if (parentEdgeKeys.length !== generatedOrdinals.length) return []
@@ -422,7 +400,7 @@ export function generatedFilletRoles(
 export function buildExtrudeBirthJournal(
   kernel: BrepEngineApi,
   solid: BrepHandle,
-  origin: string | undefined,
+  origin: Shape | undefined,
   legacyRoles: ReadonlyMap<string, unknown>,
   op = 'extrude',
 ): TopoJournal {
@@ -530,7 +508,7 @@ export function buildExtrudeBirthJournal(
 export function buildRevolveBirthJournal(
   kernel: BrepEngineApi,
   solid: BrepHandle,
-  origin: string | undefined,
+  origin: Shape | undefined,
   legacyRoles: ReadonlyMap<string, unknown>,
   op = 'revolve',
 ): TopoJournal {
@@ -624,7 +602,7 @@ export function computeBooleanXsectRoles(
   kernel: BrepEngineApi,
   outputSolid: BrepHandle,
   journal: TopoJournal,
-  outOrigin: string | undefined,
+  outOrigin: Shape | undefined,
 ): Array<{ key: TopoKey; ordinal: number }> {
   if (outOrigin === undefined) return []
   const faceKeyByOrdinal = new Map<number, TopoKey>()
@@ -692,7 +670,7 @@ export function computeBooleanIncidentRoles(
   kernel: BrepEngineApi,
   outputSolid: BrepHandle,
   journal: TopoJournal,
-  outOrigin: string | undefined,
+  outOrigin: Shape | undefined,
   xsectRoles: readonly { key: TopoKey; ordinal: number }[],
 ): Array<{ key: TopoKey; ordinal: number }> {
   if (outOrigin === undefined || xsectRoles.length === 0) return []
@@ -772,7 +750,7 @@ export function computeFilletRimRoles(
   journal: TopoJournal,
   inputJournal: TopoJournal,
   generatedFaceRoles: readonly { key: TopoKey; ordinal: number }[],
-  outOrigin: string | undefined,
+  outOrigin: Shape | undefined,
 ): Array<{ key: TopoKey; ordinal: number }> {
   if (outOrigin === undefined || generatedFaceRoles.length === 0) return []
   const parentByFilletFace = new Map<number, TopoKey>()
@@ -932,7 +910,7 @@ export function attachBooleanJournal(
     setUntrackedJournal(result)
     return
   }
-  const origin = resolveOpOrigin()
+  const origin = resolveOpBirthOrigin(result)
   const provisional = propagateTrackedJournal({
     kernel,
     inputs,

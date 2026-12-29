@@ -51,7 +51,7 @@ export interface InterpState {
   /** Root RHS variable bindings for the current unit. */
   rootOriginBindings?: string | readonly string[] | Readonly<Record<string, string>>
   /** R2.3: AST binding-site coordinates for the current unit's root call. */
-  rootBindingSite?: { readonly scriptSourceId: string; readonly bindingSiteId: string }
+  rootBindingSite?: import('../../topology/journal/root-origin-call').RootCallSite
 }
 
 /**

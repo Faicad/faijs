@@ -20,7 +20,7 @@ import type { Provenance } from '../topology/naming/part-lineage'
 import type { BrepHandle } from '../brep/engine/types'
 import { attachJournal, attachNoTracking } from './internal/topo-tracking'
 import { buildPatternJournalFromSlots } from './internal/native-journal'
-import { resolveOpOrigin } from '../topology/journal/origin-context'
+import { resolveOpOriginShape } from '../topology/journal/origin-context'
 import { assertSlotIsNotOptionsObject } from './assert'
 import { FaijsError, faijsError } from './faijs-error'
 
@@ -69,27 +69,26 @@ function linearPatternBrep(input: Shape, direction: Vec3, count: number, spacing
   // 分组分层归并（与 circularPattern 同因同源：大 count 一次 fuseAll 会耗尽 wasm
   // 内存，见 docs/bugs/2026-12-22-circular-pattern-fuseall-oom.md）。
   let resultSolid: BrepHandle
-  let journal
   try {
     resultSolid = fuseAllInGroups(kernel, raw)
-    journal = buildPatternJournalFromSlots({
+    const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid })
+    const journal = buildPatternJournalFromSlots({
       kernel,
       input,
       inputSolid,
       slots: raw,
       outputSolid: resultSolid,
-      origin: resolveOpOrigin(undefined, undefined),
+      origin: resolveOpOriginShape(out),
       opKind: 'linearPattern',
     })
+    // R3.3: exact slot mapping from kernel per-slot handles; ambiguous or
+    // unavailable slot hashes degrade to explicit noTracking.
+    if (journal && journal.noTracking !== true) attachJournal(out, journal)
+    else attachNoTracking(out)
+    return out
   } finally {
     for (const c of raw) kernel.release(c)
   }
-  const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid })
-  // R3.3: exact slot mapping from kernel per-slot handles; ambiguous or
-  // unavailable slot hashes degrade to explicit noTracking.
-  if (journal && journal.noTracking !== true) attachJournal(out, journal)
-  else attachNoTracking(out)
-  return out
 }
 
 /**

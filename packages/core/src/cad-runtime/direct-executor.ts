@@ -32,10 +32,10 @@ import { ParseError } from '../lang/parse-error'
 import { splitVariableDeclaration } from '../lang/ast-normalize'
 import { matchKeepStatement } from '../lang/keep-statement'
 import { traceKeep } from '../op-trace'
-import { setCurrentStmt, setKeepSink, setName, nameOf, takePendingAssemblyTransforms, takePendingAssemblyKinematics, takePendingDetectedUnits, takePendingMultiPartCounts, takePendingImportModels, reportRuntimeNoticeOnce, getMeasuredNames, withExecutionContext, bindNamespacesToExecutionContext, getGlobalExecutionContext, beginHandleScope, endHandleScope, type ExecutionContext, type AssemblyKinematicsPose, type ExecutionAnchor } from '../runtime-state'
+import { setCurrentStmt, setKeepSink, setName, nameOf, takePendingAssemblyTransforms, takePendingAssemblyKinematics, takePendingDetectedUnits, takePendingMultiPartCounts, takePendingImportModels, reportRuntimeNoticeOnce, getMeasuredNames, withExecutionContext, bindNamespacesToExecutionContext, getGlobalExecutionContext, getRuntimeState, beginHandleScope, endHandleScope, type ExecutionContext, type AssemblyKinematicsPose, type ExecutionAnchor } from '../runtime-state'
 import type { ImportModel } from '../shape/import-model'
 import { getBrepApi } from '../brep/handle-bridge'
-import { clearOriginClaims } from '../topology/journal/origin'
+import { clearShapeExportNames } from '../topology/journal/origin'
 import { resetRootOriginBindings } from '../topology/journal/origin-context'
 import type { RootCallSite } from '../topology/journal/root-origin-call'
 import { runtimeLineage } from '../topology/naming/part-lineage'
@@ -736,7 +736,7 @@ export class DirectExecutor {
     this.inplaceWrites.clear()
     this.writtenKeys.clear()
     this.consumeTracker.reset()
-    clearOriginClaims()
+    clearShapeExportNames()
     resetRootOriginBindings()
   }
 
@@ -926,8 +926,9 @@ export class DirectExecutor {
       // 否则上一轮执行的标注会挂到同名的 part 上串味。
       resetPmiRegistry()
       // R2.2: each script run owns fresh origin claims and root-binding stack.
-      clearOriginClaims()
+      clearShapeExportNames()
       resetRootOriginBindings()
+      getRuntimeState().scriptTopLevelScope = this.ctx
     })
     // 逐单元耗时只描述**本轮**：上一轮的条目不能冒充这一轮的（增量执行只重放
     // 后缀，留着旧行号会让宿主把"这次没跑的行"也当成耗时来源）。
@@ -1025,7 +1026,10 @@ export class DirectExecutor {
       }
     } finally {
       // 任何路径（含 ExecutionLimitError / ParseError 中断）都清 sink，防泄漏到下一执行
-      this.withCtx(() => setKeepSink(undefined))
+      this.withCtx(() => {
+        setKeepSink(undefined)
+        getRuntimeState().scriptTopLevelScope = undefined
+      })
     }
   }
 
@@ -1968,6 +1972,7 @@ export class DirectExecutor {
         this.emitCall(call, code, declared, lineNo, locals, bindings, {
           scriptSourceId: sourceId,
           bindingSiteId: `site:${call.start ?? lineNo}`,
+          topLevel: false,
         })
       if (stmt.type === 'VariableDeclaration') {
         const decls = (stmt.declarations ?? []) as ASTNode[]

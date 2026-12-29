@@ -8,11 +8,13 @@
  * 解析失败抛 TopoRefError（三态错误码），纳入 args 校验——不静默留原值。
  */
 
+import type { Shape } from '../../shape/types'
+import { isShape } from '../../shape'
 import { TopoRefError, type TopoRef } from './types'
 import { resolveTopoRef, type ResolutionContext } from './resolver'
 
 /** 按 TopoRef.origin 取解析上下文的查找函数（调用方把输入 Shape 的命名槽登记进来）。 */
-export type ContextLookup = (origin: string) => ResolutionContext | undefined
+export type ContextLookup = (origin: Shape) => ResolutionContext | undefined
 
 /**
  * Structural test: a runtime TopoKey (structured role object, never a string role
@@ -25,7 +27,7 @@ export function isTopoRef(v: unknown): v is TopoRef {
   const rec = v as { kind?: unknown; origin?: unknown; role?: unknown }
   if (rec.kind !== 'face' && rec.kind !== 'edge' && rec.kind !== 'vertex') return false
   if (rec.role === null || typeof rec.role !== 'object' || Array.isArray(rec.role)) return false
-  return typeof rec.origin === 'string' && rec.origin.length > 0
+  return isShape(rec.origin)
 }
 
 /** 可递归的普通对象（非 TopoRef、非数组、非类实例）。 */
@@ -51,7 +53,7 @@ export function resolveTopoValue(value: unknown, lookup: ContextLookup): unknown
       throw new TopoRefError(
         'E_TOPO_NOT_FOUND',
         value.kind,
-        `topo ref origin "${origin}" has no input shape in this op`,
+        'topo ref origin Shape has no input shape in this op',
       )
     }
     return resolveTopoRef(value, ctx)
@@ -70,9 +72,9 @@ export function resolveTopoValue(value: unknown, lookup: ContextLookup): unknown
  * Both forms carry `origin` on the key itself; nested role keys are not consulted.
  *
  * @param ref - the topology key.
- * @returns the origin string used for context lookup.
+ * @returns the origin Shape object used for context lookup.
  */
-export function originOf(ref: TopoRef): string {
+export function originOf(ref: TopoRef): Shape {
   return ref.origin
 }
 

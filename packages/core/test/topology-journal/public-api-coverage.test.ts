@@ -23,21 +23,23 @@ import {
   consumeCurrentRootOriginFrame,
   clearRootOriginFrames,
 } from '../../src/runtime-state'
+import { makeOrigins, resetExportNameBindings } from './_support/shape-origin'
 
 describe('topology journal public API coverage', () => {
   it('constructs and compares every structured role variant', () => {
+    const { a, b } = makeOrigins('a', 'b')
     const n = namedRole('top')
     const i = indexedRole('wall', 0)
     const inst = instanceRole(i, 1)
     const adj = adjacentRole([n, namedRole('front')])
-    const f: TopoKey = { kind: 'face', origin: 'var:a', role: n }
-    const g: TopoKey = { kind: 'face', origin: 'var:b', role: n }
+    const f: TopoKey = { kind: 'face', origin: a!, role: n }
+    const g: TopoKey = { kind: 'face', origin: b!, role: n }
     const xs = xsectRole(f, g)
-    const ff = filletFaceRole({ kind: 'edge', origin: 'var:a', role: adj })
-    const fr = filletRimRole({ kind: 'edge', origin: 'var:a', role: adj }, 'a')
+    const ff = filletFaceRole({ kind: 'edge', origin: a!, role: adj })
+    const fr = filletRimRole({ kind: 'edge', origin: a!, role: adj }, 'a')
     const inc = incidentRole([
-      { kind: 'edge', origin: 'var:a', role: adj },
-      { kind: 'edge', origin: 'var:b', role: adj },
+      { kind: 'edge', origin: a!, role: adj },
+      { kind: 'edge', origin: b!, role: adj },
     ])
     expect(sameRole(n, normalizeRole(n))).toBe(true)
     expect(sameRole(i, inst)).toBe(false)
@@ -49,15 +51,17 @@ describe('topology journal public API coverage', () => {
   })
 
   it('maps origins and reports per-engine role support', () => {
+    resetExportNameBindings()
+    const { a, b } = makeOrigins('a', 'b')
     const role = namedRole('top')
-    expect(mapRoleOrigin(role, (o) => `x:${o}`)).toEqual(role)
+    expect(mapRoleOrigin(role, () => b!)).toEqual(role)
     for (const engine of ['occt', 'smlib', 'brepkit'] as const) {
       for (const kind of ['face', 'edge', 'vertex'] as const) {
         expect(typeof hasRoleSupport('box', kind, role, engine)).toBe('boolean')
       }
     }
-    const key = topo('face', 'stock:v1', role)
-    expect(key.origin).toBe('stock:v1')
+    const key = topo('face', a!, role)
+    expect(key.origin).toBe(a)
     setCurrentRootOrigin('x')
     expect(takeCurrentRootOrigin()).toBe('x')
     expect(takeCurrentRootOrigin()).toBeUndefined()

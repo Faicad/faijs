@@ -1,11 +1,13 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, beforeEach } from 'vitest'
 import {
-  claimOriginKey,
-  claimVariableBindingOrigin,
-  clearOriginClaims,
+  bindShapeVariableName,
+  shapeVariableNameOf,
+  shapeByExportName,
+  clearShapeExportNames,
 } from '../../src/topology/journal/origin'
-import { createBirthJournal, propagateJournal } from '../../src/topology/journal/overlay-journal'
+import { createBirthJournal, listLiveEntries, propagateJournal } from '../../src/topology/journal/overlay-journal'
 import { namedRole } from '../../src/topology/journal/role'
+import { fakeOriginShape, makeOrigins, resetExportNameBindings } from './_support/shape-origin'
 
 function codeOf(fn: () => unknown): string | undefined {
   try {
@@ -17,47 +19,45 @@ function codeOf(fn: () => unknown): string | undefined {
   }
 }
 
-describe('origin claims (Wave 4)', () => {
-  it('first var: binding claim wins at the same binding site; distinct sites do not collide', () => {
-    clearOriginClaims()
-    const site = { scriptSourceId: 'src:main', bindingSiteId: 'site:1', origin: 'var:box' as const }
-    expect(claimVariableBindingOrigin(site)).toBe(true)
-    expect(claimVariableBindingOrigin(site)).toBe(false)
-    // Different functions' same-named local `b` use distinct bindingSiteIds.
-    expect(claimVariableBindingOrigin({ ...site, bindingSiteId: 'site:2' })).toBe(true)
-    clearOriginClaims()
-    expect(claimVariableBindingOrigin(site)).toBe(true)
+beforeEach(() => resetExportNameBindings())
+
+describe('Shape export-name binding rules (Wave 4 replacement for origin claims)', () => {
+  it('first variable binding wins; a second distinct name on one Shape trips the ambiguity invariant', () => {
+    const { box } = makeOrigins('box')
+    expect(shapeVariableNameOf(box)).toBe('box')
+    expect(shapeByExportName('box')).toBe(box)
+    expect(codeOf(() => bindShapeVariableName(box, 'box'))).toBeUndefined()
+    expect(codeOf(() => bindShapeVariableName(box, 'alias'))).toBeUndefined()
+    expect(codeOf(() => shapeVariableNameOf(box))).toBe('E_TOPO_ORIGIN_AMBIGUOUS')
   })
 
-  it('claimOriginKey allows same lineage and descendants, rejects unrelated lineage with E_TOPO_ORIGIN_REBIND', () => {
-    clearOriginClaims()
-    claimOriginKey('ns:origin-claim-a', 'birth-1', new Set(['anc-0']))
-    // Same birth id and descendants of the same lineage are allowed.
-    expect(codeOf(() => claimOriginKey('ns:origin-claim-a', 'birth-1', new Set()))).toBeUndefined()
-    expect(codeOf(() => claimOriginKey('ns:origin-claim-a', 'birth-2', new Set(['birth-1'])))).toBeUndefined()
-    // Unrelated lineage is rejected.
-    expect(codeOf(() => claimOriginKey('ns:origin-claim-a', 'birth-x', new Set(['other-anc'])))).toBe(
-      'E_TOPO_ORIGIN_REBIND',
-    )
-    clearOriginClaims()
+  it('one variable name cannot bind to an unrelated Shape: E_TOPO_ORIGIN_REBIND', () => {
+    makeOrigins('box')
+    const other = fakeOriginShape('top')
+    expect(codeOf(() => bindShapeVariableName(other, 'box'))).toBe('E_TOPO_ORIGIN_REBIND')
+    // A clear of the reverse table allows the same name for a fresh Shape in a new script run.
+    clearShapeExportNames()
+    expect(codeOf(() => bindShapeVariableName(other, 'box'))).toBeUndefined()
   })
 
-  it('propagateJournal rejects unrelated inputs carrying the same origin with E_TOPO_ORIGIN_REBIND', () => {
-    clearOriginClaims()
-    const origin = 'ns:origin-rebind-inputs'
-    const a = createBirthJournal({ origin, faces: [{ role: namedRole('top'), ordinal: 0 }] })
-    // A second, unrelated lineage sharing the same origin: reset the claim
-    // registry between births so both journals carry the same origin with
-    // different birth ids.
-    clearOriginClaims()
-    const b = createBirthJournal({ origin, faces: [{ role: namedRole('top'), ordinal: 0 }] })
-    expect(a.noTracking).not.toBe(true)
-    expect(b.noTracking).not.toBe(true)
-    expect(codeOf(() => propagateJournal({
-      inputs: [a, b],
-      output: { counts: { face: 1, edge: 0, vertex: 0 }, hashes: { face: [1], edge: [], vertex: [] } },
-      origin: 'ns:origin-rebind-out',
-    }))).toBe('E_TOPO_ORIGIN_REBIND')
-    clearOriginClaims()
+  it('journals are keyed by distinct Shape objects, so same-role births from different Shapes never collide', () => {
+    const a = fakeOriginShape('top')
+    const b = fakeOriginShape('top')
+    const ja = createBirthJournal({ origin: a, faces: [{ role: namedRole('top'), ordinal: 0 }] })
+    const jb = createBirthJournal({ origin: b, faces: [{ role: namedRole('top'), ordinal: 0 }] })
+    expect(ja.noTracking).not.toBe(true)
+    expect(jb.noTracking).not.toBe(true)
+    expect([...ja.faceDeltas.keys()]).toEqual([a])
+    expect([...jb.faceDeltas.keys()]).toEqual([b])
+    const outShape = fakeOriginShape('top')
+    expect(outShape).not.toBe(a)
+    const out = propagateJournal({
+      inputs: [ja, jb],
+      output: { counts: { face: 1, edge: 0, vertex: 0 } },
+      identityByOrdinal: true,
+      hashMatching: false,
+    })
+    expect(out.noTracking).not.toBe(true)
+    expect(listLiveEntries(out, 'face').map((e) => e.origin)).toEqual([a, b])
   })
 })

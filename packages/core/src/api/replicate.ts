@@ -41,7 +41,7 @@ import type { BrepHandle, BrepVec3 } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import { attachJournal, attachNoTracking } from './internal/topo-tracking'
 import { buildPatternJournalFromSlots } from './internal/native-journal'
-import { resolveOpOrigin } from '../topology/journal/origin-context'
+import { resolveOpOriginShape } from '../topology/journal/origin-context'
 import { assertSlotIsNotOptionsObject } from './assert'
 import { FaijsError, faijsError } from './faijs-error'
 import { mirrorAffine } from './pmi/affine'
@@ -182,26 +182,24 @@ export const circularPattern = defineOp({
     // 小份数（≤ FUSE_GROUP_SIZE）退化为原单次调用。`raw` 是本次调用自己生成的副本，
     // 融合后在此统一释放。
     let resultSolid: BrepHandle
-    let journal
     try {
       resultSolid = fuseAllInGroups(kernel, raw)
-      journal = buildPatternJournalFromSlots({
+      const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid })
+      const journal = buildPatternJournalFromSlots({
         kernel,
         input,
         inputSolid: solid,
         slots: raw,
         outputSolid: resultSolid,
-        origin: resolveOpOrigin(undefined, undefined),
+        origin: resolveOpOriginShape(out),
         opKind: 'circularPattern',
       })
+      if (journal && journal.noTracking !== true) attachJournal(out, journal)
+      else attachNoTracking(out)
+      return out
     } finally {
       for (const c of raw) kernel.release(c)
     }
-
-const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid })
-    if (journal && journal.noTracking !== true) attachJournal(out, journal)
-    else attachNoTracking(out)
-    return out
   },
   // 中立 op（D11）：实现只用 L1 核心面（kernel.circularPattern/fuseAll）。
   naming: { kind: 'replicate', k: 0 } as Provenance,
@@ -257,7 +255,6 @@ export const gridPattern = defineOp({
 
     // Definition slots are (ix, iy) translated copies matching kernel.gridPattern order.
     const slots: BrepHandle[] = []
-    let journal
     try {
       for (let ix = 0; ix < countX; ix++) {
         for (let iy = 0; iy < countY; iy++) {
@@ -271,22 +268,22 @@ export const gridPattern = defineOp({
           ))
         }
       }
-      journal = buildPatternJournalFromSlots({
+      const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid })
+      const journal = buildPatternJournalFromSlots({
         kernel,
         input,
         inputSolid: solid,
         slots,
         outputSolid: resultSolid,
-        origin: resolveOpOrigin(undefined, undefined),
+        origin: resolveOpOriginShape(out),
         opKind: 'gridPattern',
       })
+      if (journal && journal.noTracking !== true) attachJournal(out, journal)
+      else attachNoTracking(out)
+      return out
     } finally {
       for (const c of slots) kernel.release(c)
     }
-    const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid })
-    if (journal && journal.noTracking !== true) attachJournal(out, journal)
-    else attachNoTracking(out)
-    return out
   },
   // 中立 op（D11）：实现只用 L1 核心面（kernel.gridPattern/translate/fuseAll）。
   naming: { kind: 'replicate', k: 0 } as Provenance,
@@ -337,17 +334,16 @@ export const rectangularPattern = defineOp({
       }
       // 同 circularPattern：分组分层归并，避免大阵列一次 fuseAll 耗尽 wasm 内存。
       const resultSolid = fuseAllInGroups(kernel, copies)
+      const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid })
       const journal = buildPatternJournalFromSlots({
         kernel,
         input,
         inputSolid: solid,
         slots: copies,
         outputSolid: resultSolid,
-        origin: resolveOpOrigin(undefined, undefined),
+        origin: resolveOpOriginShape(out),
         opKind: 'rectangularPattern',
       })
-
-      const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid })
       if (journal && journal.noTracking !== true) attachJournal(out, journal)
       else attachNoTracking(out)
       return out
@@ -393,20 +389,18 @@ export const mirrorJoin = defineOp({
     // `mirror`；`mirrorWithHistory` 不参与本 op，与引擎身份无关）。
     // 面演化由 mirrorBrep（topologyFns.ts）双轨接入，replicate 不重复消费。
     const mirrored = kernel.mirror(solid, o, toBrepVec(n))
-    let journal
     try {
       const resultSolid = kernel.fuse(solid, mirrored)
-      journal = buildPatternJournalFromSlots({
+      const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid })
+      const journal = buildPatternJournalFromSlots({
         kernel,
         input,
         inputSolid: solid,
         slots: [solid, mirrored],
         outputSolid: resultSolid,
-        origin: resolveOpOrigin(undefined, undefined),
+        origin: resolveOpOriginShape(out),
         opKind: 'mirrorJoin',
       })
-
-      const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid })
       if (journal && journal.noTracking !== true) attachJournal(out, journal)
       else attachNoTracking(out)
       return out

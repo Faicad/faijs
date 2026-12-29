@@ -155,6 +155,9 @@ export type TopoErrorCode =
   | 'E_TOPO_ORIGIN_LEGACY'
   | 'E_TOPO_ORIGIN_REBIND'
   | 'E_TOPO_ORIGIN_INVALID'
+  | 'E_TOPO_ORIGIN_UNBOUND'
+  | 'E_TOPO_ORIGIN_AMBIGUOUS'
+  | 'E_TOPO_ORIGIN_UNRESOLVED'
   | 'E_TOPO_ROLE_INVALID'
   /**
    * 选到了**不可指认的边**：接缝边 / 退化边（邻面不足两面）。

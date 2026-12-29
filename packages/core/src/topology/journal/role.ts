@@ -1,9 +1,17 @@
 /**
  * Role normalization, constructors, compatibility matrix and JSON boundary.
+ *
+ * Runtime roles carry nested `TopoKey.origin` as Shape objects. Only
+ * `exportTopoKey` / `encodeRole` and `importTopoKey` / `decodeRole` convert
+ * between Shape objects and exported variable-name strings.
  */
+import type { Shape } from '../../shape/types'
 import type { ExportedTopoKey, FeatureOrigin, Role, TopoKey, TopoKeyKind } from './types'
 import { failTopo, isPlainRecord } from './types'
-import { isRuntimeOrigin } from './origin-validation'
+import { assertRuntimeOriginShape, normalizeExportedOriginName } from './origin-validation'
+import { shapeVariableNameOf } from './origin'
+import { getRuntimeState, shapeIdentityId } from '../../runtime-state'
+import { isShape } from '../../shape'
 
 /** Maximum nesting depth for Role / nested TopoKey trees. */
 export const MAX_ROLE_DEPTH = 64
@@ -16,6 +24,12 @@ export const ROLE_KIND_MATRIX: Readonly<Record<TopoKeyKind, readonly Role['type'
 })
 
 const KINDS: readonly TopoKeyKind[] = ['face', 'edge', 'vertex']
+
+/** Resolves an exported variable name to its runtime Shape object (caller-supplied boundary resolver). */
+export type ExportedOriginResolver = (name: string) => Shape | undefined
+
+/** Maps a runtime Shape origin to its canonical export variable name. */
+export type OriginToExportName = (origin: FeatureOrigin) => string
 
 /**
  *  Validates a topology key kind.
@@ -67,9 +81,7 @@ export function normalizeTopoKey(key: unknown, expectedKind?: TopoKeyKind, depth
     failTopo('E_TOPO_ROLE_INVALID', `TopoKey kind must be ${expectedKind}, got ${kind}`)
   }
   const origin = key.origin
-  if (!isRuntimeOrigin(origin)) {
-    failTopo('E_TOPO_ORIGIN_INVALID', `invalid runtime origin ${JSON.stringify(origin)}`, 'origin must be var:<identifier> or a valid originKey')
-  }
+  assertRuntimeOriginShape(origin)
   if (typeof key.role === 'string') {
     failTopo('E_TOPO_ROLE_INVALID', 'TopoKey.role must be a structured Role object; importTopoKey converts external JSON strings')
   }
@@ -179,13 +191,23 @@ export function normalizeRole(role: Role, kind?: TopoKeyKind, depth = 0): Role {
   return normalized
 }
 
+function shapeOriginReplacer(convert: (origin: FeatureOrigin) => unknown): (key: string, value: unknown) => unknown {
+  return (key, value) => {
+    if (key === 'origin' && value !== null && typeof value === 'object' && !Array.isArray(value)) {
+      return convert(value as FeatureOrigin)
+    }
+    return value
+  }
+}
+
 /**
- *  Stable serialization key for a canonical Role.
+ *  Stable serialization key for a canonical Role (nested Shape origins are
+ *  represented by process-local numeric shape ids; never string origin names).
  * @param role - role value.
  * @returns string
  */
 export function roleIndexKey(role: Role): string {
-  return JSON.stringify(normalizeRole(role))
+  return JSON.stringify(normalizeRole(role), shapeOriginReplacer((origin) => ({ '#shape': shapeIdentityId(origin) })))
 }
 
 /**
@@ -195,7 +217,7 @@ export function roleIndexKey(role: Role): string {
  */
 export function topoKeyIndexKey(key: TopoKey): string {
   const k = normalizeTopoKey(key)
-  return `${k.kind}\0${k.origin}\0${roleIndexKey(k.role)}`
+  return `${k.kind}\0${shapeIdentityId(k.origin)}\0${roleIndexKey(k.role)}`
 }
 
 /**
@@ -324,20 +346,54 @@ export function mapRoleOrigin(role: Role, mapOrigin: (origin: FeatureOrigin) => 
 }
 
 /**
- *  Encodes a role to its external JSON string.
- * @param role - role value.
- * @returns string
+ * Resolves an exported origin name to a runtime Shape with a canonical export name.
+ * @param name - bare variable name at the export boundary.
+ * @param resolveShape - caller-provided resolver.
+ * @returns resolved Shape.
  */
-export function encodeRole(role: Role): string {
-  return JSON.stringify(normalizeRole(role))
+export function resolveExportedOriginToShape(name: string, resolveShape: ExportedOriginResolver): Shape {
+  const canonical = normalizeExportedOriginName(name)
+  let shape: Shape | undefined
+  try {
+    shape = resolveShape(canonical)
+  } catch {
+    shape = undefined
+  }
+  const journal = shape === undefined ? undefined : getRuntimeState().slots.get(shape)?.topoJournal
+  if (
+    !isShape(shape) ||
+    journal === undefined ||
+    journal.noTracking === true ||
+    shapeVariableNameOf(shape) !== canonical
+  ) {
+    failTopo(
+      'E_TOPO_ORIGIN_UNRESOLVED',
+      `cannot resolve exported origin ${JSON.stringify(canonical)} to a tracked Shape with canonical export name`,
+      'pass the current script Shape variable resolver to importTopoKey',
+    )
+  }
+  return shape
 }
 
 /**
- *  Decodes an external JSON role string.
+ *  Encodes a role to its external JSON string, converting nested Shape origins
+ *  to their canonical export variable names.
+ * @param role - role value.
+ * @param originToName - Shape → canonical export variable name converter.
+ * @returns string
+ */
+export function encodeRole(role: Role, originToName: OriginToExportName): string {
+  return JSON.stringify(normalizeRole(role), shapeOriginReplacer((origin) => originToName(origin)))
+}
+
+/**
+ *  Decodes an external JSON role string, converting nested exported origin
+ *  names back to Shape objects through `resolveShape`.
  * @param text - text value.
+ * @param resolveShape - caller-provided resolver.
  * @returns Role
  */
-export function decodeRole(text: string): Role {
+export function decodeRole(text: string, resolveShape: ExportedOriginResolver): Role {
   if (typeof text !== 'string') failTopo('E_TOPO_ROLE_INVALID', 'encoded role must be a string')
   let parsed: unknown
   try {
@@ -345,45 +401,67 @@ export function decodeRole(text: string): Role {
   } catch (err) {
     failTopo('E_TOPO_ROLE_INVALID', `invalid encoded role JSON: ${err instanceof Error ? err.message : String(err)}`)
   }
-  return normalizeRole(parsed as Role)
+  const revive = (value: unknown, depth: number): unknown => {
+    if (depth > MAX_ROLE_DEPTH) failTopo('E_TOPO_ROLE_INVALID', `Role nesting exceeds ${MAX_ROLE_DEPTH}`)
+    if (Array.isArray(value)) return value.map((v) => revive(v, depth + 1))
+    if (!isPlainRecord(value)) return value
+    if (typeof value.kind === 'string' && 'origin' in value && 'role' in value) {
+      if (typeof value.origin !== 'string') {
+        failTopo('E_TOPO_ORIGIN_INVALID', `nested exported origin must be a variable name string (got ${JSON.stringify(value.origin)})`)
+      }
+      return {
+        kind: value.kind,
+        origin: resolveExportedOriginToShape(value.origin, resolveShape),
+        role: revive(value.role, depth + 1),
+      }
+    }
+    const out: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(value)) out[k] = revive(v, depth + 1)
+    return out
+  }
+  return normalizeRole(revive(parsed, 0) as Role)
 }
 
 /**
  *  Converts a runtime key to its external JSON form.
- * @param key - key value.
+ * @param key - runtime TopoKey (origin is a Shape object).
  * @returns ExportedTopoKey
  */
 export function exportTopoKey(key: TopoKey): ExportedTopoKey {
   const k = normalizeTopoKey(key)
-  return { kind: k.kind, origin: k.origin, role: encodeRole(k.role) }
+  const originToName = (origin: FeatureOrigin): string => {
+    const name = shapeVariableNameOf(origin)
+    if (name === undefined) {
+      failTopo('E_TOPO_ORIGIN_UNBOUND', 'Shape origin has no registered export variable name', 'bind the Shape to a script top-level variable before exporting')
+    }
+    return name
+  }
+  return { kind: k.kind, origin: originToName(k.origin), role: encodeRole(k.role, originToName) }
 }
 
 /**
- *  Converts an external key to runtime form; rejects legacy origins.
- * @param exported - exported value.
+ *  Converts an external key to runtime form by resolving its variable name to
+ *  the actual Shape object. Runtime TopoKeys are rejected.
+ * @param exported - external ExportedTopoKey.
+ * @param resolveShape - caller-provided canonical name → Shape resolver.
  * @returns TopoKey
  */
-export function importTopoKey(exported: ExportedTopoKey): TopoKey {
+export function importTopoKey(exported: ExportedTopoKey, resolveShape: ExportedOriginResolver): TopoKey {
   if (!isPlainRecord(exported)) failTopo('E_TOPO_ROLE_INVALID', 'exported TopoKey must be a plain object')
+  if (typeof exported.role !== 'string') {
+    if (isShape(exported.origin)) {
+      failTopo('E_TOPO_ORIGIN_INVALID', 'runtime TopoKey does not need importTopoKey', 'pass runtime TopoKey directly to cad ops')
+    }
+    failTopo('E_TOPO_ROLE_INVALID', 'ExportedTopoKey.role must be a string')
+  }
   const kind = exported.kind
   assertTopoKind(kind)
-  const origin = exported.origin
-  if (typeof origin !== 'string' || origin.length === 0) {
-    failTopo('E_TOPO_ORIGIN_INVALID', 'exported origin must be a non-empty string')
-  }
-  if (/^\s*s\d+\s*$/.test(origin)) {
-    failTopo('E_TOPO_ORIGIN_LEGACY', `legacy statement origin ${JSON.stringify(origin)} is not accepted at runtime; migrate it offline`)
-  }
-  if (!isRuntimeOrigin(origin)) {
-    failTopo('E_TOPO_ORIGIN_INVALID', `invalid exported origin ${JSON.stringify(origin)}`, 'origin must be var:<identifier> or a valid originKey')
-  }
-  const role = typeof exported.role === 'string'
-    ? decodeRole(exported.role)
-    : failTopo('E_TOPO_ROLE_INVALID', 'ExportedTopoKey.role must be a string')
+  const origin = resolveExportedOriginToShape(exported.origin, resolveShape)
+  const role = decodeRole(exported.role as string, resolveShape)
   if (!roleAllowsKind(role, kind)) {
     failTopo('E_TOPO_ROLE_INVALID', `role type '${role.type}' is not allowed for kind '${kind}'`)
   }
-  return { kind, origin, role }
+  return normalizeTopoKey({ kind, origin, role }, kind)
 }
 
 /**

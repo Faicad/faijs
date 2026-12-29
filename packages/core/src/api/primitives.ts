@@ -19,7 +19,7 @@ import {
 import { getBrepApi } from '../brep/handle-bridge'
 import { fromBrep } from '../shape'
 import { buildPrimitiveBirthJournal, attachNoTracking } from './internal/topo-tracking'
-import { resolveOpOrigin } from '../topology/journal/origin-context'
+import { resolveOpOriginShape } from '../topology/journal/origin-context'
 import { setJournalOfShape } from '../topology/journal/shape-journal'
 import { assignPrimitiveRoles } from '../topology/journal/primitive-roles'
 import type { BrepLazyTessDescriptor } from '../brep/deferred-tess'
@@ -331,8 +331,6 @@ function primitiveBrep(op: string, params: Record<string, unknown>): Shape {  co
   // (box / cylinder / cone / sphere / wedge). Sphere seam edges and wedge faces
   // whose normal is not recognized are simply left without a role.
   const supported = op === 'box' || op === 'cylinder' || op === 'cone' || op === 'sphere' || op === 'wedge'
-  const journalOrigin = supported ? resolveOpOrigin(undefined, params.originKey) : undefined
-  const birthJournal = supported ? buildPrimitiveBirthJournal(op, kernel, result.solid, journalOrigin, roles) : undefined
   // 句柄显示模式：基本体同样不三角化，只挂 BREP_HANDLE_TESS 描述符（带 primitiveOp，
   // handle 模式物化后按白名单补挂 faceRanges）。精度解析路径与下方 eager/defer 完全一致。
   if (getDisplayMeshMode() === 'handle') {
@@ -347,6 +345,9 @@ function primitiveBrep(op: string, params: Record<string, unknown>): Shape {  co
         : {}),
     })
     const handleBuilt = fromBrep(shape, { solid: result.solid })
+    const birthJournal = supported
+      ? buildPrimitiveBirthJournal(op, kernel, result.solid, resolveOpOriginShape(handleBuilt), roles)
+      : undefined
     if (birthJournal !== undefined && birthJournal.noTracking !== true) setJournalOfShape(handleBuilt, birthJournal)
     else attachNoTracking(handleBuilt)
     return handleBuilt
@@ -359,6 +360,9 @@ function primitiveBrep(op: string, params: Record<string, unknown>): Shape {  co
   const { shape, faceRanges } = brepPrimitiveMesh(kernel, result.solid, op, segments, fallback)
   if (faceRanges) shape.faceRanges = faceRanges
   const built = fromBrep(shape, { solid: result.solid })
+  const birthJournal = supported
+    ? buildPrimitiveBirthJournal(op, kernel, result.solid, resolveOpOriginShape(built), roles)
+    : undefined
   if (birthJournal !== undefined && birthJournal.noTracking !== true) setJournalOfShape(built, birthJournal)
   else attachNoTracking(built)
   return built
@@ -452,7 +456,6 @@ function brepPrimitiveMesh(
  * @param options.from - 边界区间最小值角点 `[x0, y0, z0]`（mm），与 `to` 配对使用 `box({ from, to, segments? })`；不可与 width/depth/height/pnt 同给；from 每个分量必须 <= to。type:[x,y,z] 可选
  * @param options.to - 边界区间最大值角点 `[x1, y1, z1]`（mm），与 `from` 配对使用；`from[i] > to[i]` 报 E_BOX_INVERTED_BOUNDS。type:[x,y,z] 可选
  * @param options.segments - 预览/显示网格的角向细分度（只影响交互显示三角化，不影响 STEP 导出或 BREP 精确几何；STL 导出网格密度由 --linear-deflection / --angular-deflection 或全局 tessellation 决定）。type:number 默认 64（= brepjs standard 等效）
- * @param options.originKey - 显式出生拓扑 originKey（ASCII 字母开头、含冒号、字符集 [A-Za-z0-9._:-]、长度不超过 128，禁止 var:/stmt: 前缀）。type:string 可选
  * @example
  * const part0 = cad.box(10 * MM, 20 * MM, 30 * MM)
  * const part1 = cad.box(30 * MM, 20 * MM, 10 * MM, { pnt: [15 * MM, 10 * MM, 0], segments: 64 })
@@ -480,10 +483,9 @@ export const box = defineOp({
     from: 'vec3?',
     to: 'vec3?',
     segments: 'number?',
-    originKey: 'string?',
   },
   // Closed option set for static E_ARGS_UNKNOWN_KEY (schema is the declared API).
-  argKeys: ['width', 'depth', 'height', 'pnt', 'from', 'to', 'segments', 'originKey'],
+  argKeys: ['width', 'depth', 'height', 'pnt', 'from', 'to', 'segments'],
   // D11 位置→对象（§4.1/§6.2）：三个标量装箱成 { width, depth, height }，尾参
   // options 经 dual-form-args 的尾参合并（§6.2）并入。
   slotMap: {
@@ -554,7 +556,6 @@ function centerParams(params: Record<string, unknown>): Record<string, unknown> 
  * @param options.from - 轴线起点 `[x0, y0, z0]`（底面圆心，mm），与 `to` 配对使用 `cylinder(radius, { from, to, segments? })`（自动求出 dir 与 height）；不可与 height/dir/pnt 同给。type:[x,y,z] 可选
  * @param options.to - 轴线终点 `[x1, y1, z1]`（顶面圆心，mm），与 `from` 配对使用；两点重合报 E_CYLINDER_ZERO_AXIS。type:[x,y,z] 可选
  * @param options.segments - 预览/显示网格的角向细分度（只影响交互显示三角化，不影响 STEP 导出或 BREP 精确几何；STL 导出网格密度由 --linear-deflection / --angular-deflection 或全局 tessellation 决定）。type:number 默认 64（= brepjs standard 等效）
- * @param options.originKey - 显式出生拓扑 originKey（ASCII 字母开头、含冒号、字符集 [A-Za-z0-9._:-]、长度不超过 128，禁止 var:/stmt: 前缀）。type:string 可选
  * @example
  * const c0 = cad.cylinder(5, 40)
  * const c1 = cad.cylinder(5, 40, { pnt: [0, 0, 20], segments: 64 })
@@ -570,7 +571,7 @@ export const cylinder = defineOp({
     assertCylinderParams(normalized)
     return primitiveBrep('cylinder', normalized)
   },
-  schema: { radius: 'number', height: 'number', pnt: 'vec3?', dir: 'vec3?', from: 'vec3?', to: 'vec3?', segments: 'number?', originKey: 'string?' },
+  schema: { radius: 'number', height: 'number', pnt: 'vec3?', dir: 'vec3?', from: 'vec3?', to: 'vec3?', segments: 'number?' },
   // D11（§4.1/§6.2）：`cylinder(5, 40)` 两个标量装箱成 { radius, height }；尾参 options
   // 经 dual-form-args 尾参合并并入。
   slotMap: {
@@ -597,7 +598,6 @@ export const cylinder = defineOp({
  * @param options.pnt - 尾参选项对象中的底面圆心位置（mm），缺省 [0,0,0]：裸调包围盒为 ±radiusBottom, ±radiusBottom, 0..height。外层写 `{ pnt: [x, y, z] }`。type:[x,y,z] 可选
  * @param options.dir - 轴向（缺省 [0,0,1]），从底面圆心出发。type:[x,y,z] 可选
  * @param options.segments - 预览/显示网格的角向细分度（只影响交互显示三角化，不影响 STEP 导出或 BREP 精确几何；STL 导出网格密度由全局 tessellation 决定）。type:number 默认 64（= brepjs standard 等效）
- * @param options.originKey - 显式出生拓扑 originKey（ASCII 字母开头、含冒号、字符集 [A-Za-z0-9._:-]、长度不超过 128，禁止 var:/stmt: 前缀）。type:string 可选
  * @example
  * const c0 = cad.cone(10, 4, 30)
  * const c1 = cad.cone(10, 0, 30, { pnt: [0, 0, 20], segments: 64 })
@@ -624,7 +624,6 @@ export const cone = defineOp({
     pnt: 'vec3?',
     dir: 'vec3?',
     segments: 'number?',
-    originKey: 'string?',
   },
   // D11（§4.1/§6.2）: `cone(10, 4, 30)` 三个标量装箱成 { radiusBottom, radiusTop, height }。
   // 尾参 options（{pnt, segments}）经 dual-form-args 尾参合并并入。

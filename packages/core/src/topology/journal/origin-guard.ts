@@ -39,6 +39,6 @@ export function assertSameNameRebindIsDerived(
   failTopo(
     'E_TOPO_ORIGIN_REBIND',
     `variable ${JSON.stringify(name)} is rebound to a shape from an unrelated topology lineage`,
-    'assign a derived shape, use a new variable name, or pass a distinct explicit originKey',
+    'assign a derived shape or use a new variable name',
   )
 }

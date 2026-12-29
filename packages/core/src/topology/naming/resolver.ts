@@ -16,7 +16,7 @@
 import { TopoRefError, type TopoKey, type TopoKeyKind, type TopoRef } from './types'
 import type { ResolutionContext } from './resolution-context'
 import { normalizeTopoKey } from '../journal/role'
-import { isRuntimeOrigin } from '../journal/origin'
+import { assertRuntimeOriginShape } from '../journal/origin-validation'
 import { lookupJournal } from '../journal/overlay-journal'
 import { resolveTopoKey } from '../journal/resolve-topo-key'
 import { journalOfShape } from '../journal/shape-journal'
@@ -48,8 +48,10 @@ export function resolveTopoRef(ref: TopoRef, ctx: ResolutionContext): ResolvedTo
   if (role === null || typeof role !== 'object' || Array.isArray(role)) {
     throw new TopoRefError('E_TOPO_ROLE_INVALID', kind, 'topo key role must be a structured runtime Role object')
   }
-  if (typeof rec.origin !== 'string' || !isRuntimeOrigin(rec.origin)) {
-    throw new TopoRefError('E_TOPO_ORIGIN_INVALID', kind, `topo key origin ${JSON.stringify(rec.origin)} is not a runtime origin`)
+  try {
+    assertRuntimeOriginShape(rec.origin)
+  } catch {
+    throw new TopoRefError('E_TOPO_ORIGIN_INVALID', kind, 'topo key origin must be a script Shape object')
   }
   const normalized = normalizeTopoKey(ref as TopoKey, kind)
   const journal = ctx.journal ?? (ctx.shape ? journalOfShape(ctx.shape) : undefined)

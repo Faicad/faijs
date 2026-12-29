@@ -24,7 +24,7 @@ import { Vec3 as Vec3C, Mat4 } from '../math3d'
 import { matrixToArray } from '../brep/brep-ops'
 import { getSolidBoundingBox } from '../brep/brep-utils'
 import { resolveSelectorToFaceRefs } from './selectors-to-refs'
-import { brepOf } from '../shape'
+import { brepOf, isShape } from '../shape'
 import type { Shape, Vec3 } from '../shape/types'
 import type { BrepHandle } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
@@ -138,7 +138,7 @@ export function normalizeUpToTarget(input: unknown): UpToTarget {
   }
   // Flat runtime/exported durable TopoKey produced by faceRef or cad.topo.
   const isFlatFaceKey = (v: unknown): v is TopoKey =>
-    typeof v === 'object' && v !== null && (v as { kind?: unknown }).kind === 'face' && typeof (v as { origin?: unknown }).origin === 'string' && 'role' in v
+    typeof v === 'object' && v !== null && (v as { kind?: unknown }).kind === 'face' && isShape((v as { origin?: unknown }).origin) && 'role' in v
   if (isFlatFaceKey(input)) {
     return { kind: 'face', ref: input }
   }

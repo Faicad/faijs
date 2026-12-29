@@ -168,15 +168,14 @@ const profileOpts: ProfileParams = { contours: [], close: true, closeMaxGap: 1 }
 const badProfileOpts: ProfileParams = { contours: [], closeMaxGap: '1' }
 void [extrudeOpts, badExtrudeOpts, profileOpts, badProfileOpts]
 
-// 直接 API 调用显式 originKey：extrude / loft / sweep 选项均接受 string originKey。
+// 显式 originKey 已从运行时契约移除：extrude / loft / sweep 选项均不接受该键。
+// @ts-expect-error originKey 不属于 ExtrudeOptions（origin 只能来自脚本 Shape 变量）
 const extrudeOriginOpts: ExtrudeOptions = { length: 5, originKey: 'ext:part' }
+// @ts-expect-error originKey 不属于 LoftOptions
 const loftOriginOpts: LoftOptions = { ruled: false, originKey: 'loft:part' }
+// @ts-expect-error originKey 不属于 SweepOptions
 const sweepOriginOpts: SweepOptions = { originKey: 'sweep:part' }
-// @ts-expect-error originKey 必须是 string
-const badLoftOriginOpts: LoftOptions = { originKey: 1 }
-// @ts-expect-error originKey 必须是 string
-const badSweepOriginOpts: SweepOptions = { originKey: 1 }
-void [extrudeOriginOpts, loftOriginOpts, sweepOriginOpts, badLoftOriginOpts, badSweepOriginOpts]
+void [extrudeOriginOpts, loftOriginOpts, sweepOriginOpts]
 
 // defineOp 只收 brep 实现槽：内联字面量声明 mesh 槽在类型层即被拒绝（2026-12-15 分面契约）。
 // GOTCHA: TS 超额属性检查只对直接传入的「新鲜对象字面量」生效，先把带 mesh 的对象存成变量再传参会被结构类型放过（运行期 defineOp 仍会拒绝非 brep 槽）。

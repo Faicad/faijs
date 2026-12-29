@@ -20,6 +20,8 @@
 import { describe, expect, it } from 'vitest'
 import { runScriptOnEngine, type EngineRunResult } from '../support/engine-parity'
 import { QUERY_COVERED_OPS } from './query-covered-ops'
+import { exportTopoKey } from '../../src/topology/journal/role'
+import type { TopoKey } from '../../src/topology/journal/types'
 
 type ScalarRun = EngineRunResult<false>
 interface Pair {
@@ -538,9 +540,12 @@ const CASES: readonly QueryCase[] = [
     script: box("cad.faceBySelector(a, '>Z')"),
     check: (p) => {
       const { o, s } = bothValues(p)
-      expectParity(o, s)
-      // R4/R5 硬切：双引擎均返回结构化 Role 的持久 TopoKey（无 hint/字符串 role）。
-      expectParity(o, { kind: 'face', origin: 'var:a', role: { type: 'named', name: 'top' } })
+      // Shape object origins cannot be compared across engine runs; compare on the
+      // export boundary (ExportedTopoKey) where origin is the variable name string.
+      const eo = exportTopoKey(o as TopoKey)
+      const es = exportTopoKey(s as TopoKey)
+      expectParity(eo, es)
+      expectParity(eo, { kind: 'face', origin: 'a', role: JSON.stringify({ type: 'named', name: 'top' }) })
     },
   },
   {
@@ -549,18 +554,18 @@ const CASES: readonly QueryCase[] = [
     script: box('cad.edgeRef(a, 1)'),
     check: (p) => {
       const { o, s } = bothValues(p)
-      const oo = o as Record<string, unknown>
-      const ss = s as Record<string, unknown>
+      const oo = exportTopoKey(o as TopoKey)
+      const ss = exportTopoKey(s as TopoKey)
       // 结构契约两边一致：持久 TopoKey（kind/origin/结构化 role），无 faces/hint 几何快照。
       expect(oo.kind).toBe('edge')
       expect(ss.kind).toBe('edge')
-      expect(oo.origin).toBe('var:a')
-      expect(ss.origin).toBe('var:a')
-      expect((oo.role as { type?: string }).type).toBe('adjacent')
-      expect((ss.role as { type?: string }).type).toBe('adjacent')
-      expect('faces' in oo).toBe(false)
-      expect('hint' in oo).toBe(false)
-      expect('hint' in ss).toBe(false)
+      expect(oo.origin).toBe('a')
+      expect(ss.origin).toBe('a')
+      expect((JSON.parse(oo.role) as { type?: string }).type).toBe('adjacent')
+      expect((JSON.parse(ss.role) as { type?: string }).type).toBe('adjacent')
+      expect('faces' in (o as object)).toBe(false)
+      expect('hint' in (o as object)).toBe(false)
+      expect('hint' in (s as object)).toBe(false)
     },
   },
   {
@@ -569,17 +574,17 @@ const CASES: readonly QueryCase[] = [
     script: box('cad.faceRef(a, 1)'),
     check: (p) => {
       const { o, s } = bothValues(p)
-      const oo = o as Record<string, unknown>
-      const ss = s as Record<string, unknown>
+      const oo = exportTopoKey(o as TopoKey)
+      const ss = exportTopoKey(s as TopoKey)
       expect(oo.kind).toBe('face')
       expect(ss.kind).toBe('face')
-      expect(oo.origin).toBe('var:a')
-      expect(ss.origin).toBe('var:a')
+      expect(oo.origin).toBe('a')
+      expect(ss.origin).toBe('a')
       // 声明差异：序号 1 的面跨内核不同（occt: left / -X 面；smlib: bottom / -Z 面）。
-      expect(oo.role).toEqual({ type: 'named', name: 'left' })
-      expect(ss.role).toEqual({ type: 'named', name: 'bottom' })
-      expect('hint' in oo).toBe(false)
-      expect('hint' in ss).toBe(false)
+      expect(JSON.parse(oo.role)).toEqual({ type: 'named', name: 'left' })
+      expect(JSON.parse(ss.role)).toEqual({ type: 'named', name: 'bottom' })
+      expect('hint' in (o as object)).toBe(false)
+      expect('hint' in (s as object)).toBe(false)
     },
   },
   {

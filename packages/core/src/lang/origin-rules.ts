@@ -64,5 +64,5 @@ export function findOriginMultiBindings(
  * @returns human-readable message.
  */
 export function formatOriginMultiBindMessage(diag: OriginMultiBindDiagnostic): string {
-  return `variable "${diag.name}" has multiple persistent shape binding points in one lexical scope (lines ${diag.firstLine} and ${diag.secondLine}); use distinct variable names or a distinct explicit originKey`
+  return `variable "${diag.name}" has multiple persistent shape binding points in one lexical scope (lines ${diag.firstLine} and ${diag.secondLine}); use distinct variable names`
 }

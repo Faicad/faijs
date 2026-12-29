@@ -7,10 +7,12 @@
 
 import { describe, it, expect } from 'vitest'
 import { assertFilletParams } from '../../src/api/fillet'
+import { fakeOriginShape } from '../topology-journal/_support/shape-origin'
 
+const baseShape = fakeOriginShape('rim')
 const runtimeEdge = {
   kind: 'edge' as const,
-  origin: 'var:base',
+  origin: baseShape,
   role: { type: 'named', name: 'rim' },
 }
 const exportedEdge = {
@@ -20,9 +22,9 @@ const exportedEdge = {
 }
 
 describe('assertFilletParams', () => {
-  it('valid params pass (runtime TopoKey and exported role string)', () => {
+  it('valid params pass with Shape origin; exported string origins are rejected', () => {
     expect(() => assertFilletParams({ edges: [runtimeEdge], radius: 2 })).not.toThrow()
-    expect(() => assertFilletParams({ edges: [exportedEdge], radius: 2 })).not.toThrow()
+    expect(() => assertFilletParams({ edges: [exportedEdge], radius: 2 })).toThrow(/E_FILLET_BAD_EDGE_REF/)
   })
 
   it('empty edges → E_FILLET_NO_EDGES', () => {

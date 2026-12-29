@@ -24,9 +24,11 @@
  */
 
 import { parse as acornParse } from 'acorn'
+import type { Shape } from '../../shape/types'
+import { isShape } from '../../shape'
 import type { Role, TopoKey, TopoKeyKind } from '../journal/types'
 import { adjacentRole, indexedRole, namedRole, normalizeTopoKey, roleAllowsKind } from '../journal/role'
-import { isRuntimeOrigin, isValidVariableName } from '../journal/origin-validation'
+import { isValidVariableName } from '../journal/origin-validation'
 
 const LEGACY_STMT_ORIGIN_RE = /^s(\d+)$/
 const LEGACY_NAMED_ROLE_WHITELIST: ReadonlySet<string> = new Set([
@@ -46,8 +48,8 @@ function legacyRoleToRole(text: string): Role | undefined {
  * Options for the offline legacy-reference migration helper.
  */
 export interface MigrateLegacyRefsOptions {
-  /** Maps legacy PartName origins (`'part0'`) to runtime origins (`'var:part0'` or an explicit originKey). */
-  readonly partNameToOrigin?: ReadonlyMap<string, string>
+  /** Maps legacy variable/PartName origins (`'part0'`) to their current runtime Shape objects. */
+  readonly partNameToOrigin?: ReadonlyMap<string, Shape>
   /** Maps legacy role strings to structured roles before the built-in unambiguous conversion. */
   readonly roleMap?: ReadonlyMap<string, Role>
 }
@@ -127,31 +129,32 @@ function resolveLegacyOrigin(
   origin: string,
   sourceAtCapture: string | undefined,
   options: MigrateLegacyRefsOptions,
-): string | undefined {
+): Shape | undefined {
   const stmt = LEGACY_STMT_ORIGIN_RE.exec(origin)
   if (stmt !== null) {
     if (typeof sourceAtCapture !== 'string' || sourceAtCapture.length === 0) return undefined
     const lineNo = Number(stmt[1])
     const name = boundNameAtLine(sourceAtCapture, lineNo)
     if (name === undefined || !isValidVariableName(name)) return undefined
-    return `var:${name}`
+    const shape = options.partNameToOrigin?.get(name)
+    return isShape(shape) ? shape : undefined
   }
   const mappedByPart = options.partNameToOrigin?.get(origin)
-  if (mappedByPart !== undefined) return isRuntimeOrigin(mappedByPart) ? mappedByPart : undefined
-  if (origin.startsWith('stmt:')) return undefined
-  return isRuntimeOrigin(origin) ? origin : undefined
+  return isShape(mappedByPart) ? mappedByPart : undefined
 }
 
 /**
  * Offline migration utility only; never call in runtime resolution.
  * `resolveTopoKey` and `resolveTopoRef` never call this function.
  *
- * Legacy `sN` origins are rewritten to `var:<name>` only when `sourceAtCapture`
+ * Legacy `sN` origins are resolved to their current Shape via `partNameToOrigin` only when `sourceAtCapture`
  * (the original script source captured at the time the legacy reference was
  * produced) parses cleanly and the physical line `N` is a single left-hand
  * binding statement (`let/const/var x = ...` or `x = <op>`). Missing or edited
  * sources, out-of-range lines, anonymous statements, ambiguous roles and
- * unmapped PartName origins are returned in `unmigrated`.
+ * unmapped PartName origins are returned in `unmigrated`. Resulting runtime keys
+ * always carry Shape origins resolved at the import boundary; unmigratable refs
+ * are never assigned string origins.
  *
  * @param refs - legacy references to convert.
  * @param sourceAtCapture - original script source captured alongside the legacy refs, if any.
@@ -186,12 +189,12 @@ export function migrateLegacyRefs(
       const quals = rec.faces as Array<{ origin?: unknown; role?: unknown }>
       if (quals.length === 0) { unmigrated.push(i); continue }
       const roles: Role[] = []
-      let firstOrigin: string | undefined
+      let firstOrigin: Shape | undefined
       let ok = true
       for (const q of quals) {
         if (q === null || typeof q !== 'object' || typeof q.origin !== 'string' || typeof q.role !== 'string') { ok = false; break }
         const mappedOrigin = options.partNameToOrigin.get(q.origin)
-        if (mappedOrigin === undefined || !isRuntimeOrigin(mappedOrigin)) { ok = false; break }
+        if (!isShape(mappedOrigin)) { ok = false; break }
         const mappedRole = options.roleMap.get(q.role)
         if (mappedRole === undefined) { ok = false; break }
         if (firstOrigin === undefined) firstOrigin = mappedOrigin

@@ -38,9 +38,9 @@ describe('revolve roles (TopoJournal)', () => {
     expect(faces.length).toBe(3)
     const roles = faces.map((e) => [e.origin, JSON.stringify(e.entity.role), e.entity.ordinals])
     expect(roles).toEqual(expect.arrayContaining([
-      ['var:part1', JSON.stringify({ type: 'indexed', base: 'rev-face', index: 0 }), [1]],
-      ['var:part1', JSON.stringify({ type: 'named', name: 'bottom' }), [0]],
-      ['var:part1', JSON.stringify({ type: 'named', name: 'top' }), [2]],
+      [part1, JSON.stringify({ type: 'indexed', base: 'rev-face', index: 0 }), [1]],
+      [part1, JSON.stringify({ type: 'named', name: 'bottom' }), [0]],
+      [part1, JSON.stringify({ type: 'named', name: 'top' }), [2]],
     ]))
     runtime.dispose()
   }, 120_000)

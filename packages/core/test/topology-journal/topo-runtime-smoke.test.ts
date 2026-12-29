@@ -16,41 +16,50 @@ async function run(source: string, includeOutputs = true) {
 }
 
 describe('topology journal runtime integration', () => {
-  it('tracks box birth roles and translates preserve them', async () => {
+  it('tracks box birth roles and translates preserve the Shape object origin', async () => {
     const r = await run(`
 const base = cad.box(10, 20, 30)
 const moved = cad.translate(base, [5, 0, 0])
 const topKey = cad.topo('face', moved, { type: 'named', name: 'top' })
-const strKey = cad.topo('face', 'my:origin', { type: 'named', name: 'front' })
 `)
+    const base = r.outputs!.get('base') as Shape
     const moved = r.outputs!.get('moved') as Shape
     const journal = journalOfShape(moved)
     expect(journal).toBeDefined()
     expect(journal!.noTracking).toBeUndefined()
     const top = r.activeValues!.get('topKey') as TopoKey
     expect(top.kind).toBe('face')
-    expect(top.origin).toBe('var:base')
+    expect(top.origin).toBe(base)
     expect(top.role).toEqual(namedRole('top'))
     const liveFaces = listLiveEntries(journal!, 'face')
     expect(liveFaces.length).toBe(6)
     expect(findByRole(journal!, 'edge', adjacentRole([namedRole('top'), namedRole('front')])).length).toBe(1)
-    const str = r.activeValues!.get('strKey') as TopoKey
-    expect(str).toEqual({ kind: 'face', origin: 'my:origin', role: namedRole('front') })
   }, 120_000)
 
-  it('supports cad.topo with variable origin and rejects invalid string origins', async () => {
+  it('supports cad.topo with Shape variable origin and rejects every string origin', async () => {
     const ok = await run(`
 const b = cad.box(1, 1, 1)
 const k = cad.topo('face', b, { type: 'named', name: 'bottom' })
 `)
-    expect((ok.activeValues!.get('k') as TopoKey).origin).toBe('var:b')
+    expect((ok.activeValues!.get('k') as TopoKey).origin).toBe(ok.outputs!.get('b'))
 
-    const bad = await executeScript(`const k = cad.topo('edge', 'pad', { type: 'named', name: 'x' })`, { includeOutputs: true })
-    expect(bad.failedAt).toBeDefined()
-    expect(bad.failedAt!.message).toContain('E_TOPO_ORIGIN_INVALID')
+    for (const [origin, code] of [
+      ['pad', 'E_TOPO_ORIGIN_INVALID'],
+      ['var:b', 'E_TOPO_ORIGIN_INVALID'],
+      ['fcstd:Pad001', 'E_TOPO_ORIGIN_INVALID'],
+      ['s12', 'E_TOPO_ORIGIN_LEGACY'],
+    ] as const) {
+      const bad = await executeScript(`const k = cad.topo('edge', '${origin}', { type: 'named', name: 'x' })`, { includeOutputs: true })
+      expect(bad.failedAt?.message).toContain(code)
+    }
+    const badRole = await executeScript(
+      `const b = cad.box(1, 1, 1)\nconst k = cad.topo('face', b, '{"type":"named","name":"top"}')`,
+      { includeOutputs: true },
+    )
+    expect(badRole.failedAt?.message).toContain('E_TOPO_ROLE_INVALID')
   }, 120_000)
 
-  it('fillets a durable TopoKey edge and creates a fillet-face role', async () => {
+  it('fillets a durable TopoKey edge and creates a fillet-face role with Shape origin', async () => {
     const r = await run(`
 const base = cad.box(10, 10, 10)
 const edge = cad.topo('edge', base, {
@@ -64,22 +73,32 @@ const filletFace = cad.topo('face', rounded, { type: 'fillet-face', parent: edge
     const journal = journalOfShape(rounded)!
     expect(journal.noTracking).toBeUndefined()
     const face = r.activeValues!.get('filletFace') as TopoKey
-    expect(face.origin).toBe('var:rounded')
+    expect(face.origin).toBe(rounded)
     expect(face.role.type).toBe('fillet-face')
   }, 120_000)
 
-  it('returns no-tracking error for imported/untracked shapes and supports explicit originKey', async () => {
-    const r = await run(`
-const explicit = cad.box(2, 2, 2, { originKey: 'stock:v1' })
-const k = cad.topo('face', 'stock:v1', { type: 'named', name: 'top' })
-`)
-    expect((r.activeValues!.get('k') as TopoKey).origin).toBe('stock:v1')
+  it('rejects explicit originKey and round-trips cad.exportTopoKey / cad.importTopoKey', async () => {
+    let badErr: unknown
+    try {
+      await executeScript(`const explicit = cad.box(2, 2, 2, { originKey: 'stock:v1' })`, { includeOutputs: true })
+    } catch (err) {
+      badErr = err
+    }
+    expect(badErr).toBeDefined()
+    expect(String(badErr)).toContain('originKey')
 
-    const r2 = await run(`
-const c = cad.cylinder(2, 5, { originKey: 'stock:cyl' })
-const cone = cad.cone(4, 0, 5, { originKey: 'stock:cone' })
+    const r = await run(`
+const base = cad.box(2, 2, 2)
+const k = cad.topo('face', base, { type: 'named', name: 'top' })
+const exported = cad.exportTopoKey(k)
+const reimported = cad.importTopoKey(exported)
 `)
-    expect(r2.failedAt).toBeUndefined()
+    const base = r.outputs!.get('base') as Shape
+    const exported = r.activeValues!.get('exported') as { kind: string; origin: string; role: string }
+    const reimported = r.activeValues!.get('reimported') as TopoKey
+    expect(exported.origin).toBe('base')
+    expect(reimported.origin).toBe(base)
+    expect(reimported).toEqual(r.activeValues!.get('k'))
   }, 120_000)
 
   it('propagates journals through boolean union with xsect/ambiguity semantics', async () => {

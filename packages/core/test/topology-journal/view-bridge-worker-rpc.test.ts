@@ -11,7 +11,7 @@ import { Worker } from 'node:worker_threads'
 type ReadyMessage = {
   type: 'ready'
   refId: string
-  key: { kind: string; origin: string; role: { type: string; [k: string]: unknown } }
+  key: { kind: string; origin: string; role: string }
   selectorFaceRows: number
 }
 
@@ -30,9 +30,13 @@ function isPlainCloneable(value: unknown, seen = new Set<unknown>()): boolean {
 
 describe('R6.3 worker-held Shape/journal/SelectorRuntime view-bridge RPC', () => {
   it('round-trips TopoKey <-> ReferenceId over pure postMessage data', async () => {
-    const worker = new Worker(new URL('./_support/view-bridge-rpc-worker.ts', import.meta.url), {
-      execArgv: ['--import', 'tsx'],
-    })
+    // Node 22 worker threads need an explicit tsx ESM register hook before loading the
+    // TS entry; --import tsx alone does not apply its resolve hook to worker imports.
+    const workerUrl = new URL('./_support/view-bridge-rpc-worker.ts', import.meta.url).href
+    const worker = new Worker(
+      `import { register } from 'tsx/esm/api'; register(); await import(${JSON.stringify(workerUrl)})`,
+      { eval: true, execArgv: ['--import', 'tsx'] },
+    )
     try {
       const ready = await new Promise<ReadyMessage>((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error('worker ready timeout')), 60_000)
@@ -49,9 +53,10 @@ describe('R6.3 worker-held Shape/journal/SelectorRuntime view-bridge RPC', () =>
       expect(ready.selectorFaceRows).toBeGreaterThan(0)
       expect(typeof ready.refId).toBe('string')
       expect(ready.refId).toContain('topology|face|')
-      // The returned TopoKey carries a structured Role object, not an encoded string.
-      expect(typeof ready.key.role).toBe('object')
-      expect(typeof ready.key.role.type).toBe('string')
+      // The returned key is an ExportedTopoKey DTO: bare variable name + encoded Role string.
+      expect(typeof ready.key.origin).toBe('string')
+      expect(typeof ready.key.role).toBe('string')
+      expect(JSON.parse(ready.key.role).type).toBe('named')
       expect(isPlainCloneable(ready)).toBe(true)
 
       let seq = 0

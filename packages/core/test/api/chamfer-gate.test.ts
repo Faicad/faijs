@@ -4,10 +4,12 @@
  */
 import { describe, expect, it } from 'vitest'
 import { assertChamferParams } from '../../src/api/chamfer'
+import { fakeOriginShape } from '../topology-journal/_support/shape-origin'
 
+const baseShape = fakeOriginShape('rim')
 const runtimeEdge = {
   kind: 'edge' as const,
-  origin: 'var:base',
+  origin: baseShape,
   role: { type: 'named', name: 'rim' },
 }
 const exportedEdge = {
@@ -17,9 +19,9 @@ const exportedEdge = {
 }
 
 describe('assertChamferParams edge reference gate', () => {
-  it('accepts runtime and exported TopoKey entries', () => {
+  it('accepts runtime TopoKey with Shape origin and rejects exported string origins', () => {
     expect(() => assertChamferParams({ edges: [runtimeEdge], type: 'equal', width: 1 })).not.toThrow()
-    expect(() => assertChamferParams({ edges: [exportedEdge], type: 'equal', width: 1 })).not.toThrow()
+    expect(() => assertChamferParams({ edges: [exportedEdge], type: 'equal', width: 1 })).toThrow(/E_CHAMFER_BAD_EDGE_REF/)
   })
 
   it('rejects legacy { kind:"edge", faces } refs with E_CHAMFER_BAD_EDGE_REF', () => {

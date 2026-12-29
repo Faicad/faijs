@@ -1,6 +1,8 @@
 /**
- * Immutable overlay journal operations: lookup, creation, propagation,
- * compaction and origin rebasing.
+ * Immutable overlay journal operations: lookup, creation, propagation and compaction.
+ *
+ * All identity keys are birth-layer Shape objects (`FeatureOrigin`); role buckets
+ * are keyed by `roleIndexKey(role)` and tombstones by `${kind}\0${roleIndexKey(role)}`.
  */
 import type {
   FeatureOrigin,
@@ -18,71 +20,86 @@ import {
   normalizeTopoKey,
   roleIndexKey,
   sameRole,
-  mapRoleOrigin,
   assertTopoKind,
   topoKeyIndexKey,
 } from './role'
-import { assertValidOriginKey, claimOriginKey, claimVariableBindingOrigin } from './origin'
-import { isRuntimeOrigin } from './origin-validation'
-import { currentRootBindingSite } from './origin-context'
+import { assertRuntimeOriginShape } from './origin-validation'
+import { shapeIdentityId } from '../../runtime-state'
 import { hasRoleSupport, hasRoleSupportForKind, type EngineId } from './support-table'
 import { isAuthoritativeHashEngine } from '../../brep/engine/native-history'
 
 const KINDS: readonly TopoKeyKind[] = ['face', 'edge', 'vertex']
 
-/**
- *  Internal bucket key. Tombstones include the kind prefix to avoid cross-kind shadowing.
- * @param origin - origin value.
- * @param role - role value.
- * @returns string
- */
-export function journalBucketKey(origin: FeatureOrigin, role: Role): string {
-  return `${origin}\0${roleIndexKey(role)}`
-}
+type DeltaTable = Map<FeatureOrigin, Map<string, TrackedEntity>>
+type RemovedTable = Map<FeatureOrigin, Set<string>>
 
 /**
- *  Tombstone bucket key (kind-qualified).
- * @param kind - kind value.
- * @param origin - origin value.
- * @param role - role value.
- * @returns string
+ * Role bucket key (stable string encoding of a canonical Role).
+ * @param _origin - birth-layer Shape; the outer journal map is keyed by Shape identity, so it is not encoded here.
+ * @param role - canonical structured Role.
+ * @returns stable string key for the role within an origin bucket.
  */
-export function journalRemovedKey(kind: TopoKeyKind, origin: FeatureOrigin, role: Role): string {
-  return `${kind}\0${origin}\0${roleIndexKey(role)}`
+export function journalBucketKey(_origin: FeatureOrigin, role: Role): string {
+  return roleIndexKey(role)
 }
 
-interface RawRemovedKey {
-  readonly kind: TopoKeyKind
-  readonly origin: FeatureOrigin
-  readonly roleKey: string
+/**
+ * Tombstone bucket key (kind-qualified), stored under the origin's inner map.
+ * @param _kind - topology entity kind (`face` | `edge` | `vertex`).
+ * @param _origin - birth-layer Shape; the outer removed map is keyed by Shape identity.
+ * @param role - canonical structured Role of the removed entity.
+ * @returns kind-qualified string key for the tombstone within an origin bucket.
+ */
+export function journalRemovedKey(_kind: TopoKeyKind, _origin: FeatureOrigin, role: Role): string {
+  return `${_kind}\0${roleIndexKey(role)}`
 }
 
-function parseRemovedKeyRaw(key: string): RawRemovedKey | undefined {
-  const i = key.indexOf('\0')
-  if (i < 0) return undefined
-  const j = key.indexOf('\0', i + 1)
-  if (j < 0) return undefined
-  const kind = key.slice(0, i)
-  if (kind !== 'face' && kind !== 'edge' && kind !== 'vertex') return undefined
-  // Removed keys are written from canonical journalRemovedKey(kind, origin, role)
-  // output, so the suffix is already the normalized roleIndexKey JSON string.
-  return { kind, origin: key.slice(i + 1, j), roleKey: key.slice(j + 1) }
-}
-
-function decodeRemovedKey(key: string): { kind: TopoKeyKind; origin: FeatureOrigin; role: Role } | undefined {
-  const raw = parseRemovedKeyRaw(key)
-  if (!raw) return undefined
-  let role: Role
-  try {
-    role = normalizeRole(JSON.parse(raw.roleKey) as Role)
-  } catch {
-    return undefined
-  }
-  return { kind: raw.kind, origin: raw.origin, role }
-}
-
-function deltaMapOf(journal: TopoJournal, kind: TopoKeyKind): ReadonlyMap<string, TrackedEntity> {
+function deltaMapOf(journal: TopoJournal, kind: TopoKeyKind): ReadonlyMap<FeatureOrigin, ReadonlyMap<string, TrackedEntity>> {
   return kind === 'face' ? journal.faceDeltas : kind === 'edge' ? journal.edgeDeltas : journal.vertexDeltas
+}
+
+function removedMapOf(journal: TopoJournal): ReadonlyMap<FeatureOrigin, ReadonlySet<string>> {
+  return journal.removed
+}
+
+function setDelta(table: DeltaTable, origin: FeatureOrigin, roleKey: string, entity: TrackedEntity): void {
+  let roles = table.get(origin)
+  if (!roles) {
+    roles = new Map()
+    table.set(origin, roles)
+  }
+  roles.set(roleKey, entity)
+}
+
+function getDelta(table: ReadonlyMap<FeatureOrigin, ReadonlyMap<string, TrackedEntity>>, origin: FeatureOrigin, roleKey: string): TrackedEntity | undefined {
+  return table.get(origin)?.get(roleKey)
+}
+
+function deleteDelta(table: DeltaTable, origin: FeatureOrigin, roleKey: string): void {
+  const roles = table.get(origin)
+  if (!roles) return
+  roles.delete(roleKey)
+  if (roles.size === 0) table.delete(origin)
+}
+
+function addRemoved(table: RemovedTable, origin: FeatureOrigin, key: string): void {
+  let keys = table.get(origin)
+  if (!keys) {
+    keys = new Set()
+    table.set(origin, keys)
+  }
+  keys.add(key)
+}
+
+function deleteRemoved(table: RemovedTable, origin: FeatureOrigin, key: string): void {
+  const keys = table.get(origin)
+  if (!keys) return
+  keys.delete(key)
+  if (keys.size === 0) table.delete(origin)
+}
+
+function hasRemoved(table: ReadonlyMap<FeatureOrigin, ReadonlySet<string>>, origin: FeatureOrigin, key: string): boolean {
+  return table.get(origin)?.has(key) === true
 }
 
 /**
@@ -90,7 +107,7 @@ function deltaMapOf(journal: TopoJournal, kind: TopoKeyKind): ReadonlyMap<string
  * Order per layer: live delta, then kind-qualified tombstone, then parent.
  * @param journal - journal value.
  * @param kind - kind value.
- * @param origin - origin value.
+ * @param origin - birth-layer Shape object.
  * @param role - role value.
  * @returns JournalLookupResult
  */
@@ -101,20 +118,20 @@ export function lookupJournal(
   role: Role,
 ): JournalLookupResult {
   assertTopoKind(kind)
+  assertRuntimeOriginShape(origin)
   if (journal === undefined) return { status: 'missing' }
   const r = normalizeRole(role, kind)
-  const bucket = journalBucketKey(origin, r)
+  const roleKey = journalBucketKey(origin, r)
   const tomb = journalRemovedKey(kind, origin, r)
   for (let layer: TopoJournal | undefined = journal; layer !== undefined; layer = layer.parent) {
-    const entity = deltaMapOf(layer, kind).get(bucket)
+    const entity = getDelta(deltaMapOf(layer, kind), origin, roleKey)
     if (entity !== undefined) return { status: 'found', entity }
-    if (layer.removed.has(tomb)) return { status: 'deleted' }
+    if (hasRemoved(removedMapOf(layer), origin, tomb)) return { status: 'deleted' }
   }
   return { status: 'missing' }
 }
 
 interface LiveBucketEntry {
-  readonly bucket: string
   readonly origin: FeatureOrigin
   readonly roleKey: string
   readonly entity: TrackedEntity
@@ -125,27 +142,34 @@ function collectLiveBucketEntries(
   kind: TopoKeyKind,
 ): LiveBucketEntry[] {
   if (journal === undefined) return []
-  const seen = new Map<string, { origin: FeatureOrigin; roleKey: string; entity: TrackedEntity }>()
-  const blocked = new Set<string>()
+  const seen = new Map<FeatureOrigin, Map<string, TrackedEntity>>()
+  const blocked = new Map<FeatureOrigin, Set<string>>()
+  const prefix = `${kind}\0`
   for (let layer: TopoJournal | undefined = journal; layer !== undefined; layer = layer.parent) {
-    for (const key of layer.removed) {
-      const raw = parseRemovedKeyRaw(key)
-      if (raw !== undefined && raw.kind === kind) {
-        const b = `${raw.origin}\0${raw.roleKey}`
-        if (!seen.has(b)) blocked.add(b)
+    for (const [origin, tombs] of removedMapOf(layer)) {
+      const seenForOrigin = seen.get(origin)
+      let blockedForOrigin = blocked.get(origin)
+      for (const key of tombs) {
+        if (!key.startsWith(prefix)) continue
+        const roleKey = key.slice(prefix.length)
+        if (seenForOrigin?.has(roleKey) === true) continue
+        ;(blockedForOrigin ??= new Set()).add(roleKey)
       }
+      if (blockedForOrigin) blocked.set(origin, blockedForOrigin)
     }
-    for (const [bucket, entity] of deltaMapOf(layer, kind)) {
-      if (seen.has(bucket) || blocked.has(bucket)) continue
-      const sep = bucket.indexOf('\0')
-      const origin = bucket.slice(0, sep)
-      const roleKey = bucket.slice(sep + 1)
-      seen.set(bucket, { origin, roleKey, entity })
+    for (const [origin, roles] of deltaMapOf(layer, kind)) {
+      let seenForOrigin = seen.get(origin)
+      const blockedForOrigin = blocked.get(origin)
+      for (const [roleKey, entity] of roles) {
+        if (seenForOrigin?.has(roleKey) === true || blockedForOrigin?.has(roleKey) === true) continue
+        ;(seenForOrigin ??= new Map()).set(roleKey, entity)
+      }
+      if (seenForOrigin) seen.set(origin, seenForOrigin)
     }
   }
   const out: LiveBucketEntry[] = []
-  for (const [bucket, { origin, roleKey, entity }] of seen) {
-    out.push({ bucket, origin, roleKey, entity })
+  for (const [origin, roles] of seen) {
+    for (const [roleKey, entity] of roles) out.push({ origin, roleKey, entity })
   }
   return out
 }
@@ -177,7 +201,7 @@ export function findByRole(
 ): Array<{ origin: FeatureOrigin; entity: TrackedEntity }> {
   if (journal === undefined) return []
   const target = normalizeRole(role, kind)
-  const roleKey = JSON.stringify(target)
+  const roleKey = roleIndexKey(target)
   return collectLiveBucketEntries(journal, kind)
     .filter((entry) => entry.roleKey === roleKey)
     .map(({ origin, entity }) => ({ origin, entity }))
@@ -213,7 +237,7 @@ export function createNoTrackingJournal(): TopoJournal {
     faceDeltas: new Map(),
     edgeDeltas: new Map(),
     vertexDeltas: new Map(),
-    removed: new Set(),
+    removed: new Map(),
     noTracking: true,
   }
 }
@@ -293,42 +317,33 @@ export function compactJournal(journal: TopoJournal): TopoJournal {
   const chain: TopoJournal[] = []
   for (let layer: TopoJournal | undefined = journal; layer !== undefined; layer = layer.parent) chain.push(layer)
   chain.reverse()
-  const live: Record<TopoKeyKind, Map<string, { origin: FeatureOrigin; entity: TrackedEntity }>> = {
-    face: new Map(),
-    edge: new Map(),
-    vertex: new Map(),
-  }
-  const removed = new Set<string>()
+  const live: Record<TopoKeyKind, DeltaTable> = { face: new Map(), edge: new Map(), vertex: new Map() }
+  const removed: RemovedTable = new Map()
   for (const layer of chain) {
-    for (const key of layer.removed) {
-      const decoded = decodeRemovedKey(key)
-      if (!decoded) continue
-      const bucket = journalBucketKey(decoded.origin, decoded.role)
-      live[decoded.kind].delete(bucket)
-      removed.add(key)
+    for (const [origin, tombs] of removedMapOf(layer)) {
+      for (const key of tombs) {
+        const kind = key.slice(0, key.indexOf('\0')) as TopoKeyKind
+        if (!KINDS.includes(kind)) continue
+        deleteDelta(live[kind], origin, key.slice(key.indexOf('\0') + 1))
+        addRemoved(removed, origin, key)
+      }
     }
     for (const kind of KINDS) {
-      for (const [bucket, entity] of deltaMapOf(layer, kind)) {
-        const origin = bucket.slice(0, bucket.indexOf('\0'))
-        live[kind].set(bucket, { origin, entity })
-        removed.delete(journalRemovedKey(kind, origin, entity.role))
+      for (const [origin, roles] of deltaMapOf(layer, kind)) {
+        for (const [roleKey, entity] of roles) {
+          setDelta(live[kind], origin, roleKey, entity)
+          deleteRemoved(removed, origin, journalRemovedKey(kind, origin, entity.role))
+        }
       }
     }
   }
-  const faceDeltas = new Map<string, TrackedEntity>()
-  const edgeDeltas = new Map<string, TrackedEntity>()
-  const vertexDeltas = new Map<string, TrackedEntity>()
-  for (const kind of KINDS) {
-    const target = kind === 'face' ? faceDeltas : kind === 'edge' ? edgeDeltas : vertexDeltas
-    for (const [bucket, { entity }] of live[kind]) target.set(bucket, entity)
-  }
   const flat: TopoJournal = {
-    faceDeltas,
-    edgeDeltas,
-    vertexDeltas,
+    faceDeltas: live.face,
+    edgeDeltas: live.edge,
+    vertexDeltas: live.vertex,
     removed,
     ...(journal.lastOp !== undefined ? { lastOp: journal.lastOp } : {}),
-    ...(journal.noTracking === true || (faceDeltas.size + edgeDeltas.size + vertexDeltas.size === 0) ? { noTracking: true } : {}),
+    ...(journal.noTracking === true || (live.face.size + live.edge.size + live.vertex.size === 0) ? { noTracking: true } : {}),
   }
   const rootMeta = metaOf(journal)
   setMeta(flat, { birthId: rootMeta.birthId, ancestry: rootMeta.ancestry })
@@ -362,18 +377,13 @@ export interface CreateBirthJournalInput {
 
 /**
  * Creates the initial birth journal for a construct op.
- * @param input - role assignments and optional origin.
+ * @param input - role assignments and required Shape origin.
  * @returns a flat root journal; anonymous input yields no-tracking.
  */
 export function createBirthJournal(input: CreateBirthJournalInput): TopoJournal {
   if (input.origin === undefined) return createNoTrackingJournal()
   const origin = input.origin
-  const isVar = origin.startsWith('var:')
-  // R1.3: validate the runtime origin before doing any work (do not rely on upstream).
-  if (!isRuntimeOrigin(origin)) {
-    failTopo('E_TOPO_ORIGIN_INVALID', `invalid runtime origin ${JSON.stringify(origin)}`)
-  }
-  if (!isVar) assertValidOriginKey(origin)
+  assertRuntimeOriginShape(origin)
 
   const engine = input.engineId ?? 'occt'
   const build = (kind: TopoKeyKind, entries: readonly BirthEntityInput[] | undefined): Map<string, TrackedEntity> => {
@@ -403,29 +413,18 @@ export function createBirthJournal(input: CreateBirthJournalInput): TopoJournal 
     }
     return map
   }
-  // R1.3: normalize entries and confirm non-empty effective tracking BEFORE claiming
-  // a variable binding or originKey — a noTracking result consumes no claim slot.
   const faceDeltas = build('face', input.faces ?? input.face)
   const edgeDeltas = build('edge', input.edges ?? input.edge)
   const vertexDeltas = build('vertex', input.vertices ?? input.vertex)
   if (faceDeltas.size + edgeDeltas.size + vertexDeltas.size === 0) return createNoTrackingJournal()
-  const birthId = nextBirthId()
-  if (isVar) {
-    const site = currentRootBindingSite()
-    if (!claimVariableBindingOrigin({ scriptSourceId: site.scriptSourceId, bindingSiteId: site.bindingSiteId, origin })) {
-      return createNoTrackingJournal()
-    }
-  } else {
-    claimOriginKey(origin, birthId, new Set())
-  }
   const journal: TopoJournal = {
-    faceDeltas,
-    edgeDeltas,
-    vertexDeltas,
-    removed: new Set(),
+    faceDeltas: faceDeltas.size > 0 ? new Map([[origin, faceDeltas]]) : new Map(),
+    edgeDeltas: edgeDeltas.size > 0 ? new Map([[origin, edgeDeltas]]) : new Map(),
+    vertexDeltas: vertexDeltas.size > 0 ? new Map([[origin, vertexDeltas]]) : new Map(),
+    removed: new Map(),
     ...(input.lastOp !== undefined ? { lastOp: input.lastOp } : {}),
   }
-  setMeta(journal, { birthId, ancestry: new Set() })
+  setMeta(journal, { birthId: nextBirthId(), ancestry: new Set() })
   return journal
 }
 
@@ -503,21 +502,19 @@ function validOrdinals(list: readonly number[], count: number): number[] {
 
 /**
  * Propagates input journals through one op into an immutable output journal.
- * @param input - inputs, output snapshot, optional history and op origin.
+ * @param input - inputs, output snapshot, optional history and Shape origin.
  * @returns the output journal.
  */
 export function propagateJournal(input: PropagateJournalInput): TopoJournal {
   const rawInputs = input.inputs ?? []
   const inputObjs = rawInputs.map(normalizePropInput)
   const outOrigin = input.origin
+  if (outOrigin !== undefined) assertRuntimeOriginShape(outOrigin)
   const inputJournals = inputObjs.map((x) => x.journal)
   const historiesModified = input.history?.modified ?? []
   const historiesDeleted = input.history?.deleted ?? []
   const unavailable = new Set(input.history?.unavailableKinds ?? [])
 
-  // R2.1: operator-level hasRoleSupport gate. If the op has no supported role
-  // family on this engine, emit an explicit empty noTracking journal without
-  // parent, tombstones, lastOp or origin claim.
   const gateOp = input.opKind
   const gateEngine = input.engineId ?? 'occt'
   const supportedKinds = gateOp === undefined
@@ -536,8 +533,7 @@ export function propagateJournal(input: PropagateJournalInput): TopoJournal {
     return empty
   }
 
-  // R1.3: pre-bucket history by (kind, inputIndex, inOrdinal0) to eliminate O(N²)
-  // linear `.find(...)` scans in the propagation loop.
+  // R1.3: pre-bucket history by (kind, inputIndex, inOrdinal0).
   const deletedKeys = new Map<TopoKeyKind, Set<string>>()
   const modifiedByKey = new Map<TopoKeyKind, Map<string, readonly number[]>>()
   for (const kind of KINDS) {
@@ -555,45 +551,6 @@ export function propagateJournal(input: PropagateJournalInput): TopoJournal {
     modifiedByKey.set(kind, mod)
   }
 
-  // Origin namespace rebind guard across unrelated birth lineages.
-  const birthClosures = new Map<string, Set<string>>()
-  for (const journal of inputJournals) {
-    if (journal === undefined) continue
-    const m = metaOf(journal)
-    const closure = birthClosures.get(m.birthId) ?? new Set<string>()
-    closure.add(m.birthId)
-    for (const ancestor of m.ancestry) closure.add(ancestor)
-    birthClosures.set(m.birthId, closure)
-  }
-  const byOrigin = new Map<string, Set<string>>()
-  for (const journal of inputJournals) {
-    if (journal === undefined) continue
-    for (const kind of KINDS) {
-      for (const entry of listLiveEntries(journal, kind)) {
-        let births = byOrigin.get(entry.origin)
-        if (!births) {
-          births = new Set()
-          byOrigin.set(entry.origin, births)
-        }
-        births.add(metaOf(journal).birthId)
-      }
-    }
-  }
-  for (const [origin, births] of byOrigin) {
-    const list = [...births]
-    if (list.length < 2) continue
-    for (let i = 0; i < list.length; i++) {
-      for (let j = i + 1; j < list.length; j++) {
-        if (relatedBirths(birthClosures, list[i]!, list[j]!)) continue
-        failTopo(
-          'E_TOPO_ORIGIN_REBIND',
-          `origin ${JSON.stringify(origin)} is carried by unrelated topology lineages in one multi-input op`,
-          'use different variable names or distinct explicit originKeys for unrelated shapes',
-        )
-      }
-    }
-  }
-
   // Base parent: materialize only for multi-input, otherwise preserve overlay chain.
   const trackedInputs = inputObjs.filter((x) => x.journal !== undefined && !x.journal.noTracking)
   let parent: TopoJournal | undefined
@@ -603,17 +560,13 @@ export function propagateJournal(input: PropagateJournalInput): TopoJournal {
     parent = trackedInputs[0]!.journal
   }
 
-  const deltas: Record<TopoKeyKind, Map<string, TrackedEntity>> = {
-    face: new Map(),
-    edge: new Map(),
-    vertex: new Map(),
-  }
-  const removed = new Set<string>()
+  const deltas: Record<TopoKeyKind, DeltaTable> = { face: new Map(), edge: new Map(), vertex: new Map() }
+  const removed: RemovedTable = new Map()
   let channelUnavailable = unavailable.size > 0
 
   const setRemoved = (kind: TopoKeyKind, origin: FeatureOrigin, role: Role): void => {
-    deltas[kind].delete(journalBucketKey(origin, role))
-    removed.add(journalRemovedKey(kind, origin, role))
+    deleteDelta(deltas[kind], origin, journalBucketKey(origin, role))
+    addRemoved(removed, origin, journalRemovedKey(kind, origin, role))
   }
 
   for (const kind of KINDS) {
@@ -624,8 +577,6 @@ export function propagateJournal(input: PropagateJournalInput): TopoJournal {
     const covered = new Set<number>()
     let uncertain = false
 
-    // R1.3 rule 3③: unchanged-hash matching is only allowed for authoritative
-    // content-hash engines AND when hash array lengths match getSubShapes counts.
     const hashChannelUsable =
       input.hashMatching !== false &&
       isAuthoritativeHashEngine() &&
@@ -650,11 +601,8 @@ export function propagateJournal(input: PropagateJournalInput): TopoJournal {
         uncertain = true
       }
       for (const { origin, entity } of listLiveEntries(journal, kind)) {
-        // R2.1: unsupported roles are dropped, never written as fake tombstones.
         if (gateOp !== undefined && !hasRoleSupport(gateOp, kind, entity.role, gateEngine)) continue
         for (const inOrdinal of entity.ordinals) {
-          // Fixed priority per (inputIndex, inOrdinal0): ① deleted → ② modified → ③ unchanged hash.
-          // No `?? [old]` passthrough: an unmatched hash yields zero targets (tombstone).
           const slot = `${inputIndex}:${inOrdinal}`
           let targets: number[] = []
           if (delKeys.has(slot)) {
@@ -662,15 +610,12 @@ export function propagateJournal(input: PropagateJournalInput): TopoJournal {
           } else if (modByKey.has(slot)) {
             targets.push(...validOrdinals(modByKey.get(slot)!, total))
           } else if (input.identityByOrdinal === true) {
-            // R1 transitional: explicit order-preserving mode; R2/R3 replace this
-            // with native `*Indexed` history from the shared decoder.
             if (inOrdinal < total || total === 0) targets.push(inOrdinal)
           } else if (hashChannelUsable && inHashes !== undefined) {
             const h = inHashes[inOrdinal]
             if (h === undefined) {
               uncertain = true
             } else {
-              // 0 hits → tombstone; 1 hit → alive; >=2 hits → split (deduped/sorted below).
               outHashes!.forEach((oh, idx) => {
                 if (oh === h) targets.push(idx)
               })
@@ -685,7 +630,7 @@ export function propagateJournal(input: PropagateJournalInput): TopoJournal {
             continue
           }
           for (const o of uniq) covered.add(o)
-          const bucket = journalBucketKey(origin, entity.role)
+          const bucket = `${shapeIdentityId(origin)}\0${journalBucketKey(origin, entity.role)}`
           const prev = accumulated.get(bucket)
           if (prev) {
             if (!sameRole(prev.role, entity.role)) {
@@ -702,16 +647,15 @@ export function propagateJournal(input: PropagateJournalInput): TopoJournal {
       if (uncertain) break
     }
     if (uncertain) {
-      // Channel unavailable: never fabricate tombstones or guess ordinal inheritance.
       deltas[kind].clear()
       channelUnavailable = true
       continue
     }
 
-    for (const [bucket, cand] of accumulated) {
+    for (const cand of accumulated.values()) {
       const unique = [...new Set(cand.ordinals)].sort((a, b) => a - b)
       if (unique.length === 0) {
-        removed.add(journalRemovedKey(kind, cand.origin, cand.role))
+        addRemoved(removed, cand.origin, journalRemovedKey(kind, cand.origin, cand.role))
       } else {
         const entity: TrackedEntity = {
           role: cand.role,
@@ -721,8 +665,8 @@ export function propagateJournal(input: PropagateJournalInput): TopoJournal {
             ? { hashes: unique.map((o) => outHashes[o]!) }
             : {}),
         }
-        deltas[kind].set(bucket, entity)
-        removed.delete(journalRemovedKey(kind, cand.origin, cand.role))
+        setDelta(deltas[kind], cand.origin, journalBucketKey(cand.origin, cand.role), entity)
+        deleteRemoved(removed, cand.origin, journalRemovedKey(kind, cand.origin, cand.role))
       }
     }
 
@@ -768,16 +712,7 @@ export function propagateJournal(input: PropagateJournalInput): TopoJournal {
   }
   const newBirth = nextBirthId()
   if (channelUnavailable) {
-    // R1.3: a failed/unavailable history channel poisons the whole propagation:
-    // explicit empty noTracking journal (empty tables, no tombstones, no lastOp,
-    // no parent) and no origin claim.
-    const empty: TopoJournal = {
-      faceDeltas: new Map(),
-      edgeDeltas: new Map(),
-      vertexDeltas: new Map(),
-      removed: new Set(),
-      noTracking: true,
-    }
+    const empty: TopoJournal = createNoTrackingJournal()
     setMeta(empty, { birthId: newBirth, ancestry })
     return empty
   }
@@ -798,29 +733,26 @@ export function propagateJournal(input: PropagateJournalInput): TopoJournal {
     ...(noTracking ? { noTracking: true } : {}),
   }
   setMeta(journal, { birthId: newBirth, ancestry })
-  if (!noTracking && outOrigin !== undefined && !outOrigin.startsWith('var:')) {
-    claimOriginKey(outOrigin, newBirth, ancestry)
-  }
   return chainDepth(journal) > 16 ? compactJournal(journal) : journal
 }
 
 function addDelta(
-  map: Map<string, TrackedEntity>,
-  removed: Set<string>,
+  map: DeltaTable,
+  removed: RemovedTable,
   kind: TopoKeyKind,
   origin: FeatureOrigin,
   role: Role,
   ordinal: number,
 ): void {
-  const bucket = journalBucketKey(origin, role)
-  const prev = map.get(bucket)
+  const roleKey = journalBucketKey(origin, role)
+  const prev = getDelta(map, origin, roleKey)
   const ordinals = prev ? [...new Set([...prev.ordinals, ordinal])].sort((a, b) => a - b) : [ordinal]
-  map.set(bucket, {
+  setDelta(map, origin, roleKey, {
     role,
     ordinals,
     state: ordinals.length > 1 ? 'split' : 'alive',
   })
-  removed.delete(journalRemovedKey(kind, origin, role))
+  deleteRemoved(removed, origin, journalRemovedKey(kind, origin, role))
 }
 
 function chainDepth(journal: TopoJournal): number {
@@ -829,64 +761,46 @@ function chainDepth(journal: TopoJournal): number {
   return depth
 }
 
-function relatedBirths(closures: ReadonlyMap<string, ReadonlySet<string>>, a: string, b: string): boolean {
-  if (a === b) return true
-  // R1.3: two derived journals of one lineage are siblings even when neither
-  // is the direct ancestor of the other — compare their ancestry closures.
-  const ca = closures.get(a)
-  const cb = closures.get(b)
-  if (ca?.has(b) === true || cb?.has(a) === true) return true
-  if (ca === undefined || cb === undefined) return false
-  for (const id of ca) {
-    if (cb.has(id)) return true
-  }
-  return false
-}
-
 function materializeMany(journals: readonly TopoJournal[]): TopoJournal {
-  // R1.3: materialize all inputs into ONE flat parent (never parallel parent
-  // chains). Same-lineage inputs carrying the same (origin, role) merge their
-  // ordinals (1 -> alive, >=2 -> split, 0 -> tombstone). Unrelated birthIds
-  // with the same origin were already rejected by E_TOPO_ORIGIN_REBIND above.
-  const live: Record<TopoKeyKind, Map<string, TrackedEntity>> = {
-    face: new Map(),
-    edge: new Map(),
-    vertex: new Map(),
-  }
-  const removed = new Set<string>()
+  const live: Record<TopoKeyKind, DeltaTable> = { face: new Map(), edge: new Map(), vertex: new Map() }
+  const removed: RemovedTable = new Map()
   const mergedAncestry = new Set<string>()
   for (const layer of journals) {
     const flat = compactJournal(layer)
     const lm = metaOf(flat)
     mergedAncestry.add(lm.birthId)
     for (const a of lm.ancestry) mergedAncestry.add(a)
-    for (const key of flat.removed) {
-      const decoded = decodeRemovedKey(key)
-      if (!decoded) continue
-      live[decoded.kind].delete(journalBucketKey(decoded.origin, decoded.role))
-      removed.add(key)
+    for (const [origin, tombs] of removedMapOf(flat)) {
+      for (const key of tombs) {
+        const kind = key.slice(0, key.indexOf('\0')) as TopoKeyKind
+        if (!KINDS.includes(kind)) continue
+        deleteDelta(live[kind], origin, key.slice(key.indexOf('\0') + 1))
+        addRemoved(removed, origin, key)
+      }
     }
     for (const kind of KINDS) {
-      for (const [bucket, entity] of deltaMapOf(flat, kind)) {
-        const origin = bucket.slice(0, bucket.indexOf('\0'))
-        const prev = live[kind].get(bucket)
-        const ordinals = prev
-          ? [...new Set([...prev.ordinals, ...entity.ordinals])].sort((a, b) => a - b)
-          : [...entity.ordinals]
-        live[kind].set(bucket, {
-          role: entity.role,
-          ordinals,
-          state: ordinals.length > 1 ? 'split' : 'alive',
-          ...(entity.hashes !== undefined ? { hashes: entity.hashes } : {}),
-        })
-        removed.delete(journalRemovedKey(kind, origin, entity.role))
+      for (const [origin, roles] of deltaMapOf(flat, kind)) {
+        for (const [roleKey, entity] of roles) {
+          const prev = getDelta(live[kind], origin, roleKey)
+          const ordinals = prev
+            ? [...new Set([...prev.ordinals, ...entity.ordinals])].sort((a, b) => a - b)
+            : [...entity.ordinals]
+          setDelta(live[kind], origin, roleKey, {
+            role: entity.role,
+            ordinals,
+            state: ordinals.length > 1 ? 'split' : 'alive',
+            ...(entity.hashes !== undefined ? { hashes: entity.hashes } : {}),
+          })
+          deleteRemoved(removed, origin, journalRemovedKey(kind, origin, entity.role))
+        }
       }
     }
   }
   for (const kind of KINDS) {
-    for (const [bucket, entity] of live[kind]) {
-      const origin = bucket.slice(0, bucket.indexOf('\0'))
-      removed.delete(journalRemovedKey(kind, origin, entity.role))
+    for (const [origin, roles] of live[kind]) {
+      for (const roleKey of roles.keys()) {
+        deleteRemoved(removed, origin, `${kind}\0${roleKey}`)
+      }
     }
   }
   const result: TopoJournal = {
@@ -898,74 +812,6 @@ function materializeMany(journals: readonly TopoJournal[]): TopoJournal {
   }
   setMeta(result, { birthId: nextBirthId(), ancestry: mergedAncestry })
   return result
-}
-
-// ── origin rebasing ──
-
-/**
- * Rebases every origin in a journal (keys, nested Role trees and tombstones)
- * to the given explicit originKey, preserving overlay semantics.
- * @param journal - source journal.
- * @param originKey - new explicit originKey.
- * @returns rebased journal.
- */
-export function rebaseJournalOrigin(journal: TopoJournal, originKey: string): TopoJournal {
-  assertValidOriginKey(originKey)
-  const mapOrigin = (): FeatureOrigin => originKey
-  const rebuildLayer = (layer: TopoJournal): TopoJournal => {
-    const mapDeltas = (
-      source: ReadonlyMap<string, TrackedEntity>,
-      kind: TopoKeyKind,
-    ): Map<string, TrackedEntity> => {
-      const map = new Map<string, TrackedEntity>()
-      for (const entity of source.values()) {
-        const role = normalizeRole(mapRoleOrigin(entity.role, mapOrigin), kind)
-        const bucket = journalBucketKey(originKey, role)
-        const prev = map.get(bucket)
-        const ordinals = prev
-          ? [...new Set([...prev.ordinals, ...entity.ordinals])].sort((a, b) => a - b)
-          : [...entity.ordinals]
-        map.set(bucket, {
-          role,
-          ordinals,
-          state: ordinals.length > 1 ? 'split' : 'alive',
-          ...(entity.hashes !== undefined ? { hashes: entity.hashes } : {}),
-        })
-      }
-      return map
-    }
-    const removed = new Set<string>()
-    for (const key of layer.removed) {
-      const decoded = decodeRemovedKey(key)
-      if (!decoded) continue
-      const role = normalizeRole(mapRoleOrigin(decoded.role, mapOrigin), decoded.kind)
-      removed.add(journalRemovedKey(decoded.kind, originKey, role))
-    }
-    for (const kind of KINDS) {
-      const delta = mapDeltas(deltaMapOf(layer, kind), kind)
-      for (const entity of delta.values()) removed.delete(journalRemovedKey(kind, originKey, entity.role))
-    }
-    const faceDeltas = mapDeltas(layer.faceDeltas, 'face')
-    const edgeDeltas = mapDeltas(layer.edgeDeltas, 'edge')
-    const vertexDeltas = mapDeltas(layer.vertexDeltas, 'vertex')
-    const rebuilt: TopoJournal = {
-      ...(layer.parent !== undefined ? { parent: rebuildLayer(layer.parent) } : {}),
-      faceDeltas,
-      edgeDeltas,
-      vertexDeltas,
-      removed,
-      ...(layer.lastOp !== undefined ? { lastOp: layer.lastOp } : {}),
-      ...(layer.noTracking === true ? { noTracking: true } : {}),
-    }
-    const meta = metaOf(layer)
-    setMeta(rebuilt, { birthId: meta.birthId, ancestry: meta.ancestry })
-    return rebuilt
-  }
-  const out = rebuildLayer(journal)
-  // Claim the rebased origin for the same lineage (allowed for derived shapes).
-  const m = metaOf(journal)
-  claimOriginKey(originKey, m.birthId, m.ancestry)
-  return out
 }
 
 /**

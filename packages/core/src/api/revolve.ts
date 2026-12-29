@@ -17,7 +17,6 @@
 
 import type { Shape } from '../shape/types'
 import { defineOp } from '../sdk'
-import { getCurrentStmt } from '../runtime-state'
 import { getBrepApi } from '../brep/handle-bridge'
 import { brepOf, fromBrep } from '../shape'
 import { solidToShape } from '../brep/brep-ops'
@@ -28,7 +27,7 @@ import { assertNotZeroThickness } from './internal/sweep-guard'
 import { assertNonZeroSolidCount } from './internal/contour-closure'
 import { FaijsError, faijsError } from './faijs-error'
 import { buildRevolveBirthJournal } from './internal/topo-tracking'
-import { resolveOpOrigin } from '../topology/journal/origin-context'
+import { resolveOpOriginShape } from '../topology/journal/origin-context'
 import { setJournalOfShape, setUntrackedJournal } from '../topology/journal/shape-journal'
 
 /**
@@ -211,12 +210,9 @@ export const revolve = defineOp({
     assertNotZeroThickness(kernel, 'revolve', revolved)
     const s = fromBrep(solidToShape(kernel, revolved), { solid: revolved }) as Shape
     if (!getBrepApi()) return s
-    // E3（Q13 路线①）：链根建 roleTable，origin = 语句 StmtId（Phase 1.6 口径）。
-    const origin = String(getCurrentStmt()?.id ?? '')
-    const table = new Map([[origin, revolveConstructRoles(kernel, revolved, options?.axis)]])
-    const topoOrigin = resolveOpOrigin(undefined, (options as { originKey?: unknown } | undefined)?.originKey)
+    const topoOrigin = resolveOpOriginShape(s)
     if (topoOrigin !== undefined) {
-      const journal = buildRevolveBirthJournal(kernel, revolved, topoOrigin, table.values().next().value as ReadonlyMap<string, unknown>)
+      const journal = buildRevolveBirthJournal(kernel, revolved, topoOrigin, revolveConstructRoles(kernel, revolved, options?.axis))
       if (journal.noTracking !== true) setJournalOfShape(s, journal)
       else setUntrackedJournal(s)
     } else {

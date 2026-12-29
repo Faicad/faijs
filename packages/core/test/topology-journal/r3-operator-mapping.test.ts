@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, beforeEach } from 'vitest'
 import { executeScript } from '../../src/node-host/execute-script'
 import type { Shape } from '../../src/shape/types'
 import { brepOf } from '../../src/shape'
@@ -9,6 +9,9 @@ import { indexedRole, instanceRole, namedRole, xsectRole } from '../../src/topol
 import { hasRoleSupport } from '../../src/topology/journal/support-table'
 import { resolveTopoKey } from '../../src/topology/journal/resolve-topo-key'
 import type { TopoKey } from '../../src/topology/journal/types'
+import { makeOrigins, resetExportNameBindings } from './_support/shape-origin'
+
+beforeEach(() => resetExportNameBindings())
 
 async function run(source: string) {
   const r = await executeScript(source, { includeOutputs: true })
@@ -105,8 +108,9 @@ const p = cad.linearPattern(b, [1, 0, 0], 3, 20)
 describe('R3.4 boolean xsect / incident structural keys', () => {
   it('boolean emits xsect/incident roles from role-bearing neighbors', async () => {
     // Structural key normalization: xsect roles sort by topoKeyIndexKey and reject equal keys.
-    const kA = { kind: 'face' as const, origin: 'var:a', role: namedRole('top') }
-    const kB = { kind: 'face' as const, origin: 'var:b', role: namedRole('bottom') }
+    const { a, b } = makeOrigins('a', 'b')
+    const kA = { kind: 'face' as const, origin: a, role: namedRole('top') }
+    const kB = { kind: 'face' as const, origin: b, role: namedRole('bottom') }
     const x1 = xsectRole(kA, kB)
     const x2 = xsectRole(kB, kA)
     expect(x1).toEqual(x2)
@@ -150,7 +154,7 @@ const f = cad.fillet(b, { edges: [e], radius: 2 })
     const role = filletFaces[0]!.entity.role
     if (role.type === 'fillet-face') {
       expect(role.parent.kind).toBe('edge')
-      expect(role.parent.origin).toBe('var:b')
+      expect(role.parent.origin).toBe(b)
       expect(inputEdges.some((e) => e.origin === role.parent.origin
         && JSON.stringify(e.entity.role) === JSON.stringify(role.parent.role))).toBe(true)
     }
@@ -160,7 +164,7 @@ const f = cad.fillet(b, { edges: [e], radius: 2 })
       const rr = rim.entity.role
       if (rr.type === 'fillet-rim') {
         expect(rr.parent.kind).toBe('edge')
-        expect(rr.parent.origin).toBe('var:b')
+        expect(rr.parent.origin).toBe(b)
       }
     }
     // No count-paired fake roles: exactly parent edge + rim.
@@ -176,24 +180,25 @@ const b = cad.box(20, 20, 10)
 const d = cad.fai_drill(b, { diameter: 4, depth: 0, position: [10, 10, 10], direction: [0, 0, -1] })
 const s = cad.shell(b, { openFaces: ['>Z'], thickness: 1 })
 `)
+    const b = r.outputs!.get('b') as Shape
     for (const name of ['d', 's'] as const) {
       const s = r.outputs!.get(name) as Shape
       const j = journalOfShape(s)!
       expect(j, name).toBeDefined()
       expect(j.noTracking, name).toBeUndefined()
       const faces = listLiveEntries(j, 'face')
-      const inherited = faces.filter((e) => e.origin === 'var:b')
+      const inherited = faces.filter((e) => e.origin === b)
       expect(inherited.length, name).toBeGreaterThanOrEqual(5)
       // No fabricated indexed('face' / 'edge' / 'vertex') ordinal roles.
       for (const kind of ['face', 'edge', 'vertex'] as const) {
-        const own = listLiveEntries(j, kind).filter((e) => e.origin !== 'var:b')
+        const own = listLiveEntries(j, kind).filter((e) => e.origin !== b)
         for (const e of own) {
           if (e.entity.role.type === 'indexed') {
             expect(['face', 'edge', 'vertex']).not.toContain(e.entity.role.base)
           }
         }
       }
-      const edges = listLiveEntries(j, 'edge').filter((e) => e.origin === 'var:b')
+      const edges = listLiveEntries(j, 'edge').filter((e) => e.origin === b)
       expect(edges.length, name).toBeGreaterThan(0)
     }
     expect(hasRoleSupport('shell', 'face', namedRole('bottom'), 'occt')).toBe(true)

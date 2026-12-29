@@ -33,7 +33,7 @@ const f = cad.faceRef(s, 1)
     expect(faces.length).toBe(1)
     expect(faces[0]!.entity.role).toEqual(namedRole('surface'))
     const f = r.activeValues!.get('f') as TopoKey
-    expect(f.origin).toBe('var:s')
+    expect(f.origin).toBe(s)
     expect(f.role).toEqual(namedRole('surface'))
     expect(hasRoleSupport('sphere', 'face', namedRole('surface'), 'occt')).toBe(true)
   }, 120_000)
@@ -57,7 +57,7 @@ const f = cad.faceRef(w, 1)
     expect(vertices.length).toBeGreaterThan(0)
     expect(vertices.every((v) => v.entity.role.type === 'adjacent')).toBe(true)
     const f = r.activeValues!.get('f') as TopoKey
-    expect(f.origin).toBe('var:w')
+    expect(f.origin).toBe(w)
     expect(hasRoleSupport('wedge', 'face', namedRole('top'), 'occt')).toBe(true)
     expect(hasRoleSupport('wedge', 'edge', adjacentRole([namedRole('top'), namedRole('front')]), 'occt')).toBe(true)
   }, 120_000)
@@ -78,7 +78,7 @@ const k = cad.topo('face', tor, { type: 'named', name: 'surface' })
       expect(faces[0]!.entity.role).toEqual(namedRole('surface'))
     }
     const k = r.activeValues!.get('k') as TopoKey
-    expect(k.origin).toBe('var:tor')
+    expect(k.origin).toBe(r.outputs!.get('tor'))
     expect(hasRoleSupport('torus', 'face', namedRole('surface'), 'occt')).toBe(true)
     expect(hasRoleSupport('ellipsoid', 'face', namedRole('surface'), 'occt')).toBe(true)
   }, 120_000)
@@ -103,18 +103,18 @@ const top = cad.topo('face', closed, { type: 'named', name: 'top' })
       expect(j, name).toBeDefined()
       expect(j.noTracking, name).toBeUndefined()
       // Outer box faces are inherited with their original semantic roles.
-      const bottom = lookupJournal(j, 'face', 'var:b', namedRole('bottom'))
+      const bottom = lookupJournal(j, 'face', b, namedRole('bottom'))
       expect(bottom.status, name).toBe('found')
       expect(hasRoleSupport('shell', 'face', namedRole('bottom'), 'occt')).toBe(true)
       // R0 stop-loss: no ordinal-index fallback roles for new shell faces until
       // R1/R3 proves an authoritative construction mapping.
-      const own = listLiveEntries(j, 'face').filter((e) => e.origin === `var:${name}`)
+      const own = listLiveEntries(j, 'face').filter((e) => e.origin !== b)
       expect(own.length, name).toBe(0)
     }
     // Open-top shell: OCCT reports the removed opening face as modified into the rim ring.
     const open = r.activeValues!.get('open') as Shape
     const openJ = journalOfShape(open)!
-    const topEntry = lookupJournal(openJ, 'face', 'var:b', namedRole('top'))
+    const topEntry = lookupJournal(openJ, 'face', b, namedRole('top'))
     expect(topEntry.status).toBe('found')
     if (topEntry.status === 'found' && topEntry.entity.ordinals.length === 1) {
       const openFaces = kernel.getSubShapes(brepOf(open) as never, 'face')
@@ -139,12 +139,13 @@ describe('wave1 fai_drill journal', () => {
 const b = cad.box(20, 20, 10)
 const d = cad.fai_drill(b, { diameter: 4, depth: 0, position: [10, 10, 10], direction: [0, 0, -1] })
 `)
+    const bShape = r.outputs!.get('b') as Shape
     const d = r.activeValues!.get('d') as Shape
     const j = journalOfShape(d)!
     expect(j).toBeDefined()
     expect(j.noTracking).toBeUndefined()
     const live = listLiveEntries(j, 'face')
-    expect(live.some((e) => e.origin === 'var:b' && e.entity.role.type === 'named')).toBe(true)
+    expect(live.some((e) => e.origin === bShape && e.entity.role.type === 'named')).toBe(true)
     // R0 stop-loss: defaultRoles no longer fabricates indexed('face', ordinal)
     // pseudo roles for born hole faces.
     expect(live.some((e) => e.entity.role.type === 'indexed' && e.entity.role.base === 'face')).toBe(false)

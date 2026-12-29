@@ -30,9 +30,13 @@ export {
   importTopoKey,
 } from './role'
 export {
-  renameOriginInRefs,
   renameOriginInSource,
   renameOriginInExportedRefs,
+  bindShapeVariableName,
+  shapeVariableNameOf,
+  clearShapeExportNames,
+  normalizeExportedOriginName,
+  assertRuntimeOriginShape,
 } from './origin'
 export { hasRoleSupport } from './support-table'
 export { journalOfShape } from './shape-journal'

@@ -1,36 +1,42 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, beforeEach } from 'vitest'
 import {
   renameOriginInExportedRefs,
-  renameOriginInRefs,
   renameOriginInSource,
 } from '../../src/topology/journal/origin'
 import { exportTopoKey, filletRimRole, namedRole } from '../../src/topology/journal/role'
 import type { TopoKey } from '../../src/topology/journal/types'
+import { makeOrigins, resetExportNameBindings } from './_support/shape-origin'
+
+beforeEach(() => resetExportNameBindings())
 
 describe('renameOrigin helpers (Wave 4)', () => {
-  it('renames nested role origins in runtime refs and rejects invalid names', () => {
-    const parent: TopoKey = { kind: 'edge', origin: 'var:pad', role: namedRole('e1') }
+  it('renames nested role origins in exported refs and rejects invalid names', () => {
+    const { pad } = makeOrigins('pad')
+    const parent: TopoKey = { kind: 'edge', origin: pad!, role: namedRole('e1') }
     const rimRole = filletRimRole(parent, 'rim')
-    const face: TopoKey = { kind: 'face', origin: 'var:pad', role: namedRole('top') }
-    const edge: TopoKey = { kind: 'edge', origin: 'var:pad', role: rimRole }
-    const renamed = renameOriginInRefs([face, edge], 'pad', 'base')
-    expect(renamed[0]).toEqual({ kind: 'face', origin: 'var:base', role: namedRole('top') })
-    expect(renamed[1]!.origin).toBe('var:base')
-    expect(JSON.stringify(renamed[1]!.role)).toContain('"origin":"var:base"')
-    expect(JSON.stringify(renamed[1]!.role)).not.toContain('var:pad')
-    expect(() => renameOriginInRefs([face], '1bad', 'x')).toThrowError(/invalid old variable name/)
-    expect(() => renameOriginInRefs([face], 'pad', '1bad')).toThrowError(/invalid new variable name/)
+    const face: TopoKey = { kind: 'face', origin: pad!, role: namedRole('top') }
+    const edge: TopoKey = { kind: 'edge', origin: pad!, role: rimRole }
+    const exported = [exportTopoKey(face), exportTopoKey(edge)]
+    const renamed = renameOriginInExportedRefs(exported, 'pad', 'base')
+    expect(renamed[0]).toEqual({ kind: 'face', origin: 'base', role: JSON.stringify(namedRole('top')) })
+    expect(renamed[1]!.origin).toBe('base')
+    expect(renamed[1]!.role).toContain('"origin":"base"')
+    expect(renamed[1]!.role).not.toContain('"origin":"pad"')
+    expect(exported[0]!.origin).toBe('pad')
+    expect(() => renameOriginInExportedRefs(exported, '1bad', 'x')).toThrowError(/E_TOPO_ORIGIN_INVALID/)
+    expect(() => renameOriginInExportedRefs(exported, 'pad', '1bad')).toThrowError(/E_TOPO_ORIGIN_INVALID/)
   })
 
   it('round-trips exported refs through renameOriginInExportedRefs', () => {
-    const parent: TopoKey = { kind: 'edge', origin: 'var:pad', role: namedRole('e1') }
-    const edge: TopoKey = { kind: 'edge', origin: 'var:pad', role: filletRimRole(parent, 'rim') }
+    const { pad } = makeOrigins('pad')
+    const parent: TopoKey = { kind: 'edge', origin: pad!, role: namedRole('e1') }
+    const edge: TopoKey = { kind: 'edge', origin: pad!, role: filletRimRole(parent, 'rim') }
     const exported = [exportTopoKey(edge)]
     const renamed = renameOriginInExportedRefs(exported, 'pad', 'base')
-    expect(renamed[0]!.origin).toBe('var:base')
+    expect(renamed[0]!.origin).toBe('base')
     expect(typeof renamed[0]!.role).toBe('string')
-    expect(renamed[0]!.role).toContain('var:base')
-    expect(renamed[0]!.role).not.toContain('var:pad')
+    expect(renamed[0]!.role).toContain('"origin":"base"')
+    expect(renamed[0]!.role).not.toContain('"origin":"pad"')
   })
 
   it('renames the binding and its references in .faijs source', () => {
@@ -61,13 +67,14 @@ describe('renameOrigin helpers (Wave 4)', () => {
     expect(renamed).toContain('const moved = cad.translate(base, [1, 0, 0])')
   })
 
-  it('renameOriginInRefs / renameOriginInExportedRefs never touch similar originKeys', () => {
-    const face: TopoKey = { kind: 'face', origin: 'var:pad', role: namedRole('top') }
-    const other: TopoKey = { kind: 'face', origin: 'ns:pad', role: namedRole('top') }
-    const padding: TopoKey = { kind: 'face', origin: 'var:padding', role: namedRole('top') }
-    const renamed = renameOriginInRefs([face, other, padding], 'pad', 'base')
-    expect(renamed.map((k) => k.origin)).toEqual(['var:base', 'ns:pad', 'var:padding'])
-    const exported = renameOriginInExportedRefs([exportTopoKey(other), exportTopoKey(padding)], 'pad', 'base')
-    expect(exported.map((k) => k.origin)).toEqual(['ns:pad', 'var:padding'])
+  it('renameOriginInExportedRefs never touches similar names or unrelated export names', () => {
+    const origins = makeOrigins('pad', 'padding', 'other')
+    const exported = [
+      exportTopoKey({ kind: 'face', origin: origins.pad!, role: namedRole('top') }),
+      exportTopoKey({ kind: 'face', origin: origins.other!, role: namedRole('top') }),
+      exportTopoKey({ kind: 'face', origin: origins.padding!, role: namedRole('top') }),
+    ]
+    const renamed = renameOriginInExportedRefs(exported, 'pad', 'base')
+    expect(renamed.map((k) => k.origin)).toEqual(['base', 'other', 'padding'])
   })
 })

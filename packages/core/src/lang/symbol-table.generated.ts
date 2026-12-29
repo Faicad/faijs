@@ -135,6 +135,8 @@ export default {
   "faceN": {},
   "vertexN": {},
   "topo": {},
+  "exportTopoKey": {},
+  "importTopoKey": {},
   "jointTrajectory": {},
   "inverseKinematics": {},
   "mechanismDOF": {},

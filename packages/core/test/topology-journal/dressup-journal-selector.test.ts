@@ -78,7 +78,7 @@ const d = cad.${op}(b, { edges: [e], ${args} })
         .filter((f) => f.entity.role.type === 'fillet-face')
       expect(generated.length, op).toBe(1)
       const parent = (generated[0]!.entity.role as Extract<Role, { type: 'fillet-face' }>).parent
-      expect(parent.origin, op).toBe('var:b')
+      expect(parent.origin, op).toBe(b)
       expect(parent.kind, op).toBe('edge')
       expect(resolveTopoKey(parent, { shape: b, kernel: getBrepApi()!, journal: journalOfShape(b) }), op)
         .toBeDefined()

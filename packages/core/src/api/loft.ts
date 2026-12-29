@@ -47,8 +47,6 @@ export interface LoftOptions {
   closed?: boolean
   /** 输出 I_LOFT_INPUT 截面诊断（截面数/顶点/边/绕向/是否线性排列）。 */
   diagnose?: boolean
-  /** 显式出生拓扑 originKey（直接 API 调用用；脚本面缺省取变量绑定名）。 */
-  originKey?: string
 }
 
 /** PointInput → BrepVec3（旧 toVec3 同口径）。 */

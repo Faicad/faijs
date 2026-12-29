@@ -147,8 +147,6 @@ export interface SweepOptions {
   volumeTolerance?: number
   /** 默认 `true`；`false` 时端面法向（C2）与包围盒（C3）判据降为通知，体积（C1）仍抛。 */
   strict?: boolean
-  /** 显式出生拓扑 originKey（直接 API 调用用；脚本面缺省取变量绑定名）。 */
-  originKey?: string
 }
 
 /** 每个引擎能正确执行的策略。**这是引擎能力的唯一判定点**（实测见文件头）。 */

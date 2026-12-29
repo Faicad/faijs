@@ -1,8 +1,7 @@
 /**
- * R2.2 — binding-site origin claims and runtime derivation guard.
+ * Runtime origin guard: derivation check and same-name non-derived rebind rejection.
  */
 import { describe, expect, it } from 'vitest'
-import { clearOriginClaims } from '../../src/topology/journal/origin'
 import {
   pushRootBindingSite,
   popRootBindingSite,
@@ -11,6 +10,7 @@ import {
 import { createBirthJournal, propagateJournal } from '../../src/topology/journal/overlay-journal'
 import { isDerivedJournal, assertSameNameRebindIsDerived } from '../../src/topology/journal/origin-guard'
 import { namedRole } from '../../src/topology/journal/role'
+import { fakeOriginShape } from './_support/shape-origin'
 
 function codeOf(fn: () => unknown): string | undefined {
   try { fn(); return undefined } catch (e) {
@@ -19,50 +19,47 @@ function codeOf(fn: () => unknown): string | undefined {
   }
 }
 
-describe('R2.2 origin binding-site claims', () => {
-  it('same var: origin at different AST binding sites is issued twice; repeat at one site is noTracking', () => {
-    clearOriginClaims()
+describe('birth journal Shape identity', () => {
+  it('births at distinct AST binding sites produce distinct Shape-keyed journals without claims', () => {
     resetRootOriginBindings()
     const face = [{ role: namedRole('top'), ordinal: 0 }]
     try {
       pushRootBindingSite({ scriptSourceId: 'src:main', bindingSiteId: 'site:fnA' })
-      const first = createBirthJournal({ origin: 'var:b', faces: face, opKind: 'box' })
-      const firstRepeat = createBirthJournal({ origin: 'var:b', faces: face, opKind: 'box' })
+      const firstShape = fakeOriginShape('top')
+      const first = createBirthJournal({ origin: firstShape, faces: face, opKind: 'box' })
       popRootBindingSite()
 
       pushRootBindingSite({ scriptSourceId: 'src:main', bindingSiteId: 'site:fnB' })
-      const second = createBirthJournal({ origin: 'var:b', faces: face, opKind: 'box' })
+      const secondShape = fakeOriginShape('top')
+      const second = createBirthJournal({ origin: secondShape, faces: face, opKind: 'box' })
       popRootBindingSite()
 
       expect(first.noTracking).toBeUndefined()
-      expect(firstRepeat.noTracking).toBe(true)
       expect(second.noTracking).toBeUndefined()
+      expect([...first.faceDeltas.keys()]).toEqual([firstShape])
+      expect([...second.faceDeltas.keys()]).toEqual([secondShape])
     } finally {
       resetRootOriginBindings()
-      clearOriginClaims()
     }
   })
 })
 
-describe('R2.2 origin-guard derivation', () => {
+describe('origin-guard derivation', () => {
   it('recognises derived journals and rejects unrelated same-name rebinding', () => {
-    clearOriginClaims()
-    const a = createBirthJournal({ origin: 'var:a', faces: [{ role: namedRole('top'), ordinal: 0 }], opKind: 'box' })
+    const a = fakeOriginShape('top')
+    const aJournal = createBirthJournal({ origin: a, faces: [{ role: namedRole('top'), ordinal: 0 }], opKind: 'box' })
     const derived = propagateJournal({
-      inputs: [a],
+      inputs: [aJournal],
       output: { counts: { face: 1 }, hashes: { face: [42] } },
       identityByOrdinal: true,
       hashMatching: false,
       opKind: 'translate',
     })
-    // Independent birth with the same origin (different lineage) requires a
-    // fresh claim table, as happens across independently claimed namespaces.
-    clearOriginClaims()
-    const unrelated = createBirthJournal({ origin: 'var:a', faces: [{ role: namedRole('top'), ordinal: 0 }], opKind: 'box' })
-    expect(isDerivedJournal(a, derived)).toBe(true)
-    expect(isDerivedJournal(a, unrelated)).toBe(false)
-    expect(codeOf(() => assertSameNameRebindIsDerived('a', a, derived))).toBeUndefined()
-    expect(codeOf(() => assertSameNameRebindIsDerived('a', a, unrelated))).toBe('E_TOPO_ORIGIN_REBIND')
-    clearOriginClaims()
+    const unrelatedShape = fakeOriginShape('top')
+    const unrelated = createBirthJournal({ origin: unrelatedShape, faces: [{ role: namedRole('top'), ordinal: 0 }], opKind: 'box' })
+    expect(isDerivedJournal(aJournal, derived)).toBe(true)
+    expect(isDerivedJournal(aJournal, unrelated)).toBe(false)
+    expect(codeOf(() => assertSameNameRebindIsDerived('a', aJournal, derived))).toBeUndefined()
+    expect(codeOf(() => assertSameNameRebindIsDerived('a', aJournal, unrelated))).toBe('E_TOPO_ORIGIN_REBIND')
   })
 })

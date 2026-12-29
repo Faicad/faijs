@@ -191,7 +191,7 @@ function transformBrep(op: string, input: Shape, params: Record<string, unknown>
     setUntrackedJournal(out)
     return out
   }
-  const journal = propagateIdentityJournal(kernel, input, out, op, params.originKey)
+  const journal = propagateIdentityJournal(kernel, input, out, op)
   if (journal) attachJournal(out, journal)
   return out
 }

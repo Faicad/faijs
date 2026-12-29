@@ -75,7 +75,7 @@ export function buildExtrudeJournalFromHistory(opts: {
   readonly solid: BrepHandle
   readonly profile: BrepHandle
   readonly evo: BrepEvolutionData
-  readonly origin: string
+  readonly origin: Shape
   readonly normal: readonly [number, number, number]
   readonly op?: string
 }): TopoJournal {
@@ -338,7 +338,7 @@ export function filletFaceRolesFromHistory(opts: {
   readonly inputSolid: BrepHandle
   readonly inputJournal: TopoJournal
   readonly evo: BrepEvolutionData
-  readonly outOrigin: string | undefined
+  readonly outOrigin: Shape | undefined
   readonly generatedFaceOrdinals: ReadonlySet<number>
 }): Array<{ key: TopoKey; ordinal: number }> {
   const { kernel, inputSolid, inputJournal, evo, outOrigin, generatedFaceOrdinals } = opts
@@ -399,7 +399,7 @@ export function filletFaceRolesFromHistory(opts: {
  * @returns TopoJournal.
  */
 export function birthJournalFromExact(input: {
-  readonly origin: string | undefined
+  readonly origin: Shape | undefined
   readonly opKind: string
   readonly lastOp: string
   readonly faces?: readonly { role: ReturnType<typeof namedRole>; ordinal: number }[]
@@ -435,7 +435,7 @@ export function buildPatternJournalFromSlots(opts: {
   readonly inputSolid: BrepHandle
   readonly slots: readonly BrepHandle[]
   readonly outputSolid: BrepHandle
-  readonly origin: string | undefined
+  readonly origin: Shape | undefined
   readonly opKind: string
 }): TopoJournal {
   const { kernel, inputSolid, slots, outputSolid, origin, opKind } = opts

@@ -6,11 +6,11 @@
  * stack — nested user function calls may push their own statement-level root
  * frames without losing the caller frame.
  */
-import type { RootOriginBindings } from './origin-context'
+import type { RootBindingSite, RootOriginBindings } from './origin-context'
 import { pushRootOriginFrame, removeRootOriginFrame, type RootOriginFrame } from '../../runtime-state'
 
 /** AST binding-site coordinates carried with one root call. */
-export type RootCallSite = { readonly scriptSourceId: string; readonly bindingSiteId: string }
+export type RootCallSite = RootBindingSite
 
 /**
  * Invokes a function with one-shot root origin bindings active.

@@ -18,6 +18,7 @@ import {
   pmiGeneralSurfaceTextures, pmiLocalSurfaceTextures,
 } from '../../../src/api/pmi/query'
 import type { FaceTopoRef, TopoRef } from '../../../src/topology/naming/types'
+import { originShapeWithJournal } from '../../topology-journal/_support/shape-origin'
 
 // ── Test fixtures ──
 
@@ -30,19 +31,19 @@ function makeShape() {
 
 const faceRefA: FaceTopoRef = {
   kind: 'face',
-  origin: 's1' as never,
+  origin: originShapeWithJournal({ faces: [{ role: { type: 'named', name: 'top' }, ordinal: 0 }] }),
   role: { type: 'named', name: 'top' },
 }
 
 const faceRefB: FaceTopoRef = {
   kind: 'face',
-  origin: 's1' as never,
+  origin: originShapeWithJournal({ faces: [{ role: { type: 'named', name: 'top' }, ordinal: 0 }] }),
   role: { type: 'named', name: 'bottom' },
 }
 
 const edgeRef: TopoRef = {
   kind: 'edge',
-  origin: 'var:a',
+  origin: originShapeWithJournal({ faces: [{ role: { type: 'named', name: 'front' }, ordinal: 0 }] }),
   role: { type: 'named', name: 'front' },
 }
 

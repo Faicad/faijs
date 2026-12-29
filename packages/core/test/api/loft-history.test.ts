@@ -1,3 +1,4 @@
+import { withFreshExportName } from '../topology-journal/_support/shape-origin'
 /**
  * @vitest-environment node
  *
@@ -50,7 +51,7 @@ describe('loft native history (M3)', () => {
     const api = cad()
     const bottom = await squareProfile(api, 5)
     const top = (await api.translate(await squareProfile(api, 3), [0, 0, 10])) as Shape
-    const out = (await api.loft([bottom, top], { ruled: false, originKey: 'loft:part' })) as Shape
+    const out = (await withFreshExportName(() => api.loft([bottom, top], { ruled: false }))) as Shape
     expect(journalOfShape(out)?.noTracking).toBe(true)
     const evo = evolutionOf(out)
     expect(evo.op).toBeNull()

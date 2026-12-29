@@ -15,9 +15,11 @@ import type {
 } from '../src/topology/evolution-query'
 import { evolutionImages } from '../src/topology/evolution-query'
 import { composeHashEvolution } from '../src/brep/subshape-evolution'
+import { fakeOriginShape } from './topology-journal/_support/shape-origin'
 
+const testOriginShape = fakeOriginShape('top')
 function faceRef(role: string): FaceTopoRef {
-  return { kind: 'face', origin: 'var:a', role: { type: 'named', name: role } }
+  return { kind: 'face', origin: testOriginShape, role: { type: 'named', name: role } }
 }
 
 function faceTarget(outputOrdinal: number, hash?: number): SubShapeTarget {

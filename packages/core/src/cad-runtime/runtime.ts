@@ -103,7 +103,9 @@ import {
   seedDisplayReferences,
   topoKeyToReferenceId,
 } from '../topology/journal/view-bridge'
-import type { TopoKey } from '../topology/journal/types'
+import type { ExportedTopoKey, TopoKey } from '../topology/journal/types'
+import { exportTopoKey, importTopoKey } from '../topology/journal/role'
+import { shapeByExportName } from '../topology/journal/origin'
 import { evolutionOf } from '../topology/evolution-query'
 import { getShapeKind, isVolumetric } from '../shape-kind'
 import { getBrepApi } from '../brep/handle-bridge'
@@ -796,12 +798,15 @@ const FALLBACK_HINTS: Readonly<Record<string, string>> = {
   E_VALIDATION_FAILED: '参数未通过校验：检查矩阵/配置是否符合文档约定。',
   E_TOPO_NOT_FOUND: '拓扑引用未命中：确认形状有命名角色表，且选择器/角色名在最近一次建模后仍有效。',
   E_TOPO_AMBIGUOUS: '选择器命中多个候选：改用更具体的角色名或拓扑引用。',
-  E_TOPO_NO_ROLE_TABLE: '该形状没有可用的拓扑角色表（no-tracking）：给建模语句命名、传显式 originKey，或避免未接入追踪的算子。',
+  E_TOPO_NO_ROLE_TABLE: '该形状没有可用的拓扑角色表（no-tracking）：将建模结果绑定到脚本顶层 Shape 变量，或避免未接入追踪的算子。',
   E_TOPO_DELETED: '该拓扑实体已被后续操作删除：重新从当前形状生成引用。',
   E_TOPO_UNKNOWN_KIND: '拓扑引用 kind 非法：只允许 face / edge / vertex。',
-  E_TOPO_ORIGIN_LEGACY: '检测到旧行号 origin（如 s12）：请使用稳定变量 origin（var:name）或显式 originKey。',
-  E_TOPO_ORIGIN_REBIND: '同名变量或同一 originKey 绑定了无关拓扑谱系：换变量名或使用不同的 originKey。',
-  E_TOPO_ORIGIN_INVALID: 'origin/originKey 格式非法：originKey 必须以 ASCII 字母开头、含冒号、字符集 [A-Za-z0-9._:-]、长度不超过 128，且不得以 var:/stmt: 开头。',
+  E_TOPO_ORIGIN_LEGACY: '检测到旧行号 origin（如 s12）：faijs 不支持旧行号/字符串 origin，请将离线导出 JSON 迁移为变量名后经 importTopoKey 导入。',
+  E_TOPO_ORIGIN_REBIND: '同名变量绑定了不同的 Shape 对象：换用新的变量名，不要把一个变量名重绑到无关 Shape。',
+  E_TOPO_ORIGIN_INVALID: '运行时 origin 必须是脚本 Shape 变量求值得到的 Shape 对象；禁止字符串、originKey、var:/stmt:/fcstd: 前缀或包装对象。',
+  E_TOPO_ORIGIN_UNBOUND: '该 Shape 未注册导出变量名（匿名或 no-tracking）：只有绑定到脚本顶层变量的 Shape 才能导出拓扑引用。',
+  E_TOPO_ORIGIN_AMBIGUOUS: '同一 Shape 注册了多个不同的导出变量名：拓扑身份不变量被破坏，请检查变量绑定。',
+  E_TOPO_ORIGIN_UNRESOLVED: '导出 origin 变量名无法解析到对应的 Shape 对象：请确认该变量是当前脚本顶层的规范导出名并传入 importTopoKey 的 resolver。',
   E_TOPO_ROLE_INVALID: '拓扑角色结构非法：运行时 role 必须是 8 种结构化 Role 对象之一，且与目标 kind 匹配；外部 JSON 导入请先用 importTopoKey。',
   E_BREP_UNSUPPORTED: '该 op 需要特定内核：切换引擎，或改用当前引擎支持的等价 op。',
   E_UNITS_UNKNOWN: '单位不在支持表中：使用 setUnits 接受的长度单位（mm/cm/m/in 等）。',
@@ -4133,19 +4138,19 @@ export class CadRuntime {
 
   /**
    * Pure-data cross-worker RPC endpoint for the topology view bridge. The main
-   * thread sends only plain `{ partKey, refId, occurrenceId }` or runtime
-   * `TopoKey` objects (never Shape/BrepHandle/journal); this worker-side method
-   * runs against the held Shape snapshot and returns plain data.
+   * thread sends only plain `{ partKey, refId, occurrenceId }` or `ExportedTopoKey`
+   * DTOs (never Shape/BrepHandle/journal/runtime TopoKey); this worker-side method
+   * runs against the held Shape snapshot and returns only plain cloneable data.
    * @param request - RPC request object.
-   * @returns `{ ok: true, result }` with a TopoKey/ReferenceId or null, or a coded error.
+   * @returns `{ ok: true, result }` with an ExportedTopoKey/ReferenceId or null, or a coded error.
    */
   handleViewBridgeRpc(
     request:
       | { readonly op: 'referenceIdToTopoKey'; readonly partKey: string; readonly refId: string; readonly occurrenceId?: string }
-      | { readonly op: 'topoKeyToReferenceId'; readonly partKey: string; readonly occurrenceId: string; readonly key: TopoKey },
+      | { readonly op: 'topoKeyToReferenceId'; readonly partKey: string; readonly occurrenceId: string; readonly key: ExportedTopoKey },
   ): {
     readonly ok: true
-    readonly result: TopoKey | ReferenceId | null
+    readonly result: ExportedTopoKey | ReferenceId | null
   } | {
     readonly ok: false
     readonly code: string
@@ -4161,16 +4166,24 @@ export class CadRuntime {
       if (request.occurrenceId !== undefined && typeof request.occurrenceId !== 'string') {
         return { ok: false, code: 'E_VIEW_BRIDGE_RPC_INVALID', message: 'referenceIdToTopoKey occurrenceId must be a string when provided' }
       }
-      return { ok: true, result: this.resolvePickedReference(request.partKey, request.refId, request.occurrenceId) ?? null }
+      const key = this.resolvePickedReference(request.partKey, request.refId, request.occurrenceId)
+      return { ok: true, result: key === undefined ? null : exportTopoKey(key) }
     }
     if (request.op === 'topoKeyToReferenceId') {
       if (typeof request.partKey !== 'string' || typeof request.occurrenceId !== 'string') {
         return { ok: false, code: 'E_VIEW_BRIDGE_RPC_INVALID', message: 'topoKeyToReferenceId requires string partKey and occurrenceId' }
       }
-      if (!request.key || typeof request.key !== 'object' || typeof request.key.kind !== 'string' || typeof request.key.origin !== 'string') {
-        return { ok: false, code: 'E_VIEW_BRIDGE_RPC_INVALID', message: 'topoKeyToReferenceId requires a runtime TopoKey object' }
+      if (
+        !request.key || typeof request.key !== 'object' ||
+        typeof request.key.kind !== 'string' || typeof request.key.origin !== 'string' || typeof request.key.role !== 'string'
+      ) {
+        return { ok: false, code: 'E_VIEW_BRIDGE_RPC_INVALID', message: 'topoKeyToReferenceId requires an ExportedTopoKey DTO' }
       }
-      return { ok: true, result: this.resolvePickToReference(request.partKey, request.occurrenceId, request.key) ?? null }
+      const key = importTopoKey(request.key, (name) => {
+        const shape = shapeByExportName(name)
+        return shape === undefined ? undefined : shape as import('../shape/types').Shape
+      })
+      return { ok: true, result: this.resolvePickToReference(request.partKey, request.occurrenceId, key) ?? null }
     }
     return { ok: false, code: 'E_VIEW_BRIDGE_RPC_INVALID', message: `unknown view bridge RPC op: ${String((request as { op?: unknown }).op)}` }
   }

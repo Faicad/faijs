@@ -1,3 +1,4 @@
+import { withFreshExportName } from '../topology-journal/_support/shape-origin'
 /**
  * @vitest-environment node
  *
@@ -47,7 +48,7 @@ describe('extrude native history (M3)', () => {
   it('pure unidirectional extrude yields exact journal-backed face/edge evolution', async () => {
     const api = cad()
     const profile = await squareProfile(api)
-    const out = (await api.extrude(profile, { length: 7, originKey: 'ext:part' })) as Shape
+    const out = (await withFreshExportName(() => api.extrude(profile, { length: 7 }))) as Shape
     const evo = evolutionOf(out)
 
     // R4.4: evolution truth comes exclusively from root journal.lastOp.snapshot;
@@ -65,7 +66,7 @@ describe('extrude native history (M3)', () => {
     for (const record of evo.generated) {
       expect(record.outputOrdinals?.length).toBeGreaterThan(0)
       for (const ref of record.to) {
-        expect(ref.origin).toBe('ext:part')
+        expect(ref.origin).toBe(out)
         expect(typeof ref.role).toBe('object')
         expect('hint' in ref).toBe(false)
       }

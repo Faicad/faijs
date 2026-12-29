@@ -5,13 +5,16 @@
  * emission, and every unsupported combination must yield an explicit
  * noTracking journal (never fabricated roles or tombstoned fake identities).
  */
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import { executeScript } from '../../src/node-host/execute-script'
 import { listLiveEntries, propagateJournal, createBirthJournal } from '../../src/topology/journal/overlay-journal'
 import { hasRoleSupport, hasRoleSupportForKind } from '../../src/topology/journal/support-table'
 import { namedRole, indexedRole, adjacentRole, instanceRole, filletFaceRole } from '../../src/topology/journal/role'
 import { journalOfShape } from '../../src/topology/journal/shape-journal'
 import type { Shape } from '../../src/shape/types'
+import { fakeOriginShape, makeOrigins, resetExportNameBindings } from './_support/shape-origin'
+
+beforeEach(() => resetExportNameBindings())
 
 describe('R2.1 support-table rule matrix', () => {
   it('box/cylinder/cone named vocabularies are op-specific (no cylinder apex face, no cone top face)', () => {
@@ -58,22 +61,23 @@ describe('R2.1 support-table rule matrix', () => {
   })
 
   it('boolean / fillet derived roles are declared on occt only', () => {
+    const { a, b } = makeOrigins('a', 'b')
     expect(hasRoleSupport('boolean', 'edge', {
       type: 'xsect',
       faces: [
-        { kind: 'face', origin: 'var:a', role: namedRole('top') },
-        { kind: 'face', origin: 'var:b', role: namedRole('bottom') },
+        { kind: 'face', origin: a, role: namedRole('top') },
+        { kind: 'face', origin: b, role: namedRole('bottom') },
       ],
     }, 'occt')).toBe(true)
     expect(hasRoleSupport('union', 'edge', {
       type: 'xsect',
       faces: [
-        { kind: 'face', origin: 'var:a', role: namedRole('top') },
-        { kind: 'face', origin: 'var:b', role: namedRole('bottom') },
+        { kind: 'face', origin: a, role: namedRole('top') },
+        { kind: 'face', origin: b, role: namedRole('bottom') },
       ],
     }, 'occt')).toBe(true)
     expect(hasRoleSupport('fillet', 'face', filletFaceRole({
-      kind: 'edge', origin: 'var:a',
+      kind: 'edge', origin: a,
       role: adjacentRole([namedRole('top'), namedRole('front')]),
     }), 'occt')).toBe(true)
     expect(hasRoleSupport('fillet', 'face', namedRole('surface'), 'smlib')).toBe(false)
@@ -83,7 +87,7 @@ describe('R2.1 support-table rule matrix', () => {
 describe('R2.1 runtime gate', () => {
   it('createBirthJournal filters roles through hasRoleSupport and consumes no claim when all are filtered', () => {
     const j = createBirthJournal({
-      origin: 'ns:box',
+      origin: fakeOriginShape('top'),
       faces: [{ role: namedRole('apex'), ordinal: 0 }],
       opKind: 'box',
     })
@@ -91,7 +95,7 @@ describe('R2.1 runtime gate', () => {
     expect(j.faceDeltas.size).toBe(0)
 
     const ok = createBirthJournal({
-      origin: 'ns:box2',
+      origin: fakeOriginShape('top'),
       faces: [{ role: namedRole('top'), ordinal: 0 }, { role: namedRole('surface'), ordinal: 1 }],
       opKind: 'box',
     })
@@ -102,7 +106,7 @@ describe('R2.1 runtime gate', () => {
 
   it('propagateJournal with unsupported opKind emits explicit noTracking without parent or lastOp', () => {
     const parent = createBirthJournal({
-      origin: 'var:a',
+      origin: fakeOriginShape('top'),
       faces: [{ role: namedRole('top'), ordinal: 0 }],
       opKind: 'box',
     })

@@ -197,7 +197,6 @@ cad.alignTo(cad.box(10 * MM, 20 * MM, 30 * MM), { x: ['center', 0], y: ['center'
 | `from` | `[x,y,z] 可选` |  | — | 边界区间最小值角点 `[x0, y0, z0]`（mm），与 `to` 配对使用 `box({ from, to, segments? })`；不可与 width/depth/height/pnt 同给；from 每个分量必须 <= to |
 | `to` | `[x,y,z] 可选` |  | — | 边界区间最大值角点 `[x1, y1, z1]`（mm），与 `from` 配对使用；`from[i] > to[i]` 报 E_BOX_INVERTED_BOUNDS |
 | `segments` | `number` |  | 64（= brepjs standard 等效） | 预览/显示网格的角向细分度（只影响交互显示三角化，不影响 STEP 导出或 BREP 精确几何；STL 导出网格密度由 --linear-deflection / --angular-deflection 或全局 tessellation 决定） |
-| `originKey` | `string 可选` |  | — | 显式出生拓扑 originKey（ASCII 字母开头、含冒号、字符集 [A-Za-z0-9._:-]、长度不超过 128，禁止 var:/stmt: 前缀） |
 
 **同步**。Shape 长方体几何，可作为后续 op 的输入。
 
@@ -240,7 +239,6 @@ const c1 = cad.cone(10, 0, 30, { pnt: [0, 0, 20], segments: 64 })
 | `pnt` | `[x,y,z] 可选` |  | — | 尾参选项对象中的底面圆心位置（mm），缺省 [0,0,0]：裸调包围盒为 ±radiusBottom, ±radiusBottom, 0..height。外层写 `{ pnt: [x, y, z] }` |
 | `dir` | `[x,y,z] 可选` |  | — | 轴向（缺省 [0,0,1]），从底面圆心出发 |
 | `segments` | `number` |  | 64（= brepjs standard 等效） | 预览/显示网格的角向细分度（只影响交互显示三角化，不影响 STEP 导出或 BREP 精确几何；STL 导出网格密度由全局 tessellation 决定） |
-| `originKey` | `string 可选` |  | — | 显式出生拓扑 originKey（ASCII 字母开头、含冒号、字符集 [A-Za-z0-9._:-]、长度不超过 128，禁止 var:/stmt: 前缀） |
 
 **同步**。Shape 圆锥体几何，可作为后续 op 的输入。
 
@@ -398,7 +396,6 @@ const holeTool = cad.cylinder(2 * MM, { from: [5 * MM, -32.4 * MM, 0], to: [5 * 
 | `from` | `[x,y,z] 可选` |  | — | 轴线起点 `[x0, y0, z0]`（底面圆心，mm），与 `to` 配对使用 `cylinder(radius, { from, to, segments? })`（自动求出 dir 与 height）；不可与 height/dir/pnt 同给 |
 | `to` | `[x,y,z] 可选` |  | — | 轴线终点 `[x1, y1, z1]`（顶面圆心，mm），与 `from` 配对使用；两点重合报 E_CYLINDER_ZERO_AXIS |
 | `segments` | `number` |  | 64（= brepjs standard 等效） | 预览/显示网格的角向细分度（只影响交互显示三角化，不影响 STEP 导出或 BREP 精确几何；STL 导出网格密度由 --linear-deflection / --angular-deflection 或全局 tessellation 决定） |
-| `originKey` | `string 可选` |  | — | 显式出生拓扑 originKey（ASCII 字母开头、含冒号、字符集 [A-Za-z0-9._:-]、长度不超过 128，禁止 var:/stmt: 前缀） |
 
 **同步**。Shape 圆柱体几何，可作为后续 op 的输入。
 

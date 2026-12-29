@@ -11,8 +11,9 @@ import {
 } from '../../src/topology/journal/view-bridge'
 import { journalOfShape, setJournalOfShape } from '../../src/topology/journal/shape-journal'
 import { findByOrdinal, createBirthJournal, createNoTrackingJournal } from '../../src/topology/journal/overlay-journal'
-import { namedRole } from '../../src/topology/journal/role'
+import { exportTopoKey, namedRole } from '../../src/topology/journal/role'
 import type { TopoKey } from '../../src/topology/journal/types'
+import { fakeOriginShape } from './_support/shape-origin'
 import type { SelectorRuntime } from '../../src/topology/types'
 import { getBrepApi } from '../../src/brep/handle-bridge'
 import type { BrepHandle } from '../../src/brep/engine/types'
@@ -145,12 +146,13 @@ describe('view bridge end-to-end with real OCCT SelectorRuntime rows', () => {
     })
     const listed = getBrepApi()!.getSubShapes(brepOf(shape) as BrepHandle, 'edge')
     expect(listed.some((h) => getBrepApi()!.isSame(h, expectedHandle as never))).toBe(true)
-    // Main-thread-facing requests/results are plain cloneable data.
+    // Main-thread-facing requests/results are plain cloneable ExportedTopoKey DTOs.
+    const exportedPicked = exportTopoKey(picked)
     const reqKey = {
       op: 'topoKeyToReferenceId' as const,
       partKey: 'part0',
       occurrenceId: 'o1',
-      key: { kind: picked.kind, origin: picked.origin, role: picked.role },
+      key: exportedPicked,
     }
     expect(JSON.parse(JSON.stringify(reqKey))).toEqual(reqKey)
     const toRef = runtime.handleViewBridgeRpc(reqKey)
@@ -165,7 +167,7 @@ describe('view bridge end-to-end with real OCCT SelectorRuntime rows', () => {
     })
     expect(toKey.ok).toBe(true)
     if (!toKey.ok) return
-    expect(toKey.result).toEqual(picked)
+    expect(toKey.result).toEqual(exportedPicked)
     // Missing/invalid requests never throw across the RPC boundary.
     const bad = runtime.handleViewBridgeRpc({ op: 'nope' } as never)
     expect(bad).toMatchObject({ ok: false, code: 'E_VIEW_BRIDGE_RPC_INVALID' })
@@ -179,8 +181,9 @@ describe('view bridge end-to-end with real OCCT SelectorRuntime rows', () => {
     const { shape, selector } = await runReal('let part0 = cad.box(5, 5, 5)\n', 'part0')
     const liveRole = namedRole('live')
     const splitRole = namedRole('split-edge')
+    const testOrigin = fakeOriginShape('top')
     const journal = createBirthJournal({
-      origin: 'var:test',
+      origin: testOrigin,
       edges: [
         { role: liveRole, ordinals: [0] },
         { role: splitRole, ordinals: [1, 2] },
@@ -188,11 +191,11 @@ describe('view bridge end-to-end with real OCCT SelectorRuntime rows', () => {
     })
     setJournalOfShape(shape as unknown as object, journal)
     registerSelectorRuntimeDisplayRows(shape as unknown as object, selector)
-    const liveKey: TopoKey = { kind: 'edge', origin: 'var:test', role: liveRole }
+    const liveKey: TopoKey = { kind: 'edge', origin: testOrigin, role: liveRole }
     const liveRef = topoKeyToReferenceId(shape, 'o1', liveKey)!
     expect(liveRef).toBeDefined()
     expect(referenceIdToTopoKey(shape, liveRef)).toEqual(liveKey)
-    const splitKey: TopoKey = { kind: 'edge', origin: 'var:test', role: splitRole }
+    const splitKey: TopoKey = { kind: 'edge', origin: testOrigin, role: splitRole }
     expect(topoKeyToReferenceId(shape, 'o1', splitKey)).toBeUndefined()
     // Reverse: ordinal 1 -> display row 1 exists, but journal ordinal is split => undefined.
     expect(referenceIdToTopoKey(shape, selector.edgeReferenceByRowIndex.get(1)!.id)).toBeUndefined()

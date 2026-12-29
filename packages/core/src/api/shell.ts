@@ -32,7 +32,7 @@ import { resolveSelectorToFaceRefs } from './selectors-to-refs'
 import { resolveStepHandles } from './cadquery-selectors/resolve'
 import { FaijsError, faijsError } from './faijs-error'
 import { journalOfShape } from '../topology/journal/shape-journal'
-import { resolveOpOrigin } from '../topology/journal/origin-context'
+import { resolveOpOriginShape } from '../topology/journal/origin-context'
 import { attachJournal, attachNoTracking, propagateTrackedJournal } from './internal/topo-tracking'
 import { decodeDirectEditHistory } from './internal/native-journal'
 import type { SubShapeHistory } from '../topology/journal/overlay-journal'
@@ -66,7 +66,6 @@ export interface ShellParams {
    */
   outward?: boolean
   /** 显式持久身份键（R2.4；不传则继承源 origin）。 */
-  originKey?: string
 }
 
 /** 参数共校验（两条路径共用；`openFaces` 为空数组合法 = 全封闭薄壁）。 */
@@ -191,7 +190,7 @@ function shellBrep(input: Shape, params: ShellParams): Shape {
         true,
       )
       const out = fromBrep(solidToShape(kernel, r.result), { solid: r.result })
-      attachShellJournal(kernel, input, out, 'shell', params.originKey, {
+      attachShellJournal(kernel, input, out, 'shell', {
         evo: r.evolution,
         inputCounts: r.evolutionInputCounts,
         journalInputIndex: 1,
@@ -208,7 +207,7 @@ function shellBrep(input: Shape, params: ShellParams): Shape {
       joinType,
     )
     const out = fromBrep(solidToShape(kernel, result), { solid: result })
-    attachShellJournal(kernel, input, out, 'shell', params.originKey, { solid })
+    attachShellJournal(kernel, input, out, 'shell', { solid })
     return out
   }
   if (hasNativeHistory('shellWithHistory')) {
@@ -223,7 +222,7 @@ function shellBrep(input: Shape, params: ShellParams): Shape {
         joinType,
       )
       const out = fromBrep(solidToShape(kernel, r.result), { solid: r.result })
-      attachShellJournal(kernel, input, out, 'shell', params.originKey, {
+      attachShellJournal(kernel, input, out, 'shell', {
         evo: r.evolution,
         inputCounts: r.evolutionInputCounts,
         journalInputIndex: 0,
@@ -240,12 +239,12 @@ function shellBrep(input: Shape, params: ShellParams): Shape {
       joinType,
     )
     const out = fromBrep(solidToShape(kernel, r.result), { solid: r.result })
-    attachShellJournal(kernel, input, out, 'shell', params.originKey, { evo: r.evolution, solid })
+    attachShellJournal(kernel, input, out, 'shell', { evo: r.evolution, solid })
     return out
   }
   const result = kernel.shell(solid, faceHandles, thickness, tolerance ?? 1e-6)
   const out = fromBrep(solidToShape(kernel, result), { solid: result })
-  attachShellJournal(kernel, input, out, 'shell', params.originKey, { solid })
+  attachShellJournal(kernel, input, out, 'shell', { solid })
   return out
 }
 
@@ -260,7 +259,6 @@ function attachShellJournal(
   input: Shape,
   outputShape: Shape,
   op: string,
-  originKey?: unknown,
   options?: {
     solid?: BrepHandle
     evo?: BrepEvolutionData
@@ -273,7 +271,7 @@ function attachShellJournal(
     attachNoTracking(outputShape)
     return
   }
-  const origin = resolveOpOrigin(undefined, originKey)
+  const origin = resolveOpOriginShape(outputShape)
   let history: SubShapeHistory | undefined
   if (options?.evo !== undefined && options.solid !== undefined) {
     history = decodeDirectEditHistory({
@@ -295,7 +293,6 @@ function attachShellJournal(
     outputShape,
     ...(history !== undefined ? { history } : {}),
     ...(origin ? { origin } : {}),
-    explicitOriginKey: originKey,
     lastOp: { op },
   })
   if (journal !== undefined) attachJournal(outputShape, journal)

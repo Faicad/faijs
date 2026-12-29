@@ -13,6 +13,7 @@ import { asPartName } from '../../src/identity'
 import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import type { Shape } from '../../src/shape/types'
 import { getBrepApi } from '../../src/brep/handle-bridge'
+import { isShape } from '../../src/shape'
 import { captureFaceHint } from '../../src/topology/naming'
 import { buildShapeResolutionContext } from '../../src/api/topo-resolve'
 import { resolveTopoRef } from '../../src/topology/naming/resolver'
@@ -44,8 +45,8 @@ describe('faceRef', () => {
     const { faceRef } = await import('../../src/api/face-ref')
     const ref = faceRef(shape, 1)
     expect(ref.kind).toBe('face')
-    expect(typeof ref.origin).toBe('string')
-    expect(ref.origin.length).toBeGreaterThan(0)
+    expect(isShape(ref.origin)).toBe(true)
+    expect(ref.origin).toBe(shape)
     expect(typeof ref.role).toBe('object')
     expect('hint' in ref).toBe(false)
     // 持久 TopoKey 无 hint 也能经 resolveTopoKey 现场解析回同一面

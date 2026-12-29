@@ -8,6 +8,7 @@ import type { TopoJournal, TopoKey, TopoKeyKind } from './types'
 import { failTopo } from './types'
 import { brepOf } from '../../shape'
 import { assertTopoKind, normalizeTopoKey } from './role'
+import { assertRuntimeOriginShape } from './origin-validation'
 import { lookupJournal } from './overlay-journal'
 import { TopoRefError } from '../naming/types'
 
@@ -26,13 +27,7 @@ function resolveMany(ref: TopoKey, ctx: ResolveTopoContext, expandSplit: boolean
   const raw = ref as unknown as Record<string, unknown>
   if (!raw || typeof raw !== 'object') failTopo('E_TOPO_ROLE_INVALID', 'TopoKey must be an object')
   assertTopoKind(raw.kind)
-  const origin = raw.origin
-  if (typeof origin !== 'string' || origin.length === 0) {
-    failTopo('E_TOPO_ORIGIN_INVALID', 'origin must be a non-empty string')
-  }
-  if (/^\s*s\d+\s*$/.test(origin)) {
-    failTopo('E_TOPO_ORIGIN_LEGACY', `legacy statement origin ${JSON.stringify(origin)} is not accepted; migrate it offline`)
-  }
+  assertRuntimeOriginShape(raw.origin)
   if (typeof raw.role === 'string') {
     failTopo('E_TOPO_ROLE_INVALID', 'runtime TopoKey.role must be a structured Role object; convert external JSON strings with importTopoKey')
   }
