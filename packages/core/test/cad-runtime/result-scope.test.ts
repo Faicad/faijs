@@ -11,6 +11,12 @@
  * 收敛判据 = 本轮 ctx 里的 shape 变量（与 outputs / terminals 同源）。
  * 同时钉住：指纹命中的缓存复用**不**因收敛而失效（同几何重跑仍复用同一份拓扑数据）。
  *
+ * 2026-12-30 补充（圆角消费源零件）：auto 模式下构建阶段只给存活终端建拓扑，
+ * 带出阶段也必须只带出存活终端的缓存条目；被消费源零件（如 part0）不得进入
+ * `result.topology` / `result.naming`，但它在 `topologyCache` 中的条目必须保留，
+ * 供一次 undo 回到旧脚本时直接复用。`topology:'brep'` 的全量 shape 变量语义与
+ * 隐藏终端的带出也一并锁定。
+ *
  * 环境：initOcctWasm() + auto 模式（BREP 链活跃）。
  */
 import { describe, it, expect, beforeAll } from 'vitest'
@@ -94,5 +100,65 @@ describe('执行结果范围 = 本轮零件（跨 execute 收敛）', () => {
     expect(displayTris).toBeGreaterThan(0)
     const faceTris = (plainTopo?.data.faces ?? []).reduce((n, f) => n + (f.triangleCount ?? 0), 0)
     expect(faceTris).toBe(displayTris)
+  }, 120000)
+
+  it('圆角消费源零件后只带出存活终端拓扑/命名，源零件缓存保留供 undo 复用', async () => {
+    const localRt = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
+    const boxCode = 'let part0 = cad.box(30, 40, 50)'
+    const first = await localRt.execute(boxCode)
+    expect(first.failedAt).toBeUndefined()
+    const p0Topo = first.topology?.get(asPartName('part0'))
+    expect(p0Topo).toBeDefined()
+    expect(keysOf(first.topology)).toEqual(['part0'])
+
+    const filletCode = [
+      'let part0 = cad.box(30, 40, 50)',
+      "let part1 = cad.fillet(part0, { edges: ['|Z'], radius: 2 })",
+    ].join('\n')
+    const second = await localRt.execute(filletCode)
+    expect(second.failedAt).toBeUndefined()
+    expect(second.terminals.map((t) => String(t.id))).toEqual(['part1'])
+    // part0 被 part1 消费，不属于存活终端：结果只带出 part1 的拓扑与命名。
+    expect(keysOf(second.topology)).toEqual(['part1'])
+    expect(keysOf(second.naming)).toEqual(['part1'])
+    // 未带出的 part0 缓存仍保留在 topologyCache，供 undo 回旧脚本时复用。
+    expect(localRt.getTopology(asPartName('part0'))?.data).toBe(p0Topo!.data)
+
+    // 同几何重复执行仍走指纹复用（part1 拓扑数据对象不变）。
+    const repeated = await localRt.execute(filletCode)
+    expect(keysOf(repeated.topology)).toEqual(['part1'])
+    expect(repeated.topology?.get(asPartName('part1'))?.data).toBe(second.topology?.get(asPartName('part1'))?.data)
+
+    // undo 回到只含 part0 的脚本：从缓存带出并命中指纹复用，仍是同一份数据。
+    const undone = await localRt.execute(boxCode)
+    expect(undone.failedAt).toBeUndefined()
+    expect(keysOf(undone.topology)).toEqual(['part0'])
+    expect(undone.topology?.get(asPartName('part0'))?.data).toBe(p0Topo!.data)
+    expect(keysOf(undone.naming)).toEqual(['part0'])
+  }, 120000)
+
+  it("topology:'brep' 仍保留全量 shape 变量（含被消费的中间变量）", async () => {
+    const localRt = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
+    const res = await localRt.execute([
+      'let part0 = cad.box(30, 40, 50)',
+      "let part1 = cad.fillet(part0, { edges: ['|Z'], radius: 2 })",
+    ].join('\n'), { topology: 'brep' })
+    expect(res.failedAt).toBeUndefined()
+    expect(res.terminals.map((t) => String(t.id))).toEqual(['part1'])
+    expect(keysOf(res.topology)).toEqual(['part0', 'part1'])
+    expect(keysOf(res.naming)).toEqual(['part0', 'part1'])
+  }, 120000)
+
+  it('隐藏终端仍带出拓扑与命名', async () => {
+    const localRt = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
+    const res = await localRt.execute([
+      'let visible = cad.box(10, 10, 10)',
+      'let hidden = cad.box(4, 4, 4, { pnt: [20, 0, 0] })',
+      'hidden.hide()',
+    ].join('\n'))
+    expect(res.failedAt).toBeUndefined()
+    expect(res.terminals.find((t) => String(t.id) === 'hidden')?.hidden).toBe(true)
+    expect(keysOf(res.topology)).toEqual(['hidden', 'visible'])
+    expect(keysOf(res.naming)).toEqual(['hidden', 'visible'])
   }, 120000)
 })

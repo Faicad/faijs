@@ -2525,14 +2525,27 @@ export class CadRuntime {
     // 就是被上一轮的 `warmup` / `t` 撞红的）。收敛判据 = 本轮 ctx 里的 shape 变量
     // （`shapeVarNames`，与 outputs / terminals 同源）：只有它们才有资格出现在结果
     // 里，孤儿条目的缓存一并删除（否则跨轮只增不减）。
+    //
+    // 2026-12-30 再收敛（圆角消费 part0 的 e2e）：auto 模式下构建阶段只给存活终端
+    // `terminals` 建拓扑（见下方 `for (const t of terminals)`），但带出阶段此前仍按
+    // `shapeVarNames` 从 `topologyCache` 带出——被消费的中间变量（如
+    // `let part1 = cad.fillet(part0, ...)` 里的 part0）还在 ctx 中，于是上一轮作为
+    // 终端缓存的 part0 拓扑/naming 被幽灵带进本轮结果，宿主按 terminals 裁剪后
+    // 找不到 part0 的 scopedId 并告警。现在 auto 模式只把存活终端的缓存带出到
+    // result.topology / naming；**未带出的缓存条目仍保留在 topologyCache /
+    // namingCache 中**（只要变量名还在 shapeVarNames 里），供一次 undo 回到旧脚本
+    // 时直接复用（同几何指纹命中，无需重建）。`topology: 'brep'` 与 handle 显示模式
+    // 的既有语义（覆盖全部 shape 变量 / 宿主注入条目）保持不变。
+    const terminalNames = new Set<PartName>(terminals.map((t) => asPartName(String(t.id))))
+    const carryOnlyTerminals = topoMode === 'auto' && !isHandleMode
     const topology = new Map<PartName, PartTopology>()
     for (const [name, entry] of this.topologyCache) {
-      if (shapeVarNames.has(name)) {
-        topology.set(name, entry)
+      if (!shapeVarNames.has(name)) {
+        this.topologyCache.delete(name)
+        this.namingCache.delete(name)
         continue
       }
-      this.topologyCache.delete(name)
-      this.namingCache.delete(name)
+      if (!carryOnlyTerminals || terminalNames.has(name)) topology.set(name, entry)
     }
     let topologyBuildError: unknown
     let topologyStatus: Record<string, TopologyStatusValue> | undefined
