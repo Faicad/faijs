@@ -13,9 +13,11 @@ import { getRuntimeState } from '../../runtime-state'
 import { isValidVariableName, normalizeExportedOriginName } from './origin-validation'
 
 /**
- * Registers a Shape's canonical export variable name. A variable name may only
- * ever bind to one Shape within a script execution; a Shape's first binding is
- * its canonical export name (alias bindings do not overwrite it).
+ * Registers a Shape's canonical export variable name. At any moment one export
+ * variable name binds to exactly one Shape; a legitimate derived write-back
+ * (`x = fillet(x, ...)`) releases the old Shape first and then binds the new
+ * Shape. A Shape's first binding is its canonical export name (alias bindings
+ * do not overwrite it).
  * @param shape - Shape object owning the export name.
  * @param name - bare script variable name.
  */
@@ -30,7 +32,7 @@ export function bindShapeVariableName(shape: object, name: string): void {
     failTopo(
       'E_TOPO_ORIGIN_REBIND',
       `variable ${JSON.stringify(name)} is already bound to a different Shape`,
-      'a script variable name must not be rebound to an unrelated Shape; use a new variable name',
+      'only a derived write-back targeting the same variable may reuse its name; otherwise use a new variable name',
     )
   }
   const slot = st.slots.get(shape) ?? {}

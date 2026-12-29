@@ -20,10 +20,12 @@ type FeatureOriginValue = Shape
 
 /**
  * Constructs a runtime durable topology key.
+ * The returned key's top-level `origin` is anchored to the queried Shape (the
+ * current Shape), not to the internal journal bucket origin.
  * @param kind - sub-shape kind.
  * @param origin - Shape object evaluated from a script Shape variable (never a string).
  * @param role - structured Role object.
- * @returns canonical runtime TopoKey whose origin is the birth-layer Shape object.
+ * @returns canonical runtime TopoKey whose top-level origin is the queried Shape object.
  */
 export function topo(kind: TopoKeyKind, origin: Shape, role: Role): TopoKey {
   assertTopoKind(kind)
@@ -59,5 +61,5 @@ export function topo(kind: TopoKeyKind, origin: Shape, role: Role): TopoKey {
     )
   }
   const only = matches[0]!
-  return { kind, origin: only.origin, role: only.entity.role }
+  return { kind, origin, role: only.entity.role }
 }

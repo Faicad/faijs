@@ -80,7 +80,7 @@ const rebuilt = cad.translate(base, [1, 0, 0])
       edgeReferenceByRowIndex: new Map(),
       vertexReferenceByRowIndex: new Map(),
     })
-    const keyOf = (i: number): TopoKey => ({ kind: 'face', origin: capacityOrigin, role: namedRole(`f${i}`) })
+    const keyOf = (i: number): TopoKey => ({ kind: 'face', origin: shape as unknown as Shape, role: namedRole(`f${i}`) })
     const firstRef = topoKeyToReferenceId(shape, 'o1', keyOf(0))!
     expect(firstRef).toBeDefined()
     for (let i = 1; i < 4100; i++) expect(topoKeyToReferenceId(shape, 'o1', keyOf(i))).toBeDefined()
@@ -102,7 +102,7 @@ const rebuilt = cad.translate(base, [1, 0, 0])
       edgeReferenceByRowIndex: new Map(),
       vertexReferenceByRowIndex: new Map(),
     })
-    const keyOf = (i: number): TopoKey => ({ kind: 'face', origin, role: namedRole(`f${i}`) })
+    const keyOf = (i: number): TopoKey => ({ kind: 'face', origin: shape as unknown as Shape, role: namedRole(`f${i}`) })
     for (let i = 0; i < capacity; i++) expect(topoKeyToReferenceId(shape, 'o1', keyOf(i))).toBeDefined()
     const firstRef = topoKeyToReferenceId(shape, 'o1', keyOf(0))!
     // Read key 0 again: refresh its recency so key 1 is now the LRU victim.

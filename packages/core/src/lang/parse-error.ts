@@ -70,8 +70,8 @@ export type ParseErrorCode =
   | 'E_PROFILE_SELF_INTERSECT'
   /** Origin constraint S2: multiple persistent shape binding points with the same name in one lexical namespace. */
   | 'E_ORIGIN_MULTI_BIND'
-  /** Origin constraint S3: reassignment with an op call that does not derive from the same variable. */
-  | 'E_ORIGIN_STATIC_REBIND'
+  /** Same-name rebind rule: reassignment is only allowed when the RHS op call writes back to the same variable (first shape argument or method receiver). */
+  | 'E_TOPO_ORIGIN_REBIND'
 
 /**
  * An error raised while parsing faijs source, carrying the offending line

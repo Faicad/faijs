@@ -802,7 +802,7 @@ const FALLBACK_HINTS: Readonly<Record<string, string>> = {
   E_TOPO_DELETED: '该拓扑实体已被后续操作删除：重新从当前形状生成引用。',
   E_TOPO_UNKNOWN_KIND: '拓扑引用 kind 非法：只允许 face / edge / vertex。',
   E_TOPO_ORIGIN_LEGACY: '检测到旧行号 origin（如 s12）：faijs 不支持旧行号/字符串 origin，请将离线导出 JSON 迁移为变量名后经 importTopoKey 导入。',
-  E_TOPO_ORIGIN_REBIND: '同名变量绑定了不同的 Shape 对象：换用新的变量名，不要把一个变量名重绑到无关 Shape。',
+  E_TOPO_ORIGIN_REBIND: '同名变量重绑仅允许以自身为写回目标（首位置实参）的派生几何操作，禁止绑定无关 Shape 或不可追踪结果。',
   E_TOPO_ORIGIN_INVALID: '运行时 origin 必须是脚本 Shape 变量求值得到的 Shape 对象；禁止字符串、originKey、var:/stmt:/fcstd: 前缀或包装对象。',
   E_TOPO_ORIGIN_UNBOUND: '该 Shape 未注册导出变量名（匿名或 no-tracking）：只有绑定到脚本顶层变量的 Shape 才能导出拓扑引用。',
   E_TOPO_ORIGIN_AMBIGUOUS: '同一 Shape 注册了多个不同的导出变量名：拓扑身份不变量被破坏，请检查变量绑定。',
@@ -3050,7 +3050,8 @@ export class CadRuntime {
     const edgeFaceOrdinals = this.edgeFaceOrdinalsOf(partTopo.data)
 
     if (partTopo.source === 'brep') {
-      const journal = journalOfShape(this.directExecutor.getCtxVar(partName) as object | undefined)
+      const shape = this.directExecutor.getCtxVar(partName) as Shape | undefined
+      const journal = journalOfShape(shape as object | undefined)
       return {
         source: 'brep',
         partName,
@@ -3058,6 +3059,7 @@ export class CadRuntime {
         edges,
         edgeFaceOrdinals,
         ...(journal !== undefined ? { journal } : {}),
+        ...(shape !== undefined ? { shape } : {}),
       }
     }
     return { source: partTopo.source, partName, faces, edges, edgeFaceOrdinals }
@@ -4129,7 +4131,7 @@ export class CadRuntime {
     if (!resolved) return undefined
     const ordinal0 = resolved.faceIndex1 - 1
     if (!prepared.selector.faceReferenceByRowIndex.has(ordinal0)) return undefined
-    const key = topoKeyForOrdinal(journalOfShape(prepared.shape as object), 'face', ordinal0)
+    const key = topoKeyForOrdinal(journalOfShape(prepared.shape as object), 'face', ordinal0, prepared.shape as Shape)
     if (!key) return undefined
     const occ = occurrenceId ?? String(prepared.selector.singleOccurrenceId ?? 'o1')
     seedDisplayReferences(prepared.shape as object, occ)

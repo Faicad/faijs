@@ -30,7 +30,7 @@ import { attachJournal, attachNoTracking, propagateTrackedJournal } from '../../
 import { decodeDirectEditHistory } from '../../api/internal/native-journal'
 import { journalOfShape } from '../../topology/journal/shape-journal'
 import type { BrepEvolutionData } from '../../brep/engine/types'
-import { resolveOpOriginShape } from '../../topology/journal/origin-context'
+import { resolveOpBirthOrigin } from '../../topology/journal/origin-context'
 import { fromBrep, brepOf, resolveCompoundMember, replaceCompoundMember } from '../../shape'
 import { defineOp } from '../../sdk'
 import type { Provenance } from '../../topology/naming/part-lineage'
@@ -601,7 +601,7 @@ export function drillBrepPath(
     sourceJournal !== undefined &&
     sourceJournal.noTracking !== true
   ) {
-    const origin = resolveOpOriginShape(shape)
+    const origin = resolveOpBirthOrigin(shape)
     const history = decodeDirectEditHistory({
       kernel,
       inputSolids: [inputSolid],

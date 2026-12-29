@@ -9,7 +9,7 @@ import { failTopo } from './types'
 import { brepOf } from '../../shape'
 import { assertTopoKind, normalizeTopoKey } from './role'
 import { assertRuntimeOriginShape } from './origin-validation'
-import { lookupJournal } from './overlay-journal'
+import { lookupJournalForAnchor } from './overlay-journal'
 import { TopoRefError } from '../naming/types'
 
 /** Context required to resolve a durable topology key against a shape. */
@@ -37,12 +37,21 @@ function resolveMany(ref: TopoKey, ctx: ResolveTopoContext, expandSplit: boolean
   if (journal === undefined || journal.noTracking === true) {
     throw new TopoRefError('E_TOPO_NO_ROLE_TABLE', kind, `topo ref (${kind}) is not tracked (no-tracking)`, undefined)
   }
-  const hit = lookupJournal(journal, kind, key.origin, key.role)
+  const hit = lookupJournalForAnchor(journal, kind, key.role)
   if (hit.status === 'missing') {
     throw new TopoRefError('E_TOPO_NOT_FOUND', kind, `topo ref (${kind}) not found in the current shape`, undefined)
   }
   if (hit.status === 'deleted') {
     throw new TopoRefError('E_TOPO_DELETED', kind, `topo ref (${kind}) was deleted by an upstream edit`, undefined)
+  }
+  if (hit.status === 'ambiguous') {
+    const ordinals = [...new Set(hit.candidates.flatMap((c) => c.entity.ordinals))].sort((a, b) => a - b)
+    throw new TopoRefError(
+      'E_TOPO_AMBIGUOUS',
+      kind,
+      `topo ref (${kind}) matched multiple candidates (ambiguous)`,
+      ordinals.map((o) => o + 1),
+    )
   }
   const entity = hit.entity
   const isSplit = entity.state === 'split' || entity.ordinals.length > 1

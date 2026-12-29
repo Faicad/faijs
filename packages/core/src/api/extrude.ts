@@ -44,7 +44,7 @@ import { assertNonZeroSolidCount } from './internal/contour-closure'
 import { FaijsError, faijsError } from './faijs-error'
 import { buildExtrudeJournalFromHistory } from './internal/native-journal'
 import type { BrepEvolutionData } from '../brep/engine/types'
-import { resolveOpOriginShape } from '../topology/journal/origin-context'
+import { resolveOpBirthOrigin } from '../topology/journal/origin-context'
 import { journalOfShape, setJournalOfShape, setUntrackedJournal } from '../topology/journal/shape-journal'
 
 
@@ -614,7 +614,7 @@ function attachExtrudeJournal(
   normal: Vec3C,
   exact?: { profile: BrepHandle; evo: BrepEvolutionData },
 ): void {
-  const origin = resolveOpOriginShape(shape)
+  const origin = resolveOpBirthOrigin(shape)
   if (origin === undefined) {
     setUntrackedJournal(shape)
     return

@@ -9,9 +9,11 @@
 import type { Shape } from '../../shape/types'
 import { failTopo, isPlainRecord } from './types'
 import { isValidVariableName } from './origin-validation'
-import { bindShapeVariableName, releaseShapeExportName, shapeByExportName } from './origin'
-import { isDerivedJournal } from './origin-guard'
-import { journalOfShape } from './shape-journal'
+import { bindShapeVariableName, releaseShapeExportName, shapeByExportName, shapeVariableNameOf } from './origin'
+import { assertSameNameRebindIsDerived } from './origin-guard'
+import { journalOfShape, setJournalOfShape } from './shape-journal'
+import { reanchorJournalOrigins } from './overlay-journal'
+import { isShape } from '../../shape'
 import { clearRootOriginFrames, getRuntimeState } from '../../runtime-state'
 
 /** Root RHS bindings: single name, destructuring map, or ordered outputs. */
@@ -147,31 +149,49 @@ export function resolveOpBirthOrigin(shape: Shape, outputKey?: string): Shape | 
 }
 
 /**
- * Registers the op output Shape as the canonical export-name binding for a root
- * variable, releasing a derives-from Shape that previously held the same name.
+ * Finds the Shape currently holding an export variable name. The reverse map
+ * can be cleared between incremental runs while Shape slots keep their export
+ * name, so the script top-level scope is consulted as a fallback.
+ * @param name - bare script variable name.
+ * @returns currently bound Shape, or undefined.
+ */
+function findPreviouslyBoundShape(name: string): Shape | undefined {
+  const direct = shapeByExportName(name)
+  if (direct !== undefined) return direct as Shape
+  const candidate = getRuntimeState().scriptTopLevelScope?.[name]
+  if (candidate === undefined || candidate === null || typeof candidate !== 'object') return undefined
+  if (shapeVariableNameOf(candidate) === name || isShape(candidate)) return candidate as Shape
+  return undefined
+}
+
+/**
+ * Commits the export-name binding for one op output during finalize, after the
+ * output Shape's journal is mounted. A same-name derived write-back validates
+ * that the new journal derives from the previous tracked journal, re-anchors
+ * the new journal origins from the old Shape to the new Shape, then releases
+ * the old export name and binds the new Shape. All writes are synchronous with
+ * validation completed first, so failures leave the old binding intact.
  * @param shape - the op's output Shape object.
  * @param outputKey - named output key for multi-output ops.
- * @param inputs - direct op inputs used to verify a legal derived write-back.
- * @returns the Shape as birth origin, or undefined when unbound.
  */
-export function resolveOpOriginShape(shape: Shape, outputKey?: string, inputs?: readonly Shape[]): Shape | undefined {
+export function commitOpExportBinding(shape: Shape, outputKey?: string): void {
   const name = resolveRootBinding(outputKey)
-  if (name === undefined) return undefined
+  if (name === undefined) return
   // Only script top-level bindings own canonical export names; function-local
   // variables produce live Shape-keyed journals but stay unbound for export.
-  if (currentRootBindingSite().topLevel !== false) {
-    const previous = shapeByExportName(name)
-    const opInputs = inputs ?? getRuntimeState().currentOpInputs
-    if (previous !== undefined && previous !== shape && opInputs !== undefined) {
-      const ownerJournal = journalOfShape(previous)
-      const derives = opInputs.some(
-        (input) => input === previous || isDerivedJournal(ownerJournal, journalOfShape(input)),
-      )
-      if (derives) releaseShapeExportName(previous)
-    }
+  if (currentRootBindingSite().topLevel === false) return
+  const previous = findPreviouslyBoundShape(name)
+  if (previous === undefined || previous === shape) {
     bindShapeVariableName(shape, name)
+    return
   }
-  return shape
+  const newJournal = journalOfShape(shape)
+  const previousJournal = journalOfShape(previous)
+  assertSameNameRebindIsDerived(name, previousJournal, newJournal)
+  const reanchored = reanchorJournalOrigins(newJournal!, new Map([[previous, shape]]))
+  setJournalOfShape(shape, reanchored)
+  releaseShapeExportName(previous)
+  bindShapeVariableName(shape, name)
 }
 
 /**

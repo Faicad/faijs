@@ -17,7 +17,7 @@ import { TopoRefError, type TopoKey, type TopoKeyKind, type TopoRef } from './ty
 import type { ResolutionContext } from './resolution-context'
 import { normalizeTopoKey } from '../journal/role'
 import { assertRuntimeOriginShape } from '../journal/origin-validation'
-import { lookupJournal } from '../journal/overlay-journal'
+import { lookupJournalForAnchor } from '../journal/overlay-journal'
 import { resolveTopoKey } from '../journal/resolve-topo-key'
 import { journalOfShape } from '../journal/shape-journal'
 
@@ -58,12 +58,20 @@ export function resolveTopoRef(ref: TopoRef, ctx: ResolutionContext): ResolvedTo
   if (journal === undefined || journal.noTracking === true) {
     throw new TopoRefError('E_TOPO_NO_ROLE_TABLE', kind, `durable topo key (${kind}) targets a shape with no topology journal (no-tracking)`)
   }
-  const hit = lookupJournal(journal, kind, normalized.origin, normalized.role)
+  const hit = lookupJournalForAnchor(journal, kind, normalized.role)
   if (hit.status === 'missing') {
     throw new TopoRefError('E_TOPO_NOT_FOUND', kind, `durable topo key (${kind}) was not found in the current journal`)
   }
   if (hit.status === 'deleted') {
     throw new TopoRefError('E_TOPO_DELETED', kind, `durable topo key (${kind}) was deleted by an upstream edit`)
+  }
+  if (hit.status === 'ambiguous') {
+    throw new TopoRefError(
+      'E_TOPO_AMBIGUOUS',
+      kind,
+      `durable topo key (${kind}) matched multiple candidates`,
+      [...new Set(hit.candidates.flatMap((c) => c.entity.ordinals))].sort((a, b) => a - b).map((o) => o + 1),
+    )
   }
   const entity = hit.entity
   if (entity.state === 'split' || entity.ordinals.length !== 1) {

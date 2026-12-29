@@ -8,8 +8,9 @@
  * string never overwrite or cross-resolve each other.
  */
 import type { ReferenceId } from '../../identity'
+import type { Shape } from '../../shape/types'
 import type { TopoKey, Role, TopoKeyKind } from './types'
-import { lookupJournal, findByOrdinal, listLiveEntries } from './overlay-journal'
+import { lookupJournalForAnchor, findByOrdinal, listLiveEntries } from './overlay-journal'
 import { journalOfShape } from './shape-journal'
 import { normalizeRole } from './role'
 
@@ -144,7 +145,7 @@ export function topoKeyToReferenceId(
   } catch {
     return undefined
   }
-  const entry = lookupJournal(journal, key.kind, key.origin, normalizedRole)
+  const entry = lookupJournalForAnchor(journal, key.kind, normalizedRole)
   if (entry.status !== 'found') return undefined
   if (entry.entity.state !== 'alive' || entry.entity.ordinals.length !== 1) return undefined
   const ordinal0 = entry.entity.ordinals[0]!
@@ -157,7 +158,7 @@ export function topoKeyToReferenceId(
     ownerShapeWeakRef: new WeakRef(shape),
     kind: key.kind,
     ordinal0,
-    key: { kind: key.kind, origin: key.origin, role: normalizedRole },
+    key: { kind: key.kind, origin: shape as unknown as Shape, role: normalizedRole },
     refId: String(refId),
   }
   const k = recordKey(occurrenceId, token, rec.refId)
@@ -199,7 +200,7 @@ export function referenceIdToTopoKey(
   if (journal === undefined || journal.noTracking === true) return undefined
   const ordinalHit = findByOrdinal(journal, match.rec.kind, match.rec.ordinal0)
   if (ordinalHit === undefined || 'ambiguous' in ordinalHit) return undefined
-  const keyHit = lookupJournal(journal, match.rec.kind, match.rec.key.origin, match.rec.key.role)
+  const keyHit = lookupJournalForAnchor(journal, match.rec.kind, match.rec.key.role)
   if (keyHit.status !== 'found' || keyHit.entity.state !== 'alive' || keyHit.entity.ordinals.length !== 1) return undefined
   if (keyHit.entity.ordinals[0] !== match.rec.ordinal0) return undefined
   touchRecord(match.mapKey, match.rec)
@@ -218,9 +219,9 @@ export function seedDisplayReferences(shape: object, occurrenceId: string): void
   const journal = journalOfShape(shape)
   if (journal === undefined || journal.noTracking === true) return
   for (const kind of ['face', 'edge', 'vertex'] as const) {
-    for (const { origin, entity } of listLiveEntries(journal, kind)) {
+    for (const { entity } of listLiveEntries(journal, kind)) {
       if (entity.state !== 'alive' || entity.ordinals.length !== 1) continue
-      topoKeyToReferenceId(shape, occurrenceId, { kind, origin, role: entity.role })
+      topoKeyToReferenceId(shape, occurrenceId, { kind, origin: shape as unknown as Shape, role: entity.role })
     }
   }
 }

@@ -22,14 +22,13 @@ const base = cad.box(10, 20, 30)
 const moved = cad.translate(base, [5, 0, 0])
 const topKey = cad.topo('face', moved, { type: 'named', name: 'top' })
 `)
-    const base = r.outputs!.get('base') as Shape
     const moved = r.outputs!.get('moved') as Shape
     const journal = journalOfShape(moved)
     expect(journal).toBeDefined()
     expect(journal!.noTracking).toBeUndefined()
     const top = r.activeValues!.get('topKey') as TopoKey
     expect(top.kind).toBe('face')
-    expect(top.origin).toBe(base)
+    expect(top.origin).toBe(moved)
     expect(top.role).toEqual(namedRole('top'))
     const liveFaces = listLiveEntries(journal!, 'face')
     expect(liveFaces.length).toBe(6)

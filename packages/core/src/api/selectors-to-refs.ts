@@ -92,7 +92,7 @@ function faceHandleToRef(
     )
   }
   const ordinal = ctx.faces[idx].ordinal
-  const key = topoKeyForOrdinal(journalOfShape(shape as object), 'face', ordinal - 1)
+  const key = topoKeyForOrdinal(journalOfShape(shape as object), 'face', ordinal - 1, shape)
   if (key === null) {
     throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', `selector: resolved face ordinal ${ordinal} has no durable topoKey`)
   }
@@ -132,7 +132,7 @@ function edgeHandleToRef(
     throw new TopoRefError('E_TOPO_NOT_FOUND', 'edge', 'selector: resolved edge is not in the naming context')
   }
   const ordinal = (ctx.edges![idx]?.ordinal ?? idx + 1) - 1
-  const key = topoKeyForOrdinal(journalOfShape(shape as object), 'edge', ordinal)
+  const key = topoKeyForOrdinal(journalOfShape(shape as object), 'edge', ordinal, shape)
   if (key === null) {
     throw new TopoRefError('E_TOPO_NOT_FOUND', 'edge', `selector: resolved edge ordinal ${ordinal + 1} has no durable topoKey`)
   }

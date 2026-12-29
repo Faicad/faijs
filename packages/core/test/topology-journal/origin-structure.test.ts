@@ -131,7 +131,7 @@ part0 = cad.sphere(5)
       err = e
     }
     expect(err).toBeDefined()
-    expect((err as { code?: string }).code).toBe('E_ORIGIN_STATIC_REBIND')
+    expect((err as { code?: string }).code).toBe('E_TOPO_ORIGIN_REBIND')
     expect(String(err)).toContain('rebinds its topology origin')
   }, 120_000)
 })

@@ -32,7 +32,7 @@ import { resolveSelectorToFaceRefs } from './selectors-to-refs'
 import { resolveStepHandles } from './cadquery-selectors/resolve'
 import { FaijsError, faijsError } from './faijs-error'
 import { journalOfShape } from '../topology/journal/shape-journal'
-import { resolveOpOriginShape } from '../topology/journal/origin-context'
+import { resolveOpBirthOrigin } from '../topology/journal/origin-context'
 import { attachJournal, attachNoTracking, propagateTrackedJournal } from './internal/topo-tracking'
 import { decodeDirectEditHistory } from './internal/native-journal'
 import type { SubShapeHistory } from '../topology/journal/overlay-journal'
@@ -271,7 +271,7 @@ function attachShellJournal(
     attachNoTracking(outputShape)
     return
   }
-  const origin = resolveOpOriginShape(outputShape)
+  const origin = resolveOpBirthOrigin(outputShape)
   let history: SubShapeHistory | undefined
   if (options?.evo !== undefined && options.solid !== undefined) {
     history = decodeDirectEditHistory({

@@ -114,7 +114,7 @@ export function faceBySelector(of: Shape, selector: string): FaceTopoRef {
     throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', `faceBySelector: no face with a resolvable center for "${selector}"`)
   }
 
-  const durable = topoKeyForOrdinal(journal, 'face', bestOrdinal - 1)
+  const durable = topoKeyForOrdinal(journal, 'face', bestOrdinal - 1, of)
   if (durable === null) {
     throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', `faceBySelector: selected face ${bestOrdinal} has no durable topoKey`)
   }

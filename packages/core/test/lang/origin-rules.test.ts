@@ -3,7 +3,7 @@
  *
  * The pure `origin-rules` module has zero topology imports (lang layering).
  * Priority matrix proves E_CONTROL_FLOW / E_STATEMENT / E_REFERENCE /
- * E_VAR_REDECLARED / E_ORIGIN_STATIC_REBIND are never stolen by S2, and two
+ * E_VAR_REDECLARED / E_TOPO_ORIGIN_REBIND are never stolen by S2, and two
  * unrelated functions' local `const b` are never rejected statically.
  */
 import { describe, expect, it } from 'vitest'
@@ -87,12 +87,12 @@ const pad = cad.box(20, 10, 10)
     expect(r.message).toContain('pad')
   })
 
-  it('priority: S3 E_ORIGIN_STATIC_REBIND fires before S2', () => {
+  it('priority: S3 E_TOPO_ORIGIN_REBIND fires before S2', () => {
     const r = checkCode(`
 const pad = cad.box(10, 10, 10)
 pad = cad.box(20, 10, 10)
 `)
-    expect(r.code).toBe('E_ORIGIN_STATIC_REBIND')
+    expect(r.code).toBe('E_TOPO_ORIGIN_REBIND')
   })
 
   it('pure S2 message carries the ParseError code', () => {

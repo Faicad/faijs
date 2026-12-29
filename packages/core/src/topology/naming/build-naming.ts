@@ -7,6 +7,7 @@
  */
 
 import type { PartName } from '../../identity'
+import type { Shape } from '../../shape/types'
 import type { FaceNaming, EdgeNaming, PartNaming, VertexHint } from './types'
 import { faceRowToHint, edgeRowToHint } from './geom-hint'
 import type { TopoJournal } from '../journal/types'
@@ -48,6 +49,8 @@ export interface PartNamingInput {
   readonly edgeFaceOrdinals?: ReadonlyArray<readonly [number, number] | null>
   /** 结构化拓扑账本（提供时命名行附带 topoKey）。 */
   readonly journal?: TopoJournal
+  /** 当前 owning Shape（topoKey 顶层 origin 的锚定对象；缺省时命名行 topoKey 为 null）。 */
+  readonly shape?: Shape
 }
 
 /**
@@ -60,12 +63,14 @@ export interface PartNamingInput {
  */
 export function buildPartNaming(input: PartNamingInput): PartNaming {
   const { source } = input
+  const keyFor = (kind: 'face' | 'edge' | 'vertex', ordinal: number) =>
+    input.shape === undefined ? null : topoKeyForOrdinal(input.journal, kind, ordinal, input.shape)
   const faceNaming: FaceNaming[] = input.faces.map((row, i) => ({
-    topoKey: topoKeyForOrdinal(input.journal, 'face', i),
+    topoKey: keyFor('face', i),
     hint: faceRowToHint(row),
   }))
   const edgeNaming: EdgeNaming[] = input.edges.map((row, i) => ({
-    topoKey: topoKeyForOrdinal(input.journal, 'edge', i),
+    topoKey: keyFor('edge', i),
     hint: edgeRowToHint(row),
   }))
   const vertexNaming = (input.vertices ?? []).map((row, i) => {
@@ -75,7 +80,7 @@ export function buildPartNaming(input: PartNamingInput): PartNaming {
         ? { position: [row.position[0]!, row.position[1]!, row.position[2]!] }
         : {}),
     }
-    return { topoKey: topoKeyForOrdinal(input.journal, 'vertex', i), hint }
+    return { topoKey: keyFor('vertex', i), hint }
   })
   return { source, faceNaming, edgeNaming, vertexNaming }
 }

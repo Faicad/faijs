@@ -22,6 +22,7 @@ import {
   sameRole,
   assertTopoKind,
   topoKeyIndexKey,
+  mapRoleOrigin,
 } from './role'
 import { assertRuntimeOriginShape } from './origin-validation'
 import { shapeIdentityId } from '../../runtime-state'
@@ -100,6 +101,51 @@ function deleteRemoved(table: RemovedTable, origin: FeatureOrigin, key: string):
 
 function hasRemoved(table: ReadonlyMap<FeatureOrigin, ReadonlySet<string>>, origin: FeatureOrigin, key: string): boolean {
   return table.get(origin)?.has(key) === true
+}
+
+/**
+ * Anchor-based lookup result: matches a live or effectively tombstoned role
+ * across every internal bucket, regardless of the key's top-level origin.
+ * Callers decide which native error class (TopoRefError / TopoKeyError) to throw.
+ */
+export type JournalAnchorLookupResult =
+  | { readonly status: 'found'; readonly entity: TrackedEntity; readonly bucketOrigin: FeatureOrigin }
+  | { readonly status: 'deleted' }
+  | { readonly status: 'missing' }
+  | { readonly status: 'ambiguous'; readonly candidates: ReadonlyArray<{ readonly origin: FeatureOrigin; readonly entity: TrackedEntity }> }
+
+/**
+ * Looks up one role across every internal bucket of the effective live view.
+ * The top-level key origin is an anchor, not a bucket filter. Tombstones are
+ * reported only when effective (not superseded by a live entry).
+ * @param journal - root journal, if any.
+ * @param kind - sub-shape kind.
+ * @param role - structured role to match.
+ * @returns anchor lookup result.
+ */
+export function lookupJournalForAnchor(
+  journal: TopoJournal | undefined,
+  kind: TopoKeyKind,
+  role: Role,
+): JournalAnchorLookupResult {
+  assertTopoKind(kind)
+  if (journal === undefined) return { status: 'missing' }
+  const target = normalizeRole(role, kind)
+  const matches = findByRole(journal, kind, target)
+  if (matches.length === 1) {
+    const only = matches[0]!
+    return { status: 'found', entity: only.entity, bucketOrigin: only.origin }
+  }
+  if (matches.length > 1) {
+    return { status: 'ambiguous', candidates: matches }
+  }
+  if (journal.noTracking === true) return { status: 'missing' }
+  const tombKey = `${kind}\0${roleIndexKey(target)}`
+  const flat = compactJournal(journal)
+  for (const tombs of flat.removed.values()) {
+    if (tombs.has(tombKey)) return { status: 'deleted' }
+  }
+  return { status: 'missing' }
 }
 
 /**
@@ -333,6 +379,79 @@ export function compactJournal(journal: TopoJournal): TopoJournal {
         for (const [roleKey, entity] of roles) {
           setDelta(live[kind], origin, roleKey, entity)
           deleteRemoved(removed, origin, journalRemovedKey(kind, origin, entity.role))
+        }
+      }
+    }
+  }
+  const flat: TopoJournal = {
+    faceDeltas: live.face,
+    edgeDeltas: live.edge,
+    vertexDeltas: live.vertex,
+    removed,
+    ...(journal.lastOp !== undefined ? { lastOp: journal.lastOp } : {}),
+    ...(journal.noTracking === true || (live.face.size + live.edge.size + live.vertex.size === 0) ? { noTracking: true } : {}),
+  }
+  const rootMeta = metaOf(journal)
+  setMeta(flat, { birthId: rootMeta.birthId, ancestry: rootMeta.ancestry })
+  return flat
+}
+
+/**
+ * Re-anchors every origin in a journal overlay chain through `originMap` and
+ * folds the result into one flat journal. Outer bucket keys and nested Role
+ * TopoKey origins are rewritten together, roles are re-normalized, and
+ * effective tombstones are remapped with the same fold order as compactJournal.
+ * @param journal - journal overlay chain to re-anchor.
+ * @param originMap - old Shape → replacement Shape mapping.
+ * @returns flat re-anchored journal (birth metadata preserved from the chain root).
+ */
+export function reanchorJournalOrigins(
+  journal: TopoJournal,
+  originMap: ReadonlyMap<FeatureOrigin, FeatureOrigin>,
+): TopoJournal {
+  const chain: TopoJournal[] = []
+  for (let layer: TopoJournal | undefined = journal; layer !== undefined; layer = layer.parent) chain.push(layer)
+  chain.reverse()
+  const mapOrigin = (origin: FeatureOrigin): FeatureOrigin => originMap.get(origin) ?? origin
+  const replacements: Array<[string, string]> = []
+  for (const [fromOrigin, toOrigin] of originMap) {
+    if (fromOrigin === toOrigin) continue
+    replacements.push([
+      `"origin":{"#shape":${shapeIdentityId(fromOrigin)}}`,
+      `"origin":{"#shape":${shapeIdentityId(toOrigin)}}`,
+    ])
+  }
+  const remapTombKey = (key: string): string => {
+    if (replacements.length === 0) return key
+    let out = key
+    for (const [from, to] of replacements) {
+      if (out.includes(from)) out = out.split(from).join(to)
+    }
+    return out
+  }
+  const live: Record<TopoKeyKind, DeltaTable> = { face: new Map(), edge: new Map(), vertex: new Map() }
+  const removed: RemovedTable = new Map()
+  for (const layer of chain) {
+    for (const [origin, tombs] of removedMapOf(layer)) {
+      const nextOrigin = mapOrigin(origin)
+      for (const key of tombs) {
+        const sep = key.indexOf('\0')
+        if (sep < 0) continue
+        const kind = key.slice(0, sep) as TopoKeyKind
+        if (!KINDS.includes(kind)) continue
+        const nextKey = remapTombKey(key)
+        deleteDelta(live[kind], nextOrigin, nextKey.slice(sep + 1))
+        addRemoved(removed, nextOrigin, nextKey)
+      }
+    }
+    for (const kind of KINDS) {
+      for (const [origin, roles] of deltaMapOf(layer, kind)) {
+        const nextOrigin = mapOrigin(origin)
+        for (const [, entity] of roles) {
+          const newRole = normalizeRole(mapRoleOrigin(entity.role, mapOrigin), kind)
+          const roleKey = roleIndexKey(newRole)
+          setDelta(live[kind], nextOrigin, roleKey, { ...entity, role: newRole })
+          deleteRemoved(removed, nextOrigin, journalRemovedKey(kind, nextOrigin, newRole))
         }
       }
     }
@@ -822,7 +941,7 @@ function materializeMany(journals: readonly TopoJournal[]): TopoJournal {
  */
 export function journalHasKey(journal: TopoJournal | undefined, key: TopoKey): boolean {
   const k = normalizeTopoKey(key)
-  return lookupJournal(journal, k.kind, k.origin, k.role).status === 'found'
+  return lookupJournalForAnchor(journal, k.kind, k.role).status === 'found'
 }
 
 /**

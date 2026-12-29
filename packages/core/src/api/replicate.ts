@@ -41,7 +41,7 @@ import type { BrepHandle, BrepVec3 } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import { attachJournal, attachNoTracking } from './internal/topo-tracking'
 import { buildPatternJournalFromSlots } from './internal/native-journal'
-import { resolveOpOriginShape } from '../topology/journal/origin-context'
+import { resolveOpBirthOrigin } from '../topology/journal/origin-context'
 import { assertSlotIsNotOptionsObject } from './assert'
 import { FaijsError, faijsError } from './faijs-error'
 import { mirrorAffine } from './pmi/affine'
@@ -191,7 +191,7 @@ export const circularPattern = defineOp({
         inputSolid: solid,
         slots: raw,
         outputSolid: resultSolid,
-        origin: resolveOpOriginShape(out),
+        origin: resolveOpBirthOrigin(out),
         opKind: 'circularPattern',
       })
       if (journal && journal.noTracking !== true) attachJournal(out, journal)
@@ -275,7 +275,7 @@ export const gridPattern = defineOp({
         inputSolid: solid,
         slots,
         outputSolid: resultSolid,
-        origin: resolveOpOriginShape(out),
+        origin: resolveOpBirthOrigin(out),
         opKind: 'gridPattern',
       })
       if (journal && journal.noTracking !== true) attachJournal(out, journal)
@@ -341,7 +341,7 @@ export const rectangularPattern = defineOp({
         inputSolid: solid,
         slots: copies,
         outputSolid: resultSolid,
-        origin: resolveOpOriginShape(out),
+        origin: resolveOpBirthOrigin(out),
         opKind: 'rectangularPattern',
       })
       if (journal && journal.noTracking !== true) attachJournal(out, journal)
@@ -398,7 +398,7 @@ export const mirrorJoin = defineOp({
         inputSolid: solid,
         slots: [solid, mirrored],
         outputSolid: resultSolid,
-        origin: resolveOpOriginShape(out),
+        origin: resolveOpBirthOrigin(out),
         opKind: 'mirrorJoin',
       })
       if (journal && journal.noTracking !== true) attachJournal(out, journal)

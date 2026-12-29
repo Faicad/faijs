@@ -194,7 +194,8 @@ describe('view bridge end-to-end with real OCCT SelectorRuntime rows', () => {
     const liveKey: TopoKey = { kind: 'edge', origin: testOrigin, role: liveRole }
     const liveRef = topoKeyToReferenceId(shape, 'o1', liveKey)!
     expect(liveRef).toBeDefined()
-    expect(referenceIdToTopoKey(shape, liveRef)).toEqual(liveKey)
+    // The reverse result anchors its top-level origin to the queried current Shape.
+    expect(referenceIdToTopoKey(shape, liveRef)).toEqual({ kind: 'edge', origin: shape, role: liveRole })
     const splitKey: TopoKey = { kind: 'edge', origin: testOrigin, role: splitRole }
     expect(topoKeyToReferenceId(shape, 'o1', splitKey)).toBeUndefined()
     // Reverse: ordinal 1 -> display row 1 exists, but journal ordinal is split => undefined.

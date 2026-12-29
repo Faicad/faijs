@@ -5,11 +5,18 @@ import { describe, expect, it } from 'vitest'
 import {
   pushRootBindingSite,
   popRootBindingSite,
+  pushRootOriginBindings,
+  popRootOriginBindings,
   resetRootOriginBindings,
+  commitOpExportBinding,
 } from '../../src/topology/journal/origin-context'
-import { createBirthJournal, propagateJournal } from '../../src/topology/journal/overlay-journal'
+import { createBirthJournal, propagateJournal, createNoTrackingJournal, listLiveEntries } from '../../src/topology/journal/overlay-journal'
 import { isDerivedJournal, assertSameNameRebindIsDerived } from '../../src/topology/journal/origin-guard'
+import { journalOfShape, setJournalOfShape, setUntrackedJournal } from '../../src/topology/journal/shape-journal'
+import { shapeByExportName, shapeVariableNameOf, clearShapeExportNames } from '../../src/topology/journal/origin'
 import { namedRole } from '../../src/topology/journal/role'
+import { solid } from '../../src/shape'
+import type { Shape } from '../../src/shape/types'
 import { fakeOriginShape } from './_support/shape-origin'
 
 function codeOf(fn: () => unknown): string | undefined {
@@ -61,5 +68,86 @@ describe('origin-guard derivation', () => {
     expect(isDerivedJournal(aJournal, unrelated)).toBe(false)
     expect(codeOf(() => assertSameNameRebindIsDerived('a', aJournal, derived))).toBeUndefined()
     expect(codeOf(() => assertSameNameRebindIsDerived('a', aJournal, unrelated))).toBe('E_TOPO_ORIGIN_REBIND')
+    expect(codeOf(() => assertSameNameRebindIsDerived('a', aJournal, undefined))).toBe('E_TOPO_ORIGIN_REBIND')
+    expect(codeOf(() => assertSameNameRebindIsDerived('a', aJournal, createNoTrackingJournal()))).toBe('E_TOPO_ORIGIN_REBIND')
+    expect(codeOf(() => assertSameNameRebindIsDerived('a', createNoTrackingJournal(), derived))).toBe('E_TOPO_ORIGIN_REBIND')
+  })
+})
+
+function emptySolid(): Shape {
+  return solid({ positions: new Float32Array(), indices: new Uint32Array() } as unknown as Shape)
+}
+
+describe('commitOpExportBinding atomicity and re-anchor', () => {
+  it('keeps the old export name when the new journal is unrelated / noTracking / untracked', () => {
+    clearShapeExportNames()
+    resetRootOriginBindings()
+    const prev = fakeOriginShape('top', 'guard_keep')
+    const unrelated = fakeOriginShape('top')
+    pushRootOriginBindings('guard_keep')
+    try {
+      expect(codeOf(() => commitOpExportBinding(unrelated))).toBe('E_TOPO_ORIGIN_REBIND')
+      expect(shapeVariableNameOf(prev)).toBe('guard_keep')
+      expect(shapeByExportName('guard_keep')).toBe(prev)
+      expect(shapeVariableNameOf(unrelated)).toBeUndefined()
+
+      const noTracking = emptySolid()
+      setJournalOfShape(noTracking, createNoTrackingJournal())
+      expect(codeOf(() => commitOpExportBinding(noTracking))).toBe('E_TOPO_ORIGIN_REBIND')
+      expect(shapeVariableNameOf(prev)).toBe('guard_keep')
+
+      const untracked = emptySolid()
+      setUntrackedJournal(untracked)
+      expect(codeOf(() => commitOpExportBinding(untracked))).toBe('E_TOPO_ORIGIN_REBIND')
+      expect(shapeVariableNameOf(prev)).toBe('guard_keep')
+      expect(shapeByExportName('guard_keep')).toBe(prev)
+    } finally {
+      popRootOriginBindings()
+    }
+  })
+
+  it('rejects overwriting an untracked previous binding', () => {
+    clearShapeExportNames()
+    resetRootOriginBindings()
+    const prev = fakeOriginShape('top', 'guard_prev_nt')
+    setUntrackedJournal(prev)
+    const next = fakeOriginShape('top')
+    pushRootOriginBindings('guard_prev_nt')
+    try {
+      expect(codeOf(() => commitOpExportBinding(next))).toBe('E_TOPO_ORIGIN_REBIND')
+    } finally {
+      popRootOriginBindings()
+    }
+    expect(shapeVariableNameOf(prev)).toBe('guard_prev_nt')
+    expect(shapeVariableNameOf(next)).toBeUndefined()
+  })
+
+  it('re-anchors a derived journal and moves the export name to the new Shape', () => {
+    clearShapeExportNames()
+    resetRootOriginBindings()
+    const prev = fakeOriginShape('top', 'guard_move')
+    const prevJournal = journalOfShape(prev)!
+    const next = emptySolid()
+    const derived = propagateJournal({
+      inputs: [prevJournal],
+      output: { counts: { face: 1 }, hashes: { face: [7] } },
+      identityByOrdinal: true,
+      hashMatching: false,
+      origin: next,
+    })
+    setJournalOfShape(next, derived)
+    pushRootOriginBindings('guard_move')
+    try {
+      commitOpExportBinding(next)
+    } finally {
+      popRootOriginBindings()
+    }
+    expect(shapeVariableNameOf(prev)).toBeUndefined()
+    expect(shapeVariableNameOf(next)).toBe('guard_move')
+    expect(shapeByExportName('guard_move')).toBe(next)
+    const journal = journalOfShape(next)!
+    for (const kind of ['face', 'edge', 'vertex'] as const) {
+      for (const entry of listLiveEntries(journal, kind)) expect(entry.origin).toBe(next)
+    }
   })
 })

@@ -42,7 +42,7 @@ import {
 } from './internal/topo-tracking'
 import { decodeDirectEditHistory, filletFaceRolesFromHistory } from './internal/native-journal'
 import { journalOfShape } from '../topology/journal/shape-journal'
-import { resolveOpOriginShape } from '../topology/journal/origin-context'
+import { resolveOpBirthOrigin } from '../topology/journal/origin-context'
 
 // ── 参数自校验（api 层被直接 import 时的防御层）──
 
@@ -212,7 +212,7 @@ function filletBrep(input: Shape, params: Record<string, unknown>): Shape {
   const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid })
   const sourceJournal = journalOfShape(input)
   if (sourceJournal !== undefined && sourceJournal.noTracking !== true) {
-    const origin = resolveOpOriginShape(out)
+    const origin = resolveOpBirthOrigin(out)
     if (evolution === undefined) {
       attachNoTracking(out)
       return out

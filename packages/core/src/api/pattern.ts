@@ -20,7 +20,7 @@ import type { Provenance } from '../topology/naming/part-lineage'
 import type { BrepHandle } from '../brep/engine/types'
 import { attachJournal, attachNoTracking } from './internal/topo-tracking'
 import { buildPatternJournalFromSlots } from './internal/native-journal'
-import { resolveOpOriginShape } from '../topology/journal/origin-context'
+import { resolveOpBirthOrigin } from '../topology/journal/origin-context'
 import { assertSlotIsNotOptionsObject } from './assert'
 import { FaijsError, faijsError } from './faijs-error'
 
@@ -78,7 +78,7 @@ function linearPatternBrep(input: Shape, direction: Vec3, count: number, spacing
       inputSolid,
       slots: raw,
       outputSolid: resultSolid,
-      origin: resolveOpOriginShape(out),
+      origin: resolveOpBirthOrigin(out),
       opKind: 'linearPattern',
     })
     // R3.3: exact slot mapping from kernel per-slot handles; ambiguous or

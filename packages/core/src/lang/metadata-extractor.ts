@@ -3328,7 +3328,7 @@ export function extractMetadata(code: string, options?: ExtractMetadataOptions):
   }
 
   // R2.5 S2 (E_ORIGIN_MULTI_BIND): last gate so E_CONTROL_FLOW / E_STATEMENT /
-  // E_REFERENCE / E_VAR_REDECLARED / E_ORIGIN_STATIC_REBIND keep their priority.
+  // E_REFERENCE / E_VAR_REDECLARED / E_TOPO_ORIGIN_REBIND keep their priority.
   const multiBind = findOriginMultiBindings(
     collectOriginBindingScopes(bodyNodes, lineOffset, symbols, options),
   )
@@ -3514,6 +3514,27 @@ function classifyImport(decl: ASTNode): ImportEntry {
   }
   const bindings: string[] = specs.map((s: ASTNode) => s.local?.name as string)
   return { lineNo: line, specifier, kind: 'named', bindings, localName: bindings[0], packageName }
+}
+
+/**
+ * Computes the variable name an op call writes back to, matching the runtime
+ * writeback target rule: a member call on a declared (non-namespace) variable
+ * targets its receiver; otherwise the first Identifier argument is the target.
+ * @param call - CallExpression node (await already stripped).
+ * @param ctx - value parse context.
+ * @returns writeback target variable name, or undefined when none.
+ */
+function rebindWritebackTarget(call: ASTNode, ctx: ValueParseCtx): string | undefined {
+  const callee = call.callee
+  if (callee?.type === 'MemberExpression' && callee.object?.type === 'Identifier') {
+    const objName = callee.object.name as string
+    if (ctx.symbols.declared.has(objName) && !ctx.symbols.nsBindings.has(objName) && objName !== ctx.symbols.defaultNsName) {
+      return objName
+    }
+  }
+  const first = call.arguments?.[0]
+  if (first?.type === 'Identifier') return first.name as string
+  return undefined
 }
 
 /** init 是否为 op 调用 callee（<ns>.<op> / 裸本机函数）。 */
@@ -3991,31 +4012,6 @@ function classifyDestructure(decl: ASTNode, line: number, vctx: ValueParseCtx): 
   return summary
 }
 
-/** Returns true when an AST subtree references identifier `name` as a value. */
-function astReferencesIdentifier(node: ASTNode | null | undefined, name: string): boolean {
-  if (!node || typeof node !== 'object') return false
-  if (node.type === 'Identifier') return node.name === name
-  if (node.type === 'Literal' || node.type === 'TemplateElement') return false
-  if (node.type === 'MemberExpression') {
-    if (!node.computed && node.object?.type === 'Identifier' && node.object.name === name) return true
-    if (astReferencesIdentifier(node.object, name)) return true
-    return node.computed === true ? astReferencesIdentifier(node.property, name) : false
-  }
-  if (node.type === 'Property') {
-    if (astReferencesIdentifier(node.value, name)) return true
-    return node.computed === true ? astReferencesIdentifier(node.key, name) : false
-  }
-  for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
-    if (key === 'start' || key === 'end' || key === 'loc' || key === 'range' || key === 'type') continue
-    if (Array.isArray(value)) {
-      for (const item of value) if (astReferencesIdentifier(item as ASTNode, name)) return true
-    } else if (value && typeof value === 'object' && astReferencesIdentifier(value as ASTNode, name)) {
-      return true
-    }
-  }
-  return false
-}
-
 /** ExpressionStatement 分类（重赋值 / 本机副作用调用 / 成员方法 / 命名空间裸调用）。 */
 function classifyExpression(
   expr: ASTNode,
@@ -4058,11 +4054,11 @@ function classifyExpression(
     let init = expr.right
     if (init?.type === 'AwaitExpression') init = init.argument
     if (init?.type === 'CallExpression' && isOpCallCallee(init, vctx)) {
-      if (!astReferencesIdentifier(init, varName)) {
+      if (rebindWritebackTarget(init, vctx) !== varName) {
         throw new ParseError(
-          `re-assignment of "${varName}" with an op call that does not derive from "${varName}" rebinds its topology origin`,
+          `re-assignment of "${varName}" with an op call that does not write back to "${varName}" rebinds its topology origin`,
           line,
-          'E_ORIGIN_STATIC_REBIND',
+          'E_TOPO_ORIGIN_REBIND',
         )
       }
       const summary = classifyOpCall(init, line, vctx, { output: varName, hasAssignment: true })

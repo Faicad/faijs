@@ -19,7 +19,7 @@ import {
 import { getBrepApi } from '../brep/handle-bridge'
 import { fromBrep } from '../shape'
 import { buildPrimitiveBirthJournal, attachNoTracking } from './internal/topo-tracking'
-import { resolveOpOriginShape } from '../topology/journal/origin-context'
+import { resolveOpBirthOrigin } from '../topology/journal/origin-context'
 import { setJournalOfShape } from '../topology/journal/shape-journal'
 import { assignPrimitiveRoles } from '../topology/journal/primitive-roles'
 import type { BrepLazyTessDescriptor } from '../brep/deferred-tess'
@@ -346,7 +346,7 @@ function primitiveBrep(op: string, params: Record<string, unknown>): Shape {  co
     })
     const handleBuilt = fromBrep(shape, { solid: result.solid })
     const birthJournal = supported
-      ? buildPrimitiveBirthJournal(op, kernel, result.solid, resolveOpOriginShape(handleBuilt), roles)
+      ? buildPrimitiveBirthJournal(op, kernel, result.solid, resolveOpBirthOrigin(handleBuilt), roles)
       : undefined
     if (birthJournal !== undefined && birthJournal.noTracking !== true) setJournalOfShape(handleBuilt, birthJournal)
     else attachNoTracking(handleBuilt)
@@ -361,7 +361,7 @@ function primitiveBrep(op: string, params: Record<string, unknown>): Shape {  co
   if (faceRanges) shape.faceRanges = faceRanges
   const built = fromBrep(shape, { solid: result.solid })
   const birthJournal = supported
-    ? buildPrimitiveBirthJournal(op, kernel, result.solid, resolveOpOriginShape(built), roles)
+    ? buildPrimitiveBirthJournal(op, kernel, result.solid, resolveOpBirthOrigin(built), roles)
     : undefined
   if (birthJournal !== undefined && birthJournal.noTracking !== true) setJournalOfShape(built, birthJournal)
   else attachNoTracking(built)

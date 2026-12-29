@@ -27,7 +27,7 @@ import { assertNotZeroThickness } from './internal/sweep-guard'
 import { assertNonZeroSolidCount } from './internal/contour-closure'
 import { FaijsError, faijsError } from './faijs-error'
 import { buildRevolveBirthJournal } from './internal/topo-tracking'
-import { resolveOpOriginShape } from '../topology/journal/origin-context'
+import { resolveOpBirthOrigin } from '../topology/journal/origin-context'
 import { setJournalOfShape, setUntrackedJournal } from '../topology/journal/shape-journal'
 
 /**
@@ -210,7 +210,7 @@ export const revolve = defineOp({
     assertNotZeroThickness(kernel, 'revolve', revolved)
     const s = fromBrep(solidToShape(kernel, revolved), { solid: revolved }) as Shape
     if (!getBrepApi()) return s
-    const topoOrigin = resolveOpOriginShape(s)
+    const topoOrigin = resolveOpBirthOrigin(s)
     if (topoOrigin !== undefined) {
       const journal = buildRevolveBirthJournal(kernel, revolved, topoOrigin, revolveConstructRoles(kernel, revolved, options?.axis))
       if (journal.noTracking !== true) setJournalOfShape(s, journal)

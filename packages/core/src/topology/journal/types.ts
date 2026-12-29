@@ -11,9 +11,13 @@ import type { TopoErrorCode } from '../naming/types'
 /** Sub-shape kinds that can carry persistent topology identity. */
 export type TopoKeyKind = 'face' | 'edge' | 'vertex'
 
-/** Runtime origin: the Shape object produced by a script Shape variable. Never a string. */
+/**
+ * Runtime origin: the Shape object produced by a script Shape variable. Never
+ * a string. For a runtime `TopoKey` it is the current anchor Shape (the Shape
+ * passed to `cad.topo`, the owning Shape of a naming row, or the Shape that
+ * just produced the next op output).
+ */
 export type FeatureOrigin = Shape
-
 /** Structured role variants. */
 export type Role =
   | { readonly type: 'named'; readonly name: string }
@@ -28,6 +32,7 @@ export type Role =
 /** Runtime durable topology key. */
 export interface TopoKey {
   readonly kind: TopoKeyKind
+  /** Current query anchor Shape (never an internal journal bucket origin, never a string). */
   readonly origin: FeatureOrigin
   readonly role: Role
 }
@@ -59,8 +64,10 @@ export interface JournalLastOp {
 
 /**
  * Immutable overlay journal attached to a Shape slot (process-local).
- * Outer map keys are birth-layer Shape object identities; inner keys are
- * `roleIndexKey(role)` (deltas) or `${kind}\0${roleIndexKey(role)}` (tombstones).
+ * Outer map keys are Shape object identities of the source bucket (after a
+ * same-name derived write-back re-anchor, the current Shape); this is internal
+ * storage detail and never exposed as a public query result's top-level origin.
+ * Inner keys are `roleIndexKey(role)` (deltas) or `${kind}\0${roleIndexKey(role)}` (tombstones).
  */
 export interface TopoJournal {
   readonly parent?: TopoJournal

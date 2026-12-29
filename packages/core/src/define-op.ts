@@ -41,7 +41,8 @@ import {
   pushRootBindingSite,
   pushRootOriginBindings,
   readRootOriginMarker,
-  resolveOpOriginShape,
+  commitOpExportBinding,
+  resolveOpBirthOrigin,
 } from './topology/journal/origin-context'
 import { asPartName, asStmtId, type PartName, type StmtId } from './identity'
 import { isShape, fromBrep, brepOf, type CompoundShape } from './shape'
@@ -852,24 +853,28 @@ export function defineOp<A extends unknown[]>(
         // A variable bound to a compound result of independent copies (e.g.
         // `as: "shapes"`) owns one canonical export name; only the first output
         // Shape may claim it, the rest stay unbound for export.
-        const origin = outputKey !== undefined || !anonymousOutputBound
-          ? resolveOpOriginShape(shape, outputKey, inputs)
-          : undefined
+        const claimsBinding = outputKey !== undefined || !anonymousOutputBound
+        const birthOrigin = claimsBinding ? resolveOpBirthOrigin(shape, outputKey) : undefined
         if (outputKey === undefined) anonymousOutputBound = true
-        if (journalOfShape(shape) !== undefined) continue
-        const solid = brepOf(shape) as BrepHandle | undefined
-        if (origin !== undefined && meta.naming?.kind === 'construct' && solid !== undefined) {
-          let kernel: ReturnType<typeof getBrepApi> | undefined
-          try { kernel = getBrepApi() } catch { kernel = undefined }
-          if (kernel !== undefined) {
-            const journal = buildConstructBirthJournal(meta.name ?? (opPublicNameOf(wrapped) ?? ''), kernel, solid, origin)
-            if (journal.noTracking !== true) {
-              attachJournal(shape, journal)
-              continue
+        if (journalOfShape(shape) === undefined) {
+          const solid = brepOf(shape) as BrepHandle | undefined
+          let mounted = false
+          if (birthOrigin !== undefined && meta.naming?.kind === 'construct' && solid !== undefined) {
+            let kernel: ReturnType<typeof getBrepApi> | undefined
+            try { kernel = getBrepApi() } catch { kernel = undefined }
+            if (kernel !== undefined) {
+              const journal = buildConstructBirthJournal(meta.name ?? (opPublicNameOf(wrapped) ?? ''), kernel, solid, birthOrigin)
+              if (journal.noTracking !== true) {
+                attachJournal(shape, journal)
+                mounted = true
+              }
             }
           }
+          if (!mounted) setUntrackedJournal(shape)
         }
-        setUntrackedJournal(shape)
+        // Export-name binding is committed only after the output journal is in
+        // place: a same-name derived write-back re-anchors this journal.
+        if (claimsBinding) commitOpExportBinding(shape, outputKey)
       }
       // Public evolution snapshots (cad.evolution): captured once here so the query
       // is O(1) and JSON-safe. Only the outermost op call builds snapshots (nested op
