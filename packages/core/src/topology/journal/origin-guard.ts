@@ -22,8 +22,10 @@ export function isDerivedJournal(previous: TopoJournal | undefined, next: TopoJo
 
 /**
  * Validates a same-name rebind of an existing top-level variable export name.
- * An existing tracked name may only be superseded by a derived, tracked
- * journal; untracked (noTracking) or unrelated lineages are rejected.
+ * The new shape must derive from the previous shape, including chains that
+ * start from a noTracking shape (for example a bare library part) or produce
+ * a noTracking result (for example non-uniform scale). Unrelated lineages and
+ * missing journals are rejected.
  * @param name - variable name whose origin would be reused.
  * @param previous - previous journal bound to `name`.
  * @param next - newly produced journal to bind to `name`.
@@ -34,11 +36,11 @@ export function assertSameNameRebindIsDerived(
   next: TopoJournal | undefined,
 ): void {
   if (previous === undefined) return
-  if (previous.noTracking === true || next === undefined || next.noTracking === true || !isDerivedJournal(previous, next)) {
+  if (next === undefined || !isDerivedJournal(previous, next)) {
     failTopo(
       'E_TOPO_ORIGIN_REBIND',
       `variable ${JSON.stringify(name)} is rebound to a shape from an unrelated topology lineage`,
-      'rebind only with a derived tracked shape whose first shape argument is the same variable',
+      'rebind only with a shape derived from the same variable',
     )
   }
 }

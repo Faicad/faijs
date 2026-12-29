@@ -61,6 +61,7 @@ import {
 } from './api/internal/topo-tracking'
 import { TopoKeyError, failTopo } from './topology/journal/types'
 import { journalOfShape, setUntrackedJournal } from './topology/journal/shape-journal'
+import { inheritJournalAncestry } from './topology/journal/overlay-journal'
 import { getShapeKind, isVolumetric } from './shape-kind'
 import type { Shape } from './shape/types'
 import type { BrepHandle } from './brep/engine/types'
@@ -871,6 +872,10 @@ export function defineOp<A extends unknown[]>(
             }
           }
           if (!mounted) setUntrackedJournal(shape)
+        }
+        const outputJournal = journalOfShape(shape)
+        if (outputJournal?.noTracking === true) {
+          inheritJournalAncestry(outputJournal, inputs.map((input) => journalOfShape(input)))
         }
         // Export-name binding is committed only after the output journal is in
         // place: a same-name derived write-back re-anchors this journal.

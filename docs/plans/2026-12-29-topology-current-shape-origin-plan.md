@@ -132,11 +132,10 @@ export interface TopoKey {
 - 提交校验（在输出 journal 就绪后、释放/绑定之前做，纯校验不产生副作用）：
   - 若无已有绑定（`previous === undefined || previous === newShape`）：`newShape` 未注册导出名时按常规首次绑定处理（`bindShapeVariableName`）。
   - 若已有不同 Shape 绑定到名字 `x`（`previous !== undefined && previous !== newShape`）：要求同时满足
-    1. `journalOfShape(previous)` 存在且 `previousJournal.noTracking !== true`；
-    2. `isDerivedJournal(previousJournal, newJournal) === true`（`origin-guard.ts:16-21`，按 birthId ancestry 判定）；
-    3. `newJournal !== undefined && newJournal.noTracking !== true`（noTracking 输出不能顶替已有导出名）；
-    不满足则抛 `E_TOPO_ORIGIN_REBIND`。
-  - 改造 `origin-guard.ts` 的 `assertSameNameRebindIsDerived`（:31-44，目前在 src 内无调用点，且 :36-37 对 `previous.noTracking` / `next.noTracking` 直接 `return` 放行）：把已有 tracked 导出名被 `next.noTracking === true` 覆盖的情况也判为 `E_TOPO_ORIGIN_REBIND`，并在上述提交校验中实际调用它。
+    1. `journalOfShape(previous)` 存在且 `newJournal` 存在；
+    2. `isDerivedJournal(previousJournal, newJournal) === true`（按 birthId ancestry 判定，不区分 tracked / noTracking；noTracking 输出在 `define-op` finalize 继承输入 journal 的 ancestry，保证裸库件等无拓扑前驱以及非等比缩放等 noTracking 输出都能判定为派生）；
+    不满足则抛 `E_TOPO_ORIGIN_REBIND`（是否 tracked 只影响后续拓扑查询能力，不作为同名派生写回的拒绝条件）。
+  - `origin-guard.ts` 的 `assertSameNameRebindIsDerived` 只校验 `next` 存在且 `isDerivedJournal(previous, next)`，并接入上述提交校验。
 - 原子提交顺序：
   1. 先纯计算重锚后的 flat journal（不落盘到 Shape）；
   2. 完成全部校验（校验失败直接抛错，旧导出名、旧 journal 均不变；由于脚本编译形态是 `__ctx.x = (await op(...))` 或 `if (...) __ctx.x = __r`，op 内部抛错时 `__ctx.x` 也根本尚未被赋值，天然保持旧 `part0`）；
@@ -244,26 +243,26 @@ export interface TopoKey {
 | `packages/core/src/topology/journal/types.ts` | 更新 `FeatureOrigin`、`TopoKey.origin` 注释为“当前查询锚定 Shape”；更新 `TopoJournal`（:62）外层 key 注释为“来源/重锚后锚定 Shape 对象身份”（内部桶 key，非公开查询顶层 origin） |
 | `packages/core/src/topology/journal/topo.ts` | :62 改为 `{ kind, origin: shape, role: only.entity.role }`，函数与返回注释同步更新；错误码与 `findByRole` 匹配不变 |
 | `packages/core/src/topology/journal/naming-events.ts` | `topoKeyForOrdinal` 增加必传第 4 参 `anchorShape: Shape`，返回 `origin: anchorShape`；更新 JSDoc |
-| `packages/core/src/topology/journal/overlay-journal.ts` | 新增内部 `lookupJournalForAnchor`（live 走 `findByRole`，tombstone 用 compact 后的 effective `removed` 判定，返回含 `ambiguous` 的状态联合类型，不自行决定异常类）；新增内部纯函数 `reanchorJournalOrigins`（按 §3.2 逐层 fold + role/origin 映射 + `normalizeRole` + tombstone 字符串 key 处理 + 保留 `lastOp`/`birthId`/`ancestry`）；`journalHasKey` 改用 anchor 查询；`lookupJournal` 与 `topoKeyLookupKey` 保持原签名与语义 |
+| `packages/core/src/topology/journal/overlay-journal.ts` | 新增内部 `lookupJournalForAnchor`（live 走 `findByRole`，tombstone 用 compact 后的 effective `removed` 判定，返回含 `ambiguous` 的状态联合类型，不自行决定异常类）；新增内部纯函数 `reanchorJournalOrigins`（按 §3.2 逐层 fold + role/origin 映射 + `normalizeRole` + tombstone 字符串 key 处理 + 保留 `lastOp`/`birthId`/`ancestry`）；`journalHasKey` 改用 anchor 查询；新增内部 `inheritJournalAncestry` 给 `noTracking` 输出补输入 journal 的 birth/ancestry；`lookupJournal` 与 `topoKeyLookupKey` 保持原签名与语义 |
 | `packages/core/src/topology/journal/resolve-topo-key.ts` | :40 改用 `lookupJournalForAnchor(journal, kind, key.role)`；保留 `assertRuntimeOriginShape`、抛 `TopoRefError` 的各状态分支、split/`expandSplit`、ordinal 越界与 handle 归属断言 |
 | `packages/core/src/topology/naming/resolver.ts` | `resolveTopoRef` :61 改用 anchor 查询并继续抛 `TopoRefError`；保留 :57 journal 回退、split/ordinal 检查与 :79 `resolveTopoKey` 调用 |
 | `packages/core/src/topology/journal/role.ts` | 不改结构；确认 `mapRoleOrigin`（已导出）供重锚复用，`exportTopoKey`/`importTopoKey` 已按当前注册名与 resolver 处理嵌套 origin，无需历史名逻辑 |
-| `packages/core/src/topology/journal/origin-guard.ts` | 修改 `assertSameNameRebindIsDerived`：已有 tracked `previous` 被 `noTracking` 或非派生 `next` 覆盖时抛 `E_TOPO_ORIGIN_REBIND`（不再放行 `next.noTracking`）；接入同名重绑提交校验 |
+| `packages/core/src/topology/journal/origin-guard.ts` | 修改 `assertSameNameRebindIsDerived`：只要求 `next` 存在且 `isDerivedJournal(previous, next)`，不区分 tracked / noTracking（裸库件与派生 noTracking 输出均可同名写回）；非派生或缺失 journal 抛 `E_TOPO_ORIGIN_REBIND`；接入同名重绑提交校验 |
 | `packages/core/src/topology/journal/origin-context.ts` | 保持 `resolveOpBirthOrigin` 纯读无副作用；改造导出绑定提交为 finalize 专用入口（先计算重锚结果与校验 → `setJournalOfShape` + `releaseShapeExportName` + `bindShapeVariableName` 同步提交）；`previous` 查找兼容 `scriptTopLevelScope` 回退（应对 `clearShapeExportNames` 清空 reverse map 后的增量重放）；非顶层绑定（`currentRootBindingSite().topLevel === false`）与无 root 绑定行为不变 |
 | `packages/core/src/topology/journal/origin.ts` | `bindShapeVariableName` 的占用即抛 `E_TOPO_ORIGIN_REBIND` 保护保留不变；`releaseShapeExportName` 仅在合法同名派生重绑提交中调用；更新文件头与函数注释为“当前一名字对一个 Shape，合法派生重绑先释放再绑定” |
-| `packages/core/src/define-op.ts` | `finalize`（:848-873）调整循环顺序：先确保每个输出 Shape 的 journal 已挂载（birth journal 构建改用无副作用的 `resolveOpBirthOrigin` 或直接 `shape` 作构建 origin，fallback `setUntrackedJournal`），再调导出绑定提交函数；`autoPropagateInheritedJournal` 保持在 `proceed` 中先于 `finalize` 执行 |
+| `packages/core/src/define-op.ts` | `finalize`（:848-873）调整循环顺序：先确保每个输出 Shape 的 journal 已挂载（birth journal 构建改用无副作用的 `resolveOpBirthOrigin` 或直接 `shape` 作构建 origin，fallback `setUntrackedJournal`），再调导出绑定提交函数；`autoPropagateInheritedJournal` 保持在 `proceed` 中先于 `finalize` 执行；对 `noTracking` 输出调用 `inheritJournalAncestry` 继承输入 journal 的 ancestry |
 | `packages/core/src/api/primitives.ts`（:349,364）、`api/fillet.ts`（:215）、`api/chamfer.ts`（:724）、`api/extrude.ts`（:617）、`api/shell.ts`（:274）、`api/pattern.ts`（:81）、`api/replicate.ts`（:194,278,344,401）、`api/revolve.ts`（:213）、`packages/core/src/extra/ops/fai_drill.ts`（:604） | 把 impl 内部用于构建 journal 的 `resolveOpOriginShape(...)` 全部替换为无副作用的 `resolveOpBirthOrigin(...)`，使 op 执行阶段不再提前释放/注册导出名（尤其消除 `fillet.ts` :216-218、:235-237 降级 noTracking 前已抢绑导出名的问题） |
 | `packages/core/src/api/internal/native-journal.ts`（:377-380）/ `packages/core/src/api/internal/topo-tracking.ts`（:609-612, :685-688, :776-826, :850-854） | 内部生成角色时的嵌套 origin 统一沿用 `listLiveEntries` 的 `entry.origin`（桶 origin），保持 `computeFilletRimRoles` 的 `${parent.origin}\0...` 与 `key.origin === parent.origin` 一致；不改塞查询锚点 Shape；顶层 `topo` 查询锚点由 `topo.ts` 负责 |
 | `packages/core/src/lang/parse-error.ts` | `ParseErrorCode` 移除 `'E_ORIGIN_STATIC_REBIND'`，加入 `'E_TOPO_ORIGIN_REBIND'` 并更新注释 |
 | `packages/core/src/lang/metadata-extractor.ts` | :4048-4073 重赋值分支：保留非 `isOpCallCallee` 的 `E_STATEMENT`；把 `astReferencesIdentifier` 换成 §2.3 的写回目标判据（区分命名空间成员调用与变量 receiver 成员调用、剥 `await`），不满足抛 `ParseError(..., 'E_TOPO_ORIGIN_REBIND')`；同步 :3330-3331 优先级注释 |
 | `packages/core/src/cad-runtime/direct-executor.ts` | 显式赋值（:2373）与裸调用（:2406）的 `rootOriginBindings` 已一致，保持不变；`inplaceWrites`、双条件守卫、live-shapes 逻辑均不改 |
 | `packages/core/src/topology/naming/build-naming.ts` | `PartNamingInput` 增加 `readonly shape?: Shape`；三处 `topoKeyForOrdinal` 传入 `input.shape`（无 `shape` 返回 `null`） |
-| `packages/core/src/cad-runtime/runtime.ts` | `buildNamingInput`（:3043-3063）向 `PartNamingInput` 传当前 `getCtxVar(partName)` 的 `shape`；`resolvePickedFaceHit`（:4132）给 `topoKeyForOrdinal` 传 `prepared.shape as Shape`；`FALLBACK_HINTS`（:770）中 `E_TOPO_ORIGIN_REBIND`（:805）文案更新为“同名变量重绑仅允许以自身为写回目标（首位置实参）的派生几何操作，禁止绑定无关 Shape 或不可追踪结果” |
+| `packages/core/src/cad-runtime/runtime.ts` | `buildNamingInput`（:3043-3063）向 `PartNamingInput` 传当前 `getCtxVar(partName)` 的 `shape`；`resolvePickedFaceHit`（:4132）给 `topoKeyForOrdinal` 传 `prepared.shape as Shape`；`FALLBACK_HINTS`（:770）中 `E_TOPO_ORIGIN_REBIND`（:805）文案更新为“同名变量重绑仅允许以自身为写回目标（首位置实参）的派生几何操作，禁止绑定无关 Shape” |
 | `packages/core/src/api/face-by-selector.ts`（:117）/ `packages/core/src/api/selectors-to-refs.ts`（:95,135） | `topoKeyForOrdinal` 调用补传当前 owning Shape |
 | `packages/core/src/api/internal/resolve-edge-inputs.ts` / `packages/core/src/api/up-to.ts` | 已把目标 shape/journal 传给 `resolveTopoKey`，底层 anchor 查询生效即可；核对无需新增 `key.origin` 过滤并补测试 |
 | `packages/core/src/topology/journal/view-bridge.ts` | `topoKeyToReferenceId`（:147）用 anchor 查询 `normalizedRole`，存入 `rec.key`（:160）改为 `{ kind: key.kind, origin: shape, role: normalizedRole }`（顶层 origin 锚定入参 `shape`，使反向解析与当前快照一致）；`referenceIdToTopoKey`（:202）改用 anchor 查询校验并继续返回 `match.rec.key`；`seedDisplayReferences`（:223）传 `{ kind, origin: shape as Shape, role: entity.role }` |
 | `packages/core/src/topology/journal/index.ts` | 不把上述内部辅助（`lookupJournalForAnchor`/`reanchorJournalOrigins`）加入公开导出，避免扩大公开 API 面与触发额外 `test-d` 变更；既有导出保持不变 |
-| 测试文件（随源码同步改） | `packages/core/test/topology-journal/topo-runtime-smoke.test.ts:32`（`top.origin` 改断言为 `moved`）、`origin-structure.test.ts:134` 与 `packages/core/test/lang/origin-rules.test.ts:90-95`（静态拒绝码改为 `E_TOPO_ORIGIN_REBIND`）；`r2-origin-guard.test.ts` 补 noTracking 覆盖拒绝用例 |
+| 测试文件（随源码同步改） | `packages/core/test/topology-journal/topo-runtime-smoke.test.ts:32`（`top.origin` 改断言为 `moved`）、`origin-structure.test.ts:134` 与 `packages/core/test/lang/origin-rules.test.ts:90-95`（静态拒绝码改为 `E_TOPO_ORIGIN_REBIND`）；`r2-origin-guard.test.ts` 补 noTracking 派生链允许/无关拒绝用例；`faijs-gears-flow.test.ts` 补裸库件同名写回与裸调用等价用例 |
 | `docs/api-contract.zh.md` | **修改既有冲突条款**（不只是追加）：:840、:848、:1241 的“出生层归属 Shape / 产生该实体的出生层 Shape”改为“顶层 origin 为查询锚定的当前 Shape；内部桶与嵌套 origin 按 §2.1/§3.1 规则”；:1258 同名重绑说明补充合法派生写回例外与 `E_TOPO_ORIGIN_REBIND` 统一码；:1259 把静态诊断 `E_ORIGIN_STATIC_REBIND` 改为静态同名重绑抛 `ParseError`（`code: 'E_TOPO_ORIGIN_REBIND'`）及新判据描述 |
 | `docs/api-contract.md` | 同步英文版对应条款（:839、:847、:1238、:1255、:1256），与中文版语义一致 |
 
@@ -360,13 +359,16 @@ part0 = cad.fillet(part0, { edges: [e], radius: 2 })
 - `part0 = part1`、算术表达式等非 op 调用 RHS → `E_STATEMENT`（`metadata-extractor.ts:4072`）；
 - 优先级：当重赋值同时涉及 S2 场景时 S3 码优先于 `E_ORIGIN_MULTI_BIND`（`metadata-extractor.ts:3330-3336`），同步改 `origin-rules.test.ts` 对应断言。
 
-拒绝（运行时，首参为 `part0` 通过静态检查，断言 `r.failedAt?.code === 'E_TOPO_ORIGIN_REBIND'`）：
+允许（运行时，派生结果即使是 noTracking 也通过）：
 
-- noTracking 派生覆盖：`let part1 = cad.box(10,10,10)`（与 `part0` 重叠区域建模）后 `part0 = cad.union(part0, part1, { unify: true })`（`unify: true` 产物为 `noTracking`，已实测当前该脚本 `failedAt` 为 `undefined` 且新 `part0` journal `noTracking === true`；首位置实参是 `part0`，能通过静态写回目标检查）；
-- 失败后原子性断言（放在上述 noTracking 脚本里，在 `part0` 赋值前先 `const before = part0`）：
-  - `before` 在 `r.outputs.get('before')` 可取到（失败行之前的语句产物保留），`journalOfShape(before)` 的 live 拓扑与执行前一致；
-  - `before` 的导出名未丢：可在测试侧对 `before` 跑 `topo('face', before, namedRole('top'))` 后 `exportTopoKey(...)` 成功且 `origin === 'part0'`，或 `shapeVariableNameOf(before) === 'part0'`；失败前最后一行写 `const failedShape = ...` 的场景不适用——直接用“失败前已绑定的 `before` 仍能正常导出”验证无半更新；
-- 非派生运行时路径（绕过静态直调提交函数/`assertSameNameRebindIsDerived` 单测）：非派生 `next` journal、`next.noTracking`、无 journal `next` 对已有 tracked 名字覆盖均抛 `E_TOPO_ORIGIN_REBIND`，且不释放旧导出名（在 `r2-origin-guard.test.ts` 中扩展）。
+- `noTracking` 派生链：裸库件工厂结果（如 `gears.spurGear(...)`）后续 `part = cad.rotate(part, ...)` / `cad.translate(part, ...)` / `part = cad.fillet(part, ...)`，以及裸调用 `cad.rotate(part, ...)` 与显式同名赋值等价；
+- tracked 前驱派生到 `noTracking`：`part0 = cad.scale(part0, [2, 1, 0.5])`、`part0 = cad.union(part0, part1, { unify: true })` 正常提交，旧 `part0` 释放导出名、新 Shape 绑定 `part0`（新 journal 可为 noTracking，后续拓扑查询如实报 no-tracking）；
+- 裸调用与显式同名赋值等价：`cad.box(30, 40, 50)` + `cad.fillet(part0, { edges: [...], radius: 2 })` 与 `part0 = cad.fillet(part0, ...)` 几何、journal、导出名、ctx 一致（`origin-same-name-writeback.test.ts` §5.2；裸库件版本见 `faijs-gears-flow.test.ts`）。
+
+拒绝（运行时，非派生路径，断言 `r.failedAt?.code === 'E_TOPO_ORIGIN_REBIND'`）：
+
+- 非派生 `next` journal、无 journal `next` 对已有名字覆盖抛 `E_TOPO_ORIGIN_REBIND`（`r2-origin-guard.test.ts` 与提交函数原子性用例）；
+- 失败后原子性断言：失败前已绑定的 `before` 仍保有导出名 `part0`，旧 journal 与旧 Shape 绑定不变；
 - 增量/重放覆盖：`append` 或 `replayFrom` 场景中名字 `x` 来自前缀 ctx（`exportNameToShape` 已被 `clearShapeExportNames()` 清空），对 `x` 做合法派生重绑仍走同一校验与释放流程，不出现新旧两个 Shape 同时持有 `exportName === 'x'`。
 
 ### 5.4 非同名派生与变量改名
@@ -385,7 +387,7 @@ part0 = cad.fillet(part0, { edges: [e], radius: 2 })
 1. 先补/改测试并确认当前行为与目标差异（记录当前值与目标值）：
    - §5.1 脚本修正 `side: 'a'/'b'` 后，当前 `r.failedAt` 虽为空，但 `top.origin` 不等于新 `part0`、旧 key 导出已报 `E_TOPO_ORIGIN_UNBOUND`；
    - §5.2 当前几何等价已成立，拓扑查询锚定/`topoKeyForOrdinal` anchor/跨上下文解析测试当前失败；
-   - §5.3 静态错误码当前抛 `E_ORIGIN_STATIC_REBIND` 且判据为 `astReferencesIdentifier`，`unify: true` noTracking 覆盖当前不会抛 `E_TOPO_ORIGIN_REBIND`。
+   - §5.3 静态错误码当前抛 `E_ORIGIN_STATIC_REBIND` 且判据为 `astReferencesIdentifier`；运行时同名写回需区分“派生链（含裸库件 / noTracking 输出）”与“无关 Shape 重绑”，后者最终抛 `E_TOPO_ORIGIN_REBIND`。
 2. 实现 journal anchor 查询辅助 + `topo`/`topoKeyForOrdinal` 返回 anchor + 各解析与 view-bridge 调用点切换；先跑 `test/topology-journal` 相关测试（含同步改 `topo-runtime-smoke.test.ts`）。
 3. 把 9 个文件中的 13 处 impl 内部 `resolveOpOriginShape` 改为 `resolveOpBirthOrigin`；实现 `reanchorJournalOrigins` 与 finalize“先 journal 就绪、后校验并提交绑定”流程；跑 §5.1/§5.2/§5.3。
 4. 收紧 `metadata-extractor` 写回目标判据，统一 `ParseErrorCode` 与 `FALLBACK_HINTS` 的 `E_TOPO_ORIGIN_REBIND`；跑 lang/static 相关测试。

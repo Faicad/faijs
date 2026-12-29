@@ -167,10 +167,11 @@ function findPreviouslyBoundShape(name: string): Shape | undefined {
 /**
  * Commits the export-name binding for one op output during finalize, after the
  * output Shape's journal is mounted. A same-name derived write-back validates
- * that the new journal derives from the previous tracked journal, re-anchors
- * the new journal origins from the old Shape to the new Shape, then releases
- * the old export name and binds the new Shape. All writes are synchronous with
- * validation completed first, so failures leave the old binding intact.
+ * that the new journal derives from the previous journal (tracked or
+ * noTracking), re-anchors the new journal origins from the old Shape to the
+ * new Shape, then releases the old export name and binds the new Shape. All
+ * writes are synchronous with validation completed first, so failures leave
+ * the old binding intact.
  * @param shape - the op's output Shape object.
  * @param outputKey - named output key for multi-output ops.
  */
@@ -187,8 +188,15 @@ export function commitOpExportBinding(shape: Shape, outputKey?: string): void {
   }
   const newJournal = journalOfShape(shape)
   const previousJournal = journalOfShape(previous)
+  if (newJournal === undefined) {
+    failTopo(
+      'E_TOPO_ORIGIN_REBIND',
+      `variable ${JSON.stringify(name)} is rebound to a shape without a topology journal`,
+      'rebind only with a shape derived from the same variable',
+    )
+  }
   assertSameNameRebindIsDerived(name, previousJournal, newJournal)
-  const reanchored = reanchorJournalOrigins(newJournal!, new Map([[previous, shape]]))
+  const reanchored = reanchorJournalOrigins(newJournal, new Map([[previous, shape]]))
   setJournalOfShape(shape, reanchored)
   releaseShapeExportName(previous)
   bindShapeVariableName(shape, name)

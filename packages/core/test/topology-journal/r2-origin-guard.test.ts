@@ -10,7 +10,7 @@ import {
   resetRootOriginBindings,
   commitOpExportBinding,
 } from '../../src/topology/journal/origin-context'
-import { createBirthJournal, propagateJournal, createNoTrackingJournal, listLiveEntries } from '../../src/topology/journal/overlay-journal'
+import { createBirthJournal, propagateJournal, createNoTrackingJournal, inheritJournalAncestry, listLiveEntries } from '../../src/topology/journal/overlay-journal'
 import { isDerivedJournal, assertSameNameRebindIsDerived } from '../../src/topology/journal/origin-guard'
 import { journalOfShape, setJournalOfShape, setUntrackedJournal } from '../../src/topology/journal/shape-journal'
 import { shapeByExportName, shapeVariableNameOf, clearShapeExportNames } from '../../src/topology/journal/origin'
@@ -149,5 +149,65 @@ describe('commitOpExportBinding atomicity and re-anchor', () => {
     for (const kind of ['face', 'edge', 'vertex'] as const) {
       for (const entry of listLiveEntries(journal, kind)) expect(entry.origin).toBe(next)
     }
+  })
+})
+
+describe('noTracking lineage same-name rebinding', () => {
+  it('allows derived noTracking chains but still rejects unrelated and tracked-to-untracked rebinds', () => {
+    const prev = createNoTrackingJournal()
+    const derived = propagateJournal({
+      inputs: [prev],
+      output: { counts: { face: 1 }, hashes: { face: [42] } },
+      identityByOrdinal: true,
+      hashMatching: false,
+      opKind: 'rotate',
+    })
+    expect(derived.noTracking).toBe(true)
+    expect(isDerivedJournal(prev, derived)).toBe(true)
+    expect(codeOf(() => assertSameNameRebindIsDerived('a', prev, derived))).toBeUndefined()
+
+    const inherited = createNoTrackingJournal()
+    inheritJournalAncestry(inherited, [prev])
+    expect(isDerivedJournal(prev, inherited)).toBe(true)
+    expect(codeOf(() => assertSameNameRebindIsDerived('a', prev, inherited))).toBeUndefined()
+
+    const unrelated = createNoTrackingJournal()
+    expect(isDerivedJournal(prev, unrelated)).toBe(false)
+    expect(codeOf(() => assertSameNameRebindIsDerived('a', prev, unrelated))).toBe('E_TOPO_ORIGIN_REBIND')
+
+    const tracked = createBirthJournal({
+      origin: fakeOriginShape('top'),
+      faces: [{ role: namedRole('top'), ordinal: 0 }],
+      opKind: 'box',
+    })
+    expect(codeOf(() => assertSameNameRebindIsDerived('a', tracked, createNoTrackingJournal()))).toBe('E_TOPO_ORIGIN_REBIND')
+    const trackedDerivedNoTracking = createNoTrackingJournal()
+    inheritJournalAncestry(trackedDerivedNoTracking, [tracked])
+    expect(codeOf(() => assertSameNameRebindIsDerived('a', tracked, trackedDerivedNoTracking))).toBeUndefined()
+  })
+
+  it('moves the export name atomically along a derived noTracking chain', () => {
+    clearShapeExportNames()
+    resetRootOriginBindings()
+    const prev = emptySolid()
+    setUntrackedJournal(prev)
+    const next = emptySolid()
+    setJournalOfShape(next, propagateJournal({
+      inputs: [journalOfShape(prev)!],
+      output: { counts: { face: 1 }, hashes: { face: [9] } },
+      identityByOrdinal: true,
+      hashMatching: false,
+      opKind: 'translate',
+      origin: next,
+    }))
+    pushRootOriginBindings('guard_nt_chain')
+    try {
+      commitOpExportBinding(next)
+    } finally {
+      popRootOriginBindings()
+    }
+    expect(shapeVariableNameOf(prev)).toBeUndefined()
+    expect(shapeVariableNameOf(next)).toBe('guard_nt_chain')
+    expect(shapeByExportName('guard_nt_chain')).toBe(next)
   })
 })

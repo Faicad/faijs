@@ -1,4 +1,4 @@
 let part0 = cad.box(20 * MM, 10 * MM, 5 * MM, { pnt: [-10 * MM, -5 * MM, -2.5 * MM] })
-let part1 = cad.rotate(part0, DEGREE(30), { axis: [0,0,1] })
-let part2 = cad.translate(part1, { offset:[5 * MM, 0 * MM, 0 * MM] })
-let part3 = cad.scale(part2, { factor:[1,1,2] })
+part0 = cad.rotate(part0, DEGREE(30), { axis: [0,0,1] })
+part0 = cad.translate(part0, { offset:[5 * MM, 0 * MM, 0 * MM] })
+part0 = cad.scale(part0, { factor:[1,1,2] })

@@ -17,6 +17,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { asPartName } from '@faicad/faijs/identity'
 import { hasBrep, isShape } from '@faicad/faijs/shape'
+import { inspectMassProps } from '@faicad/faijs/api'
 import { registerOcctBrepEngine } from '@faicad/faijs'
 import { createNodePorts } from '@faicad/faijs/node'
 import type { CadRuntime } from '@faicad/faijs/cad-runtime/runtime'
@@ -78,4 +79,59 @@ describe('@faicad/faijs-gears through the compat boundary', () => {
     await yieldWorkerRpc()
   })
 
+})
+
+describe('@faicad/faijs-gears same-name write-back', () => {
+  it('allows a bare library part to be rebound by same-name derived transform calls', async () => {
+    const rt = createEditorRuntime(createNodePorts())
+    rt.registerLib('gears', gears as never, {
+      autoLift: true,
+      packageName: '@faicad/faijs-gears',
+    })
+    const r = await rt.execute([
+      "import * as gears from '@faicad/faijs-gears'",
+      'let part = gears.spurGear({ module: 2, teeth_number: 12, width: 8 })',
+      'const initial = part',
+      'part = cad.rotate(part, DEGREE(30), { axis: [0, 0, 1] })',
+      'part = cad.translate(part, { offset: [5, 0, 0] })',
+    ].join('\n'))
+    expect(r.failedAt).toBeUndefined()
+    expect(r.outputs.get(asPartName('part'))).toBeDefined()
+    expect(r.outputs.get(asPartName('initial'))).not.toBe(r.outputs.get(asPartName('part')))
+    await yieldWorkerRpc()
+  }, 240000)
+})
+
+describe('@faicad/faijs-gears bare-call write-back equivalence', () => {
+  it('treats bare cad.rotate(part, ...) like part = cad.rotate(part, ...) for a library part', async () => {
+    const rt = createEditorRuntime(createNodePorts())
+    rt.registerLib('gears', gears as never, {
+      autoLift: true,
+      packageName: '@faicad/faijs-gears',
+    })
+    const r = await rt.execute([
+      "import * as gears from '@faicad/faijs-gears'",
+      'let bare = gears.spurGear({ module: 2, teeth_number: 12, width: 8 })',
+      'let assigned = gears.spurGear({ module: 2, teeth_number: 12, width: 8 })',
+      'const bareInitial = bare',
+      'const assignedInitial = assigned',
+      'cad.rotate(bare, DEGREE(30), { axis: [0, 0, 1] })',
+      'assigned = cad.rotate(assigned, DEGREE(30), { axis: [0, 0, 1] })',
+    ].join('\n'))
+    expect(r.failedAt).toBeUndefined()
+    const barePart = r.outputs.get(asPartName('bare')) as Shape
+    const assignedPart = r.outputs.get(asPartName('assigned')) as Shape
+    expect(barePart).toBeDefined()
+    expect(assignedPart).toBeDefined()
+    expect(barePart).not.toBe(r.outputs.get(asPartName('bareInitial')))
+    expect(assignedPart).not.toBe(r.outputs.get(asPartName('assignedInitial')))
+    const mb = inspectMassProps(barePart)
+    const ma = inspectMassProps(assignedPart)
+    expect(mb.volume).toBeCloseTo(ma.volume, 6)
+    expect(mb.area).toBeCloseTo(ma.area, 6)
+    expect(mb.centerOfMass.x).toBeCloseTo(ma.centerOfMass.x, 6)
+    expect(mb.centerOfMass.y).toBeCloseTo(ma.centerOfMass.y, 6)
+    expect(mb.centerOfMass.z).toBeCloseTo(ma.centerOfMass.z, 6)
+    await yieldWorkerRpc()
+  }, 240000)
 })

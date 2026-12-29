@@ -401,21 +401,33 @@ part0 = 1 + 1
 `)).toBe('E_STATEMENT')
   }, 120_000)
 
-  it('rejects noTracking derived output at runtime and keeps the old binding atomic', async () => {
+  it('allows derived noTracking outputs (non-uniform scale, unify) and moves the binding atomically', async () => {
     const r = await executeScript(`
 let part0 = cad.box(10, 10, 10)
 const before = part0
 let part1 = cad.translate(cad.box(10, 10, 10), [5, 0, 0])
 part0 = cad.union(part0, part1, { unify: true })
 `, { includeOutputs: true })
-    expect(r.failedAt?.code).toBe('E_TOPO_ORIGIN_REBIND')
+    expect(r.failedAt).toBeUndefined()
     const before = r.outputs!.get('before') as Shape
-    expect(before).toBeDefined()
-    expect(shapeVariableNameOf(before)).toBe('part0')
-    const top = topo('face', before, namedRole('top'))
-    expect(top.origin).toBe(before)
-    expect(exportTopoKey(top).origin).toBe('part0')
-    expect(journalOfShape(before)?.noTracking).toBeUndefined()
+    const after = r.outputs!.get('part0') as Shape
+    expect(after).toBeDefined()
+    expect(after).not.toBe(before)
+    expect(shapeVariableNameOf(before)).toBeUndefined()
+    expect(shapeVariableNameOf(after)).toBe('part0')
+    expect(journalOfShape(after)?.noTracking).toBe(true)
+
+    const rScale = await executeScript(`
+let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
+const before = part0
+part0 = cad.scale(part0, [2, 1, 0.5])
+`, { includeOutputs: true })
+    expect(rScale.failedAt).toBeUndefined()
+    const beforeScale = rScale.outputs!.get('before') as Shape
+    const scaled = rScale.outputs!.get('part0') as Shape
+    expect(shapeVariableNameOf(beforeScale)).toBeUndefined()
+    expect(shapeVariableNameOf(scaled)).toBe('part0')
+    expect(inspectMassProps(scaled).volume).toBeCloseTo(inspectMassProps(beforeScale).volume, 6)
   }, 120_000)
 
   it('incremental append rebinds a prefix name through the same validation and release path', async () => {
@@ -608,5 +620,24 @@ const face = cad.topo('face', part0, { type: 'named', name: 'top' })
     expect(r.failedAt).toBeUndefined()
     const part0 = r.outputs!.get('part0') as Shape
     expect(shapeVariableNameOf(part0)).toBe('part0')
+  }, 120_000)
+})
+
+describe('derived noTracking chain through attachNoTracking ops', () => {
+  it('allows repeated same-name write-back across non-uniform scale, fillet and translate', async () => {
+    const r = await executeScript(`
+let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
+const before = part0
+part0 = cad.scale(part0, [2, 1, 0.5])
+part0 = cad.fillet(part0, { edges: 'all', radius: 1 })
+part0 = cad.translate(part0, [5, 0, 0])
+`, { includeOutputs: true })
+    expect(r.failedAt).toBeUndefined()
+    const before = r.outputs!.get('before') as Shape
+    const finalPart = r.outputs!.get('part0') as Shape
+    expect(finalPart).toBeDefined()
+    expect(finalPart).not.toBe(before)
+    expect(shapeVariableNameOf(before)).toBeUndefined()
+    expect(shapeVariableNameOf(finalPart)).toBe('part0')
   }, 120_000)
 })

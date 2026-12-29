@@ -37,9 +37,9 @@ beforeAll(async () => {
  *  docs/analysis/2026-12-18-occt-smlib-api-classification.md 的「已知缺陷」一节。 */
 const CHAIN_CODE = `let head = cad.sphere({ radius: 10 * MM, segments: 64 })
 let eye = cad.sphere({ radius: 2 * MM, segments: 32 })
-let eyeMoved = cad.translate(eye, { offset: [0, 0, 5 * MM] })
-let eyeScaled = cad.scale(eyeMoved, { factor: [0.9, 1.0, 1.15] })
-let result = cad.subtract(head, eyeScaled)
+eye = cad.translate(eye, { offset: [0, 0, 5 * MM] })
+eye = cad.scale(eye, { factor: [0.9, 1.0, 1.15] })
+let result = cad.subtract(head, eye)
 head.keepHidden()
 eye.keepHidden()`
 

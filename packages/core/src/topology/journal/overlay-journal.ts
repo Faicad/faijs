@@ -335,6 +335,27 @@ export function ancestryOf(journal: TopoJournal | undefined): ReadonlySet<string
 }
 
 /**
+ * Adds the birth identities of input journals to a journal's ancestry closure,
+ * preserving the journal's own birth identity. Used when an op produces an
+ * explicit noTracking result but consumed tracked or noTracking inputs.
+ * @param journal - output journal to extend.
+ * @param inputs - input journals that contributed to the output.
+ */
+export function inheritJournalAncestry(journal: TopoJournal, inputs: readonly (TopoJournal | undefined)[]): void {
+  const meta = metaOf(journal)
+  const ancestry = new Set(meta.ancestry)
+  for (const input of inputs) {
+    if (input === undefined) continue
+    const inputMeta = metaOf(input)
+    ancestry.add(inputMeta.birthId)
+    for (const ancestor of inputMeta.ancestry) ancestry.add(ancestor)
+  }
+  if (ancestry.size !== meta.ancestry.size || [...ancestry].some((id) => !meta.ancestry.has(id))) {
+    journalMetadata.set(journal, { birthId: meta.birthId, ancestry })
+  }
+}
+
+/**
  * Resets the process-local birth counter (for deterministic tests only).
  */
 export function resetJournalBirthCounter(): void {
