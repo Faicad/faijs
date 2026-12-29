@@ -26,6 +26,11 @@
 
 `set-version.mjs <ver>` 一次改到位：root `config.faijsVersion` + 全部家族包 `version` + 每个 `@faicad/*` registry range（一律规范成 `^<major>.<minor>.0`）+ `cdn/versions.json` + `package-lock.json`。同版本重跑是幂等的修复入口。**随版本线发布到 npm 的只有 `@faicad/faijs` 与 `@faicad/faijs-all` 两个包**；其余 `@faicad/*` 包 publish-frozen——**冻结的是 npm 上已发布的版本**（`scripts/lockstep-lib.mjs` 的 `PUBLISH_FROZEN_NPM_VERSION`），其本地 `version` 照常随家族线前移，但指向它们的 range 与 CDN pin 停在该冻结版本上（registry 上不会有更新版本）。
 
+### 提交与版本约束（强制）
+
+- **每次版本升级必须是独立的提交**：版本号只能由 `set-version` 升级；升级产生的版本文件改动必须单独提交为 `chore(release): v<版本号>`，禁止把版本升级与功能修复、测试、文档混在同一个提交里。
+- **每次发版必须对应这个版本号**：每一次实际发布到 npm 的版本必须与当前仓库锁定的版本号（`config.faijsVersion`、各包 `version`、`cdn/versions.json`）完全一致，并有且只有一个对应的 `chore(release): v<版本号>` 提交与 `v<版本号>` tag；禁止发布与仓库版本号不一致的包，禁止跳过或复用其他版本的提交/tag 补发。
+
 ## publish-all.ps1 调用方式
 
 统一入口是 `scripts/publish-all.ps1`（以源码为准，默认 DryRun 干跑，不发布）：
