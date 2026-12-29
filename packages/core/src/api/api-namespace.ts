@@ -141,6 +141,7 @@ import { sectionByPlane } from './section-by-plane'
 import { faceNormal, bboxCenter, bboxMin, bboxMax } from './geom'
 import { edgeRef } from './edge-ref'
 import { faceRef } from './face-ref'
+import { edgeN, faceN, vertexN } from './subshape'
 import { topo } from './topo'
 import { jointTrajectory, inverseKinematics, mechanismDOF } from './assembly'
 import { asset } from './asset'
@@ -286,6 +287,9 @@ export function createApiNamespace(): LibNamespace {
     faceNormal, bboxCenter, bboxMin, bboxMax,
     edgeRef,
     faceRef,
+    edgeN,
+    faceN,
+    vertexN,
     topo,
     jointTrajectory, inverseKinematics, mechanismDOF,
     asset,

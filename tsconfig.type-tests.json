@@ -622,6 +622,9 @@
       "@faicad/faijs/api/step-placements": [
         "./packages/core/src/api/step-placements.ts"
       ],
+      "@faicad/faijs/api/subshape": [
+        "./packages/core/src/api/subshape.ts"
+      ],
       "@faicad/faijs/api/surface/arg-spec": [
         "./packages/core/src/api/surface/arg-spec.ts"
       ],

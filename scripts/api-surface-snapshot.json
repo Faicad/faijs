@@ -306,6 +306,7 @@
       "./api/split",
       "./api/split-by-plane",
       "./api/step-placements",
+      "./api/subshape",
       "./api/surface",
       "./api/surface-face/index",
       "./api/surface/arg-spec",
@@ -339,7 +340,7 @@
     ]
   },
   "missingSources": [],
-  "subpathCount": 330,
+  "subpathCount": 331,
   "subpaths": {
     ".": {
       "valueExports": [
@@ -527,6 +528,7 @@
         "edgeGeom",
         "edgeGeomKey",
         "edgeGeomType",
+        "edgeN",
         "edgeOn",
         "edgeRef",
         "edgeRowToHint",
@@ -568,6 +570,7 @@
         "faceGeomKey",
         "faceGeomType",
         "faceGeometryToSolverEntity",
+        "faceN",
         "faceNormal",
         "faceOn",
         "faceOnSurface",
@@ -896,6 +899,7 @@
         "vecScale",
         "vecSub",
         "vertexGeom",
+        "vertexN",
         "vertexPosition",
         "vertices",
         "volumeCenterOfMass",
@@ -4120,6 +4124,10 @@
           "kind": "value",
           "sig": "fn: (kind: string) => string"
         },
+        "edgeN": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, n: number) => CurveShape"
+        },
         "edgeOn": {
           "kind": "value",
           "sig": "val: ((hostFace: Shape, edges: Shape | Shape[], opts?: EdgeOnOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
@@ -4283,6 +4291,10 @@
         "faceGeometryToSolverEntity": {
           "kind": "value",
           "sig": "fn: (geom: ResolvedFaceGeometry) => SolverEntity"
+        },
+        "faceN": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, n: number) => SolidShape"
         },
         "faceNormal": {
           "kind": "value",
@@ -5596,6 +5608,10 @@
           "kind": "value",
           "sig": "fn: (vertex: BrepHandle) => EntityGeom"
         },
+        "vertexN": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, n: number) => Shape"
+        },
         "vertexPosition": {
           "kind": "value",
           "sig": "fn: (vertex: Shape) => Vec3"
@@ -5741,6 +5757,7 @@
         "edgeDetails",
         "edgeGeom",
         "edgeGeomType",
+        "edgeN",
         "edgeOn",
         "edgeRef",
         "edges",
@@ -5767,6 +5784,7 @@
         "faceGeom",
         "faceGeomType",
         "faceGeometryToSolverEntity",
+        "faceN",
         "faceNormal",
         "faceOn",
         "faceOnSurface",
@@ -5953,6 +5971,7 @@
         "vecScale",
         "vecSub",
         "vertexGeom",
+        "vertexN",
         "vertexPosition",
         "vertices",
         "volumeCenterOfMass",
@@ -7167,6 +7186,10 @@
           "kind": "value",
           "sig": "fn: (kind: string) => string"
         },
+        "edgeN": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, n: number) => CurveShape"
+        },
         "edgeOn": {
           "kind": "value",
           "sig": "val: ((hostFace: Shape, edges: Shape | Shape[], opts?: EdgeOnOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
@@ -7270,6 +7293,10 @@
         "faceGeometryToSolverEntity": {
           "kind": "value",
           "sig": "fn: (geom: ResolvedFaceGeometry) => SolverEntity"
+        },
+        "faceN": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, n: number) => SolidShape"
         },
         "faceNormal": {
           "kind": "value",
@@ -8014,6 +8041,10 @@
         "vertexGeom": {
           "kind": "value",
           "sig": "fn: (vertex: BrepHandle) => EntityGeom"
+        },
+        "vertexN": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, n: number) => Shape"
         },
         "vertexPosition": {
           "kind": "value",
@@ -12982,6 +13013,7 @@
         "edgeDetails",
         "edgeGeom",
         "edgeGeomType",
+        "edgeN",
         "edgeOn",
         "edgeRef",
         "edges",
@@ -13008,6 +13040,7 @@
         "faceGeom",
         "faceGeomType",
         "faceGeometryToSolverEntity",
+        "faceN",
         "faceNormal",
         "faceOn",
         "faceOnSurface",
@@ -13194,6 +13227,7 @@
         "vecScale",
         "vecSub",
         "vertexGeom",
+        "vertexN",
         "vertexPosition",
         "vertices",
         "volumeCenterOfMass",
@@ -14408,6 +14442,10 @@
           "kind": "value",
           "sig": "fn: (kind: string) => string"
         },
+        "edgeN": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, n: number) => CurveShape"
+        },
         "edgeOn": {
           "kind": "value",
           "sig": "val: ((hostFace: Shape, edges: Shape | Shape[], opts?: EdgeOnOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
@@ -14511,6 +14549,10 @@
         "faceGeometryToSolverEntity": {
           "kind": "value",
           "sig": "fn: (geom: ResolvedFaceGeometry) => SolverEntity"
+        },
+        "faceN": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, n: number) => SolidShape"
         },
         "faceNormal": {
           "kind": "value",
@@ -15255,6 +15297,10 @@
         "vertexGeom": {
           "kind": "value",
           "sig": "fn: (vertex: BrepHandle) => EntityGeom"
+        },
+        "vertexN": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, n: number) => Shape"
         },
         "vertexPosition": {
           "kind": "value",
@@ -19326,6 +19372,28 @@
         }
       }
     },
+    "./api/subshape": {
+      "valueExports": [
+        "edgeN",
+        "faceN",
+        "vertexN"
+      ],
+      "typeExports": [],
+      "signatures": {
+        "edgeN": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, n: number) => CurveShape"
+        },
+        "faceN": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, n: number) => SolidShape"
+        },
+        "vertexN": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, n: number) => Shape"
+        }
+      }
+    },
     "./api/surface": {
       "valueExports": [
         "interpolateSurface"
@@ -22030,6 +22098,7 @@
         "edgeGeom",
         "edgeGeomKey",
         "edgeGeomType",
+        "edgeN",
         "edgeOn",
         "edgeRef",
         "edgeRowToHint",
@@ -22071,6 +22140,7 @@
         "faceGeomKey",
         "faceGeomType",
         "faceGeometryToSolverEntity",
+        "faceN",
         "faceNormal",
         "faceOn",
         "faceOnSurface",
@@ -22376,6 +22446,7 @@
         "vecScale",
         "vecSub",
         "vertexGeom",
+        "vertexN",
         "vertexPosition",
         "vertices",
         "volumeCenterOfMass",
@@ -25313,6 +25384,10 @@
           "kind": "value",
           "sig": "fn: (kind: string) => string"
         },
+        "edgeN": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, n: number) => CurveShape"
+        },
         "edgeOn": {
           "kind": "value",
           "sig": "val: ((hostFace: Shape, edges: Shape | Shape[], opts?: EdgeOnOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
@@ -25476,6 +25551,10 @@
         "faceGeometryToSolverEntity": {
           "kind": "value",
           "sig": "fn: (geom: ResolvedFaceGeometry) => SolverEntity"
+        },
+        "faceN": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, n: number) => SolidShape"
         },
         "faceNormal": {
           "kind": "value",
@@ -26696,6 +26775,10 @@
         "vertexGeom": {
           "kind": "value",
           "sig": "fn: (vertex: BrepHandle) => EntityGeom"
+        },
+        "vertexN": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, n: number) => Shape"
         },
         "vertexPosition": {
           "kind": "value",
@@ -30317,6 +30400,7 @@
         "edgeGeom",
         "edgeGeomKey",
         "edgeGeomType",
+        "edgeN",
         "edgeOn",
         "edgeRef",
         "edgeRowToHint",
@@ -30359,6 +30443,7 @@
         "faceGeomKey",
         "faceGeomType",
         "faceGeometryToSolverEntity",
+        "faceN",
         "faceNormal",
         "faceOn",
         "faceOnSurface",
@@ -30696,6 +30781,7 @@
         "vecScale",
         "vecSub",
         "vertexGeom",
+        "vertexN",
         "vertexPosition",
         "vertices",
         "volumeCenterOfMass",
@@ -34034,6 +34120,10 @@
           "kind": "value",
           "sig": "fn: (kind: string) => string"
         },
+        "edgeN": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, n: number) => CurveShape"
+        },
         "edgeOn": {
           "kind": "value",
           "sig": "val: ((hostFace: Shape, edges: Shape | Shape[], opts?: EdgeOnOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
@@ -34201,6 +34291,10 @@
         "faceGeometryToSolverEntity": {
           "kind": "value",
           "sig": "fn: (geom: ResolvedFaceGeometry) => SolverEntity"
+        },
+        "faceN": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, n: number) => SolidShape"
         },
         "faceNormal": {
           "kind": "value",
@@ -35549,6 +35643,10 @@
         "vertexGeom": {
           "kind": "value",
           "sig": "fn: (vertex: BrepHandle) => EntityGeom"
+        },
+        "vertexN": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, n: number) => Shape"
         },
         "vertexPosition": {
           "kind": "value",
