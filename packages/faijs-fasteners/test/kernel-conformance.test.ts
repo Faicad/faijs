@@ -36,8 +36,10 @@ const PROBED = [
 
 /** occt 平台面能力清单（brepkit 无对应原语 → 走 getOcctKernel()，不进 L1）。 */
 const PROBED_OCCT_PLATFORM = [
-  'draftPrism', // W5：沉孔锥度切割器（taper 退化时抛错 → cross/R 沉孔显式缺口）
+  'draftPrism', // W5：draftPrismFace（taper 沉孔；PH 已改走解析锥壳）
   'loft', // 需要 isSolid=false 的单张直纹面（L1 loft 恒建实体，语义不同）
+  'makeFaceOnSurface', // PH 锥面裁边（宿主 makeCone 侧面 + 边界 wire）
+  'fillSurface', // HeatSetNut knurl 4 边非平面齿面（Face.makeNSidedSurface 等价）
 ] as const
 
 function assertHandle(h: unknown, where: string): BrepHandle {
@@ -217,6 +219,39 @@ describe('第 2 级：契约 smoke（每个方法真调一次，验返回形态�
     const faces = k.getSubShapes(single, 'face')
     expect(faces.length, '单边 wire → 恰好 1 张面').toBe(1)
     expect(k.getSurfaceArea(faces[0]!)).toBeCloseTo(4, 3) // 4×1 平面带
+  })
+
+  it('occt 平台 fillSurface：4 边边界 → face（HeatSetNut knurl 齿面）', () => {
+    // 平面 4×2 矩形 → 面积 8；再测一条非平面 4 边边界（马鞍面）确保填面非退化
+    const quad = (lift = 0) => {
+      const p = [
+        { x: 0, y: 0, z: 0 },
+        { x: 4, y: 0, z: 0 },
+        { x: 4, y: 2, z: lift },
+        { x: 0, y: 2, z: 0 },
+      ] as const
+      return p.map((a, i) => k.makeLineEdge(a, p[(i + 1) % 4]!))
+    }
+    const f = assertHandle(
+      getOcctKernel().fillSurface(quad() as never, {}) as unknown as BrepHandle,
+      'fillSurface planar quad',
+    )
+    expect(k.getSurfaceArea(f)).toBeCloseTo(8, 3)
+    const saddle = assertHandle(
+      getOcctKernel().fillSurface(quad(1) as never, {}) as unknown as BrepHandle,
+      'fillSurface saddle quad',
+    )
+    expect(k.getSubShapes(saddle, 'edge').length, '边界 4 边完整').toBe(4)
+    expect(k.getSurfaceArea(saddle)).toBeGreaterThan(8)
+  })
+
+  it('occt 平台 makeFaceOnSurface：宿主平面 + 内部 wire → 裁边面（PH 锥面裁边路径）', () => {
+    const host = k.makeFace(rectWire(4, 4, 0))
+    const trimmed = assertHandle(
+      getOcctKernel().makeFaceOnSurface(host as never, rectWire(2, 2, 0) as never) as unknown as BrepHandle,
+      'makeFaceOnSurface planar host',
+    )
+    expect(k.getSurfaceArea(trimmed)).toBeCloseTo(4, 6)
   })
 
   it('meshShape（L1 名）：2×2×2 box → 三角化非空、有符号体积 = 8（朝向被遵循）', () => {

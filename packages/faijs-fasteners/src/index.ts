@@ -21,7 +21,7 @@
  * | 函数 | 为什么必须 occt |
  * |---|---|
  * | `buildThread` / `isoThread` / `acmeThread` / `metricTrapezoidalThread` / `plasticBottleThread` | 齿面直纹带要的是两条开放曲线之间的**单张直纹面**，只有 occt 平台面 `loft(wires, isSolid=false, ruled=true)` 给得出（L1 `loft` 恒建实体） |
- * | `recessCutter` | `taperDeg !== 0` 的支路走 occt 平台原语 `draftPrism`（brepkit 无）；声明取保守值，故无 taper 的情形也一并被拒 |
+ * | `recessCutter` | PH（cross）30° 沉孔走 occt 平台面 `makeFaceOnSurface` 裁解析圆锥面；手工构造的 `taperDeg !== 0` 支路走 occt 平台原语 `draftPrism`（brepkit 无）；声明取保守值，故无 taper 的情形也一并被拒 |
  */
 
 export { contractVersion } from './contract'

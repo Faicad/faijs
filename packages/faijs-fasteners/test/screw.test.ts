@@ -10,12 +10,9 @@
  * 判定入口只有一个：`@faicad/cq-compat-compare` 的 `compareAssemblyFiles`
  * （经 `src/testing/compare.ts` 封装）。容差只在 compare.ts 定义，本文件不写死数字。
  *
- * ⚠️ **已知缺口（显式抛错，不静默跳过）**：`PanHeadWithCollarScrew`（din967）与
- * `RaisedCheeseHeadScrew`（iso7045）各自的唯一 `fastener_type` 都是 PH（cross）沉孔，
- * 其 30° 锥度切割器在臂宽退化后 A 侧 `LocOpe_DPrism` 续生锥面、本内核 `draftPrism`
- * 自交即抛错（`E_RECESS_TAPER_UNSUPPORTED`，见 `src/recess.ts` 文件头）。
- * manifest 里 4 例（pancollar M6/M4 + raisedcheese M6/M4）用「断言抛错」覆盖，
- * **但头型轮廓仍被逐顶点锁住**（缺口只在 recess）。
+ * PH（cross）沉孔：`PanHeadWithCollarScrew`（din967）与 `RaisedCheeseHeadScrew`
+ * （iso7045）的 30° 锥度切割器已按上游 `LocOpe_DPrism` 自交续锥几何精确实现
+ * （12 平面三角形 + 4 解析圆锥面），4 例参考 STEP 对账全部 EQUIVALENT。
  */
 
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -44,13 +41,6 @@ beforeAll(async () => {
   mkdirSync(OUT_DIR, { recursive: true })
 })
 
-/** W5 内**已知缺口**的螺钉类：manifest 有 A 侧数据，但 B 侧按设计抛错。 */
-const W5_GAP_CLASSES = new Set(['PanHeadWithCollarScrew', 'RaisedCheeseHeadScrew'])
-
-/** 可做几何比对的用例（排除已知缺口类）。 */
-const comparable = (cs: ManifestCase[]): ManifestCase[] =>
-  cs.filter((c) => !W5_GAP_CLASSES.has(c.class))
-
 /** 把 B 侧几何导出到 `out/<id>.step`（比对前必须先有 B 侧 STEP）。 */
 function exportOurStep(c: ManifestCase): boolean {
   const r = buildScrewReference(c)
@@ -64,7 +54,7 @@ function exportOurStep(c: ManifestCase): boolean {
 
 const manifest: Manifest = loadManifest()
 const cases: ManifestCase[] = screwCases(manifest)
-const geoCases: ManifestCase[] = comparable(cases)
+const geoCases: ManifestCase[] = cases
 
 /** 按 id 取用例（缺了就是 manifest 出问题，直接抛）。 */
 function caseById(id: string): ManifestCase {
@@ -273,7 +263,7 @@ describe('W5 头型轮廓：逐顶点回归锁（A 侧 probe dump 的边端点�
     ])
   })
 
-  it('PanHeadWithCollarScrew：flat = √((k−c)(2rf−(k−c))) 处的 −rf 优弧（缺口类也可锁头型）', () => {
+  it('PanHeadWithCollarScrew：flat = √((k−c)(2rf−(k−c))) 处的 −rf 优弧（PH 类头型）', () => {
     expectVertexSet(
       screwProfilePoints('PanHeadWithCollarScrew', paramsOf(caseById('screw-pancollar-m6-din967'))),
       [
@@ -398,27 +388,33 @@ describe('W5 螺钉几何：STEP 等价性（compareAssemblyFiles）', () => {
   )
 })
 
-describe('W5 已知缺口：PH（cross）沉孔的 30° 锥度切割器', () => {
-  const gaps = cases.filter((c) => W5_GAP_CLASSES.has(c.class))
+describe('PH（cross）沉孔 30° 锥度切割器回归锁', () => {
+  const phClasses = new Set(['PanHeadWithCollarScrew', 'RaisedCheeseHeadScrew'])
+  const phCases = cases.filter((c) => phClasses.has(c.class))
 
   it('manifest 覆盖 4 例（pancollar 2 + raisedcheese 2），且都为 PH 类型', () => {
-    expect(gaps.length).toBe(4)
-    for (const c of gaps) {
+    expect(phCases.length).toBe(4)
+    for (const c of phCases) {
       const row = SCREW_TABLES[c.class as ScrewClassName][String(c.args['size'])]!
       const recess = row[`${String(c.args['fastener_type'])}:recess`]
       expect(String(recess).startsWith('PH'), `${c.id} recess=${String(recess)}`).toBe(true)
     }
   })
 
-  it.each(gaps.map((c) => [c.id, c] as const))(
-    '%s：B 侧显式抛 E_RECESS_TAPER_UNSUPPORTED（不静默近似）',
+  it.each(phCases.map((c) => [c.id, c] as const))(
+    '%s：解析锥壳切割器 → 单实体且含 4 张圆锥沉孔面',
     (id, c) => {
-      expect(() => exportOurStep(c), `${id} 应抛缺口错`).toThrow(/E_RECESS_TAPER_UNSUPPORTED/)
+      const r = buildScrew(c.class as ScrewClassName, paramsOf(c))
+      expect(r.handle, `${id} handle`).toBeTruthy()
+      const handle = r.handle!
+      expect(k.getSubShapes(handle, 'solid').length, `${id} 单实体`).toBe(1)
+      const cones = k.getSubShapes(handle, 'face').filter((f) => k.surfaceType(f) === 'cone')
+      expect(cones.length, `${id} 锥形沉孔面数（每张圆角锥面 1 张）`).toBe(4)
     },
   )
 
-  it('缺口只在 recess：两类的 head_profile 与 A 侧逐顶点一致（见上面的轮廓锁）', () => {
-    for (const c of gaps) {
+  it('头型轮廓与 A 侧逐顶点一致（见上面的轮廓锁）', () => {
+    for (const c of phCases) {
       const pts = screwProfilePoints(c.class as ScrewClassName, paramsOf(c))
       expect(pts.length, `${c.id} 轮廓顶点数`).toBeGreaterThanOrEqual(4)
     }

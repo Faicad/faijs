@@ -280,9 +280,7 @@ function nutParamsOf(c: ManifestCase): { size: string; fastener_type: string; ha
 /**
  * 把一条 manifest 用例构造成 TS 侧螺母几何（W4）。
  *
- * ⚠️ `BradTeeNut` / `HeatSetNut` 是 **W4 内的已知缺口**，本函数会**如实抛出**
- * 各自缺失依赖的错（见 `src/nut.ts` 的 JSDoc 与分析文档），不做静默降级。
- * 测试侧对这两类只断言「抛错且信息含缺口说明」，不比对几何。
+ * 全部七类螺母（含 `BradTeeNut` 与 `HeatSetNut`）均已实现并参与几何对账。
  * @param c - manifest 用例（`class` 决定分派）。
  * @returns 螺母实体与上游派生量。
  */
@@ -335,10 +333,9 @@ export function buildWasherReference(c: ManifestCase): WasherResult {
 /**
  * 把一条 manifest 用例构造成 TS 侧螺钉几何（W5）。
  *
- * ⚠️ `PanHeadWithCollarScrew`（din967）与 `RaisedCheeseHeadScrew`（iso7045）各自的
- * **唯一** `fastener_type` 是 PH（cross）沉孔，本内核 `draftPrism` 在 30° 锥度下
- * 截面自交即抛错（`E_RECESS_TAPER_UNSUPPORTED`，见 `src/recess.ts` 文件头）——
- * 这是 **W5 内的已知缺口**，本函数**如实抛出**，测试侧只断言「抛错且信息含缺口说明」。
+ * `PanHeadWithCollarScrew`（din967）与 `RaisedCheeseHeadScrew`（iso7045）的
+ * **唯一** `fastener_type` 是 PH（cross）沉孔，已由 `src/recess.ts` 的解析锥壳
+ * 切割器实现并参与几何对账。
  * @param c - manifest 用例（`class` 决定分派，`args` 逐字取自参考数据）。
  * @returns 螺钉实体与上游派生量。
  */

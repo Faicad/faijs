@@ -11,14 +11,15 @@
  *   3. smlib 会话下：中立零件照常构建；那 5 个函数在**执行前**被拒
  *      （`E_BREP_UNSUPPORTED`，含内核名）。legacy brepkit 仍按兼容例外放行。
  *
- * `recessCutter` 单列一例（见下）：它的 `'occt'` 声明是**实现事实**，但它没有从
+ * `recessCutter` 单列一例（见下）：它的 `'occt'` 声明是**实现事实**（taper 支路走
+ * `draftPrism`，PH 十字槽走 `makeFaceOnSurface` 解析锥壳），但它没有从
  * `src/index.ts` 导出，所以门（只作用于脚本面 op）管不到它——这是与方案 §5
  * 「taper 路径的 recessCutter 在执行前被拒」一行的**已核实偏差**，用测试钉住，
  * 不靠口头说明。
  *
  * 判据与 `kernel-conformance.test.ts` 的 `PROBED_OCCT_PLATFORM` 清单一致
  * （`loft(isSolid=false, ruled)` → 螺纹族的齿面直纹带；`draftPrism` → `recessCutter`
- * 的 taper 支路，见上）。
+ * 的 taper 支路；`makeFaceOnSurface` → PH 锥面；`fillSurface` → HeatSetNut 齿面）。
  *
  * GOTCHA：实参不是判据。门（`dispatchPath`）在执行实现之前，所以这里对 5 个平台函数
  * 一律给空对象——真正证明「实现体一次都没跑」的是 `packages/core/test/cad-runtime/
@@ -117,11 +118,11 @@ describe('库级声明：中立 + 逐函数例外', () => {
     // describeLib / libsUnder 里，也不受任何引擎门约束。
     expect('recessCutter' in (fasteners as unknown as Record<string, unknown>)).toBe(false)
     expect(runtime.describeLib('flib')!.functions.some((f) => f.name === 'recessCutter')).toBe(false)
-    // 但源码里的标注确实在（实现事实：taper 支路走 occt `draftPrism`）。
+    // 但源码里的标注确实在（实现事实：taper 支路走 occt `draftPrism`，
+    // PH 十字槽走 occt `makeFaceOnSurface`）。
     expect((recessCutter as { kernel?: 'common' | 'occt' | 'smlib' }).kernel).toBe('occt')
-    // 从公共 API 也走不到那条 occt 支路：包内唯一造 RecessSpec 的 defaultHeadRecess
-    // 四个分支全部 `taperDeg: 0`（recess.ts:255/263/283/289），故 draftPrism 不可达
-    // —— 这正是 screw.test.ts 把 12 类螺钉判为「零缺口（['occt','brepkit']）」的原因。
+    // 从公共 API 走不到被门拦截的 occt 支路（recessCutter 未导出），故
+    // buildScrew 仍是门眼中的中立函数——这正是 screw.test.ts 12 类全部几何对账的原因。
     expect(runtime.libsUnder('brepkit').rejected.some((r) => r.name === 'buildScrew')).toBe(false)
   })
 })

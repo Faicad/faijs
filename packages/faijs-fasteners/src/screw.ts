@@ -786,7 +786,7 @@ const SCREW_DEFS: Record<ScrewClassName, HeadHooks> = {
   },
 
   // 带台肩盘头：flat = √((k−c)(2rf−(k−c)))，-rf 优弧收顶。唯一类型 din967 是 PH
-  // （cross）沉孔 → W5 已知缺口（B 侧 `default_head_recess` 显式抛错）。
+  // （cross）沉孔 → 解析锥壳沉孔切割器（`recess.ts` `crossTaperedCutter`）。
   PanHeadWithCollarScrew: {
     profile: (d) => {
       const rf = num(d.data, 'rf', 'PanHeadWithCollarScrew')
@@ -807,7 +807,8 @@ const SCREW_DEFS: Record<ScrewClassName, HeadHooks> = {
     countersink: (d) => defaultCountersink(d),
   },
 
-  // 高圆柱头：oval_height = rf − √(4rf²−dk²)/2。唯一类型 iso7045 是 PH → W5 缺口。
+  // 高圆柱头：oval_height = rf − √(4rf²−dk²)/2。唯一类型 iso7045 是 PH →
+  // 解析锥壳沉孔切割器。
   RaisedCheeseHeadScrew: {
     profile: (d) => {
       const dk = num(d.data, 'dk', 'RaisedCheeseHeadScrew')

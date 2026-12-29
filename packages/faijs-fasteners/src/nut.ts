@@ -31,13 +31,12 @@
  *   符号随 radius；`sagittaArc` 把 sag 沿**弦法向旋转 ±90°**得第三点（`cq.py:2139-2150`）。
  * - XZ 工作平面的局部 `(u, v)` → 世界 `(u, 0, v)`（局部 x 沿世界 X，局部 y 沿世界 Z）。
  *
- * ## 未实现（W4 内的已知缺口，显式抛错而非静默降级）
+ * ## HeatSetNut（已实现，W4 原缺口已闭环）
  *
- * `HeatSetNut` 的 `make_nut`（fastener.py:947）不走向轮廓旋转，而是
+ * 上游 `make_nut`（fastener.py:947）不走向轮廓旋转，而是
  * `Face.makeNSidedSurface` 造 knurl 面 + `Shell.makeShell` + `Solid.makeSolid`。
- * 本内核无 `makeNSidedSurface`；probe（`scripts/kernel-nut-probe.ts` 段 4）实测
- * `makeNonPlanarFace(4 边扭面 wire)` 退化为 **3 边面**（面积 2.749170），几何不等价
- * ——不构成可接受的替代。详见 `docs/analysis/2026-09-14-cq-warehouse-nut-washer-probe.md`。
+ * 本包按面装配复刻：`Face.makeNSidedSurface` → occt `fillSurface`（4 边螺旋棱边界），
+ * 端面 `makeFace + addHolesInFace`，整壳 `sew(1e-6) → makeSolid → fixFaceOrientations`。
  *
  * `BradTeeNut` **已实现**：其 `custom_make` 需要的 `extensions.clearanceHole` 由
  * `src/recess.ts` 的 **W4 临时**等价实现承担（按方案 §8-W4 去重表，W9·P1-b 落地后替换）。
@@ -63,15 +62,20 @@ import {
   cut,
   cylinderBetween,
   extrudeFace,
+  fillFaceFromEdges,
   fuse,
   intersect,
   lineEdge,
+  makeHelix,
+  orientOutward,
   planarFace,
   polygonWire,
   revolveProfile,
+  rotateAbout,
   translate,
   wireFromEdges,
 } from './primitives'
+import { requireKernel } from './kernel'
 import {
   tempCounterSunkCountersinkProfile,
 } from './recess'
@@ -934,23 +938,239 @@ export function bradTeeNut(p: NutParams): NutResult {
 ;(bradTeeNut as { outputs?: string[] }).outputs = ['handle']
 
 /**
- * `HeatSetNut`（fastener.py:791）—— McMaster-Carr / Hilitchi 热熔铜螺母。
+ * `HeatSetNut.knurled_cylinder_faces`（fastener.py:807-930）—— 滚花圆柱段的面集。
  *
- * ⚠️ **W4 未实现（显式抛错）**。上游 `make_nut`（fastener.py:947）不走向轮廓旋转，
- * 而是 `Face.makeNSidedSurface` 造 knurl 面 + `Shell.makeShell` + `Solid.makeSolid`。
- * 本内核无 `makeNSidedSurface`；probe（`scripts/kernel-nut-probe.ts` 段 4）实测
- * `makeNonPlanarFace(4 边扭面 wire)` 退化为 **3 边面**（面积 2.749170），几何不等价
- * ——不构成可接受的替代。详见 W4 分析文档。
- * @param p - 入参（`size` 形如 `M3-0.5-Standard`）。
- * @throws 总是抛出，说明缺失内核能力。
- * @returns 永不返回（抛错）。
+ * 上游逐字复刻：
+ * - 内螺旋 `radius = diameter/2 − knurl_depth`，起点角 `i·360/tip_count`；
+ * - 外螺旋 `radius = diameter/2`，起点角 `(i+0.5)·360/tip_count`；
+ * - `hand="left"` 时两族螺旋均左旋（其余右手）；
+ * - 相邻内外螺旋的底/顶端点用直线封成星形（2·tip_count 条边）；
+ * - 每齿 2 张 4 边非平面面（`Face.makeNSidedSurface` → occt `fillSurface`）；
+ * - 顶/底星形面各挖中心圆孔（半径 `top_hole_radius` / `bottom_hole_radius`）。
+ *
+ * @param diameter - 滚花段外径（= s）。
+ * @param bottomHoleRadius - 底面中心孔半径。
+ * @param topHoleRadius - 顶面中心孔半径。
+ * @param height - 段高。
+ * @param knurlDepth - 齿深（0.1s）。
+ * @param pitch - 螺旋导程（3m）。
+ * @param tipCount - 齿数。
+ * @param hand - 旋向（默认 right）。
+ * @returns 面列 `[bottomFace, topFace, ...2*tipCount 侧面]`。
+ */
+export function knurledCylinderFaces(
+  diameter: number,
+  bottomHoleRadius: number,
+  topHoleRadius: number,
+  height: number,
+  knurlDepth: number,
+  pitch: number,
+  tipCount: number,
+  hand: Hand = 'right',
+): BrepHandle[] {
+  assertHand(hand, 'knurledCylinderFaces')
+  if (!Number.isInteger(tipCount) || tipCount <= 0)
+    throw new Error(`knurledCylinderFaces: tipCount must be a positive integer, got ${tipCount}`)
+  const kern = requireKernel()
+  const leftHanded = hand === 'left'
+
+  const helixEdge = (radius: number, angleDeg: number): BrepHandle => {
+    const wire = makeHelix({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }, pitch, height, radius, leftHanded)
+    const edges = kern.getSubShapes(wire, 'edge')
+    if (edges.length !== 1)
+      throw new Error(`knurledCylinderFaces: helix wire yielded ${edges.length} edges (expected 1)`)
+    const edge = edges[0]!
+    return angleDeg === 0 ? edge : rotateAbout(edge, AXIS_Z, (angleDeg * Math.PI) / 180)
+  }
+  const endpoints = (edge: BrepHandle): [BrepVec3, BrepVec3] => {
+    const { first, last } = kern.curveParameters(edge)
+    return [kern.curvePointAtParam(edge, first), kern.curvePointAtParam(edge, last)]
+  }
+
+  const insideEdges: BrepHandle[] = []
+  const outsideEdges: BrepHandle[] = []
+  for (let i = 0; i < tipCount; i++) {
+    insideEdges.push(helixEdge(diameter / 2 - knurlDepth, (i * 360) / tipCount))
+    outsideEdges.push(helixEdge(diameter / 2, ((i + 0.5) * 360) / tipCount))
+  }
+  const insidePts = insideEdges.map(endpoints)
+  const outsidePts = outsideEdges.map(endpoints)
+
+  const bottomEdges: BrepHandle[] = []
+  const topEdges: BrepHandle[] = []
+  for (let i = 0; i < tipCount; i++) {
+    const next = (i + 1) % tipCount
+    bottomEdges.push(lineEdge(insidePts[i]![0], outsidePts[i]![0]))
+    bottomEdges.push(lineEdge(outsidePts[i]![0], insidePts[next]![0]))
+    topEdges.push(lineEdge(insidePts[i]![1], outsidePts[i]![1]))
+    topEdges.push(lineEdge(outsidePts[i]![1], insidePts[next]![1]))
+  }
+
+  const outsideFaces: BrepHandle[] = []
+  for (let i = 0; i < tipCount; i++) {
+    const next = (i + 1) % tipCount
+    outsideFaces.push(
+      fillFaceFromEdges([
+        insideEdges[i]!,
+        outsideEdges[i]!,
+        bottomEdges[2 * i]!,
+        topEdges[2 * i]!,
+      ]),
+    )
+    outsideFaces.push(
+      fillFaceFromEdges([
+        outsideEdges[i]!,
+        insideEdges[next]!,
+        bottomEdges[2 * i + 1]!,
+        topEdges[2 * i + 1]!,
+      ]),
+    )
+  }
+
+  const bottomPlate = kern.makeFace(wireFromEdges(bottomEdges))
+  const bottomFace = kern.addHolesInFace(bottomPlate, [circleWireXY(bottomHoleRadius)])
+  const topPlate = kern.makeFace(wireFromEdges(topEdges))
+  const topFace = kern.addHolesInFace(topPlate, [
+    circleWireXY(topHoleRadius, { x: 0, y: 0, z: height }),
+  ])
+
+  return [bottomFace, topFace, ...outsideFaces]
+}
+
+/** 圆柱实体 → 侧面（`cylinderBetween` 后取非平面面）。 */
+function cylinderLateralFace(radius: number, z0: number, z1: number): BrepHandle {
+  const kern = requireKernel()
+  const solid = cylinderBetween(radius, z0, z1)
+  const faces = kern.getSubShapes(solid, 'face').filter((f) => kern.surfaceType(f) !== 'plane')
+  if (faces.length !== 1)
+    throw new Error(`HeatSetNut: cylinder lateral face lookup got ${faces.length} faces`)
+  return faces[0]!
+}
+
+/**
+ * `HeatSetNut`（fastener.py:791-1063）—— McMaster-Carr / Hilitchi 热熔铜螺母。
+ *
+ * 上游 `make_nut` 不走向轮廓旋转 + 布尔，而是直接装配面成壳：
+ * 1. 车削基座（法兰 + 台肩，0..0.24m）——底环面挖 `thread_diameter/2` 孔，
+ *    去掉顶盘与底面，取其余 3 张外表面；
+ * 2. 下滚花段 0.24m..0.57m（右手、`tip_count = knurls`，孔半径 0.425dc）；
+ * 3. 中段圆柱面 0.57m..0.67m（半径 0.425dc）；
+ * 4. 上滚花段 0.67m..1.0m（**左手、`tip_count` 上游硬编码 20**，上孔半径
+ *    `thread_diameter/2`、下孔 0.425dc）；
+ * 5. 内孔圆柱面 0..m（半径 `thread_diameter/2`）；
+ * 6. `Shell.makeShell`（默认 sew 容差 1e-6）→ `Solid.makeSolid`；`simple=false`
+ *    时再并入 `IsoThread` 内螺纹。
+ *
+ * 4 个复刻要点（上游原文坑）：
+ * - 下滚花孔两端都是 0.425dc，上滚花下端 0.425dc、上端才是 thread_diameter/2；
+ * - 上滚花 tip_count 硬编码 20（不读表列 knurls）；
+ * - 内孔取 `thread_diameter/2`，不读 `drill` 列；
+ * - 基座顶盘（z=0.24m）**故意不放进壳**：该处材料与滚花段内部连成一体，
+ *   颈部圆柱止于 z=0.24m 与下滚花底面内孔（0.425dc）相接。
+ *
+ * @param p - 入参（`size` 形如 `M3-0.5-Standard`，`fastener_type` 如 `McMaster-Carr`）。
+ * @returns 螺母实体与派生量。
  */
 export function heatSetNut(p: NutParams): NutResult {
-  throw new Error(
-    `HeatSetNut: not implemented in W4 — make_nut needs Face.makeNSidedSurface for the knurl ` +
-      `faces (kernel has no such primitive; makeNonPlanarFace degenerates a 4-edge twisted ` +
-      `face to a 3-edge face, measured area 2.749170). Requested ${p.size}/${p.fastener_type}. ` +
-      `See docs/analysis/2026-09-14-cq-warehouse-nut-washer-probe.md`,
-  )
+  const r = resolveNut('HeatSetNut', p)
+  const data = r.nutData
+  const m = num(data, 'm', 'HeatSetNut')
+  const s = num(data, 's', 'HeatSetNut')
+  const dc = num(data, 'dc', 'HeatSetNut')
+  const knurls = num(data, 'knurls', 'HeatSetNut')
+  if (!Number.isInteger(knurls) || knurls <= 0)
+    throw new Error(`HeatSetNut: knurls must be a positive integer, got ${knurls}`)
+  const kern = requireKernel()
+
+  // 1) 车削基座（0..0.24m）：hLine/vLine 序列逐字对应 fastener.py:961-970。
+  const baseProfile = new ProfileBuilder({ r: 0, z: 0 })
+    .hLineTo(dc / 2)
+    .vLineTo(0.11 * m)
+    .hLineTo(0.425 * dc)
+    .vLineTo(0.24 * m)
+    .hLineTo(0)
+    .build()
+  const nutBase = revolveProfile(profileWire(baseProfile), AXIS_Z, 2 * Math.PI)
+  let baseBottom: BrepHandle | undefined
+  const baseOutsideFaces: BrepHandle[] = []
+  for (const f of kern.getSubShapes(nutBase, 'face')) {
+    const surface = kern.surfaceType(f)
+    const bb = kern.getBoundingBox(f)
+    const planar = surface === 'plane'
+    if (planar && Math.abs(bb.zmax) < 1e-7 && Math.abs(bb.zmin) < 1e-7) {
+      baseBottom = f
+      continue
+    }
+    // 排除 z=0.24m 顶盘（`faces("not >Z")`）：该圆盘让位给滚花段（材料连续，不是边界）。
+    if (
+      planar &&
+      Math.abs(bb.zmin - 0.24 * m) < 1e-7 &&
+      Math.abs(bb.zmax - 0.24 * m) < 1e-7
+    )
+      continue
+    baseOutsideFaces.push(f)
+  }
+  if (!baseBottom || baseOutsideFaces.length !== 3)
+    throw new Error(
+      `HeatSetNut: base face split unexpected (bottom=${Boolean(baseBottom)}, ` +
+        `outside=${baseOutsideFaces.length}, expected 3)`,
+    )
+  const baseBottomFace = kern.addHolesInFace(baseBottom, [circleWireXY(r.threadDiameter / 2)])
+
+  // 2) 下滚花段（右手，tip_count = knurls）。
+  const lowerKnurlFaces = knurledCylinderFaces(
+    s,
+    0.425 * dc,
+    0.425 * dc,
+    0.33 * m,
+    0.1 * s,
+    3 * m,
+    knurls,
+    'right',
+  ).map((f) => translate(f, 0, 0, 0.24 * m))
+
+  // 3) 中段圆柱面（0.57m..0.67m）。
+  const nutMiddleFace = cylinderLateralFace(0.425 * dc, 0.57 * m, 0.67 * m)
+
+  // 4) 上滚花段（左手，tip_count 硬编码 20）。
+  const upperKnurlFaces = knurledCylinderFaces(
+    s,
+    0.425 * dc,
+    r.threadDiameter / 2,
+    0.33 * m,
+    0.1 * s,
+    3 * m,
+    20,
+    'left',
+  ).map((f) => translate(f, 0, 0, 0.67 * m))
+
+  // 5) 内孔圆柱面（0..m）。
+  const threadHoleFace = cylinderLateralFace(r.threadDiameter / 2, 0, m)
+
+  // 6) 装配壳 → 实体（上游 Shell.makeShell 默认容差 1e-6，不设 1e-3）。
+  const faces = [
+    baseBottomFace,
+    nutMiddleFace,
+    threadHoleFace,
+    ...baseOutsideFaces,
+    ...lowerKnurlFaces,
+    ...upperKnurlFaces,
+  ]
+  const shell = kern.sew(faces, 1e-6)
+  let nut = orientOutward(kern.fixFaceOrientations(kern.makeSolid(shell)))
+
+  if (!r.simple) {
+    const t = isoThread({
+      major_diameter: r.threadDiameter,
+      pitch: r.threadPitch,
+      length: m,
+      external: false,
+      end_finishes: ['fade', 'fade'],
+      hand: r.hand,
+    })
+    if (t.handle) nut = fuse(nut, t.handle)
+  }
+
+  return finalizeNut(r, 'HeatSetNut', p, nut)
 }
 ;(heatSetNut as { outputs?: string[] }).outputs = ['handle']

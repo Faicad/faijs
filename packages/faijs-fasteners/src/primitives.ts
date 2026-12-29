@@ -33,6 +33,7 @@ function k(): WarehouseKernel {
  * @param pitch - 螺距（mm）。
  * @param height - 轴向高度（mm）。
  * @param radius - 螺旋半径（mm）。
+ * @param leftHanded - 左旋（俯视顺时针向上；上游 `lefthand=True`）。
  * @returns 螺旋 wire 句柄。
  */
 export function makeHelix(
@@ -41,8 +42,9 @@ export function makeHelix(
   pitch: number,
   height: number,
   radius: number,
+  leftHanded = false,
 ): BrepHandle {
-  return k().makeHelixWire(origin, axis, pitch, height, radius)
+  return k().makeHelixWire(origin, axis, pitch, height, radius, leftHanded)
 }
 
 /**
@@ -163,6 +165,18 @@ export function thickenFace(face: BrepHandle, thickness: number, tolerance = 1e-
  */
 export function faceFromWire(wire: BrepHandle): BrepHandle {
   return k().makeNonPlanarFace(wire)
+}
+
+/**
+ * 4 边非平面边界 → 填充面（`Face.makeNSidedSurface` 的 occt 等价：`BRepOffsetAPI_MakeFilling`）。
+ * 上游 HeatSetNut 滚花齿面用 `Face.makeNSidedSurface([4 edges], [])`；
+ * `makeNonPlanarFace` 会把 4 边扭面退化成 3 边面（实测面积 2.749170），
+ * 故必须走 getOcctKernel().fillSurface（平台面能力，见 kernel-conformance 清单）。
+ * @param edges - 边界边（无需按环预排序，Filling 自动连续化）。
+ * @returns 由边界围成的面句柄。
+ */
+export function fillFaceFromEdges(edges: BrepHandle[]): BrepHandle {
+  return getOcctKernel().fillSurface(edges as never, {}) as unknown as BrepHandle
 }
 
 // ── 基础 wire 构造（各类 fastener 轮廓共用）────────────────────────────────
@@ -594,8 +608,9 @@ export function vertexAt(vertex: BrepHandle): BrepVec3 {
  * `getOcctKernel()` 而不是 L1 —— 依赖本函数的零件（taper 沉孔）在 brepkit
  * 下不可用，这是显式的能力边界，不是静默降级。
  *
- * ⚠️ 截面随锥度收缩到自交时内核直接抛错（A 侧 LocOpe_DPrism 容忍退化）——
- * taper=30° 的 cross/R 沉孔因此是 W5 显式缺口（见 recess.ts 文件头）。
+ * ⚠️ 截面随锥度收缩到自交时内核直接抛错（A 侧 LocOpe_DPrism 容忍退化）。
+ * 30° 的 PH（cross）沉孔已改走 `recess.ts` 的精确解析壳，不再经过本函数；
+ * 其它手工构造的锥度 spec 若用本函数直接传收缩截面仍会被内核拒绝（显式抛错）。
  * @param face - 拉伸截面（平面 face）。
  * @param dz - 拉伸高度（mm，正负皆可）。
  * @param angleDeg - 拔模角（度，0 = 直棱柱）。

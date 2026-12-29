@@ -13,14 +13,19 @@
  * draftPrism 只能沿 +dz 收缩远端，与上游「从顶面向下收」的切割器方向相反——
  * 先向上拔模拉伸（远端收缩）、再关于 XY 面镜像、平移到头顶，三步合成。
  *
- * ⚠️ W5 已知缺口（红线：未验证的路径必须显式抛错，禁止静默近似）：
- * taper=30° 的截面随深度收缩，臂宽（PH: m/12，R: m/2）在深度
- * h* = (m/12)/tan30° ≈ 0.76·m/12… 内归零，之后 A 侧 LocOpe_DPrism 靠
- * 「截面自交后续生锥面」继续成型（实测 PH2 切割器 z 底 −2.349、含 4 锥面），
- * 本内核 draftPrism 在自交前即抛错（探针 §W5-probe50：深 0.8 即失败）。
- * → cross（PH*）沉孔一律抛 `E_RECESS_TAPER_UNSUPPORTED`；Robertson（R*）
- *   上游 taper=0、不受影响，正常实现。受影响的类用 T/slot 类型过验收
- *   （见 gen-reference.py SCREW_CASES 注释）。
+ * PH（cross，taper=30°）沉孔：上游 `LocOpe_DPrism` 的截面随深度 d 向内偏移
+ * （直线边内缩 d、凹圆角半径 r+d 圆心上移不变），臂宽在 d=m/12 处归零；
+ * 之后截面由 4 段圆弧（圆心 (±5m/12, ±5m/12)、半径 r+d）围成，直至
+ * d_max=√2·5m/12−m/3 处收成轴上一点（PH2 实测切割器 z 底 −2.349，与上游
+ * DPrism 逐位一致）。本实现直接构造**精确解析壳**（17 面）：
+ *   - 顶盖：十字 plan 面；
+ *   - 12 张平面三角形：每个直边沿法向内缩，d=m/12 时收成轴上点
+ *     (±c,0)/(0,±c)（c=5m/12）；
+ *   - 4 张解析圆锥面：圆台 `makeCone` 侧面作宿主，`makeFaceOnSurface` 用
+ *     顶圆弧 + 切线母线 + 双曲线截线精确裁边（旧混合拓扑 loft 会扭曲，体积
+ *     偏大 ~0.057 mm³，已弃用）。
+ * 切割器切入头部后顶盖消失，留下与参考一致的 4 圆锥 + 12 平面沉孔面。
+ * Robertson（R*）等 taper=0 的沉孔仍走挤压路径。
  *
  * ## 本文件的两节（互不依赖）
  *
@@ -32,6 +37,7 @@
  */
 
 import type { BrepHandle, BrepVec3 } from '@faicad/faijs'
+import { getOcctKernel } from '@faicad/faijs/occt-kernel/occtKernel'
 import { requireKernel } from './kernel'
 import {
   arcEdge,
@@ -39,9 +45,12 @@ import {
   filletCorner2D,
   lineEdge,
   mirrorAbout,
+  planarFace,
   polygonWire,
   radiusArcMidpoint,
+  orientOutward,
   rotateAbout,
+  solidFromFaces,
   wireFromEdges,
 } from './primitives'
 import { iso10664Def, type ParamRow } from './params'
@@ -58,6 +67,8 @@ export interface RecessSpec {
   planWire: BrepHandle
   depth: number
   taperDeg: number
+  /** cross（PH）锥度沉孔的十字宽度 m（存在时走精确解析锥壳切割器）。 */
+  crossM?: number
 }
 
 /** cross（PH）/ Robertson（R）尺寸表——`fastener.py:232/336` 逐字。 */
@@ -86,24 +97,39 @@ function v(p: { x: number; y: number }): BrepVec3 {
 export function crossRecessPlanWire(size: string): BrepHandle {
   const m = CROSS_WIDTHS[size]
   if (m === undefined) throw new Error(`cross_recess: invalid cross size ${size}`)
-  const w = m / 12
-  const r = m / 3
+  return crossSectionWire(m, 0, 0)
+}
+
+/**
+ * 十字沉孔截面（内偏 d、位于 z 平面）——`crossRecessPlanWire` 的广义偏移版：
+ * 上游 DPrism 在深度 d 处的截面 = 原十字内偏 d（直线边内缩 d、凹圆角半径 r+d，
+ * 圆心固定在 (±(w+r), ±(w+r))）。要求 `0 ≤ d < m/12`（臂宽 > 0）。
+ * @param m - 十字宽度（PH 规格表 CROSS_WIDTHS）。
+ * @param d - 水平内偏量。
+ * @param z - 截面高度。
+ * @returns 16 边闭合 wire。
+ */
+function crossSectionWire(m: number, d: number, z: number): BrepHandle {
+  const w = m / 12 - d
+  const r = m / 3 + d
+  const L = m / 2 - d
+  const at = (x: number, y: number): BrepVec3 => ({ x, y, z })
   // 上游象限：moveTo(m/2,0)→vLineTo(m/12)→hLineTo(m/12)→vLineTo(m/2)→hLineTo(0)
   // 经 mirrorX/mirrorY 展开后，臂尖上的镜像缝点（(±m/2,0)/(0,±m/2)）是共线冗余
   // 顶点——几何等价的 12 角环（probe41 面积 11.262240262 与 A 侧逐位一致）。
   const orig: Array<{ x: number; y: number }> = [
-    { x: m / 2, y: w },
+    { x: L, y: w },
     { x: w, y: w },
-    { x: w, y: m / 2 },
-    { x: -w, y: m / 2 },
+    { x: w, y: L },
+    { x: -w, y: L },
     { x: -w, y: w },
-    { x: -m / 2, y: w },
-    { x: -m / 2, y: -w },
+    { x: -L, y: w },
+    { x: -L, y: -w },
     { x: -w, y: -w },
-    { x: -w, y: -m / 2 },
-    { x: w, y: -m / 2 },
+    { x: -w, y: -L },
+    { x: w, y: -L },
     { x: w, y: -w },
-    { x: m / 2, y: -w },
+    { x: L, y: -w },
   ]
   // (±w,±w) 四个内角：索引 1、4、7、10。
   const filletIdx = new Set([1, 4, 7, 10])
@@ -125,14 +151,133 @@ export function crossRecessPlanWire(size: string): BrepHandle {
     const next = orig[(i + 1) % 12]!
     if (filletIdx.has(i)) {
       // 圆角顶点：P1→(arc)→P2，再接 P2→next 连线（探针 probe38 16 边闭合形态）。
-      edges.push(arcEdge(v(p1of.get(i)!), v(midof.get(i)!), v(p2of.get(i)!)))
-      edges.push(lineEdge(v(p2of.get(i)!), v(next)))
+      edges.push(arcEdge(at(p1of.get(i)!.x, p1of.get(i)!.y), at(midof.get(i)!.x, midof.get(i)!.y), at(p2of.get(i)!.x, p2of.get(i)!.y)))
+      edges.push(lineEdge(at(p2of.get(i)!.x, p2of.get(i)!.y), at(next.x, next.y)))
     } else {
       const target = filletIdx.has((i + 1) % 12) ? p1of.get((i + 1) % 12)! : next
-      edges.push(lineEdge(v(cur), v(target)))
+      edges.push(lineEdge(at(cur.x, cur.y), at(target.x, target.y)))
     }
   }
   return wireFromEdges(edges)
+}
+
+/**
+ * 逼近曲线句柄 → 单条 edge（`approximatePoints` 返回形态按引擎可能是 edge 或 wire）。
+ * @param curve - 曲线句柄。
+ * @returns edge 句柄。
+ */
+function asEdge(curve: BrepHandle): BrepHandle {
+  const edges = k().getSubShapes(curve, 'edge')
+  return edges.length === 1 ? edges[0]! : curve
+}
+
+/**
+ * PH 十字 30° 锥度沉孔切割器（精确解析壳，复刻上游 `LocOpe_DPrism` 自交续锥）：
+ *
+ * 几何（probe12 逐面核对参考 STEP 后确立）：
+ * - `d ∈ [0, m/12]`：直线边沿法向内缩 d（臂长 L−d、臂宽 w−d），凹圆角半径 r+d
+ *   （圆心固定在 (±c,±c)），每个直边在 d=w=m/12 时收成一轴上点 (±c,0)/(0,±c)，
+ *   故 12 个直边侧面是**平面三角形**（顶边 + 收束点）；
+ * - `d ∈ [m/12, d_max]`：截面退化为 4 段圆弧（半径 r+d），4 张**圆锥面**
+ *   （轴在 (±c,±c)、半顶角 taper）从顶面圆弧沿切线母线向下延伸，两两沿平面
+ *   x=0 / y=0 上的双曲线交线相交，最终在轴上尖点 (0,0,z_tip) 汇合
+ *   （z_tip = topZ − (√2c−r)/tan(taper)）。
+ *
+ * 因此切割器是 1 张顶盖面 + 12 张平面三角形 + 4 张圆锥面 = 17 面的封闭实体；
+ * 切入头部后顶盖面落在头外消失，留下与参考一致的 4 圆锥 + 12 平面沉孔面。
+ * 圆锥面用 `makeCone` 圆台的解析侧面作宿主、`makeFaceOnSurface` 精确裁边
+ * （避免混合拓扑 loft 的扭曲误差；旧 loft 实现体积偏大 ~0.057 mm³）。
+ *
+ * @param m - 十字宽度。
+ * @param depth - 名义槽深（上游 datum 的槽深，可能超过几何极限 d_max）。
+ * @param taperDeg - 锥角（30）。
+ * @param topZ - 头顶面高度。
+ * @returns 切割器实体。
+ */
+function crossTaperedCutter(m: number, depth: number, taperDeg: number, topZ: number): BrepHandle {
+  const kern = k()
+  const t = Math.tan((taperDeg * Math.PI) / 180)
+  const w = m / 12
+  const r = m / 3
+  const c = w + r
+  const dMax = Math.SQRT2 * c - r
+  const dEnd = Math.min(depth * t, dMax)
+  if (dEnd < dMax - 1e-9) {
+    throw new Error(
+      `crossTaperedCutter: depth ${depth} does not reach the cross apex ` +
+        `(depth*tan(taper)=${dEnd} < dMax=${dMax}); partial-depth cross recess unsupported`,
+    )
+  }
+  const zW = topZ - w / t
+  const at = (x: number, y: number, z: number): BrepVec3 => ({ x, y, z })
+
+  // 1) 顶盖 + 12 张直边侧面三角形（复用 plan wire 的边句柄，保证共享拓扑）。
+  const planWire = crossSectionWire(m, 0, topZ)
+  const faces: BrepHandle[] = [planarFace(planWire)]
+  for (const e of kern.getSubShapes(planWire, 'edge')) {
+    if (kern.curveType(e) !== 'line') continue
+    const { first, last } = kern.curveParameters(e)
+    const p0 = kern.curvePointAtParam(e, first)
+    const p1 = kern.curvePointAtParam(e, last)
+    const mx = (p0.x + p1.x) / 2
+    const my = (p0.y + p1.y) / 2
+    // 该直边所属十字臂的收束点：臂尖点沿臂轴线上移到 (±c,0)/(0,±c)。
+    const isXArm = Math.abs(mx) >= Math.abs(my)
+    const apex = isXArm
+      ? at(Math.sign(mx) * c, 0, zW)
+      : at(0, Math.sign(my) * c, zW)
+    faces.push(planarFace(wireFromEdges([e, lineEdge(p1, apex), lineEdge(apex, p0)])))
+  }
+
+  // 2) 4 张解析圆锥面：宿主 = makeCone 圆台侧面；边界 = 顶圆弧 + 2 切线母线 +
+  //    2 条双曲线截线（共用同一采样边 → 相邻圆锥面严格共边）。
+  const coneSolid0 = kern.makeCone(r + topZ * t, r, topZ)
+  for (const sx of [1, -1]) {
+    for (const sy of [1, -1]) {
+      const coneSolid = kern.translate(coneSolid0, sx * c, sy * c, 0)
+      const host = kern
+        .getSubShapes(coneSolid, 'face')
+        .find((f) => kern.surfaceType(f).includes('cone'))
+      if (!host) throw new Error('crossTaperedCutter: makeCone lateral face not found')
+
+      // A：水平臂侧切点（y=sy*w）；B：竖直臂侧切点（x=sx*w）。
+      const A = at(sx * c, sy * w, topZ)
+      const B = at(sx * w, sy * c, topZ)
+      const arcMid = at(sx * (c - r / Math.SQRT2), sy * (c - r / Math.SQRT2), topZ)
+      const q1 = at(sx * c, 0, zW)
+      const q2 = at(0, sy * c, zW)
+
+      const N = 48
+      const curvePts = (plane: 'x' | 'y', reverse: boolean): BrepVec3[] => {
+        const pts: BrepVec3[] = []
+        for (let i = 0; i <= N; i++) {
+          const k2 = reverse ? N - i : i
+          const phi = (Math.PI / 4) * (k2 / N)
+          const R = c / Math.cos(phi)
+          const sdist = c * Math.tan(phi)
+          const z = topZ - (R - r) / t
+          pts.push(plane === 'x' ? at(sx * (c - sdist), 0, z) : at(0, sy * (c - sdist), z))
+        }
+        return pts
+      }
+      const eQ2ToTip = asEdge(kern.approximatePoints(curvePts('y', false), 1e-8))
+      const eTipToQ1 = asEdge(kern.approximatePoints(curvePts('x', true), 1e-8))
+
+      const wire = wireFromEdges([
+        arcEdge(A, arcMid, B),
+        lineEdge(B, q2),
+        eQ2ToTip,
+        eTipToQ1,
+        lineEdge(q1, A),
+      ])
+      const patch = getOcctKernel().makeFaceOnSurface(host as never, wire as never) as unknown as BrepHandle
+      faces.push(patch)
+    }
+  }
+
+  // sew 出的壳体各面朝向不一致（平面/圆锥面法向由各自构造决定），须归一化朝向后再取正体积。
+  const solid = solidFromFaces(faces, 1e-3)
+  return orientOutward(kern.fixFaceOrientations(solid))
 }
 
 /**
@@ -240,9 +385,8 @@ export function squareRecessPlanWire(size: string): BrepHandle {
  * slot(dk,n,t) → hex(s,t) → recess 列（PH/T/R），返回三元组。
  * 与上游一致：多个 try 块**后面的命中会覆盖前面的**（fastener.py 逐 try 赋值）。
  * @param row - 该规格的参数行（已 isolate 到具体 fastener_type）。
- * @returns 沉孔三元组。
- * @throws PH（cross，taper=30°）→ `E_RECESS_TAPER_UNSUPPORTED`（W5 已知缺口）；
- *         无任何沉孔列 → 上游同文报错。
+ * @returns 沉孔三元组（PH 带 `crossM`，切割器走精确解析锥壳）。
+ * @throws 无任何沉孔列 → 上游同文报错。
  */
 export function defaultHeadRecess(row: ParamRow): RecessSpec {
   let spec: RecessSpec | null = null
@@ -267,15 +411,17 @@ export function defaultHeadRecess(row: ParamRow): RecessSpec {
   if (recess !== undefined && recess !== '') {
     const r = String(recess).toUpperCase()
     if (r.startsWith('PH')) {
-      // W5 已知缺口：cross 沉孔 30° 锥度在臂宽退化后 A 侧靠 DPrism 续锥面，
-      // 本内核 draftPrism 自交即抛错（见文件头）。
-      throw new Error(
-        `E_RECESS_TAPER_UNSUPPORTED: cross recess ${r} needs a 30° taper cutter whose ` +
-          `section self-intersects (LocOpe_DPrism tolerates, our draftPrism does not) — ` +
-          `choose a T/slot/hex fastener_type instead`,
-      )
-    }
-    if (r.startsWith('T')) {
+      const m = CROSS_WIDTHS[r]
+      const depth = CROSS_DEPTHS[r]
+      if (m === undefined || depth === undefined)
+        throw new Error(`cross_recess: invalid cross size ${r}`)
+      spec = {
+        planWire: crossRecessPlanWire(r),
+        depth,
+        taperDeg: 30,
+        crossM: m,
+      }
+    } else if (r.startsWith('T')) {
       spec = {
         planWire: hexalobularRecessPlanWire(r),
         depth: 0.6 * Number(iso10664Def[r]!['A']),
@@ -302,15 +448,16 @@ export function defaultHeadRecess(row: ParamRow): RecessSpec {
  * @returns 切割器实体。
  */
 export function recessCutter(spec: RecessSpec, topZ: number): BrepHandle {
+  if (spec.crossM !== undefined) return crossTaperedCutter(spec.crossM, spec.depth, spec.taperDeg, topZ)
   const face = k().makeFace(spec.planWire)
   const up = spec.taperDeg === 0 ? k().extrude(face, 0, 0, spec.depth) : draftPrismFace(face, spec.depth, spec.taperDeg)
   const flipped = mirrorAbout(up, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 })
   return k().translate(flipped, 0, 0, topZ)
 }
-// 引擎约束：`taperDeg === 0` 走 L1 `extrude`（中立），否则走 occt 平台原语
-// `draftPrism`（brepkit 无此能力）。声明只能覆盖整函数，故取**保守值** occt——
-// 于是无 taper 的情形也被一并拒。要让无 taper 的情形在 brepkit 下可用，需把两条
-// 分支拆成两个函数（不在内核取用面收敛 2026-10-14 的范围内）。
+// 引擎约束：PH（crossM）解析锥壳用 occt 平台面 `makeFaceOnSurface`（裁圆锥面）；
+// `taperDeg === 0` 走 L1 `extrude`；手工构造 `taperDeg !== 0` 且无 `crossM` 的 spec
+// 走 occt 平台原语 `draftPrism`（brepkit 无）。声明只能覆盖整函数，故保留**保守值**
+// occt——与 engine-declaration.test.ts 的「recessCutter 不在公共命名空间、门管不到」偏差一致。
 ;(recessCutter as { kernel?: 'common' | 'occt' | 'smlib' }).kernel = 'occt'
 
 /** SQUARE_DEPTHS 仅 square_recess 用；导出供测试对表。 */

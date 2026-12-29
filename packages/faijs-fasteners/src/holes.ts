@@ -267,8 +267,7 @@ export interface InsertHoleParams {
 
 /**
  * insertHole —— HeatSetNut 专用直孔（上游拒绝其它紧固件类型）。
- * 注：W4 起 `HeatSetNut` 本体因内核缺 `makeNSidedSurface` 显式抛错；本函数
- * 只依赖间隙孔径表，可用。
+ * 注：`HeatSetNut` 本体已实现；本函数只依赖间隙孔径表，可独立使用。
  * @param p - 直孔参数（part、size、locations、可选 fit/depth）。
  * @returns 打孔后的零件实体。
  */

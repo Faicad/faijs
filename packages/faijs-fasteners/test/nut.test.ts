@@ -10,9 +10,8 @@
  * 判定入口只有一个：`@faicad/cq-compat-compare` 的 `compareAssemblyFiles`
  * （经 `src/testing/compare.ts` 封装）。容差只在 compare.ts 定义，本文件不写死数字。
  *
- * ⚠️ **已知缺口（显式抛错，不静默跳过）**：`HeatSetNut` 的 `make_nut` 需要
- * `Face.makeNSidedSurface` 造 knurl 面（内核无此原语；`makeNonPlanarFace` 实测把
- * 4 边扭面退化为 3 边面）。manifest 里两例 HeatSetNut 用「断言抛错」覆盖，见文末。
+ * HeatSetNut 已实现：上游 `make_nut` 的 `Face.makeNSidedSurface` 由 occt
+ * `fillSurface` 承担（4 边螺旋棱边界），整壳 `sew(1e-6) → makeSolid` 对齐参考 90 面。
  */
 
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -28,6 +27,7 @@ import {
   hexNut,
   hexNutFlangeProfile,
   heatSetNut,
+  knurledCylinderFaces,
   polygonDiagonal,
   polarArrayLocations,
   profilePoints,
@@ -47,13 +47,6 @@ beforeAll(async () => {
   mkdirSync(OUT_DIR, { recursive: true })
 })
 
-/** W4 内**已知缺口**的螺母类：manifest 有 A 侧数据，但 B 侧按设计抛错。 */
-const W4_GAP_CLASSES = new Set(['HeatSetNut'])
-
-/** 可做几何比对的用例（排除已知缺口类）。 */
-const comparable = (cs: ManifestCase[]): ManifestCase[] =>
-  cs.filter((c) => !W4_GAP_CLASSES.has(c.class))
-
 /** 把 B 侧几何导出到 `out/<id>.step`（比对前必须先有 B 侧 STEP）。 */
 function exportOurStep(c: ManifestCase): boolean {
   const r = buildNutReference(c)
@@ -67,7 +60,7 @@ function exportOurStep(c: ManifestCase): boolean {
 
 const manifest: Manifest = loadManifest()
 const cases: ManifestCase[] = nutCases(manifest)
-const geoCases: ManifestCase[] = comparable(cases)
+const geoCases: ManifestCase[] = cases
 
 /**
  * 三角化体积 + 质心（有符号四面体求和）—— GProps 对螺旋面不可信时的真值基准。
@@ -315,8 +308,16 @@ describe('W4 几何回归锁（revolve 拓扑 / 派生量 / 与 manifest 对齐�
     expect(r.nutThickness).toBeCloseTo(16.5, 9)
   })
 
-  it('五类可比螺母的 nutDiameter / nutThickness 与 A 侧 manifest bbox 一致', () => {
-    for (const cls of ['HexNut', 'HexNutWithFlange', 'DomedCapNut', 'UnchamferedHexagonNut', 'SquareNut', 'BradTeeNut']) {
+  it('全部七类螺母的 nutDiameter / nutThickness 与 A 侧 manifest bbox 一致', () => {
+    for (const cls of [
+      'HexNut',
+      'HexNutWithFlange',
+      'DomedCapNut',
+      'UnchamferedHexagonNut',
+      'SquareNut',
+      'BradTeeNut',
+      'HeatSetNut',
+    ]) {
       const c = cases.find((x) => x.class === cls)!
       const r = buildNutReference(c)
       expect(r.nutDiameter, `${cls} nutDiameter`).toBeCloseTo(c.bbox[0]!, 6)
@@ -325,19 +326,47 @@ describe('W4 几何回归锁（revolve 拓扑 / 派生量 / 与 manifest 对齐�
   })
 })
 
-describe('W4 已知缺口与上游语义复刻（如实记录，不静默跳过）', () => {
-  it('HeatSetNut 显式抛错并说明缺失内核原语（makeNSidedSurface）', () => {
+describe('HeatSetNut 滚花几何回归锁（上游 make_nut 复刻）', () => {
+  it('M2-0.4-Short：90 面（6 plane + 4 cylinder + 80 bspline）、双滚花段、体积对齐', () => {
+    const r = heatSetNut({ size: 'M2-0.4-Short', fastener_type: 'McMaster-Carr' })
+    expect(k.getSubShapes(r.handle, 'solid').length, '必须是单实体').toBe(1)
+    const faces = k.getSubShapes(r.handle, 'face')
+    expect(faces.length, '90 面 = 底面1+基座3+下滚花42+中段1+上滚花42+内孔1').toBe(90)
+    const counts: Record<string, number> = {}
+    for (const f of faces) {
+      const t = k.surfaceType(f)
+      counts[t] = (counts[t] ?? 0) + 1
+    }
+    expect(counts).toEqual({ plane: 6, cylinder: 4, bspline: 80 })
+    const bb = bboxOf(r.handle)
+    expect(bb.zmax - bb.zmin).toBeCloseTo(2.5, 6)
+    expect(bb.xmax - bb.xmin).toBeCloseTo(3.6, 4)
+    expect(volumeOf(r.handle)).toBeCloseTo(10.7253115, 4)
+    expect(r.nutThickness).toBeCloseTo(2.5, 6)
+    expect(r.nutDiameter).toBeCloseTo(3.6, 4)
+  })
+
+  it('knurledCylinderFaces：齿面数 = 2 + 2·tip_count，端面为带孔平面、侧面全为填面', () => {
+    const faces = knurledCylinderFaces(3.6, 1.3175, 1.3175, 0.825, 0.36, 7.5, 4, 'right')
+    expect(faces).toHaveLength(10)
+    expect(k.surfaceType(faces[0]!)).toBe('plane')
+    expect(k.surfaceType(faces[1]!)).toBe('plane')
+    for (const f of faces.slice(2)) expect(k.surfaceType(f)).toBe('bspline')
+    // 左旋段同样可建（上滚花 hand='left'）
+    expect(knurledCylinderFaces(3.6, 1.3175, 1, 0.825, 0.36, 7.5, 20, 'left')).toHaveLength(42)
+  })
+
+  it('上滚花 tip_count 硬编码 20（不读表）：M3-Standard 也是 90 面', () => {
+    const r = heatSetNut({ size: 'M3-0.5-Standard', fastener_type: 'McMaster-Carr' })
+    expect(k.getSubShapes(r.handle, 'face')).toHaveLength(90)
+    expect(volumeOf(r.handle)).toBeCloseTo(30.49259966, 4)
     expect(() =>
-      heatSetNut({ size: 'M3-0.5-Standard', fastener_type: 'McMaster-Carr' }),
-    ).toThrow(/HeatSetNut: not implemented in W4 — make_nut needs Face\.makeNSidedSurface/)
+      knurledCylinderFaces(3.6, 1.3, 1.3, 0.8, 0.36, 7.5, 0),
+    ).toThrow(/positive integer/)
   })
+})
 
-  it('缺口类的每一例 manifest 用例都必须抛错（缺口清单与 manifest 对齐）', () => {
-    const gap = cases.filter((c) => W4_GAP_CLASSES.has(c.class))
-    expect(gap.length, '缺口类用例数').toBeGreaterThanOrEqual(2)
-    for (const c of gap) expect(() => buildNutReference(c), c.id).toThrow(/not implemented in W4/)
-  })
-
+describe('W4 上游语义复刻（如实记录，不静默跳过）', () => {
   it('reference-options 的 args 白名单：未知键抛错（cq_gears 教训，禁止静默丢弃参数）', () => {
     const bogus: ManifestCase = {
       id: 'bogus',
