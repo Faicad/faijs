@@ -12,6 +12,7 @@ import type { EntityKind, EntityRef, SelectorSpec } from '../topology/entity/typ
 import { entityRefOf, isEntityRef, subHandlesOf, handlesToOwnerOrdinals } from '../topology/entity/ref'
 import { topoError } from '../topology/entity/errors'
 import { requireBrepOwner, requireEntityKind } from '../topology/selection'
+import { lineageOfShape } from '../topology/evolution/lineage'
 import { Selection, isSelection, selectionFromOwner } from './selection'
 import { edge as curveEdge } from './curve-sketch'
 
@@ -110,6 +111,40 @@ export function select(shape: Shape, spec: SelectorSpec): Selection {
     throw topoError('E_SELECTOR_BAD_INPUT', 'cad.select: spec.selector must be a string (use "" for all entities of the kind)')
   }
   return selectionFromOwner(shape, validKind, sel)
+}
+
+/**
+ * 返回 `shape` 最后一步 op 新生成的指定种类实体（`lineage.generated[kind]`）。
+ * @param shape - BREP Shape 快照。
+ * @param kind - 实体种类（'face' | 'edge' | 'vertex'）。
+ * @returns 新生实体的 Selection（可空）。
+ * @group 查询
+ * @inputs 1
+ * @async false
+ * @qual ok
+ * @name created
+ * @example
+ * const roundFaces = cad.created(part, 'face')
+ */
+export function created(shape: Shape, kind: EntityKind): Selection {
+  requireBrepOwner(shape, 'cad.created')
+  const validKind = requireEntityKind(kind)
+  const generated = lineageOfShape(shape)?.generated[validKind]
+  if (generated == null) {
+    throw topoError(
+      'E_EVOLUTION_UNAVAILABLE',
+      `cad.created: new-born ${validKind} set is unknown for this Shape (no lineage record or unavailable evolution)`,
+      're-select on the Shape with a selector such as cad.faces(shape, selector) or evolve from a recorded op',
+    )
+  }
+  const candidateCount = getBrepApi().getSubShapes(requireBrepOwner(shape, 'cad.created'), validKind).length
+  return new Selection(shape, validKind, [...generated], [{
+    kind: validKind,
+    selector: 'created',
+    candidateCount,
+    selectedCount: generated.length,
+    trace: null,
+  }])
 }
 
 function requireEntityRefFace(v: unknown, what: string): EntityRef {

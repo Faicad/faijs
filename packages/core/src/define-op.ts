@@ -73,6 +73,13 @@ import { flushPendingPmi, registerPmiParents, registerPmiTransform } from './api
 import type { PmiAffine } from './api/pmi/affine'
 import { cadKernelOf } from './api/cad-kernel-map'
 import { traceEnterOp, traceSettleOp, opPublicNameOf } from './op-trace'
+import {
+  collectBrepInputShapes,
+  pushEvolutionCapture,
+  popEvolutionCapture,
+  writeOutputLineages,
+  type EvolutionCaptureFrame,
+} from './topology/evolution/capture'
 
 const AUTO_INHERIT_TOPOLOGY_OPS = new Set([
   'translate', 'rotate', 'scale', 'alignTo', 'locate', 'place', 'copy', 'clone', 'mirror',
@@ -317,12 +324,6 @@ function outputShapesOf(out: unknown): Shape[] {
   return []
 }
 
-/** Nesting depth of active wrapped op calls (outermost call builds snapshots). */
-/** Cached dynamic import for public evolution snapshots (shared, context-safe). */
-let evolutionQueryPromise: Promise<typeof import('./topology/evolution-query')> | undefined
-function getEvolutionQueryModule(): Promise<typeof import('./topology/evolution-query')> {
-  return (evolutionQueryPromise ??= import('./topology/evolution-query'))
-}
 
 function isThenableValue(v: unknown): v is PromiseLike<unknown> {
   return v !== null && (typeof v === 'object' || typeof v === 'function') && typeof (v as PromiseLike<unknown>).then === 'function'
@@ -707,7 +708,13 @@ export function defineOp<A extends unknown[]>(
     pushRootBindingSite(frame?.site)
     let settled = false
     let prevOpInputs = st.currentOpInputs
+    const evoOpName = opPublicNameOf(wrapped) ?? meta.name ?? opLabel(meta)
+    let evoCaptureFrame: EvolutionCaptureFrame | undefined
     const cleanup = (): void => {
+      if (evoCaptureFrame !== undefined) {
+        popEvolutionCapture(evoCaptureFrame)
+        evoCaptureFrame = undefined
+      }
       st.opDepth = Math.max(0, (st.opDepth ?? 0) - 1)
       st.currentOpInputs = prevOpInputs
       popRootBindingSite()
@@ -841,7 +848,7 @@ export function defineOp<A extends unknown[]>(
         )
       }
     }
-    const finalize = (out: Shape | Record<string, Shape>, evoMod?: typeof import('./topology/evolution-query')): Shape | Record<string, Shape> => {
+    const finalize = (out: Shape | Record<string, Shape>): Shape | Record<string, Shape> => {
       const outShapes = outputShapesOf(out)
       const outShape = outShapes[0]
       // Journal invariant: every Shape produced by an op carries a TopoJournal
@@ -882,27 +889,10 @@ export function defineOp<A extends unknown[]>(
         // place: a same-name derived write-back re-anchors this journal.
         if (claimsBinding) commitOpExportBinding(shape, outputKey)
       }
-      // Public evolution snapshots (cad.evolution): captured once here so the query
-      // is O(1) and JSON-safe. Only the outermost op call builds snapshots (nested op
-      // calls inside an implementation are intermediate products). The snapshot is
-      // derived from the shape's own journal (R5: slot evolution carriers removed).
-      if (opDepth === 0 && outShapes.length > 0 && evoMod) {
-        const { buildEvolutionSnapshot } = evoMod
-        for (const shape of outShapes) {
-          const journal = journalOfShape(shape)
-          if (journal !== undefined && journal.noTracking !== true && journal.lastOp !== undefined) {
-            const snapshot = buildEvolutionSnapshot(
-              opPublicNameOf(wrapped) ?? meta.name ?? null,
-              inputs,
-              shape,
-            )
-            ;(journal as { lastOp?: import('./topology/journal/types').JournalLastOp }).lastOp = {
-              op: journal.lastOp.op,
-              snapshot,
-            }
-          }
-        }
-      }
+      // Phase 2 lineage: write WeakMap ShapeLineage (incoming EvolutionEdge + generated) for every
+      // BREP output Shape (including nested op products, arrays and records). The capture frame
+      // stays on the capture stack until cleanup() so finalize can read its decoded deliveries.
+      if (evoCaptureFrame !== undefined) writeOutputLineages(evoOpName, evoCaptureFrame, out)
       if (outShape && anchor && anchor.outputs.length > 0) {
         const stmtId = asStmtId(anchor.id)
         // PMI 收尾：impl 内部写在未命名中间产物上的标注归位到产物名下；
@@ -919,12 +909,10 @@ export function defineOp<A extends unknown[]>(
       inheritInputAppearance(out, inputs)
       inheritInputMeta(out, inputs)
       if (anchor == null) inheritInputPmiWhenAnonymous(out, inputs)
-      if (opDepth === 0 && outputShapesOf(out).length > 0) {
-        return getEvolutionQueryModule().then((mod) => runCtx(() => finalize(out, mod)))
-      }
       return finalize(out)
     }
 
+    evoCaptureFrame = pushEvolutionCapture(collectBrepInputShapes(callArgs), evoOpName)
     const raw = runImpl(meta, decl.brep as unknown as ((...a: unknown[]) => unknown) | undefined, callArgs)
     if (isThenableValue(raw)) {
       return Promise.resolve(raw)

@@ -152,7 +152,7 @@ let part1 = cad.extrude(f0, { upTo: cad.face(base, '%CYLINDER'), baseFeature: ba
     expect((bad.failedAt as unknown as { hint?: string }).hint ?? JSON.stringify(bad.failedAt)).toMatch(/length|through|plane/)
   })
 
-  it('evolution 公共 API 返回快照（WP-4）', async () => {
+  it('evolution 公共 API 返回 lineage 诊断（Phase 2 ShapeEvolution）', async () => {
     await useOcct()
     const s = await shapeOf(
       'brep',
@@ -165,8 +165,10 @@ let part1 = cad.subtract(a, b)
     const cad = createApiNamespaceWithEditorOps() as unknown as { evolution(shape: Shape): Record<string, unknown> }
     const evo = cad.evolution(s)
     expect(evo).toBeDefined()
-    expect(evo.op).toBeDefined()
-    expect(Array.isArray(evo.records)).toBe(true)
+    expect(evo.shape).toBe(s)
+    expect(evo.op).toBe('subtract')
+    expect(Array.isArray(evo.incoming)).toBe(true)
+    expect(evo.generated).toBeDefined()
   })
   it('validateSolid 报告拓扑计数（WP-6）', async () => {
     await useOcct()

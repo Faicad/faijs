@@ -2,7 +2,7 @@
 
 > 方案出处：Kimi-K3.2-Flash + WorkBuddy
 
-- **状态**：实施中（Phase 1 进行中）
+- **状态**：实施中（Phase 2 完成，Phase 3 待开始）
 - **日期**：2026-12-30（UTC+8）
 - **代码基线**：`71558719`（`docs(topology): add topology architecture and usage guide`，`main`）
 - **范围**：faijs core 的拓扑选择、拓扑引用、命名行、视图拾取、演化查询，以及依赖这些能力的内置 op 与宿主接口；不改 BREP 内核本身

@@ -480,16 +480,27 @@ const CASES: readonly QueryCase[] = [
     },
   },
   {
-    id: 'evolution / history（无历史 op：coverage none）',
+    id: 'evolution / history（0 输入构造：lineage generated 全量枚举）',
     ops: ['evolution', 'history'],
-    script: `${BOX}\nlet evo = cad.evolution(a)\nlet hist = cad.history(a)`,
+    script: `${BOX}\nlet v = cad.evolution(a)\nlet h = cad.history(a)`,
     check: (p) => {
-      const o = valuesOf(p.o, 'occt')
-      const s = valuesOf(p.s, 'smlib')
-      expectParity([o.evo, o.hist], [s.evo, s.hist])
-      const expected = { op: 'box', coverage: 'none', records: [], unattributed: [], generated: [], modified: [], deleted: [], unchanged: [] }
-      expectParity(o.evo, expected)
-      expectParity(o.hist, expected)
+      type EvoView = { op: string | null; incoming: unknown[]; generated: { face: unknown; edge: unknown; vertex: unknown } }
+      const proj = (e: EvoView): unknown => ({ op: e.op, inc: e.incoming.length, face: e.generated.face, edge: e.generated.edge, vertex: e.generated.vertex })
+      const vo = valuesOf(p.o, 'occt').v as EvoView
+      const vs = valuesOf(p.s, 'smlib').v as EvoView
+      const ho = valuesOf(p.o, 'occt').h as EvoView
+      const hs = valuesOf(p.s, 'smlib').h as EvoView
+      expectParity(proj(vo), proj(vs))
+      expectParity(proj(ho), proj(hs))
+      const expected = {
+        op: 'box',
+        inc: 0,
+        face: [0, 1, 2, 3, 4, 5],
+        edge: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+        vertex: [0, 1, 2, 3, 4, 5, 6, 7],
+      }
+      expectParity(proj(vo), expected)
+      expectParity(proj(ho), expected)
     },
   },
   {

@@ -502,6 +502,7 @@
         "createPlane",
         "createPreviewExec",
         "createRuntime",
+        "created",
         "curveDegreeElevate",
         "curveEndPoint",
         "curveIsPeriodic",
@@ -4061,6 +4062,10 @@
           "kind": "value",
           "sig": "fn: (ports: HostPorts, libs?: Record<string, LibNamespace> | undefined, options?: CadRuntimeOptions | undefined) => CadRuntime"
         },
+        "created": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, kind: EntityKind) => Selection"
+        },
         "curveDegreeElevate": {
           "kind": "value",
           "sig": "val: ((curve: Shape, elevateBy: number) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
@@ -5834,6 +5839,7 @@
         "containsPoint",
         "createNamedPlane",
         "createPlane",
+        "created",
         "curveDegreeElevate",
         "curveEndPoint",
         "curveIsPeriodic",
@@ -7231,6 +7237,10 @@
         "createPlane": {
           "kind": "value",
           "sig": "fn: (origin: Vec3, xDirection?: Vec3 | null, normal?: Vec3) => Plane"
+        },
+        "created": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, kind: EntityKind) => Selection"
         },
         "curveDegreeElevate": {
           "kind": "value",
@@ -11599,6 +11609,7 @@
     },
     "./api/entity": {
       "valueExports": [
+        "created",
         "edge",
         "edgeEntityOrCurve",
         "face",
@@ -11609,6 +11620,10 @@
       ],
       "typeExports": [],
       "signatures": {
+        "created": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, kind: EntityKind) => Selection"
+        },
         "edge": {
           "kind": "value",
           "sig": "fn: (shape: Shape, selector?: string | undefined) => EntityRef"
@@ -11641,74 +11656,19 @@
     },
     "./api/evolution": {
       "valueExports": [
-        "evolution",
-        "evolutionImages"
+        "evolution"
       ],
       "typeExports": [
-        "CapsEvolution",
-        "EdgeSubShapeEvolution",
-        "EvolutionImagesQuery",
-        "EvolutionRecord",
-        "EvolutionRef",
-        "ShapeEvolution",
-        "SpineGeneratedFaces",
-        "SubShapeEvolutionItem",
-        "SubShapeKind",
-        "SubShapeSource",
-        "SubShapeTarget"
+        "ShapeEvolution"
       ],
       "signatures": {
-        "CapsEvolution": {
-          "kind": "type",
-          "sig": "interface {first: number[]; last: number[]}"
-        },
-        "EdgeSubShapeEvolution": {
-          "kind": "type",
-          "sig": "interface {deleted: SubShapeEvolutionItem[]; generated: SubShapeEvolutionItem[]; modified: SubShapeEvolutionItem[]; unchanged: SubShapeEvolutionItem[]}"
-        },
-        "EvolutionImagesQuery": {
-          "kind": "type",
-          "sig": "interface {inputIndex?: number | undefined; kind: \"edge\" | \"face\"; ordinals: readonly number[]}"
-        },
-        "EvolutionRecord": {
-          "kind": "type",
-          "sig": "interface {from: TopoKey[]; inputIndex?: number | undefined; inputOrdinal?: number | undefined; inputOrdinals?: number[] | undefined; outputOrdinals?: number[] | undefined; relation: \"deleted\" | \"generated\" | \"modified\" | \"unchanged\"; to: TopoKey[]}"
-        },
-        "EvolutionRef": {
-          "kind": "type",
-          "sig": "type = TopoKey"
-        },
         "ShapeEvolution": {
           "kind": "type",
-          "sig": "interface {caps?: CapsEvolution | undefined; coverage: \"exact\" | \"none\"; deleted: EvolutionRecord[]; edges?: EdgeSubShapeEvolution | undefined; generated: EvolutionRecord[]; modified: EvolutionRecord[]; op: string | null; records: EvolutionRecord[]; spineFaces?: SpineGeneratedFaces[] | undefined; unattributed: TopoKey[]; unchanged: EvolutionRecord[]}"
-        },
-        "SpineGeneratedFaces": {
-          "kind": "type",
-          "sig": "interface {facePositions: number[]; profileEdgePos: number; spineEdgePos: number}"
-        },
-        "SubShapeEvolutionItem": {
-          "kind": "type",
-          "sig": "interface {input: SubShapeSource; relation: \"deleted\" | \"generated\" | \"modified\" | \"unchanged\"; targets: SubShapeTarget[]}"
-        },
-        "SubShapeKind": {
-          "kind": "type",
-          "sig": "type = \"edge\" | \"face\" | \"vertex\""
-        },
-        "SubShapeSource": {
-          "kind": "type",
-          "sig": "interface {hash?: number | undefined; inputIndex: number; inputOrdinal: number; kind: \"edge\" | \"face\"; ref?: TopoKey | undefined}"
-        },
-        "SubShapeTarget": {
-          "kind": "type",
-          "sig": "interface {hash?: number | undefined; kind: \"edge\" | \"face\" | \"vertex\"; outputOrdinal: number; ref?: TopoKey | undefined}"
+          "sig": "interface {generated: { readonly face: readonly number[] | null; readonly edge: readonly number[] | null; readonly vertex: readonly number[] | null; }; incoming: readonly EvolutionEdge[]; op: string | null; shape: Shape}"
         },
         "evolution": {
           "kind": "value",
           "sig": "fn: (shape: Shape) => ShapeEvolution"
-        },
-        "evolutionImages": {
-          "kind": "value",
-          "sig": "fn: (snapshot: ShapeEvolution, query: EvolutionImagesQuery) => TopoKey[] | SubShapeTarget[]"
         }
       }
     },
@@ -13221,6 +13181,7 @@
         "containsPoint",
         "createNamedPlane",
         "createPlane",
+        "created",
         "curveDegreeElevate",
         "curveEndPoint",
         "curveIsPeriodic",
@@ -14618,6 +14579,10 @@
         "createPlane": {
           "kind": "value",
           "sig": "fn: (origin: Vec3, xDirection?: Vec3 | null, normal?: Vec3) => Plane"
+        },
+        "created": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, kind: EntityKind) => Selection"
         },
         "curveDegreeElevate": {
           "kind": "value",
@@ -22389,6 +22354,7 @@
         "createPlane",
         "createPreviewExec",
         "createRuntime",
+        "created",
         "curveDegreeElevate",
         "curveEndPoint",
         "curveIsPeriodic",
@@ -25619,6 +25585,10 @@
         "createRuntime": {
           "kind": "value",
           "sig": "fn: (ports: HostPorts, libs?: Record<string, LibNamespace> | undefined, options?: CadRuntimeOptions | undefined) => CadRuntime"
+        },
+        "created": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, kind: EntityKind) => Selection"
         },
         "curveDegreeElevate": {
           "kind": "value",
@@ -30777,6 +30747,7 @@
         "createPlane",
         "createPreviewExec",
         "createRuntime",
+        "created",
         "curveDegreeElevate",
         "curveEndPoint",
         "curveIsPeriodic",
@@ -34456,6 +34427,10 @@
         "createRuntime": {
           "kind": "value",
           "sig": "fn: (ports: HostPorts, libs?: Record<string, LibNamespace> | undefined, options?: CadRuntimeOptions | undefined) => CadRuntime"
+        },
+        "created": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, kind: EntityKind) => Selection"
         },
         "curveDegreeElevate": {
           "kind": "value",

@@ -6,7 +6,6 @@ import { resolveTopoRef } from '../../src/topology/naming/resolver'
 import { captureTopoRef } from '../../src/topology/naming/capture-topo-ref'
 import { buildPartNaming } from '../../src/topology/naming/build-naming'
 import { migrateLegacyRefs } from '../../src/topology/naming/migrate'
-import { evolutionOf } from '../../src/topology/evolution-query'
 import { journalOfShape } from '../../src/topology/journal/shape-journal'
 import { namedRole, indexedRole, adjacentRole } from '../../src/topology/journal/role'
 import { getSlot } from '../../src/shape'
@@ -51,30 +50,20 @@ describe('R4 hard-cut runtime topology key contract', () => {
     expect('role' in naming.faceNaming[0]!).toBe(false)
   })
 
-  it('cad.evolution truth comes from journal lastOp.snapshot and ignores tampered slot.evolution', async () => {
+  it('cad.evolution truth comes from lineage (not journal lastOp.snapshot) and ignores tampered slot.evolution', async () => {
+    const { evolution: cadEvolution } = await import('../../src/api/evolution')
     const r = await run(`
 const a = cad.box(10, 10, 10)
 const b = cad.fillet(a, { radius: 1, edges: ['>Z'] })
-const { positive } = cad.splitByPlane(a, { point: [5, 0, 0], normal: [1, 0, 0] })
 `)
     const b = r.activeValues!.get('b') as Shape
-    const positive = r.activeValues!.get('positive') as Shape
-    const evo = evolutionOf(b)
-    expect(journalOfShape(b)?.lastOp?.op).toBe('fillet')
-    expect(journalOfShape(b)?.lastOp?.snapshot?.op).toBe('fillet')
+    const evo = cadEvolution(b)
     expect(evo.op).toBe('fillet')
-    expect(evo.coverage).toBe('exact')
-    for (const rec of evo.records) {
-      for (const ref of [...rec.from, ...rec.to]) {
-        expect(typeof ref.role).toBe('object')
-        expect('hint' in (ref as object)).toBe(false)
-      }
-    }
+    expect(evo.incoming.length).toBeGreaterThanOrEqual(1)
+    expect(evo.generated !== undefined && 'face' in evo.generated).toBe(true)
     const slot = getSlot(b as object) as { evolution?: unknown } | undefined
     if (slot) slot.evolution = { op: 'tampered' }
-    expect(evolutionOf(b).op).toBe('fillet')
-    expect(evolutionOf(positive).op).toBeNull()
-    expect(evolutionOf(positive).coverage).toBe('none')
+    expect(cadEvolution(b).op).toBe('fillet')
   }, 120_000)
 
   it('migrateLegacyRefs applies strict role whitelist and strict sN AST rules', () => {

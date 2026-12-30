@@ -25,6 +25,7 @@ import type { BrepEngineApi } from './engine/primitives'
 import type { HashEvolution, EdgeSubShapeEvolution } from '../topology/evolution-types'
 export type { HashEvolution } from '../topology/evolution-types'
 import { decodeSubShapeEvolution } from './subshape-evolution'
+import { recordRawHistory } from '../topology/evolution/capture'
 import { getOcctKernel, type ShapeHandle } from '../occt-kernel/occtKernel'
 import { toOcctJoinType, type OcctJoinName } from '../occt-kernel/join-type'
 
@@ -269,6 +270,7 @@ export function translateWithHashEvolution(
 ): { result: BrepHandle; evolution: HashEvolution } {
   const inputHashes = getFaceHashes(kernel, shape)
   const evo = getOcctKernel().translateWithHistory(shape as unknown as ShapeHandle, d[0], d[1], d[2], inputHashes, HASH_UPPER_BOUND) as unknown as BrepEvolutionData
+  recordRawHistory([{ shape, inputIndex: 0 }], evo)
   return { result: evo.result, evolution: decodeHashEvolution(evo) }
 }
 
@@ -299,6 +301,7 @@ export function scaleWithHashEvolution(
     inputHashes,
     HASH_UPPER_BOUND,
   ) as unknown as BrepEvolutionData
+  recordRawHistory([{ shape, inputIndex: 0 }], evo)
   return { result: evo.result, evolution: decodeHashEvolution(evo) }
 }
 
@@ -330,6 +333,7 @@ export function rotateWithHashEvolution(
     inputHashes,
     HASH_UPPER_BOUND,
   ) as unknown as BrepEvolutionData
+  recordRawHistory([{ shape, inputIndex: 0 }], evo)
   return {
     result: evo.result,
     evolution: decodeHashEvolution(evo),
@@ -363,6 +367,7 @@ export function mirrorWithHashEvolution(
     inputHashes,
     HASH_UPPER_BOUND,
   ) as unknown as BrepEvolutionData
+  recordRawHistory([{ shape, inputIndex: 0 }], evo)
   return {
     result: evo.result,
     evolution: decodeHashEvolution(evo),
@@ -402,6 +407,7 @@ export function shellWithHashEvolution(
     HASH_UPPER_BOUND,
     toOcctJoinType(joinType),
   ) as unknown as BrepEvolutionData
+  recordRawHistory([{ shape: solid, inputIndex: 0 }], evo)
   return {
     result: evo.result,
     evolution: decodeHashEvolution(evo),
@@ -480,6 +486,7 @@ export function closedShellWithHistory(
     const baseHashes = getFaceHashes(kernel, base)
     const toolHashes = getFaceHashes(kernel, tool)
     const evo = kernel.cutWithHistory(base, tool, [...baseHashes, ...toolHashes], HASH_UPPER_BOUND)
+    recordRawHistory([{ shape: base, inputIndex: 0 }, { shape: tool, inputIndex: 1 }], evo)
     const faceEvolution = decodeEvolution(kernel, evo, solid, evo.result)
     const baseCounts = {
       face: kernel.getSubShapes(base, 'face').length,
@@ -555,6 +562,7 @@ export function booleanWithHistory(
   if (op === 'fuse') evo = kernel.fuseWithHistory(a, b, inputHashes, HASH_UPPER_BOUND)
   else if (op === 'cut') evo = kernel.cutWithHistory(a, b, inputHashes, HASH_UPPER_BOUND)
   else evo = kernel.intersectWithHistory(a, b, inputHashes, HASH_UPPER_BOUND)
+  recordRawHistory([{ shape: a, inputIndex: 0 }, { shape: b, inputIndex: 1 }], evo)
 
   const faceEvolution = decodeEvolution(kernel, evo, a, evo.result)
   const hashEvolution = decodeHashEvolution(evo)
@@ -715,6 +723,7 @@ export function directEditWithHistory(
       HASH_UPPER_BOUND,
     ) as unknown as BrepEvolutionData
   }
+  recordRawHistory([{ shape: solid, inputIndex: 0 }], evo)
   return { result: evo.result, faceEvolution: decodeEvolution(kernel, evo, solid, evo.result), evolution: evo }
 }
 

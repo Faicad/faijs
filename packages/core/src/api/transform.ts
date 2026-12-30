@@ -27,6 +27,8 @@
 
 import type { Shape, Vec3 } from '../shape/types'
 import { translateBrep, scaleBrep, solidToShape } from '../brep/brep-ops'
+import { translateWithHashEvolution, scaleWithHashEvolution } from '../brep/face-evolution'
+import { hasNativeHistory } from '../brep/engine/native-history'
 import { getBrepApi } from '../brep/handle-bridge'
 import { fromBrep, brepOf, planeNormalOf } from '../shape'
 import type { Provenance } from '../topology/naming/part-lineage'
@@ -155,13 +157,19 @@ function transformBrep(op: string, input: Shape, params: Record<string, unknown>
 
   let resultSolid: BrepHandle
   if (op === 'translate') {
-    resultSolid = translateBrep(kernel, inputSolid, params.offset as Vec3)
+    resultSolid = hasNativeHistory('translateWithHistory')
+      ? translateWithHashEvolution(kernel, inputSolid, params.offset as Vec3).result
+      : translateBrep(kernel, inputSolid, params.offset as Vec3)
   } else if (op === 'scale') {
     const normalized = normalizeScaleFactor(params.factor)
     const center = (params.center as Vec3 | undefined) ?? [0, 0, 0]
-    resultSolid = normalized.uniform
-      ? scaleBrep(kernel, inputSolid, normalized.scalar, center)
-      : scaleBrep(kernel, inputSolid, normalized.vec, center)
+    if (normalized.uniform && hasNativeHistory('scaleWithHistory')) {
+      resultSolid = scaleWithHashEvolution(kernel, inputSolid, center, normalized.scalar).result
+    } else {
+      // 非等比 scale 无权威历史通道（禁止沿用 identity ordinal i→i 假设）：走裸 scaleBrep，
+      // lineage 捕获因无投递落 kindMaps unavailable，跨 Shape 解析报 E_EVOLUTION_UNAVAILABLE。
+      resultSolid = scaleBrep(kernel, inputSolid, normalized.uniform ? normalized.scalar : normalized.vec, center)
+    }
   } else {
     throw faijsError('E_TRANSFORM_UNKNOWN_OP', `[api/transform] unknown transform op '${op}'`, {
       op: 'transform',

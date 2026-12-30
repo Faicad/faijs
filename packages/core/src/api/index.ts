@@ -181,6 +181,7 @@ export {
   select as selectEntities,
   sharedEdge,
   sharedEdges as sharedEntityEdges,
+  created,
 } from './entity'
 export { entityRefOf, isEntityRef, sameEntityRef } from '../topology/entity/ref'
 export { resolveEntity } from '../topology/entity'

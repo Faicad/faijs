@@ -186,7 +186,7 @@ import { formatGeneralNote } from './pmi/general-note'
 import { faceBySelector } from './face-by-selector'
 import { explainSelector } from './explain-selector'
 import { faces, edges, vertices, explainSelection } from './selection-shape'
-import { face as selectFaceEntity, edgeEntityOrCurve, vertex as selectVertexEntity, select as selectEntities, sharedEdge, sharedEdges } from './entity'
+import { face as selectFaceEntity, edgeEntityOrCurve, vertex as selectVertexEntity, select as selectEntities, sharedEdge, sharedEdges, created } from './entity'
 import { checkProfile } from './profile-check'
 import { checkSymmetry } from './symmetry-check'
 import { booleanDiagnose } from './boolean-diagnose'
@@ -219,6 +219,7 @@ export function createApiNamespace(): LibNamespace {
     validateSolid,
     checkShape: validateSolid, // 兼容别名：静态声明，同名冲突编译期报错；不进入生成文档
     evolution,
+    created,
     history: evolution,
     setUnits,
     // Pure-data profile segment builders (no kernel handles; safe in helpers / .map).

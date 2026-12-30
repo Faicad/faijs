@@ -8,8 +8,33 @@
 
 import type { EntityKind } from '../entity/types'
 
+/** 单个 op 在指定引擎上的 kind → 是否支持映射。 */
+function entry(occtFaceEdge: boolean): Record<EntityKind, boolean> {
+  return { face: occtFaceEdge, edge: occtFaceEdge, vertex: false }
+}
+
+/** 构造一组引擎对该 op 的声明（occt 部分 true，brepkit/smlib 全 false）。 */
+function opCaps(occtFaceEdge: boolean): Readonly<Record<string, Readonly<Record<EntityKind, boolean>>>> {
+  return {
+    occt: entry(occtFaceEdge),
+    brepkit: entry(false),
+    smlib: entry(false),
+  }
+}
+
 /** op → engineId → kind → 是否具备可用演化通道。 */
-export const EVOLUTION_CAPABILITY: Readonly<Record<string, Readonly<Record<string, Readonly<Record<EntityKind, boolean>>>>>> = {}
+export const EVOLUTION_CAPABILITY: Readonly<Record<string, Readonly<Record<string, Readonly<Record<EntityKind, boolean>>>>>> = {
+  fillet: opCaps(true),
+  chamfer: opCaps(true),
+  union: opCaps(true),
+  subtract: opCaps(true),
+  intersect: opCaps(true),
+  shell: opCaps(true),
+  translate: opCaps(true),
+  rotate: opCaps(true),
+  scale: opCaps(true),
+  mirror: opCaps(true),
+}
 
 /**
  * 查询指定 `(op, engineId, kind)` 是否声明支持带输入演化；未列出的组合一律 false。
