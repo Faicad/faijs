@@ -76,6 +76,14 @@ describe('compareStepBuffers: buffer 级入口', () => {
     expect(r.booleanDiff.bMinusA.volume).toBe(0)
   })
 
+  it('single-solid common fast path reports both directed residuals', async () => {
+    const data = readFileSync(BOX_BOSS)
+    const r = await compareStepBuffers({ data }, { data })
+    expect(r.equivalent).toBe(true)
+    expect(r.details.some((d) => d.includes('single common'))).toBe(true)
+    expect(r.booleanDiff.diagnostics?.grade).toBe('OK')
+  })
+
   it('显式 label 回显到 labelA/labelB 与报告标题', async () => {
     const data = readFileSync(BOX_BOSS)
     const r = await compareStepBuffers({ data, label: 'left' }, { data, label: 'right' })

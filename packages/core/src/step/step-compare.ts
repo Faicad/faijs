@@ -1480,6 +1480,75 @@ function computeResidualSteps(
   }
 }
 
+const COMMON_OP = 2 as Parameters<OcctKernel['booleanOp']>[0]
+const GLUE_SHIFT = 1 as NonNullable<Parameters<OcctKernel['booleanOp']>[3]>['glue']
+const GLUE_FULL = 2 as NonNullable<Parameters<OcctKernel['booleanOp']>[3]>['glue']
+
+/**
+ * Fast equivalence proof for two single solids: one glued intersection volume
+ * implies both directed residuals (volA - volCommon, volB - volCommon). Accepted
+ * when the result is valid and both residuals are within tolerance; a valid
+ * near-full intersection with large residual rejects directly; any failure
+ * returns null so the caller runs the legacy bidirectional cuts.
+ */
+type CommonEquivalence =
+  | { equivalent: true; volAB: number; volBA: number; glue: 'full' | 'shift' }
+  | { equivalent: false; volAB: number; volBA: number; glue: 'full' | 'shift' }
+
+function tryCommonEquivalence(
+  kernel: OcctKernel,
+  scope: HandleScope,
+  shapeA: ShapeHandle,
+  shapeB: ShapeHandle,
+  volA: number,
+  volB: number,
+  tolerance: number,
+): CommonEquivalence | null {
+  if (!(volA > 0 && volB > 0) || typeof kernel.booleanOp !== 'function') return null
+  const cap = Math.min(volA, volB)
+  // 已取得有效公共体但残余显著超过容差/体积门限时，可直接作为「不等价」证据，
+  // 不必回退到昂贵的双向 cut；阈值留足布尔算法误差余量，只拦明显差异。
+  const mismatchThreshold = Math.max(tolerance * 10, cap * 1e-4)
+  let bestMismatch: { volAB: number; volBA: number; glue: 'full' | 'shift'; residual: number } | null = null
+  for (const [glue, label] of [[GLUE_FULL, 'full'], [GLUE_SHIFT, 'shift']] as const) {
+    let handle: ShapeHandle | undefined
+    try {
+      const created = kernel.booleanOp(COMMON_OP, [shapeA], [shapeB], { glue })
+      handle = scope.track(created.result)
+      if (!kernel.isValid(handle)) continue
+      const vc = kernel.getVolume(handle)
+      if (!Number.isFinite(vc) || vc < -tolerance || vc > cap + tolerance) continue
+      const volAB = Math.max(0, volA - vc)
+      const volBA = Math.max(0, volB - vc)
+      if (volAB <= tolerance && volBA <= tolerance) {
+        return { equivalent: true, volAB, volBA, glue: label }
+      }
+      const residual = Math.max(volAB, volBA)
+      // 只有公共体体积接近较小输入体积时才把大残余当成「不等价」证据：
+      // 退化相切件（如 clamp）内核可能返回 valid 但体积为 0 的公共体，
+      // 这类结果必须交回 perturbation 降级通道判定，不能据此拒绝等价。
+      if (vc >= cap * 0.99 && (!bestMismatch || residual < bestMismatch.residual)) {
+        bestMismatch = { volAB, volBA, glue: label, residual }
+        // 公共体已占较小实体体积 99% 以上且残余显著超过门限：几何差异已判定，
+        // 无需再尝试第二种 glue（在齿轮类 B-spline 实体上单次已约 16s）。
+        if (residual > mismatchThreshold) {
+          return { equivalent: false, volAB, volBA, glue: label }
+        }
+      }
+    } catch {
+      // try next glue mode / fall back to cuts
+    } finally {
+      if (handle !== undefined) {
+        try { scope.release(handle) } catch { /* ignore */ }
+      }
+    }
+  }
+  if (bestMismatch && bestMismatch.residual > mismatchThreshold) {
+    return { equivalent: false, volAB: bestMismatch.volAB, volBA: bestMismatch.volBA, glue: bestMismatch.glue }
+  }
+  return null
+}
+
 /**
  * Compare two STEP payloads for geometric equivalence (buffer level).
  *
@@ -1893,6 +1962,7 @@ async function runCompare(
   let boolMatch = true
   let booleanStatus: 'measured' | 'unavailable' | undefined
   let booleanMethod: 'perturbed' | undefined
+  let commonFastUsed = false
   let booleanPerturbation: StepCompareResult['booleanDiff']['perturbation']
   let booleanDegenerateReason: StepCompareResult['booleanDiff']['degenerateReason']
   let booleanDegenerateSuspect = false
@@ -2042,6 +2112,20 @@ async function runCompare(
           measured = true
           pairedDefaultUsed = true
           details.push(`boolean diff (per-member paired default): A-B=${volAB.toExponential(3)} mm³, B-A=${volBA.toExponential(3)} mm³ (absolute mm³, tol ${opts.booleanVolumeTolerance})`)
+        }
+      }
+      // 单实体公共交证明只验证体积等价，与拓扑计数/命名是否逐项一致无关；
+      // 不要把 topoMatch 作为闸门——顶点/边计数差异（如 B-Rep 重建常见）会迫使
+      // 回退到非常慢的双向 cut，而公共交体积残差本身足以严格证明体积等价。
+      if (!measured && nSolidsA === 1 && nSolidsB === 1 && bboxMatch && volMatch && comMatch) {
+        const fast = tryCommonEquivalence(kernel, scope, shapeA, shapeB, volA, volB, opts.booleanVolumeTolerance)
+        if (fast) {
+          volAB = fast.volAB
+          volBA = fast.volBA
+          measured = true
+          commonFastUsed = true
+          booleanAttempts += 2
+          details.push(`boolean diff (single common${fast.equivalent ? '' : ' reject'}, glue=${fast.glue}): A-B=${volAB.toExponential(3)} mm³, B-A=${volBA.toExponential(3)} mm³ (absolute mm³, tol ${opts.booleanVolumeTolerance})`)
         }
       }
       if (!measured) {
@@ -2203,7 +2287,7 @@ async function runCompare(
           details.push('boolean diff: UNAVAILABLE (whole-compound cut degenerate, no 1:1 solids for per-member fallback — gate skipped, audit channel: degenerate-tangent)')
         }
         if (booleanStatus === 'unavailable') boolMatch = true // 证据缺失 ≠ 不相等；由 vol/bbox/topo 门定级
-      } else if (measured && !pairedDefaultUsed) {
+      } else if (measured && !pairedDefaultUsed && !commonFastUsed) {
         details.push(`boolean diff: A-B=${volAB.toExponential(3)} mm³, B-A=${volBA.toExponential(3)} mm³ (absolute mm³, tol ${opts.booleanVolumeTolerance})`)
       }
       // FA-1: both direct paths degenerated — retry with axial perturbations.
@@ -2307,10 +2391,14 @@ async function runCompare(
     const capRatioB = capB > 0 ? volBA / capB : 0
     const roaA = areaA > 0 ? volAB / areaA : 0
     const roaB = areaB > 0 ? volBA / areaB : 0
-    const residualBboxA = booleanStatus !== 'unavailable' && volAB > opts.booleanVolumeTolerance
+    // 单实体公共交快速拒绝已经给出双向残余体积；residualBbox 需要对同一对实体
+    // 再做两次完整 cut，在齿轮等复杂 B-spline 实体上额外耗时数十秒且不改变判定。
+    // 该诊断字段保持可选，此路径不重复计算（需精确 residualBbox 请用 diagnoseBooleanDirections）。
+    const skipResidualBbox = commonFastUsed && !boolMatch
+    const residualBboxA = !skipResidualBbox && booleanStatus !== 'unavailable' && volAB > opts.booleanVolumeTolerance
       ? residualBboxOf(kernel, shapeA, shapeB, opts.booleanVolumeTolerance)
       : null
-    const residualBboxB = booleanStatus !== 'unavailable' && volBA > opts.booleanVolumeTolerance
+    const residualBboxB = !skipResidualBbox && booleanStatus !== 'unavailable' && volBA > opts.booleanVolumeTolerance
       ? residualBboxOf(kernel, shapeB, shapeA, opts.booleanVolumeTolerance)
       : null
     const causeA = classifySuspectCause({
