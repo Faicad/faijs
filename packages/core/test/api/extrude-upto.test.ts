@@ -54,19 +54,19 @@ const SQUARE_2X2 = `{"segments":[
   {"kind":"line","x1":2,"y1":2,"x2":0,"y2":2},{"kind":"line","x1":0,"y1":2,"x2":0,"y2":0}],"closed":true}`
 
 describe('cad.extrude upTo mode (plan §5-B DoD)', () => {
-  it('UpToFace via faceRef: extrude to the side face of a wall', async () => {
+  it('UpToFace via face EntityRef: extrude to the top face of a wall', async () => {
     // part0 = 竖墙 box(10,10,100)（沿 Z 向上）；轮廓 = XY 平面 2x2 方形，
-    // 从 z=0 拉伸到墙面（part0 的 +Z 面 = face 6）
+    // 从 z=0 拉伸到顶面（part0 的 +Z 面）
     const outputs = await runCode(`
       let part0 = cad.box(10, 10, 100, { pnt: [-5, -5, 0] })
       let sk = cad.profile({ contours: [${SQUARE_2X2}] })
-      let part1 = cad.extrude(sk, { upTo: cad.faceRef(part0, 6), baseFeature: part0 })
+      let part1 = cad.extrude(sk, { upTo: cad.face(part0, 'top'), baseFeature: part0 })
     `)
     const p1 = outputs.get(asPartName('part1'))
     expect(p1).toBeDefined()
     if (!p1) return
     const bb = bboxOf(p1)
-    // 目标面 = box 顶面 z=100（face 6, normal +Z）→ 结果 z 上限到达 100（截断生效）
+    // 目标面 = box 顶面 z=100（normal +Z）→ 结果 z 上限到达 100（截断生效）
     expect(bb.max[2]).toBeCloseTo(100, 3)
     // x/y 不应被长试探污染
     expect(bb.max[0]).toBeCloseTo(2, 3)
@@ -88,11 +88,11 @@ describe('cad.extrude upTo mode (plan §5-B DoD)', () => {
   })
 
   it('offset shifts the truncation plane along the face normal', async () => {
-    // 目标面 z=100（face 6, normal +Z），offset=+5 → 截断在 z=105
+    // 目标面 z=100（顶面 normal +Z），offset=+5 → 截断在 z=105
     const outputs = await runCode(`
       let part0 = cad.box(10, 10, 100, { pnt: [-5, -5, 0] })
       let sk = cad.profile({ contours: [${SQUARE_2X2}] })
-      let part1 = cad.extrude(sk, { upTo: cad.faceRef(part0, 6), offset: 5, baseFeature: part0 })
+      let part1 = cad.extrude(sk, { upTo: cad.face(part0, 'top'), offset: 5, baseFeature: part0 })
     `)
     const p1 = outputs.get(asPartName('part1'))
     expect(p1).toBeDefined()

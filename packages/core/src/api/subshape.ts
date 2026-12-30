@@ -1,9 +1,9 @@
 /**
  * api subshape — 脚本面拓扑子形状入口：按 FreeCAD 同名拓扑序号取单条边 / 单张面 / 单个顶点
  *
- * 语义与 `edgeRef` / `faceRef` 的分工：`edgeRef` / `faceRef` 返回运行时持久拓扑引用
- * `TopoKey`（需要 `topoJournal`），不携带几何；本模块返回**可继续建模的 Shape**
- * （空 mesh 载荷 + 子句柄），可直接喂给 `fillet` / `chamfer` / `fillSurface` 等算子。
+ * 本模块返回独立的几何子 `Shape`（空 mesh 载荷 + 子句柄），供接收几何 Shape 形参的算子
+ * （如 `fillSurface` 的 `supportFace`）使用。建模 op 的拓扑实体槽（`fillet`/`chamfer`/
+ * `shell`/`draft` 等）不接受独立几何子 Shape，请改用 `cad.faces/edges/vertices(shape).nth(n-1)`。
  *
  * 序号语义：1 起始，与 FreeCAD 的 `EdgeN` / `FaceN` / `VertexN` 同序号——
  * 即 `getSubShapes(handle, kind)[n - 1]`，由内核（OCCT `TopExp::MapShapes`）枚举序权威决定，
@@ -59,7 +59,7 @@ function nthSubShape(shape: Shape, n: number, kind: SubShapeKind, op: string): B
  *
  * @param shape - 携带 BREP 句柄的 faijs Shape。
  * @param n - 边序号（1 起始，等于 FreeCAD 的 `EdgeN`）。
- * @returns 该边的 Edge Shape（空 mesh 载荷 + 子句柄），可直接传给 `fillet` / `chamfer` / `fillSurface`。
+ * @returns 该边的几何 Edge Shape（空 mesh 载荷 + 子句柄），供几何形参用途；拓扑槽请用 `cad.edges(shape).nth(n-1)`。
  * @group 查询
  * @inputs 2
  * @async false

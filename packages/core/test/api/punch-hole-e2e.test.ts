@@ -85,28 +85,15 @@ function firstSolid(result: ExecutionResult, part: string): { count: number; vol
   return { count: solids.length, volume }
 }
 
-/** Build a 20×20×10 box and return its +Z-outer-normal face ordinal (1-based). */
-async function boxTopFaceOrdinal(): Promise<number> {
-  const base = await exec('const p0 = cad.box(20, 20, 10, { pnt: [0, 0, 0] })\n')
-  if (base.failedAt) throw new Error(base.failedAt.message)
-  const faces = getBrepApi().getSubShapes(handleOf(base, 'p0'), 'face' as never) as never[]
-  for (let i = 0; i < faces.length; i++) {
-    const n = getBrepApi().surfaceNormal(faces[i]!, 0, 0)
-    if (Math.abs(n.z - 1) < 1e-6) return i + 1
-  }
-  throw new Error('no +Z top face found on box')
-}
-
 describe('cad.punchHole e2e (E4, occt)', () => {
   it('box(source volume 4000) — through-slot: single solid, volume ≈ 3840', async () => {
-    const topOrd = await boxTopFaceOrdinal()
     const base = await exec('const p0 = cad.box(20, 20, 10, { pnt: [0, 0, 0] })\n')
     expect(base.failedAt).toBeUndefined()
     expect(firstSolid(base, 'p0').volume).toBeCloseTo(4000, 0)
 
     const result = await exec(
       `const p0 = cad.box(20, 20, 10, { pnt: [0, 0, 0] })\n` +
-        `const holed = cad.punchHole({ contours: ${JSON.stringify([sq(8, 8, 4)])}, on: p0, face: ${topOrd} })\n`,
+        `const holed = cad.punchHole({ contours: ${JSON.stringify([sq(8, 8, 4)])}, on: p0, face: "top" })\n`,
     )
     if (result.failedAt) throw new Error(`punchHole failed: ${result.failedAt.message}`)
     const solid = firstSolid(result, 'holed')
@@ -115,10 +102,9 @@ describe('cad.punchHole e2e (E4, occt)', () => {
   })
 
   it('blind pocket (height) leaves material beneath: volume ≈ 3936', async () => {
-    const topOrd = await boxTopFaceOrdinal()
     const result = await exec(
       `const p0 = cad.box(20, 20, 10, { pnt: [0, 0, 0] })\n` +
-        `const holed = cad.punchHole({ contours: ${JSON.stringify([sq(8, 8, 4)])}, on: p0, face: ${topOrd}, height: 4 })\n`,
+        `const holed = cad.punchHole({ contours: ${JSON.stringify([sq(8, 8, 4)])}, on: p0, face: "top", height: 4 })\n`,
     )
     if (result.failedAt) throw new Error(`punchHole failed: ${result.failedAt.message}`)
     const solid = firstSolid(result, 'holed')
@@ -127,7 +113,6 @@ describe('cad.punchHole e2e (E4, occt)', () => {
   })
 
   it('draftAngle tapers the wall: removes less than the straight prism (exact frustum)', async () => {
-    const topOrd = await boxTopFaceOrdinal()
     // The mouth 4×4 square at (8,8), blind height 4, taper 3° — the punch tool is
     // a frustum whose end face is recessed by height*tan(3°)=0.2096 toward the
     // centre. The straight prism would cut exactly 4×4×4 = 64; the taper narrows
@@ -138,7 +123,7 @@ describe('cad.punchHole e2e (E4, occt)', () => {
     // solid + cut strictly below the straight prism) plus a tight band.
     const result = await exec(
       `const p0 = cad.box(20, 20, 10, { pnt: [0, 0, 0] })\n` +
-        `const holed = cad.punchHole({ contours: ${JSON.stringify([sq(8, 8, 4)])}, on: p0, face: ${topOrd}, height: 4, draftAngle: 3 * DEGREE })\n`,
+        `const holed = cad.punchHole({ contours: ${JSON.stringify([sq(8, 8, 4)])}, on: p0, face: "top", height: 4, draftAngle: 3 * DEGREE })\n`,
     )
     if (result.failedAt) throw new Error(`punchHole draft failed: ${result.failedAt.message}`)
     const solid = firstSolid(result, 'holed')
@@ -152,35 +137,32 @@ describe('cad.punchHole e2e (E4, occt)', () => {
 
 describe('cad.punchHole upTo (P1)', () => {
   it('upTo plane equals fixed height (blind pocket geometry)', async () => {
-    const topOrd = await boxTopFaceOrdinal()
     // cad.box(20,20,10) is centered:false ⇒ top face z=10; punch downward.
     // plane z=6 ⇒ depth 4, matching the fixed height:4 case (volume 3936).
     const result = await exec(
       `const p0 = cad.box(20, 20, 10, { pnt: [0, 0, 0] })\n` +
-        `const holed = cad.punchHole({ contours: ${JSON.stringify([sq(8, 8, 4)])}, on: p0, face: ${topOrd}, upTo: { plane: { point: [0, 0, 6], normal: [0, 0, 1] } } })\n`,
+        `const holed = cad.punchHole({ contours: ${JSON.stringify([sq(8, 8, 4)])}, on: p0, face: "top", upTo: { plane: { point: [0, 0, 6], normal: [0, 0, 1] } } })\n`,
     )
     if (result.failedAt) throw new Error(`punchHole upTo failed: ${result.failedAt.message}`)
     expect(firstSolid(result, 'holed').volume).toBeCloseTo(3936, 2) // 4000 - 4×4×4
   })
 
   it('height + upTo is rejected', async () => {
-    const topOrd = await boxTopFaceOrdinal()
     const result = await exec(
       `const p0 = cad.box(20, 20, 10, { pnt: [0, 0, 0] })\n` +
-        `const holed = cad.punchHole({ contours: ${JSON.stringify([sq(8, 8, 4)])}, on: p0, face: ${topOrd}, height: 4, upTo: { plane: { point: [0, 0, 1], normal: [0, 0, 1] } } })\n`,
+        `const holed = cad.punchHole({ contours: ${JSON.stringify([sq(8, 8, 4)])}, on: p0, face: "top", height: 4, upTo: { plane: { point: [0, 0, 1], normal: [0, 0, 1] } } })\n`,
     )
     expect(result.failedAt?.message).toMatch(/E_PUNCH_HEIGHT_UPTO/)
   })
 
   it('oblique target plane produces a coplanar pocket bottom', async () => {
-    const topOrd = await boxTopFaceOrdinal()
     const n = [0.2, 0, 1] as const
     const len = Math.hypot(...n)
     const normal = n.map((v) => v / len) as [number, number, number]
     const point: [number, number, number] = [0, 0, 8]
     const result = await exec(
       `const p0 = cad.box(20, 20, 10, { pnt: [0, 0, 0] })\n` +
-        `const holed = cad.punchHole({ contours: ${JSON.stringify([sq(8, 8, 4)])}, on: p0, face: ${topOrd}, upTo: { plane: { point: [0, 0, 8], normal: [${normal.join(',')}] } } })\n`,
+        `const holed = cad.punchHole({ contours: ${JSON.stringify([sq(8, 8, 4)])}, on: p0, face: "top", upTo: { plane: { point: [0, 0, 8], normal: [${normal.join(',')}] } } })\n`,
     )
     if (result.failedAt) throw new Error(`punchHole oblique upTo failed: ${result.failedAt.message}`)
     const kernel = getBrepApi()
@@ -197,10 +179,9 @@ describe('cad.punchHole upTo (P1)', () => {
   })
 
   it('offset shifts the termination plane along its normal', async () => {
-    const topOrd = await boxTopFaceOrdinal()
     const script = (opts: string) =>
       `const p0 = cad.box(20, 20, 10, { pnt: [0, 0, 0] })\n` +
-      `const holed = cad.punchHole({ contours: ${JSON.stringify([sq(8, 8, 4)])}, on: p0, face: ${topOrd}, ${opts} })\n`
+      `const holed = cad.punchHole({ contours: ${JSON.stringify([sq(8, 8, 4)])}, on: p0, face: "top", ${opts} })\n`
     const up = await exec(script(
       'upTo: { plane: { point: [0, 0, 6], normal: [0, 0, 1] } }, offset: 2',
     ))

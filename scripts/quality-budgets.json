@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
   "bareThrowNewError": 0,
-  "asUnknownAsInSrc": 444,
+  "asUnknownAsInSrc": 443,
   "apiCoverageExemptionsMax": {
     "core": {
-      "l1": 162,
-      "l2Params": 323
+      "l1": 157,
+      "l2Params": 315
     },
     "mesh": {
       "l1": 15,

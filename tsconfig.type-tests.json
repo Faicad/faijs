@@ -217,6 +217,9 @@
       "@faicad/faijs/api/engine-namespaces": [
         "./packages/core/src/api/engine-namespaces.ts"
       ],
+      "@faicad/faijs/api/entity": [
+        "./packages/core/src/api/entity.ts"
+      ],
       "@faicad/faijs/api/evolution": [
         "./packages/core/src/api/evolution.ts"
       ],
@@ -417,6 +420,9 @@
       ],
       "@faicad/faijs/api/internal/resolve-edge-inputs": [
         "./packages/core/src/api/internal/resolve-edge-inputs.ts"
+      ],
+      "@faicad/faijs/api/internal/resolve-entity-inputs": [
+        "./packages/core/src/api/internal/resolve-entity-inputs.ts"
       ],
       "@faicad/faijs/api/internal/result-unwrap": [
         "./packages/core/src/api/internal/result-unwrap.ts"

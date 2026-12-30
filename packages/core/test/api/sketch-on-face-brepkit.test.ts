@@ -21,9 +21,6 @@ import { createEditorRuntime } from '../support/editor-ops'
 import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepkit'
 import { disposeBrepkit } from '../../src/brepkit-kernel/brepkitKernel'
-import { getBrepApi } from '../../src/brep/handle-bridge'
-import { brepOf } from '../../src/shape'
-import type { Shape } from '../../src/shape/types'
 import { asPartName } from '../../src/identity'
 
 function binaryStl(tris: number[][]): ArrayBuffer {
@@ -95,36 +92,6 @@ function squareContour(): string {
   }])
 }
 
-/** 1-based ordinal of the box face whose outward normal is +Z (brepkit BREP engine). */
-async function boxTopFaceOrdinal(runtime: ReturnType<typeof createEditorRuntime>): Promise<number> {
-  const base = await runtime.execute('const p0 = cad.box(10, 10, 10, { pnt: [0, 0, 0] })\n')
-  if (base.failedAt) throw new Error(base.failedAt.message)
-  const s = base.outputs.get(asPartName('p0')) as Shape | undefined
-  if (!s) throw new Error('no box output')
-  const h = brepOf(s) as never
-  const faces = getBrepApi().getSubShapes(h, 'face' as never) as never[]
-  for (let i = 0; i < faces.length; i++) {
-    const n = getBrepApi().surfaceNormal(faces[i]!, 0, 0) as { x: number; y: number; z: number }
-    if (Math.abs(n.z - 1) < 1e-6) return i + 1
-  }
-  throw new Error('no +Z planar face on box')
-}
-
-/** 1-based ordinal of a cylindrical face on a brepkit cylinder. */
-async function cylinderFaceOrdinal(runtime: ReturnType<typeof createEditorRuntime>): Promise<number> {
-  const base = await runtime.execute('const p0 = cad.cylinder(5, 20)\n')
-  if (base.failedAt) throw new Error(base.failedAt.message)
-  const s = base.outputs.get(asPartName('p0')) as Shape | undefined
-  if (!s) throw new Error('no cylinder output')
-  const h = brepOf(s) as never
-  const faces = getBrepApi().getSubShapes(h, 'face' as never) as never[]
-  for (let i = 0; i < faces.length; i++) {
-    const t = (getBrepApi().surfaceType(faces[i]!) as string).toLowerCase()
-    if (t.includes('cylind')) return i + 1
-  }
-  throw new Error('no cylindrical face on cad.cylinder')
-}
-
 describe('brepkit × cad.sketchOnFace engine verdict', () => {
   beforeAll(async () => {
     __resetEngineRegistriesForTests()
@@ -132,12 +99,11 @@ describe('brepkit × cad.sketchOnFace engine verdict', () => {
   })
   afterAll(() => { disposeBrepkit() })
 
-  it('BREP path: sketchOnFace succeeds on a brepkit PLANAR BREP face (common op, no engine declaration)', async () => {
+  it('BREP path: sketchOnFace succeeds on a brepkit PLANAR BREP face with a face EntityRef', async () => {
     const runtime = createEditorRuntime(PORTS(), 'brep')
-    const top = await boxTopFaceOrdinal(runtime)
     const result = await runtime.execute(
       `const p0 = cad.box(10, 10, 10, { pnt: [0, 0, 0] })\n` +
-        `const sk = cad.sketchOnFace({ contours: ${squareContour()}, on: p0, face: ${top} })\n`,
+        `const sk = cad.sketchOnFace({ contours: ${squareContour()}, on: p0, face: cad.face(p0, 'top') })\n`,
     )
     expect(result.failedAt?.message ?? 'no failure').toBe('no failure')
     expect(result.outputs.has(asPartName('sk'))).toBe(true)
@@ -145,10 +111,9 @@ describe('brepkit × cad.sketchOnFace engine verdict', () => {
 
   it('BREP path: sketchOnFace rejects a brepkit CURVED face (must use cad.sketchOnSurface)', async () => {
     const runtime = createEditorRuntime(PORTS(), 'brep')
-    const curved = await cylinderFaceOrdinal(runtime)
     const result = await runtime.execute(
       `const p0 = cad.cylinder(5, 20)\n` +
-        `const sk = cad.sketchOnFace({ contours: ${squareContour()}, on: p0, face: ${curved} })\n`,
+        `const sk = cad.sketchOnFace({ contours: ${squareContour()}, on: p0, face: '%CYLINDER' })\n`,
     )
     expect(result.failedAt, 'curved face must be rejected by planar-only sketchOnFace').toBeTruthy()
     expect(result.failedAt?.message ?? '').toContain('sketchOnSurface')

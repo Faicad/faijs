@@ -2,82 +2,63 @@
  * fillet unit tests — parameter validation (assertFilletParams)
  *
  * Tests the parameter validation layer in isolation (no OCCT kernel needed).
- * Error code coverage: E_FILLET_NO_EDGES, E_FILLET_BAD_EDGE_REF, E_FILLET_BAD_RADIUS.
+ * Error code coverage: E_SELECTION_EMPTY, E_SELECTOR_BAD_INPUT, E_SELECTION_BAD_INPUT,
+ * E_ENTITY_KIND_MISMATCH, E_FILLET_BAD_RADIUS.
  */
-
 import { describe, it, expect } from 'vitest'
 import { assertFilletParams } from '../../src/api/fillet'
+import { Selection } from '../../src/api/selection'
+import type { EntityRef } from '../../src/topology/entity/types'
 import { fakeOriginShape } from '../topology-journal/_support/shape-origin'
 
 const baseShape = fakeOriginShape('rim')
-const runtimeEdge = {
+const edgeEntityRef: EntityRef = { shape: baseShape, kind: 'edge', ordinal: 0 }
+const legacyTopoKey = {
   kind: 'edge' as const,
   origin: baseShape,
   role: { type: 'named', name: 'rim' },
 }
-const exportedEdge = {
-  kind: 'edge' as const,
-  origin: 'var:base',
-  role: '{"type":"named","name":"rim"}',
+
+function codeOf(fn: () => unknown): string | undefined {
+  try {
+    fn()
+    return undefined
+  } catch (e) {
+    return (e as { code?: string }).code
+  }
 }
 
-describe('assertFilletParams', () => {
-  it('valid params pass with Shape origin; exported string origins are rejected', () => {
-    expect(() => assertFilletParams({ edges: [runtimeEdge], radius: 2 })).not.toThrow()
-    expect(() => assertFilletParams({ edges: [exportedEdge], radius: 2 })).toThrow(/E_FILLET_BAD_EDGE_REF/)
+describe('assertFilletParams (EntityInput slot gate)', () => {
+  it('accepts EntityRef, edge Selection, selector strings, "all" and arrays; rejects legacy TopoKey', () => {
+    expect(() => assertFilletParams({ edges: edgeEntityRef, radius: 2 })).not.toThrow()
+    expect(() => assertFilletParams({ edges: [edgeEntityRef, '|Z'], radius: 2 })).not.toThrow()
+    expect(() => assertFilletParams({ edges: 'all', radius: 2 })).not.toThrow()
+    expect(() => assertFilletParams({ edges: '>Z and |X', radius: 2 })).not.toThrow()
+    expect(() => assertFilletParams({ edges: new Selection(baseShape, 'edge', [0, 2], []), radius: 2 })).not.toThrow()
+    expect(codeOf(() => assertFilletParams({ edges: [legacyTopoKey], radius: 2 }))).toBe('E_SELECTION_BAD_INPUT')
   })
 
-  it('empty edges → E_FILLET_NO_EDGES', () => {
-    expect(() => assertFilletParams({ edges: [], radius: 2 })).toThrow(/E_FILLET_NO_EDGES/)
+  it('missing / empty edges → E_SELECTION_EMPTY', () => {
+    expect(codeOf(() => assertFilletParams({ edges: [], radius: 2 }))).toBe('E_SELECTION_EMPTY')
+    expect(codeOf(() => assertFilletParams({ radius: 2 }))).toBe('E_SELECTION_EMPTY')
   })
 
-  it('missing edges → E_FILLET_NO_EDGES', () => {
-    expect(() => assertFilletParams({ radius: 2 })).toThrow(/E_FILLET_NO_EDGES/)
+  it('blank selector → E_SELECTOR_BAD_INPUT; number / standalone Shape / plain object → E_SELECTION_BAD_INPUT', () => {
+    expect(codeOf(() => assertFilletParams({ edges: '   ', radius: 2 }))).toBe('E_SELECTOR_BAD_INPUT')
+    expect(codeOf(() => assertFilletParams({ edges: [1], radius: 2 }))).toBe('E_SELECTION_BAD_INPUT')
+    expect(codeOf(() => assertFilletParams({ edges: [baseShape], radius: 2 }))).toBe('E_SELECTION_BAD_INPUT')
+    expect(codeOf(() => assertFilletParams({ edges: [{ kind: 'edge' }], radius: 2 }))).toBe('E_SELECTION_BAD_INPUT')
   })
 
-  it('edge without kind → E_FILLET_BAD_EDGE_REF', () => {
-    expect(() => assertFilletParams({
-      edges: [{ faces: [{ origin: 'a', role: 'r1' }, { origin: 'a', role: 'r2' }] }],
-      radius: 2,
-    })).toThrow(/E_FILLET_BAD_EDGE_REF/)
+  it('wrong-kind EntityRef or Selection → E_ENTITY_KIND_MISMATCH', () => {
+    expect(codeOf(() => assertFilletParams({ edges: [{ ...edgeEntityRef, kind: 'face' }], radius: 2 }))).toBe('E_ENTITY_KIND_MISMATCH')
+    expect(codeOf(() => assertFilletParams({ edges: new Selection(baseShape, 'face', [0], []), radius: 2 }))).toBe('E_ENTITY_KIND_MISMATCH')
   })
 
-  it('edge with wrong kind → E_FILLET_BAD_EDGE_REF', () => {
-    expect(() => assertFilletParams({
-      edges: [{ kind: 'face', faces: [{ origin: 'a', role: 'r1' }, { origin: 'a', role: 'r2' }] }],
-      radius: 2,
-    })).toThrow(/E_FILLET_BAD_EDGE_REF/)
-  })
-
-  it('legacy { kind:"edge", faces } ref is rejected → E_FILLET_BAD_EDGE_REF', () => {
-    expect(() => assertFilletParams({
-      edges: [{
-        kind: 'edge',
-        faces: [{ origin: 's2', role: 'top' }, { origin: 's2', role: 'front' }],
-        hint: { kind: 'edge' },
-      }],
-      radius: 2,
-    })).toThrow(/E_FILLET_BAD_EDGE_REF/)
-  })
-
-  it('edge with kind but no origin/role → E_FILLET_BAD_EDGE_REF', () => {
-    expect(() => assertFilletParams({
-      edges: [{ kind: 'edge', hint: { kind: 'edge' } }],
-      radius: 2,
-    })).toThrow(/E_FILLET_BAD_EDGE_REF/)
-  })
-
-  it('radius <= 0 → E_FILLET_BAD_RADIUS', () => {
-    expect(() => assertFilletParams({ edges: [runtimeEdge], radius: 0 })).toThrow(/E_FILLET_BAD_RADIUS/)
-    expect(() => assertFilletParams({ edges: [runtimeEdge], radius: -1 })).toThrow(/E_FILLET_BAD_RADIUS/)
-  })
-
-  it('radius NaN/Infinity → E_FILLET_BAD_RADIUS', () => {
-    expect(() => assertFilletParams({ edges: [runtimeEdge], radius: NaN })).toThrow(/E_FILLET_BAD_RADIUS/)
-    expect(() => assertFilletParams({ edges: [runtimeEdge], radius: Infinity })).toThrow(/E_FILLET_BAD_RADIUS/)
-  })
-
-  it('missing radius → E_FILLET_BAD_RADIUS', () => {
-    expect(() => assertFilletParams({ edges: [runtimeEdge] })).toThrow(/E_FILLET_BAD_RADIUS/)
+  it('radius <= 0 / NaN / Infinity / missing → E_FILLET_BAD_RADIUS', () => {
+    for (const radius of [0, -1, NaN, Infinity]) {
+      expect(codeOf(() => assertFilletParams({ edges: [edgeEntityRef], radius }))).toBe('E_FILLET_BAD_RADIUS')
+    }
+    expect(codeOf(() => assertFilletParams({ edges: [edgeEntityRef] }))).toBe('E_FILLET_BAD_RADIUS')
   })
 })

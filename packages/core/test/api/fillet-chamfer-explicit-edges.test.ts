@@ -1,13 +1,11 @@
 /**
  * @vitest-environment node
  *
- * F4 — fillet / chamfer accept explicit edge Shapes directly (single Shape or
- * Shape[]; mixed with selectors / EdgeTopoRef also allowed). Explicit edges are
- * validated as BREP edge shapes belonging to the target solid (E_*_BAD_EDGE_REF /
- * E_*_EDGE_NOT_ON_SOLID), deduplicated with kernel.isSame, and behave the same as
- * selector-based edge selection. For chamfer twoDistances on explicit edges the
- * width1/width2 assignment follows refFaceIndex (kernel's default reference face
- * gets width1), matching the EdgeTopoRef path.
+ * F4 — fillet / chamfer BREP 拓扑槽 `edges` 的 `EntityInput` 契约（拓扑重构方案 §2.5）：
+ * 接受 EntityRef / Selection / 选择器字符串 / 'all' 及递归数组，按 owner ordinal 去重升序；
+ * 不再接受独立几何 Edge/Face `Shape`（E_SELECTION_BAD_INPUT）、数字序号（E_SELECTION_BAD_INPUT）；
+ * 空数组/空 Selection → E_SELECTION_EMPTY；kind 不符 EntityRef → E_ENTITY_KIND_MISMATCH；
+ * 无关 Shape 上的 EntityRef（无 lineage 路径）→ E_ENTITY_FOREIGN_SHAPE。
  *
  * Run: npx vitest run test/api/fillet-chamfer-explicit-edges.test.ts --maxWorkers=1
  */
@@ -22,8 +20,11 @@ import { getBrepApi } from '../../src/brep/handle-bridge'
 import { brepOf } from '../../src/shape'
 import type { Shape } from '../../src/shape/types'
 import type { BrepHandle } from '../../src/brep/engine/types'
+import type { EntityRef } from '../../src/topology/entity/types'
+import { subHandlesOf } from '../../src/topology/entity/ref'
 import { box } from '../../src/api/primitives'
-import { getEdges, getFaces } from '../../src/api/brep-topology'
+import { getFaces } from '../../src/api/brep-topology'
+import { edges as cadEdges } from '../../src/api/selection-shape'
 import { fillet } from '../../src/api/fillet'
 import { chamfer } from '../../src/api/chamfer'
 
@@ -52,18 +53,11 @@ function isValid(shape: Shape): boolean {
   return getOcctKernel().isValid(brepOf(shape) as never)
 }
 
-/** Filter the explicit edge Shapes of a box to the four vertical (Z-parallel) edges. */
-function verticalEdgeShapes(s: Shape): Shape[] {
-  const api = getBrepApi()
-  const edges = getEdges(s) as unknown as Shape[]
-  return edges.filter((e) => {
-    const h = brepOf(e) as BrepHandle
-    const vs = api.getSubShapes(h, 'vertex') as BrepHandle[]
-    if (vs.length !== 2) return false
-    const p0 = api.vertexPosition(vs[0])
-    const p1 = api.vertexPosition(vs[1])
-    return Math.abs(p0.x - p1.x) < 1e-6 && Math.abs(p0.y - p1.y) < 1e-6 && Math.abs(p0.z - p1.z) > 1e-6
-  })
+/** box 的 4 条竖直棱对应的 EntityRef（经选择器 `'|Z'` 求得）。 */
+function verticalEdgeRefs(s: Shape): readonly EntityRef[] {
+  const refs = cadEdges(s, '|Z').items()
+  expect(refs.length).toBe(4)
+  return refs
 }
 
 async function rejectionOf(p: Promise<unknown>): Promise<Error & { code?: string }> {
@@ -75,85 +69,97 @@ async function rejectionOf(p: Promise<unknown>): Promise<Error & { code?: string
   throw new Error('expected the call to reject, but it resolved')
 }
 
-describe('F4 — fillet explicit edge Shapes', () => {
-  it('explicit Shape[] matches selector |Z parity', async () => {
+describe('F4 — fillet EntityInput edges', () => {
+  it('EntityRef[] matches selector |Z parity', async () => {
     const b = (await box({ width: 20, depth: 20, height: 20 })) as Shape
-    const verts = verticalEdgeShapes(b)
-    expect(verts).toHaveLength(4)
-    const viaShape = (await fillet(b, { edges: verts, radius: 2 } as never)) as Shape
+    const verts = verticalEdgeRefs(b)
+    const viaRefs = (await fillet(b, { edges: verts, radius: 2 } as never)) as Shape
     const viaSelector = (await fillet(b, { edges: '|Z', radius: 2 } as never)) as Shape
-    expect(isValid(viaShape)).toBe(true)
-    expect(volumeOf(viaShape)).toBeCloseTo(volumeOf(viaSelector), 4)
-    expect(volumeOf(viaShape)).toBeLessThan(volumeOf(b))
+    expect(isValid(viaRefs)).toBe(true)
+    expect(volumeOf(viaRefs)).toBeCloseTo(volumeOf(viaSelector), 4)
+    expect(volumeOf(viaRefs)).toBeLessThan(volumeOf(b))
   }, 240_000)
 
-  it('top-level single edge Shape is accepted', async () => {
+  it('top-level single EntityRef is accepted', async () => {
     const b = (await box({ width: 20, depth: 20, height: 20 })) as Shape
-    const one = verticalEdgeShapes(b)[0]!
+    const one = verticalEdgeRefs(b)[0]!
     const r = (await fillet(b, { edges: one, radius: 2 } as never)) as Shape
     expect(isValid(r)).toBe(true)
     expect(volumeOf(r)).toBeLessThan(volumeOf(b))
   }, 240_000)
 
-  it('mixed explicit Shape + selector dedupes with kernel.isSame', async () => {
+  it('mixed EntityRef + selector dedupes by ordinal', async () => {
     const b = (await box({ width: 20, depth: 20, height: 20 })) as Shape
-    const verts = verticalEdgeShapes(b)
+    const verts = verticalEdgeRefs(b)
     const mixed = (await fillet(b, { edges: [verts[0]!, verts[0]!, '|Z'], radius: 2 } as never)) as Shape
     const viaSelector = (await fillet(b, { edges: '|Z', radius: 2 } as never)) as Shape
     expect(volumeOf(mixed)).toBeCloseTo(volumeOf(viaSelector), 4)
   }, 240_000)
 
-  it('empty Shape[] → E_FILLET_NO_EDGES', async () => {
+  it('empty edges array → E_SELECTION_EMPTY', async () => {
     const b = (await box({ width: 20, depth: 20, height: 20 })) as Shape
     const err = await rejectionOf(Promise.resolve().then(() => fillet(b, { edges: [], radius: 2 } as never)))
-    expect(err.code).toBe('E_FILLET_NO_EDGES')
+    expect(err.code).toBe('E_SELECTION_EMPTY')
   }, 60_000)
 
-  it('non-edge (Face) Shape → E_FILLET_BAD_EDGE_REF', async () => {
+  it('standalone Edge/Face Shape → E_SELECTION_BAD_INPUT', async () => {
     const b = (await box({ width: 20, depth: 20, height: 20 })) as Shape
     const face = (getFaces(b) as unknown as Shape[])[0]!
-    const err = await rejectionOf(Promise.resolve().then(() => fillet(b, { edges: face, radius: 2 } as never)))
-    expect(err.code).toBe('E_FILLET_BAD_EDGE_REF')
+    const faceErr = await rejectionOf(Promise.resolve().then(() => fillet(b, { edges: face, radius: 2 } as never)))
+    expect(faceErr.code).toBe('E_SELECTION_BAD_INPUT')
   }, 60_000)
 
-  it('edge from another solid → E_FILLET_EDGE_NOT_ON_SOLID', async () => {
+  it('face EntityRef (kind mismatch) → E_ENTITY_KIND_MISMATCH', async () => {
+    const b = (await box({ width: 20, depth: 20, height: 20 })) as Shape
+    const faceRef = { shape: b, kind: 'face' as const, ordinal: 0 }
+    const err = await rejectionOf(Promise.resolve().then(() => fillet(b, { edges: faceRef, radius: 2 } as never)))
+    expect(err.code).toBe('E_ENTITY_KIND_MISMATCH')
+  }, 60_000)
+
+  it('numeric ordinal → E_SELECTION_BAD_INPUT', async () => {
+    const b = (await box({ width: 20, depth: 20, height: 20 })) as Shape
+    const err = await rejectionOf(Promise.resolve().then(() => fillet(b, { edges: 1, radius: 2 } as never)))
+    expect(err.code).toBe('E_SELECTION_BAD_INPUT')
+  }, 60_000)
+
+  it('EntityRef from an unrelated Shape snapshot → E_ENTITY_FOREIGN_SHAPE', async () => {
     const a = (await box({ width: 20, depth: 20, height: 20 })) as Shape
-    const b = (await box({ width: 20, depth: 20, height: 20, pnt: [100, 0, 0] })) as Shape
-    const foreign = verticalEdgeShapes(b)[0]!
+    const other = (await box({ width: 20, depth: 20, height: 20, pnt: [100, 0, 0] })) as Shape
+    const foreign = verticalEdgeRefs(other)[0]!
     const err = await rejectionOf(Promise.resolve().then(() => fillet(a, { edges: foreign, radius: 2 } as never)))
-    expect(err.code).toBe('E_FILLET_EDGE_NOT_ON_SOLID')
+    expect(err.code).toBe('E_ENTITY_FOREIGN_SHAPE')
   }, 60_000)
 })
 
-describe('F4 — chamfer explicit edge Shapes', () => {
-  it('equal: explicit Shape[] matches selector |Z parity', async () => {
+describe('F4 — chamfer EntityInput edges', () => {
+  it('equal: EntityRef[] matches selector |Z parity', async () => {
     const b = (await box({ width: 20, depth: 20, height: 20 })) as Shape
-    const verts = verticalEdgeShapes(b)
-    const viaShape = (await chamfer(b, { edges: verts, type: 'equal', width: 2 } as never)) as Shape
+    const verts = verticalEdgeRefs(b)
+    const viaRefs = (await chamfer(b, { edges: verts, type: 'equal', width: 2 } as never)) as Shape
     const viaSelector = (await chamfer(b, { edges: '|Z', type: 'equal', width: 2 } as never)) as Shape
-    expect(isValid(viaShape)).toBe(true)
-    expect(volumeOf(viaShape)).toBeCloseTo(volumeOf(viaSelector), 4)
-    expect(volumeOf(viaShape)).toBeLessThan(volumeOf(b))
+    expect(isValid(viaRefs)).toBe(true)
+    expect(volumeOf(viaRefs)).toBeCloseTo(volumeOf(viaSelector), 4)
+    expect(volumeOf(viaRefs)).toBeLessThan(volumeOf(b))
   }, 240_000)
 
-  it('distanceAngle: explicit edge Shape matches direct kernel chamferDistAngle', async () => {
+  it('distanceAngle: single EntityRef matches direct kernel chamferDistAngle', async () => {
     const b = (await box({ width: 20, depth: 20, height: 20 })) as Shape
-    const edgeShape = verticalEdgeShapes(b)[0]!
-    const edgeHandle = brepOf(edgeShape) as BrepHandle
+    const ref = verticalEdgeRefs(b)[0]!
+    const edgeHandle = subHandlesOf(b, 'edge', 'test')[ref.ordinal]!
     const width = 2
     const angle = Math.PI / 4
-    const viaShape = (await chamfer(b, { edges: edgeShape, type: 'distanceAngle', width, angle } as never)) as Shape
-    expect(isValid(viaShape)).toBe(true)
-    expect(volumeOf(viaShape)).toBeLessThan(volumeOf(b))
+    const viaRef = (await chamfer(b, { edges: ref, type: 'distanceAngle', width, angle } as never)) as Shape
+    expect(isValid(viaRef)).toBe(true)
+    expect(volumeOf(viaRef)).toBeLessThan(volumeOf(b))
     const api = getBrepApi()
     const direct = api.chamferDistAngle(brepOf(b) as BrepHandle, [edgeHandle], width, angle)
-    expect(volumeOf(viaShape)).toBeCloseTo(Math.abs(api.getVolume(direct)), 4)
+    expect(volumeOf(viaRef)).toBeCloseTo(Math.abs(api.getVolume(direct)), 4)
   }, 240_000)
 
-  it('twoDistances: single explicit edge matches native chamferAsymmetric (width1 on refFaceIndex face)', async () => {
+  it('twoDistances: single EntityRef matches native chamferAsymmetric (width1 on refFaceIndex face)', async () => {
     const b = (await box({ width: 20, depth: 20, height: 20 })) as Shape
-    const edgeShape = verticalEdgeShapes(b)[0]!
-    const edgeHandle = brepOf(edgeShape) as BrepHandle
+    const ref = verticalEdgeRefs(b)[0]!
+    const edgeHandle = subHandlesOf(b, 'edge', 'test')[ref.ordinal]!
     const api = getBrepApi()
     const faceHandles = api.getSubShapes(brepOf(b) as BrepHandle, 'face') as BrepHandle[]
     let refIdx = -1
@@ -166,10 +172,9 @@ describe('F4 — chamfer explicit edge Shapes', () => {
     expect(refIdx).toBeGreaterThanOrEqual(0)
     const width1 = 2
     const width2 = 4
-    const result = (await chamfer(b, { edges: edgeShape, type: 'twoDistances', width1, width2 } as never)) as Shape
+    const result = (await chamfer(b, { edges: ref, type: 'twoDistances', width1, width2 } as never)) as Shape
     expect(isValid(result)).toBe(true)
     expect(volumeOf(result)).toBeLessThan(volumeOf(b))
-    // Geometry parity with OCCT native asymmetric chamfer on the same reference face.
     const native = getOcctKernel().chamferAsymmetric(
       brepOf(b) as never,
       edgeHandle as never,
@@ -180,32 +185,35 @@ describe('F4 — chamfer explicit edge Shapes', () => {
     expect(volumeOf(result)).toBeCloseTo(Math.abs(api.getVolume(native)), 4)
   }, 240_000)
 
-  it('mixed explicit Shape + selector works for equal', async () => {
+  it('mixed EntityRef + selector works for equal', async () => {
     const b = (await box({ width: 20, depth: 20, height: 20 })) as Shape
-    const verts = verticalEdgeShapes(b)
+    const verts = verticalEdgeRefs(b)
     const mixed = (await chamfer(b, { edges: [verts[0]!, verts[0]!, '|Z'], type: 'equal', width: 2 } as never)) as Shape
     const viaSelector = (await chamfer(b, { edges: '|Z', type: 'equal', width: 2 } as never)) as Shape
     expect(volumeOf(mixed)).toBeCloseTo(volumeOf(viaSelector), 4)
   }, 240_000)
 
-  it('empty Shape[] → E_CHAMFER_NO_EDGES', async () => {
+  it('empty edges array → E_SELECTION_EMPTY', async () => {
     const b = (await box({ width: 20, depth: 20, height: 20 })) as Shape
     const err = await rejectionOf(Promise.resolve().then(() => chamfer(b, { edges: [], type: 'equal', width: 2 } as never)))
-    expect(err.code).toBe('E_CHAMFER_NO_EDGES')
+    expect(err.code).toBe('E_SELECTION_EMPTY')
   }, 60_000)
 
-  it('non-edge (Face) Shape → E_CHAMFER_BAD_EDGE_REF', async () => {
+  it('standalone Face Shape → E_SELECTION_BAD_INPUT; face EntityRef → E_ENTITY_KIND_MISMATCH', async () => {
     const b = (await box({ width: 20, depth: 20, height: 20 })) as Shape
     const face = (getFaces(b) as unknown as Shape[])[0]!
-    const err = await rejectionOf(Promise.resolve().then(() => chamfer(b, { edges: face, type: 'equal', width: 2 } as never)))
-    expect(err.code).toBe('E_CHAMFER_BAD_EDGE_REF')
+    const err1 = await rejectionOf(Promise.resolve().then(() => chamfer(b, { edges: face, type: 'equal', width: 2 } as never)))
+    expect(err1.code).toBe('E_SELECTION_BAD_INPUT')
+    const faceRef = { shape: b, kind: 'face' as const, ordinal: 0 }
+    const err2 = await rejectionOf(Promise.resolve().then(() => chamfer(b, { edges: faceRef, type: 'equal', width: 2 } as never)))
+    expect(err2.code).toBe('E_ENTITY_KIND_MISMATCH')
   }, 60_000)
 
-  it('edge from another solid → E_CHAMFER_EDGE_NOT_ON_SOLID', async () => {
+  it('EntityRef from an unrelated Shape snapshot → E_ENTITY_FOREIGN_SHAPE', async () => {
     const a = (await box({ width: 20, depth: 20, height: 20 })) as Shape
-    const b = (await box({ width: 20, depth: 20, height: 20, pnt: [100, 0, 0] })) as Shape
-    const foreign = verticalEdgeShapes(b)[0]!
+    const other = (await box({ width: 20, depth: 20, height: 20, pnt: [100, 0, 0] })) as Shape
+    const foreign = verticalEdgeRefs(other)[0]!
     const err = await rejectionOf(Promise.resolve().then(() => chamfer(a, { edges: foreign, type: 'equal', width: 2 } as never)))
-    expect(err.code).toBe('E_CHAMFER_EDGE_NOT_ON_SOLID')
+    expect(err.code).toBe('E_ENTITY_FOREIGN_SHAPE')
   }, 60_000)
 })

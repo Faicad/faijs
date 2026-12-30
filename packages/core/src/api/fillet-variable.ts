@@ -23,13 +23,15 @@ import type { Provenance } from '../topology/naming/part-lineage'
 import { buildEdgeResolutionContext } from './topo-resolve'
 import { resolveSelectorToEdgeRefs } from './selectors-to-refs'
 import { faijsError } from './faijs-error'
+import type { EntityRef } from '../topology/entity/types'
+import { isEntityRef } from '../topology/entity/ref'
 
-/** 单边选择：EdgeTopoRef（UI 拾取产物）或 CadQuery 边选择器字符串（AI 生成）。 */
-export type FilletVariableEdge = EdgeTopoRef | TopoKey | string
+/** 单边选择：EntityRef、EdgeTopoRef（UI 拾取产物）或 CadQuery 边选择器字符串（AI 生成）。 */
+export type FilletVariableEdge = EntityRef | EdgeTopoRef | TopoKey | string
 
 /** BREP 路径：解析边引用 → L1 filletVariable → 收养。 */
 function filletVariableBrep(input: Shape, edge: FilletVariableEdge, startRadius: number, endRadius: number): Shape {
-  let edgeRef: EdgeTopoRef | TopoKey
+  let edgeRef: EdgeTopoRef | TopoKey | undefined
   if (typeof edge === 'string') {
     // 选择器字符串 → 解析；单边参数多命中 → 抛错（R3：不静默取第一个）。
     const refs = resolveSelectorToEdgeRefs(input, edge)
@@ -44,11 +46,13 @@ function filletVariableBrep(input: Shape, edge: FilletVariableEdge, startRadius:
       )
     }
     edgeRef = refs[0]
+  } else if (isEntityRef(edge)) {
+    // EntityRef 分支在下方拿到 kernel/solid 后直接按 ordinal 取边句柄。
   } else {
     edgeRef = edge
   }
-  if (!edgeRef || (edgeRef as { kind?: unknown }).kind !== 'edge') {
-    throw faijsError('E_FILLETVAR_BAD_EDGE_REF', 'edge must be an EdgeTopoRef (as consumed by cad.fillet) or a selector string', { hint: 'filletVariable 的 edge 必须是 EdgeRef（由 cad.edges 取得）或选择器字符串。' })
+  if (!isEntityRef(edge) && (!edgeRef || (edgeRef as { kind?: unknown }).kind !== 'edge')) {
+    throw faijsError('E_FILLETVAR_BAD_EDGE_REF', 'edge must be an EntityRef, an EdgeTopoRef (as consumed by cad.fillet) or a selector string', { hint: 'filletVariable 的 edge 必须是 EntityRef、EdgeRef 或选择器字符串。' })
   }
   for (const r of [startRadius, endRadius]) {
     if (typeof r !== 'number' || !Number.isFinite(r) || r <= 0) {
@@ -58,14 +62,25 @@ function filletVariableBrep(input: Shape, edge: FilletVariableEdge, startRadius:
   const kernel = getOcctBrepApi()
   const solid = brepOf(input) as BrepHandle | undefined
   if (solid === undefined) throw faijsError('E_FILLETVAR_NO_BREP', 'filletVariable input is not BREP', { hint: '可变半径倒角需要 BREP 实体作为输入：请传入 BREP 实体或带 BREP 句柄的形状。' })
-  const ctx = buildEdgeResolutionContext(kernel, input as object)
-  if (!ctx) throw new TopoRefError('E_TOPO_NOT_FOUND', 'edge', 'filletVariable: input has no BREP naming context')
-  const r = resolveTopoRef(edgeRef, ctx)
-  if (r.handle === undefined) {
-    throw new TopoRefError('E_TOPO_NOT_FOUND', 'edge', 'filletVariable: edge resolved without handle')
+  let targetEdge: BrepHandle
+  if (isEntityRef(edge)) {
+    const handles = kernel.getSubShapes(solid, 'edge')
+    const h = edge.kind === 'edge' && edge.shape === input ? handles[edge.ordinal] : undefined
+    if (h === undefined) {
+      throw new TopoRefError('E_TOPO_NOT_FOUND', 'edge', 'filletVariable: EntityRef does not match an edge on input shape')
+    }
+    targetEdge = h
+  } else {
+    const ctx = buildEdgeResolutionContext(kernel, input as object)
+    if (!ctx) throw new TopoRefError('E_TOPO_NOT_FOUND', 'edge', 'filletVariable: input has no BREP naming context')
+    const r = resolveTopoRef(edgeRef!, ctx)
+    if (r.handle === undefined) {
+      throw new TopoRefError('E_TOPO_NOT_FOUND', 'edge', 'filletVariable: edge resolved without handle')
+    }
+    targetEdge = r.handle as BrepHandle
   }
 
-  const result = kernel.filletVariable(solid, r.handle as BrepHandle, startRadius, endRadius)
+  const result = kernel.filletVariable(solid, targetEdge, startRadius, endRadius)
   return fromBrep(solidToShape(kernel, result), { solid: result })
 }
 
@@ -82,7 +97,7 @@ function filletVariableBrep(input: Shape, edge: FilletVariableEdge, startRadius:
  *       仅 BREP 可用。
  * @returns Shape 变半径圆角后的几何。
  * @param input - 目标几何。type:Shape required:true
- * @param edge - 目标边：持久 TopoKey（cad.edgeRef/cad.edges 产物）、兼容的 EdgeTopoRef 或 CadQuery 边选择器字符串（如 "|Z"，AI 生成；多边命中抛错）。type:TopoKey|EdgeTopoRef|string required:true
+ * @param edge - 目标边：EntityRef（如 `cad.edges(shape).nth(0)`）、兼容的 EdgeTopoRef 或 CadQuery 边选择器字符串（多边命中抛错）。type:EntityRef|TopoKey|EdgeTopoRef|string required:true
  * @param r1 - 起点半径（mm，>0）。type:number required:true
  * @param r2 - 终点半径（mm，>0）。type:number required:true
  * @example

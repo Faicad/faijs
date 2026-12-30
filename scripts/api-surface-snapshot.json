@@ -171,6 +171,7 @@
       "./api/edge-ref",
       "./api/engine-namespaces",
       "./api/engine-namespaces.generated",
+      "./api/entity",
       "./api/evolution",
       "./api/explain-selector",
       "./api/export-3mf",
@@ -238,6 +239,7 @@
       "./api/internal/plane-normal-hint",
       "./api/internal/profile-wire",
       "./api/internal/resolve-edge-inputs",
+      "./api/internal/resolve-entity-inputs",
       "./api/internal/result-unwrap",
       "./api/internal/section-placement",
       "./api/internal/selector-attach",
@@ -340,7 +342,7 @@
     ]
   },
   "missingSources": [],
-  "subpathCount": 331,
+  "subpathCount": 333,
   "subpaths": {
     ".": {
       "valueExports": [
@@ -393,8 +395,6 @@
         "STEP_AXES",
         "SYNTAX_FEATURES",
         "Selection",
-        "SelectionEmptyError",
-        "SelectorMeshUnsupportedError",
         "StepParseError",
         "TOPOLOGY_FACE_ID_NONE",
         "TYPE_NAMES",
@@ -543,6 +543,7 @@
         "entityDirection",
         "entityFromGeometry",
         "entityOrigin",
+        "entityRefOf",
         "err",
         "evaluateHandlesTrace",
         "expandChains",
@@ -662,6 +663,7 @@
         "isCompound",
         "isDirectionCandidate",
         "isEdge",
+        "isEntityRef",
         "isEqual",
         "isErr",
         "isExprWhitelist",
@@ -733,6 +735,7 @@
         "normalizeColor",
         "normalizeConstraint",
         "normalizePmiKind",
+        "nthCluster",
         "nurbsCurve",
         "nurbsSurface",
         "observeEdgeGeom",
@@ -789,6 +792,7 @@
         "resolveAngleConstraintRad",
         "resolveDisplayFaceHit",
         "resolveEdgeSelection",
+        "resolveEntity",
         "resolveFaceEdgeSelection",
         "resolveFaceGeometryOfRef",
         "resolveFaceSelector",
@@ -806,6 +810,7 @@
         "revolve",
         "rotate",
         "rotateBrep",
+        "sameEntityRef",
         "scale",
         "scaleBrep",
         "scanAst",
@@ -813,7 +818,11 @@
         "screw",
         "scriptUnitCtorOf",
         "sectionByPlane",
+        "selectEdgeEntity",
+        "selectEntities",
+        "selectFace",
         "selectFromSelection",
+        "selectVertex",
         "selectionFromOwner",
         "selectionHandles",
         "semantic",
@@ -830,7 +839,9 @@
         "sew",
         "sewAndSolidify",
         "shapeInfo",
+        "sharedEdge",
         "sharedEdges",
+        "sharedEntityEdges",
         "shell",
         "sketchOnFace",
         "sketchOnPlane",
@@ -1036,6 +1047,7 @@
         "EdgeTopoRef",
         "EntityGeom",
         "EntityKind",
+        "EntityLocatorDTO",
         "EntityRef",
         "EntityResolutionEnv",
         "Err",
@@ -1166,6 +1178,7 @@
         "ModelImportFormat",
         "ModelImportResult",
         "ModelPartInfo",
+        "NamedViewName",
         "NamingEdgeRow",
         "NamingFaceRow",
         "NamingVertexRow",
@@ -1295,6 +1308,7 @@
         "SelectionStepExplanation",
         "SelectorBuffers",
         "SelectorBundle",
+        "SelectorCandidateSet",
         "SelectorExplanation",
         "SelectorExpr",
         "SelectorKey",
@@ -1303,6 +1317,7 @@
         "SelectorProxy",
         "SelectorRuntime",
         "SelectorRuntimeData",
+        "SelectorSpec",
         "SetTrace",
         "SewParams",
         "Shape",
@@ -1508,11 +1523,11 @@
         },
         "AtomDesc": {
           "kind": "type",
-          "sig": "type = { kind: \"dir\"; vec: Vec3; } | { kind: \"parallel\"; vec: Vec3; } | { kind: \"perpendicular\"; vec: Vec3; } | { kind: \"signed\"; vec: Vec3; sign: 1 | -1; } | { kind: \"minmax\"; vec: Vec3; max: boolean; } | { kind: \"minmaxNth\"; vec: Vec3; max: boolean; n: number; } | { kind: \"centerNth\"; vec: Vec3; max: boolean; n: number | null; } | { kind: \"type\"; name: string; }"
+          "sig": "type = { kind: \"dir\"; vec: Vec3; } | { kind: \"parallel\"; vec: Vec3; } | { kind: \"perpendicular\"; vec: Vec3; } | { kind: \"signed\"; vec: Vec3; sign: 1 | -1; } | { kind: \"minmax\"; vec: Vec3; max: boolean; } | { kind: \"minmaxNth\"; vec: Vec3; max: boolean; n: number; } | { kind: \"centerNth\"; vec: Vec3; max: boolean; n: number | null; } | { kind: \"type\"; name: string; } | { kind: \"namedView\"; view: NamedViewName; }"
         },
         "AtomTrace": {
           "kind": "type",
-          "sig": "interface {afterPrefilter: number; atom: string; detail?: NthTrace | undefined; inputCount: number; kind: \"centerNth\" | \"dir\" | \"minmax\" | \"minmaxNth\" | \"parallel\" | \"perpendicular\" | \"signed\" | \"type\"; matchedCount: number; op: \"atom\"}"
+          "sig": "interface {afterPrefilter: number; atom: string; detail?: NthTrace | undefined; inputCount: number; kind: \"centerNth\" | \"dir\" | \"minmax\" | \"minmaxNth\" | \"namedView\" | \"parallel\" | \"perpendicular\" | \"signed\" | \"type\"; matchedCount: number; op: \"atom\"}"
         },
         "AxisHint": {
           "kind": "type",
@@ -1896,7 +1911,7 @@
         },
         "DraftParams": {
           "kind": "type",
-          "sig": "interface {angleRad: number | number[]; faces: string | (import(\"<ROOT>/packages/core/src/index\").TopoKey | FaceTopoRef)[]; neutral?: { point: Vec3; normal?: Vec3; } | undefined; pull?: Vec3 | undefined}"
+          "sig": "interface {angleRad: number | number[]; faces: string | import(\"<ROOT>/packages/core/src/index\").EntityRef | import(\"<ROOT>/packages/core/src/index\").Selection | readonly EntityInput[]; neutral?: { point: Vec3; normal?: Vec3; } | undefined; pull?: Vec3 | undefined}"
         },
         "DrillBrepParams": {
           "kind": "type",
@@ -1978,9 +1993,13 @@
           "kind": "type",
           "sig": "type = \"edge\" | \"face\" | \"vertex\""
         },
+        "EntityLocatorDTO": {
+          "kind": "type",
+          "sig": "interface {kind: \"edge\" | \"face\" | \"vertex\"; ordinal: number; partKey: string}"
+        },
         "EntityRef": {
           "kind": "type",
-          "sig": "type = { part: PartName; face: FaceRef; } | { part: PartName; edge: EdgeRef; } | { part: PartName; point: AssemblyVec3; } | { part: PartName; faceIndex: number; }"
+          "sig": "interface {kind: \"edge\" | \"face\" | \"vertex\"; ordinal: number; shape: Shape}"
         },
         "EntityResolutionEnv": {
           "kind": "type",
@@ -2544,11 +2563,15 @@
         },
         "NAMED_VIEW": {
           "kind": "value",
-          "sig": "val: { [x: string]: { vec: Vec3; max: boolean; }; }"
+          "sig": "val: { front: Vec3; back: Vec3; top: Vec3; bottom: Vec3; left: Vec3; right: Vec3; }"
         },
         "NTH_TOLERANCE": {
           "kind": "value",
           "sig": "val: 0.0001"
+        },
+        "NamedViewName": {
+          "kind": "type",
+          "sig": "type = \"back\" | \"bottom\" | \"front\" | \"left\" | \"right\" | \"top\""
         },
         "NamingEdgeRow": {
           "kind": "type",
@@ -3120,11 +3143,7 @@
         },
         "Selection": {
           "kind": "value+type",
-          "sig": "class ctor((owner: BrepHandle, kind: EntityKind, handles: BrepHandle[], steps: SelectionStepExplanation[]) => Selection) static{construct (owner: BrepHandle, kind: EntityKind, handles: BrepHandle[], steps: SelectionStepExplanation[]) => Selection} instance{_handles: BrepHandle[]; _kind: \"edge\" | \"face\" | \"vertex\"; _owner: number & { readonly [BrepHandleBrand]: never; }; _steps: SelectionStepExplanation[]; count: number; edges(selector?: string | undefined) => Selection; explain() => SelectorExplanation; faces(selector?: string | undefined) => Selection; kind: \"edge\" | \"face\" | \"vertex\"; vertices(selector?: string | undefined) => Selection} ; decl: Selection"
-        },
-        "SelectionEmptyError": {
-          "kind": "value+type",
-          "sig": "class ctor((what?: string) => SelectionEmptyError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (what?: string) => SelectionEmptyError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: \"E_SELECTOR_EMPTY\"; message: string; name: string; stack?: string | undefined} ; decl: SelectionEmptyError"
+          "sig": "class ctor((shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection) static{construct (shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection} instance{_itemAt(index: number) => EntityRef; _ordinals: number[]; _steps: SelectionStepExplanation[]; count: number; edges(selector?: string | undefined) => Selection; explain() => SelectorExplanation; faces(selector?: string | undefined) => Selection; first() => EntityRef; items() => readonly EntityRef[]; kind: \"edge\" | \"face\" | \"vertex\"; nth(index: number) => EntityRef; shape: Shape; unique() => EntityRef; vertices(selector?: string | undefined) => Selection} ; decl: Selection"
         },
         "SelectionStepExplanation": {
           "kind": "type",
@@ -3137,6 +3156,10 @@
         "SelectorBundle": {
           "kind": "type",
           "sig": "interface {buffers: SelectorBuffers; manifest: SelectorManifest}"
+        },
+        "SelectorCandidateSet": {
+          "kind": "type",
+          "sig": "interface {items: EntityGeom[]; owner: BrepHandle | null}"
         },
         "SelectorExplanation": {
           "kind": "type",
@@ -3158,10 +3181,6 @@
           "kind": "type",
           "sig": "interface {meshWithGroups: BrepMeshResult; shapeHandle: number & { readonly [BrepHandleBrand]: never; }}"
         },
-        "SelectorMeshUnsupportedError": {
-          "kind": "value+type",
-          "sig": "class ctor((what?: string) => SelectorMeshUnsupportedError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (what?: string) => SelectorMeshUnsupportedError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: \"E_SELECTOR_MESH_UNSUPPORTED\"; message: string; name: string; stack?: string | undefined} ; decl: SelectorMeshUnsupportedError"
-        },
         "SelectorProxy": {
           "kind": "type",
           "sig": "interface {allPointPositions: Float32Array<ArrayBufferLike>; allPointRefIndices: Uint32Array<ArrayBufferLike>; allPointTypes: Uint8Array<ArrayBufferLike>; edgeFaceRows: Uint32Array<ArrayBufferLike> | number[]; edgeIds: Uint32Array<ArrayBufferLike>; edgeIndices: Uint32Array<ArrayBufferLike>; edgeMidCount: number; edgePositions: Float32Array<ArrayBufferLike>; faceCenterCount: number; faceEdgeRows: Uint32Array<ArrayBufferLike> | number[]; faceRunColumns: string[]; faceRuns: Uint32Array<ArrayBufferLike>; vertexPointCount: number}"
@@ -3173,6 +3192,10 @@
         "SelectorRuntimeData": {
           "kind": "type",
           "sig": "interface {bbox: BBox | null; cadPath: string; edges: EdgeRow[]; faces: FaceRow[]; occurrences: OccurrenceRow[]; proxy: SelectorProxy; references: Reference[]; shapes: ShapeRow[]; singleOccurrenceId: string & { readonly [__occurrenceId]: true; }; stepHash: string; vertexAdjacency?: VertexAdjacency | undefined; vertices: Record<string, unknown>[]}"
+        },
+        "SelectorSpec": {
+          "kind": "type",
+          "sig": "interface {kind: \"edge\" | \"face\" | \"vertex\"; selector: string}"
         },
         "SetTrace": {
           "kind": "type",
@@ -3240,7 +3263,7 @@
         },
         "ShellParams": {
           "kind": "type",
-          "sig": "interface {joinType?: ShellJoinType | undefined; openFaces: string | ShellFaceSelector[]; outward?: boolean | undefined; thickness: number; tolerance?: number | undefined}"
+          "sig": "interface {joinType?: ShellJoinType | undefined; openFaces: string | EntityRef | Selection | readonly EntityInput[]; outward?: boolean | undefined; thickness: number; tolerance?: number | undefined}"
         },
         "SketchOnPlaneParams": {
           "kind": "type",
@@ -4202,6 +4225,10 @@
           "kind": "value",
           "sig": "fn: (e: SolverEntity) => AssemblyVec3"
         },
+        "entityRefOf": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, kind: EntityKind, ordinal: number) => EntityRef"
+        },
         "err": {
           "kind": "value",
           "sig": "fn: <E>(error: E) => Err<E>"
@@ -4216,7 +4243,7 @@
         },
         "explainOwnerSelection": {
           "kind": "value",
-          "sig": "fn: (owner: BrepHandle, kind: EntityKind, selector: string) => SelectorExplanation"
+          "sig": "fn: (shape: Shape, kind: EntityKind, selector: string) => SelectorExplanation"
         },
         "explainSelection": {
           "kind": "value",
@@ -4678,6 +4705,10 @@
           "kind": "value",
           "sig": "fn: (shape: Shape) => boolean"
         },
+        "isEntityRef": {
+          "kind": "value",
+          "sig": "fn: (v: unknown) => boolean"
+        },
         "isEqual": {
           "kind": "value",
           "sig": "fn: (a: Shape, b: Shape) => boolean"
@@ -4962,6 +4993,10 @@
           "kind": "value",
           "sig": "fn: (kind: unknown, hasPlacement: boolean) => \"datum\" | \"dimension\" | \"featureDesignation\" | \"gdt\" | \"generalNote\" | \"generalSurfaceTexture\" | \"localNote\" | \"localSurfaceTexture\" | \"threadHole\""
         },
+        "nthCluster": {
+          "kind": "value",
+          "sig": "fn: (items: EntityGeom[], axis: Vec3, max: boolean, n: number, detailOut?: ((d: NthTrace) => void) | undefined) => EntityGeom[]"
+        },
         "nurbsCurve": {
           "kind": "value",
           "sig": "val: ((opts: NurbsCurveOptions) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
@@ -5186,6 +5221,10 @@
           "kind": "value",
           "sig": "fn: (shape: Shape, sel: string | null | undefined) => unknown[]"
         },
+        "resolveEntity": {
+          "kind": "value",
+          "sig": "fn: (ref: EntityRef, targetShape: Shape, expectedKind?: EntityKind | undefined) => EntityRef"
+        },
         "resolveFaceEdgeSelection": {
           "kind": "value",
           "sig": "fn: (shape: Shape, sel: string) => unknown[]"
@@ -5254,6 +5293,10 @@
           "kind": "value",
           "sig": "fn: (kernel: BrepEngineApi, solid: BrepHandle, angles: Vec3, pivot?: Vec3 | undefined) => BrepHandle"
         },
+        "sameEntityRef": {
+          "kind": "value",
+          "sig": "fn: (a: EntityRef, b: EntityRef) => boolean"
+        },
         "scale": {
           "kind": "value",
           "sig": "val: ((input: Shape, params: Record<string, unknown>) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
@@ -5282,13 +5325,29 @@
           "kind": "value",
           "sig": "val: ((input: Shape, params: SectionByPlaneParams) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
+        "selectEdgeEntity": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, selector?: string | undefined) => EntityRef"
+        },
+        "selectEntities": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, spec: SelectorSpec) => Selection"
+        },
+        "selectFace": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, selector?: string | undefined) => EntityRef"
+        },
         "selectFromSelection": {
           "kind": "value",
           "sig": "fn: (parent: Selection, kind: EntityKind, selector?: string) => Selection"
         },
+        "selectVertex": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, selector?: string | undefined) => EntityRef"
+        },
         "selectionFromOwner": {
           "kind": "value",
-          "sig": "fn: (owner: BrepHandle, kind: EntityKind, selector?: string) => Selection"
+          "sig": "fn: (shape: Shape, kind: EntityKind, selector?: string) => Selection"
         },
         "selectionHandles": {
           "kind": "value",
@@ -5350,9 +5409,17 @@
           "kind": "value",
           "sig": "fn: (shape: Shape) => ShapeInfoResult"
         },
+        "sharedEdge": {
+          "kind": "value",
+          "sig": "fn: (faceA: EntityRef, faceB: EntityRef) => EntityRef"
+        },
         "sharedEdges": {
           "kind": "value",
           "sig": "fn: (a: Shape, b: Shape) => CurveShape[]"
+        },
+        "sharedEntityEdges": {
+          "kind": "value",
+          "sig": "fn: (faceA: EntityRef | Selection, faceB: EntityRef | Selection) => Selection"
         },
         "shell": {
           "kind": "value",
@@ -5725,8 +5792,6 @@
         "RAD2DEG",
         "SYNTAX_FEATURES",
         "Selection",
-        "SelectionEmptyError",
-        "SelectorMeshUnsupportedError",
         "TYPE_NAMES",
         "addPmiItem",
         "alignTo",
@@ -5796,6 +5861,7 @@
         "entityDirection",
         "entityFromGeometry",
         "entityOrigin",
+        "entityRefOf",
         "err",
         "evaluateHandlesTrace",
         "explainOwnerSelection",
@@ -5857,6 +5923,7 @@
         "isCompound",
         "isDirectionCandidate",
         "isEdge",
+        "isEntityRef",
         "isEqual",
         "isErr",
         "isFace",
@@ -5901,6 +5968,7 @@
         "normalizeColor",
         "normalizeConstraint",
         "normalizePmiKind",
+        "nthCluster",
         "nurbsCurve",
         "nurbsSurface",
         "offset2d",
@@ -5934,6 +6002,7 @@
         "resetPmiRegistry",
         "resolveAngleConstraintRad",
         "resolveEdgeSelection",
+        "resolveEntity",
         "resolveFaceEdgeSelection",
         "resolveFaceGeometryOfRef",
         "resolveFaceSelector",
@@ -5946,16 +6015,23 @@
         "reverseSurfaceU",
         "revolve",
         "rotate",
+        "sameEntityRef",
         "scale",
         "screw",
         "sectionByPlane",
+        "selectEdgeEntity",
+        "selectEntities",
+        "selectFace",
         "selectFromSelection",
+        "selectVertex",
         "selectionFromOwner",
         "selectionHandles",
         "sew",
         "sewAndSolidify",
         "shapeInfo",
+        "sharedEdge",
         "sharedEdges",
+        "sharedEntityEdges",
         "shell",
         "sketchOnFace",
         "sketchOnPlane",
@@ -6061,6 +6137,7 @@
         "EdgeSamples",
         "EntityGeom",
         "EntityKind",
+        "EntityLocatorDTO",
         "EntityRef",
         "EntityResolutionEnv",
         "Err",
@@ -6104,6 +6181,7 @@
         "MateConstraint",
         "MaterialSpec",
         "MechanismDOFParams",
+        "NamedViewName",
         "NthTrace",
         "NurbsCurveOptions",
         "NurbsSurfaceOptions",
@@ -6160,8 +6238,10 @@
         "SelStep",
         "SelectedEntitySummary",
         "SelectionStepExplanation",
+        "SelectorCandidateSet",
         "SelectorExplanation",
         "SelectorExpr",
+        "SelectorSpec",
         "SetTrace",
         "SewParams",
         "Shape",
@@ -6246,11 +6326,11 @@
         },
         "AtomDesc": {
           "kind": "type",
-          "sig": "type = { kind: \"dir\"; vec: Vec3; } | { kind: \"parallel\"; vec: Vec3; } | { kind: \"perpendicular\"; vec: Vec3; } | { kind: \"signed\"; vec: Vec3; sign: 1 | -1; } | { kind: \"minmax\"; vec: Vec3; max: boolean; } | { kind: \"minmaxNth\"; vec: Vec3; max: boolean; n: number; } | { kind: \"centerNth\"; vec: Vec3; max: boolean; n: number | null; } | { kind: \"type\"; name: string; }"
+          "sig": "type = { kind: \"dir\"; vec: Vec3; } | { kind: \"parallel\"; vec: Vec3; } | { kind: \"perpendicular\"; vec: Vec3; } | { kind: \"signed\"; vec: Vec3; sign: 1 | -1; } | { kind: \"minmax\"; vec: Vec3; max: boolean; } | { kind: \"minmaxNth\"; vec: Vec3; max: boolean; n: number; } | { kind: \"centerNth\"; vec: Vec3; max: boolean; n: number | null; } | { kind: \"type\"; name: string; } | { kind: \"namedView\"; view: NamedViewName; }"
         },
         "AtomTrace": {
           "kind": "type",
-          "sig": "interface {afterPrefilter: number; atom: string; detail?: NthTrace | undefined; inputCount: number; kind: \"centerNth\" | \"dir\" | \"minmax\" | \"minmaxNth\" | \"parallel\" | \"perpendicular\" | \"signed\" | \"type\"; matchedCount: number; op: \"atom\"}"
+          "sig": "interface {afterPrefilter: number; atom: string; detail?: NthTrace | undefined; inputCount: number; kind: \"centerNth\" | \"dir\" | \"minmax\" | \"minmaxNth\" | \"namedView\" | \"parallel\" | \"perpendicular\" | \"signed\" | \"type\"; matchedCount: number; op: \"atom\"}"
         },
         "BandArcSegment": {
           "kind": "type",
@@ -6370,7 +6450,7 @@
         },
         "DraftParams": {
           "kind": "type",
-          "sig": "interface {angleRad: number | number[]; faces: string | (import(\"<ROOT>/packages/core/src/index\").TopoKey | FaceTopoRef)[]; neutral?: { point: Vec3; normal?: Vec3; } | undefined; pull?: Vec3 | undefined}"
+          "sig": "interface {angleRad: number | number[]; faces: string | import(\"<ROOT>/packages/core/src/index\").EntityRef | import(\"<ROOT>/packages/core/src/index\").Selection | readonly EntityInput[]; neutral?: { point: Vec3; normal?: Vec3; } | undefined; pull?: Vec3 | undefined}"
         },
         "EdgeAnalyticFit": {
           "kind": "type",
@@ -6412,9 +6492,13 @@
           "kind": "type",
           "sig": "type = \"edge\" | \"face\" | \"vertex\""
         },
+        "EntityLocatorDTO": {
+          "kind": "type",
+          "sig": "interface {kind: \"edge\" | \"face\" | \"vertex\"; ordinal: number; partKey: string}"
+        },
         "EntityRef": {
           "kind": "type",
-          "sig": "type = { part: PartName; face: FaceRef; } | { part: PartName; edge: EdgeRef; } | { part: PartName; point: AssemblyVec3; } | { part: PartName; faceIndex: number; }"
+          "sig": "interface {kind: \"edge\" | \"face\" | \"vertex\"; ordinal: number; shape: Shape}"
         },
         "EntityResolutionEnv": {
           "kind": "type",
@@ -6590,11 +6674,15 @@
         },
         "NAMED_VIEW": {
           "kind": "value",
-          "sig": "val: { [x: string]: { vec: Vec3; max: boolean; }; }"
+          "sig": "val: { front: Vec3; back: Vec3; top: Vec3; bottom: Vec3; left: Vec3; right: Vec3; }"
         },
         "NTH_TOLERANCE": {
           "kind": "value",
           "sig": "val: 0.0001"
+        },
+        "NamedViewName": {
+          "kind": "type",
+          "sig": "type = \"back\" | \"bottom\" | \"front\" | \"left\" | \"right\" | \"top\""
         },
         "NthTrace": {
           "kind": "type",
@@ -6826,15 +6914,15 @@
         },
         "Selection": {
           "kind": "value+type",
-          "sig": "class ctor((owner: BrepHandle, kind: EntityKind, handles: BrepHandle[], steps: SelectionStepExplanation[]) => Selection) static{construct (owner: BrepHandle, kind: EntityKind, handles: BrepHandle[], steps: SelectionStepExplanation[]) => Selection} instance{_handles: BrepHandle[]; _kind: \"edge\" | \"face\" | \"vertex\"; _owner: number & { readonly [BrepHandleBrand]: never; }; _steps: SelectionStepExplanation[]; count: number; edges(selector?: string | undefined) => Selection; explain() => SelectorExplanation; faces(selector?: string | undefined) => Selection; kind: \"edge\" | \"face\" | \"vertex\"; vertices(selector?: string | undefined) => Selection} ; decl: Selection"
-        },
-        "SelectionEmptyError": {
-          "kind": "value+type",
-          "sig": "class ctor((what?: string) => SelectionEmptyError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (what?: string) => SelectionEmptyError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: \"E_SELECTOR_EMPTY\"; message: string; name: string; stack?: string | undefined} ; decl: SelectionEmptyError"
+          "sig": "class ctor((shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection) static{construct (shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection} instance{_itemAt(index: number) => EntityRef; _ordinals: number[]; _steps: SelectionStepExplanation[]; count: number; edges(selector?: string | undefined) => Selection; explain() => SelectorExplanation; faces(selector?: string | undefined) => Selection; first() => EntityRef; items() => readonly EntityRef[]; kind: \"edge\" | \"face\" | \"vertex\"; nth(index: number) => EntityRef; shape: Shape; unique() => EntityRef; vertices(selector?: string | undefined) => Selection} ; decl: Selection"
         },
         "SelectionStepExplanation": {
           "kind": "type",
           "sig": "interface {candidateCount: number; kind: \"edge\" | \"face\" | \"vertex\"; selectedCount: number; selector: string; trace: ExprTrace | null}"
+        },
+        "SelectorCandidateSet": {
+          "kind": "type",
+          "sig": "interface {items: EntityGeom[]; owner: BrepHandle | null}"
         },
         "SelectorExplanation": {
           "kind": "type",
@@ -6844,9 +6932,9 @@
           "kind": "type",
           "sig": "type = { op: \"atom\"; desc: AtomDesc; } | { op: \"and\" | \"exc\" | \"or\"; terms: SelectorExpr[]; } | { op: \"not\"; term: SelectorExpr; }"
         },
-        "SelectorMeshUnsupportedError": {
-          "kind": "value+type",
-          "sig": "class ctor((what?: string) => SelectorMeshUnsupportedError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (what?: string) => SelectorMeshUnsupportedError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: \"E_SELECTOR_MESH_UNSUPPORTED\"; message: string; name: string; stack?: string | undefined} ; decl: SelectorMeshUnsupportedError"
+        "SelectorSpec": {
+          "kind": "type",
+          "sig": "interface {kind: \"edge\" | \"face\" | \"vertex\"; selector: string}"
         },
         "SetTrace": {
           "kind": "type",
@@ -6902,7 +6990,7 @@
         },
         "ShellParams": {
           "kind": "type",
-          "sig": "interface {joinType?: ShellJoinType | undefined; openFaces: string | ShellFaceSelector[]; outward?: boolean | undefined; thickness: number; tolerance?: number | undefined}"
+          "sig": "interface {joinType?: ShellJoinType | undefined; openFaces: string | EntityRef | Selection | readonly EntityInput[]; outward?: boolean | undefined; thickness: number; tolerance?: number | undefined}"
         },
         "SketchOnPlaneParams": {
           "kind": "type",
@@ -7252,6 +7340,10 @@
           "kind": "value",
           "sig": "fn: (e: SolverEntity) => AssemblyVec3"
         },
+        "entityRefOf": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, kind: EntityKind, ordinal: number) => EntityRef"
+        },
         "err": {
           "kind": "value",
           "sig": "fn: <E>(error: E) => Err<E>"
@@ -7262,7 +7354,7 @@
         },
         "explainOwnerSelection": {
           "kind": "value",
-          "sig": "fn: (owner: BrepHandle, kind: EntityKind, selector: string) => SelectorExplanation"
+          "sig": "fn: (shape: Shape, kind: EntityKind, selector: string) => SelectorExplanation"
         },
         "explainSelection": {
           "kind": "value",
@@ -7496,6 +7588,10 @@
           "kind": "value",
           "sig": "fn: (shape: Shape) => boolean"
         },
+        "isEntityRef": {
+          "kind": "value",
+          "sig": "fn: (v: unknown) => boolean"
+        },
         "isEqual": {
           "kind": "value",
           "sig": "fn: (a: Shape, b: Shape) => boolean"
@@ -7672,6 +7768,10 @@
           "kind": "value",
           "sig": "fn: (kind: unknown, hasPlacement: boolean) => \"datum\" | \"dimension\" | \"featureDesignation\" | \"gdt\" | \"generalNote\" | \"generalSurfaceTexture\" | \"localNote\" | \"localSurfaceTexture\" | \"threadHole\""
         },
+        "nthCluster": {
+          "kind": "value",
+          "sig": "fn: (items: EntityGeom[], axis: Vec3, max: boolean, n: number, detailOut?: ((d: NthTrace) => void) | undefined) => EntityGeom[]"
+        },
         "nurbsCurve": {
           "kind": "value",
           "sig": "val: ((opts: NurbsCurveOptions) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
@@ -7804,6 +7904,10 @@
           "kind": "value",
           "sig": "fn: (shape: Shape, sel: string | null | undefined) => unknown[]"
         },
+        "resolveEntity": {
+          "kind": "value",
+          "sig": "fn: (ref: EntityRef, targetShape: Shape, expectedKind?: EntityKind | undefined) => EntityRef"
+        },
         "resolveFaceEdgeSelection": {
           "kind": "value",
           "sig": "fn: (shape: Shape, sel: string) => unknown[]"
@@ -7852,6 +7956,10 @@
           "kind": "value",
           "sig": "val: ((...args: unknown[]) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
+        "sameEntityRef": {
+          "kind": "value",
+          "sig": "fn: (a: EntityRef, b: EntityRef) => boolean"
+        },
         "scale": {
           "kind": "value",
           "sig": "val: ((input: Shape, params: Record<string, unknown>) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
@@ -7864,13 +7972,29 @@
           "kind": "value",
           "sig": "val: ((input: Shape, params: SectionByPlaneParams) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
+        "selectEdgeEntity": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, selector?: string | undefined) => EntityRef"
+        },
+        "selectEntities": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, spec: SelectorSpec) => Selection"
+        },
+        "selectFace": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, selector?: string | undefined) => EntityRef"
+        },
         "selectFromSelection": {
           "kind": "value",
           "sig": "fn: (parent: Selection, kind: EntityKind, selector?: string) => Selection"
         },
+        "selectVertex": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, selector?: string | undefined) => EntityRef"
+        },
         "selectionFromOwner": {
           "kind": "value",
-          "sig": "fn: (owner: BrepHandle, kind: EntityKind, selector?: string) => Selection"
+          "sig": "fn: (shape: Shape, kind: EntityKind, selector?: string) => Selection"
         },
         "selectionHandles": {
           "kind": "value",
@@ -7888,9 +8012,17 @@
           "kind": "value",
           "sig": "fn: (shape: Shape) => ShapeInfoResult"
         },
+        "sharedEdge": {
+          "kind": "value",
+          "sig": "fn: (faceA: EntityRef, faceB: EntityRef) => EntityRef"
+        },
         "sharedEdges": {
           "kind": "value",
           "sig": "fn: (a: Shape, b: Shape) => CurveShape[]"
+        },
+        "sharedEntityEdges": {
+          "kind": "value",
+          "sig": "fn: (faceA: EntityRef | Selection, faceB: EntityRef | Selection) => Selection"
         },
         "shell": {
           "kind": "value",
@@ -10439,6 +10571,7 @@
         "isDirectionCandidate",
         "isParallel",
         "isPerpendicular",
+        "nthCluster",
         "orientedFaceNormal",
         "parseSelector",
         "resolveEdgeSelection",
@@ -10458,10 +10591,11 @@
         "EntityGeom",
         "EntityKind",
         "ExprTrace",
+        "NamedViewName",
         "NthTrace",
         "P3",
         "SelStep",
-        "Selection",
+        "SelectorCandidateSet",
         "SelectorExpr",
         "SetTrace",
         "ShapeHandle",
@@ -10475,11 +10609,11 @@
         },
         "AtomDesc": {
           "kind": "type",
-          "sig": "type = { kind: \"dir\"; vec: Vec3; } | { kind: \"parallel\"; vec: Vec3; } | { kind: \"perpendicular\"; vec: Vec3; } | { kind: \"signed\"; vec: Vec3; sign: 1 | -1; } | { kind: \"minmax\"; vec: Vec3; max: boolean; } | { kind: \"minmaxNth\"; vec: Vec3; max: boolean; n: number; } | { kind: \"centerNth\"; vec: Vec3; max: boolean; n: number | null; } | { kind: \"type\"; name: string; }"
+          "sig": "type = { kind: \"dir\"; vec: Vec3; } | { kind: \"parallel\"; vec: Vec3; } | { kind: \"perpendicular\"; vec: Vec3; } | { kind: \"signed\"; vec: Vec3; sign: 1 | -1; } | { kind: \"minmax\"; vec: Vec3; max: boolean; } | { kind: \"minmaxNth\"; vec: Vec3; max: boolean; n: number; } | { kind: \"centerNth\"; vec: Vec3; max: boolean; n: number | null; } | { kind: \"type\"; name: string; } | { kind: \"namedView\"; view: NamedViewName; }"
         },
         "AtomTrace": {
           "kind": "type",
-          "sig": "interface {afterPrefilter: number; atom: string; detail?: NthTrace | undefined; inputCount: number; kind: \"centerNth\" | \"dir\" | \"minmax\" | \"minmaxNth\" | \"parallel\" | \"perpendicular\" | \"signed\" | \"type\"; matchedCount: number; op: \"atom\"}"
+          "sig": "interface {afterPrefilter: number; atom: string; detail?: NthTrace | undefined; inputCount: number; kind: \"centerNth\" | \"dir\" | \"minmax\" | \"minmaxNth\" | \"namedView\" | \"parallel\" | \"perpendicular\" | \"signed\" | \"type\"; matchedCount: number; op: \"atom\"}"
         },
         "ChainResult": {
           "kind": "type",
@@ -10507,11 +10641,15 @@
         },
         "NAMED_VIEW": {
           "kind": "value",
-          "sig": "val: { [x: string]: { vec: Vec3; max: boolean; }; }"
+          "sig": "val: { front: Vec3; back: Vec3; top: Vec3; bottom: Vec3; left: Vec3; right: Vec3; }"
         },
         "NTH_TOLERANCE": {
           "kind": "value",
           "sig": "val: 0.0001"
+        },
+        "NamedViewName": {
+          "kind": "type",
+          "sig": "type = \"back\" | \"bottom\" | \"front\" | \"left\" | \"right\" | \"top\""
         },
         "NthTrace": {
           "kind": "type",
@@ -10529,7 +10667,7 @@
           "kind": "type",
           "sig": "interface {kind: \"edge\" | \"face\" | \"vertex\"; sel: string}"
         },
-        "Selection": {
+        "SelectorCandidateSet": {
           "kind": "type",
           "sig": "interface {items: EntityGeom[]; owner: BrepHandle | null}"
         },
@@ -10608,6 +10746,10 @@
         "isPerpendicular": {
           "kind": "value",
           "sig": "fn: (dir: P3, axis: P3, tolerance?: number) => boolean"
+        },
+        "nthCluster": {
+          "kind": "value",
+          "sig": "fn: (items: EntityGeom[], axis: Vec3, max: boolean, n: number, detailOut?: ((d: NthTrace) => void) | undefined) => EntityGeom[]"
         },
         "orientedFaceNormal": {
           "kind": "value",
@@ -10785,7 +10927,7 @@
         },
         "NAMED_VIEW": {
           "kind": "value",
-          "sig": "val: { [x: string]: { vec: Vec3; max: boolean; }; }"
+          "sig": "val: { front: Vec3; back: Vec3; top: Vec3; bottom: Vec3; left: Vec3; right: Vec3; }"
         },
         "SYNTAX_FEATURES": {
           "kind": "value",
@@ -10823,6 +10965,7 @@
         "isDirectionCandidate",
         "isParallel",
         "isPerpendicular",
+        "nthCluster",
         "orientedFaceNormal",
         "parseSelector",
         "resolveEdgeSelection",
@@ -10842,10 +10985,11 @@
         "EntityGeom",
         "EntityKind",
         "ExprTrace",
+        "NamedViewName",
         "NthTrace",
         "P3",
         "SelStep",
-        "Selection",
+        "SelectorCandidateSet",
         "SelectorExpr",
         "SetTrace",
         "ShapeHandle",
@@ -10859,11 +11003,11 @@
         },
         "AtomDesc": {
           "kind": "type",
-          "sig": "type = { kind: \"dir\"; vec: Vec3; } | { kind: \"parallel\"; vec: Vec3; } | { kind: \"perpendicular\"; vec: Vec3; } | { kind: \"signed\"; vec: Vec3; sign: 1 | -1; } | { kind: \"minmax\"; vec: Vec3; max: boolean; } | { kind: \"minmaxNth\"; vec: Vec3; max: boolean; n: number; } | { kind: \"centerNth\"; vec: Vec3; max: boolean; n: number | null; } | { kind: \"type\"; name: string; }"
+          "sig": "type = { kind: \"dir\"; vec: Vec3; } | { kind: \"parallel\"; vec: Vec3; } | { kind: \"perpendicular\"; vec: Vec3; } | { kind: \"signed\"; vec: Vec3; sign: 1 | -1; } | { kind: \"minmax\"; vec: Vec3; max: boolean; } | { kind: \"minmaxNth\"; vec: Vec3; max: boolean; n: number; } | { kind: \"centerNth\"; vec: Vec3; max: boolean; n: number | null; } | { kind: \"type\"; name: string; } | { kind: \"namedView\"; view: NamedViewName; }"
         },
         "AtomTrace": {
           "kind": "type",
-          "sig": "interface {afterPrefilter: number; atom: string; detail?: NthTrace | undefined; inputCount: number; kind: \"centerNth\" | \"dir\" | \"minmax\" | \"minmaxNth\" | \"parallel\" | \"perpendicular\" | \"signed\" | \"type\"; matchedCount: number; op: \"atom\"}"
+          "sig": "interface {afterPrefilter: number; atom: string; detail?: NthTrace | undefined; inputCount: number; kind: \"centerNth\" | \"dir\" | \"minmax\" | \"minmaxNth\" | \"namedView\" | \"parallel\" | \"perpendicular\" | \"signed\" | \"type\"; matchedCount: number; op: \"atom\"}"
         },
         "ChainResult": {
           "kind": "type",
@@ -10891,11 +11035,15 @@
         },
         "NAMED_VIEW": {
           "kind": "value",
-          "sig": "val: { [x: string]: { vec: Vec3; max: boolean; }; }"
+          "sig": "val: { front: Vec3; back: Vec3; top: Vec3; bottom: Vec3; left: Vec3; right: Vec3; }"
         },
         "NTH_TOLERANCE": {
           "kind": "value",
           "sig": "val: 0.0001"
+        },
+        "NamedViewName": {
+          "kind": "type",
+          "sig": "type = \"back\" | \"bottom\" | \"front\" | \"left\" | \"right\" | \"top\""
         },
         "NthTrace": {
           "kind": "type",
@@ -10913,7 +11061,7 @@
           "kind": "type",
           "sig": "interface {kind: \"edge\" | \"face\" | \"vertex\"; sel: string}"
         },
-        "Selection": {
+        "SelectorCandidateSet": {
           "kind": "type",
           "sig": "interface {items: EntityGeom[]; owner: BrepHandle | null}"
         },
@@ -10992,6 +11140,10 @@
         "isPerpendicular": {
           "kind": "value",
           "sig": "fn: (dir: P3, axis: P3, tolerance?: number) => boolean"
+        },
+        "nthCluster": {
+          "kind": "value",
+          "sig": "fn: (items: EntityGeom[], axis: Vec3, max: boolean, n: number, detailOut?: ((d: NthTrace) => void) | undefined) => EntityGeom[]"
         },
         "orientedFaceNormal": {
           "kind": "value",
@@ -11092,6 +11244,7 @@
         "evaluateHandlesTrace",
         "explainStepSelection",
         "gatherSubShapes",
+        "nthCluster",
         "resolveSelection",
         "resolveStepHandles"
       ],
@@ -11100,14 +11253,14 @@
         "ChainResult",
         "ExprTrace",
         "NthTrace",
-        "Selection",
+        "SelectorCandidateSet",
         "SetTrace",
         "StepTrace"
       ],
       "signatures": {
         "AtomTrace": {
           "kind": "type",
-          "sig": "interface {afterPrefilter: number; atom: string; detail?: NthTrace | undefined; inputCount: number; kind: \"centerNth\" | \"dir\" | \"minmax\" | \"minmaxNth\" | \"parallel\" | \"perpendicular\" | \"signed\" | \"type\"; matchedCount: number; op: \"atom\"}"
+          "sig": "interface {afterPrefilter: number; atom: string; detail?: NthTrace | undefined; inputCount: number; kind: \"centerNth\" | \"dir\" | \"minmax\" | \"minmaxNth\" | \"namedView\" | \"parallel\" | \"perpendicular\" | \"signed\" | \"type\"; matchedCount: number; op: \"atom\"}"
         },
         "ChainResult": {
           "kind": "type",
@@ -11125,7 +11278,7 @@
           "kind": "type",
           "sig": "interface {afterPrefilter: number; ascendingIndex: number; axis: Vec3; clusters: { index: number; key: number; count: number; }[]; max: boolean; ordering: \"ascending\" | \"descending\"; outputIndex: number; requestedIndex: number; selectedCount: number; tolerance: number}"
         },
-        "Selection": {
+        "SelectorCandidateSet": {
           "kind": "type",
           "sig": "interface {items: EntityGeom[]; owner: BrepHandle | null}"
         },
@@ -11149,6 +11302,10 @@
           "kind": "value",
           "sig": "fn: (handles: BrepHandle[], kind: EntityKind) => BrepHandle[]"
         },
+        "nthCluster": {
+          "kind": "value",
+          "sig": "fn: (items: EntityGeom[], axis: Vec3, max: boolean, n: number, detailOut?: ((d: NthTrace) => void) | undefined) => EntityGeom[]"
+        },
         "resolveSelection": {
           "kind": "value",
           "sig": "fn: (owner: BrepHandle | null, chain: SelStep[]) => ChainResult"
@@ -11165,6 +11322,7 @@
         "AtomDesc",
         "EntityKind",
         "EntityProj",
+        "NamedViewName",
         "SelStep",
         "SelectorExpr",
         "Vec3"
@@ -11172,7 +11330,7 @@
       "signatures": {
         "AtomDesc": {
           "kind": "type",
-          "sig": "type = { kind: \"dir\"; vec: Vec3; } | { kind: \"parallel\"; vec: Vec3; } | { kind: \"perpendicular\"; vec: Vec3; } | { kind: \"signed\"; vec: Vec3; sign: 1 | -1; } | { kind: \"minmax\"; vec: Vec3; max: boolean; } | { kind: \"minmaxNth\"; vec: Vec3; max: boolean; n: number; } | { kind: \"centerNth\"; vec: Vec3; max: boolean; n: number | null; } | { kind: \"type\"; name: string; }"
+          "sig": "type = { kind: \"dir\"; vec: Vec3; } | { kind: \"parallel\"; vec: Vec3; } | { kind: \"perpendicular\"; vec: Vec3; } | { kind: \"signed\"; vec: Vec3; sign: 1 | -1; } | { kind: \"minmax\"; vec: Vec3; max: boolean; } | { kind: \"minmaxNth\"; vec: Vec3; max: boolean; n: number; } | { kind: \"centerNth\"; vec: Vec3; max: boolean; n: number | null; } | { kind: \"type\"; name: string; } | { kind: \"namedView\"; view: NamedViewName; }"
         },
         "EntityKind": {
           "kind": "type",
@@ -11181,6 +11339,10 @@
         "EntityProj": {
           "kind": "type",
           "sig": "interface {center: Vec3; geomType?: string | undefined; hash: number; isEdge: boolean; isFace: boolean; isVertex: boolean; surfaceNormal?: Vec3 | undefined; tangent?: Vec3 | undefined}"
+        },
+        "NamedViewName": {
+          "kind": "type",
+          "sig": "type = \"back\" | \"bottom\" | \"front\" | \"left\" | \"right\" | \"top\""
         },
         "SelStep": {
           "kind": "type",
@@ -11206,7 +11368,7 @@
       "signatures": {
         "assertChamferParams": {
           "kind": "value",
-          "sig": "fn: (params: Record<string, unknown>, opts?: { readonly allowOrdinals?: boolean; } | undefined) => void"
+          "sig": "fn: (params: Record<string, unknown>) => void"
         },
         "chamfer": {
           "kind": "value",
@@ -11350,7 +11512,7 @@
       "signatures": {
         "DraftParams": {
           "kind": "type",
-          "sig": "interface {angleRad: number | number[]; faces: string | (import(\"<ROOT>/packages/core/src/index\").TopoKey | FaceTopoRef)[]; neutral?: { point: Vec3; normal?: Vec3; } | undefined; pull?: Vec3 | undefined}"
+          "sig": "interface {angleRad: number | number[]; faces: string | import(\"<ROOT>/packages/core/src/index\").EntityRef | import(\"<ROOT>/packages/core/src/index\").Selection | readonly EntityInput[]; neutral?: { point: Vec3; normal?: Vec3; } | undefined; pull?: Vec3 | undefined}"
         },
         "draft": {
           "kind": "value",
@@ -11432,6 +11594,48 @@
         "SMLIB_NAMESPACE_METHODS": {
           "kind": "value",
           "sig": "val: readonly EngineMethodSpec[]"
+        }
+      }
+    },
+    "./api/entity": {
+      "valueExports": [
+        "edge",
+        "edgeEntityOrCurve",
+        "face",
+        "select",
+        "sharedEdge",
+        "sharedEdges",
+        "vertex"
+      ],
+      "typeExports": [],
+      "signatures": {
+        "edge": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, selector?: string | undefined) => EntityRef"
+        },
+        "edgeEntityOrCurve": {
+          "kind": "value",
+          "sig": "fn: (a: unknown, b?: unknown) => unknown"
+        },
+        "face": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, selector?: string | undefined) => EntityRef"
+        },
+        "select": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, spec: SelectorSpec) => Selection"
+        },
+        "sharedEdge": {
+          "kind": "value",
+          "sig": "fn: (faceA: EntityRef, faceB: EntityRef) => EntityRef"
+        },
+        "sharedEdges": {
+          "kind": "value",
+          "sig": "fn: (faceA: EntityRef | Selection, faceB: EntityRef | Selection) => Selection"
+        },
+        "vertex": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, selector?: string | undefined) => EntityRef"
         }
       }
     },
@@ -11769,17 +11973,11 @@
         "assertFilletParams",
         "fillet"
       ],
-      "typeExports": [
-        "EdgeSelectorCheckOptions"
-      ],
+      "typeExports": [],
       "signatures": {
-        "EdgeSelectorCheckOptions": {
-          "kind": "type",
-          "sig": "interface {allowOrdinals?: boolean | undefined}"
-        },
         "assertFilletParams": {
           "kind": "value",
-          "sig": "fn: (params: Record<string, unknown>, opts?: EdgeSelectorCheckOptions | undefined) => void"
+          "sig": "fn: (params: Record<string, unknown>) => void"
         },
         "fillet": {
           "kind": "value",
@@ -11797,7 +11995,7 @@
       "signatures": {
         "FilletVariableEdge": {
           "kind": "type",
-          "sig": "type = string | TopoKey | EdgeTopoRef"
+          "sig": "type = string | TopoKey | EdgeTopoRef | EntityRef"
         },
         "filletVariable": {
           "kind": "value",
@@ -12981,8 +13179,6 @@
         "RAD2DEG",
         "SYNTAX_FEATURES",
         "Selection",
-        "SelectionEmptyError",
-        "SelectorMeshUnsupportedError",
         "TYPE_NAMES",
         "addPmiItem",
         "alignTo",
@@ -13052,6 +13248,7 @@
         "entityDirection",
         "entityFromGeometry",
         "entityOrigin",
+        "entityRefOf",
         "err",
         "evaluateHandlesTrace",
         "explainOwnerSelection",
@@ -13113,6 +13310,7 @@
         "isCompound",
         "isDirectionCandidate",
         "isEdge",
+        "isEntityRef",
         "isEqual",
         "isErr",
         "isFace",
@@ -13157,6 +13355,7 @@
         "normalizeColor",
         "normalizeConstraint",
         "normalizePmiKind",
+        "nthCluster",
         "nurbsCurve",
         "nurbsSurface",
         "offset2d",
@@ -13190,6 +13389,7 @@
         "resetPmiRegistry",
         "resolveAngleConstraintRad",
         "resolveEdgeSelection",
+        "resolveEntity",
         "resolveFaceEdgeSelection",
         "resolveFaceGeometryOfRef",
         "resolveFaceSelector",
@@ -13202,16 +13402,23 @@
         "reverseSurfaceU",
         "revolve",
         "rotate",
+        "sameEntityRef",
         "scale",
         "screw",
         "sectionByPlane",
+        "selectEdgeEntity",
+        "selectEntities",
+        "selectFace",
         "selectFromSelection",
+        "selectVertex",
         "selectionFromOwner",
         "selectionHandles",
         "sew",
         "sewAndSolidify",
         "shapeInfo",
+        "sharedEdge",
         "sharedEdges",
+        "sharedEntityEdges",
         "shell",
         "sketchOnFace",
         "sketchOnPlane",
@@ -13317,6 +13524,7 @@
         "EdgeSamples",
         "EntityGeom",
         "EntityKind",
+        "EntityLocatorDTO",
         "EntityRef",
         "EntityResolutionEnv",
         "Err",
@@ -13360,6 +13568,7 @@
         "MateConstraint",
         "MaterialSpec",
         "MechanismDOFParams",
+        "NamedViewName",
         "NthTrace",
         "NurbsCurveOptions",
         "NurbsSurfaceOptions",
@@ -13416,8 +13625,10 @@
         "SelStep",
         "SelectedEntitySummary",
         "SelectionStepExplanation",
+        "SelectorCandidateSet",
         "SelectorExplanation",
         "SelectorExpr",
+        "SelectorSpec",
         "SetTrace",
         "SewParams",
         "Shape",
@@ -13502,11 +13713,11 @@
         },
         "AtomDesc": {
           "kind": "type",
-          "sig": "type = { kind: \"dir\"; vec: Vec3; } | { kind: \"parallel\"; vec: Vec3; } | { kind: \"perpendicular\"; vec: Vec3; } | { kind: \"signed\"; vec: Vec3; sign: 1 | -1; } | { kind: \"minmax\"; vec: Vec3; max: boolean; } | { kind: \"minmaxNth\"; vec: Vec3; max: boolean; n: number; } | { kind: \"centerNth\"; vec: Vec3; max: boolean; n: number | null; } | { kind: \"type\"; name: string; }"
+          "sig": "type = { kind: \"dir\"; vec: Vec3; } | { kind: \"parallel\"; vec: Vec3; } | { kind: \"perpendicular\"; vec: Vec3; } | { kind: \"signed\"; vec: Vec3; sign: 1 | -1; } | { kind: \"minmax\"; vec: Vec3; max: boolean; } | { kind: \"minmaxNth\"; vec: Vec3; max: boolean; n: number; } | { kind: \"centerNth\"; vec: Vec3; max: boolean; n: number | null; } | { kind: \"type\"; name: string; } | { kind: \"namedView\"; view: NamedViewName; }"
         },
         "AtomTrace": {
           "kind": "type",
-          "sig": "interface {afterPrefilter: number; atom: string; detail?: NthTrace | undefined; inputCount: number; kind: \"centerNth\" | \"dir\" | \"minmax\" | \"minmaxNth\" | \"parallel\" | \"perpendicular\" | \"signed\" | \"type\"; matchedCount: number; op: \"atom\"}"
+          "sig": "interface {afterPrefilter: number; atom: string; detail?: NthTrace | undefined; inputCount: number; kind: \"centerNth\" | \"dir\" | \"minmax\" | \"minmaxNth\" | \"namedView\" | \"parallel\" | \"perpendicular\" | \"signed\" | \"type\"; matchedCount: number; op: \"atom\"}"
         },
         "BandArcSegment": {
           "kind": "type",
@@ -13626,7 +13837,7 @@
         },
         "DraftParams": {
           "kind": "type",
-          "sig": "interface {angleRad: number | number[]; faces: string | (import(\"<ROOT>/packages/core/src/index\").TopoKey | FaceTopoRef)[]; neutral?: { point: Vec3; normal?: Vec3; } | undefined; pull?: Vec3 | undefined}"
+          "sig": "interface {angleRad: number | number[]; faces: string | import(\"<ROOT>/packages/core/src/index\").EntityRef | import(\"<ROOT>/packages/core/src/index\").Selection | readonly EntityInput[]; neutral?: { point: Vec3; normal?: Vec3; } | undefined; pull?: Vec3 | undefined}"
         },
         "EdgeAnalyticFit": {
           "kind": "type",
@@ -13668,9 +13879,13 @@
           "kind": "type",
           "sig": "type = \"edge\" | \"face\" | \"vertex\""
         },
+        "EntityLocatorDTO": {
+          "kind": "type",
+          "sig": "interface {kind: \"edge\" | \"face\" | \"vertex\"; ordinal: number; partKey: string}"
+        },
         "EntityRef": {
           "kind": "type",
-          "sig": "type = { part: PartName; face: FaceRef; } | { part: PartName; edge: EdgeRef; } | { part: PartName; point: AssemblyVec3; } | { part: PartName; faceIndex: number; }"
+          "sig": "interface {kind: \"edge\" | \"face\" | \"vertex\"; ordinal: number; shape: Shape}"
         },
         "EntityResolutionEnv": {
           "kind": "type",
@@ -13846,11 +14061,15 @@
         },
         "NAMED_VIEW": {
           "kind": "value",
-          "sig": "val: { [x: string]: { vec: Vec3; max: boolean; }; }"
+          "sig": "val: { front: Vec3; back: Vec3; top: Vec3; bottom: Vec3; left: Vec3; right: Vec3; }"
         },
         "NTH_TOLERANCE": {
           "kind": "value",
           "sig": "val: 0.0001"
+        },
+        "NamedViewName": {
+          "kind": "type",
+          "sig": "type = \"back\" | \"bottom\" | \"front\" | \"left\" | \"right\" | \"top\""
         },
         "NthTrace": {
           "kind": "type",
@@ -14082,15 +14301,15 @@
         },
         "Selection": {
           "kind": "value+type",
-          "sig": "class ctor((owner: BrepHandle, kind: EntityKind, handles: BrepHandle[], steps: SelectionStepExplanation[]) => Selection) static{construct (owner: BrepHandle, kind: EntityKind, handles: BrepHandle[], steps: SelectionStepExplanation[]) => Selection} instance{_handles: BrepHandle[]; _kind: \"edge\" | \"face\" | \"vertex\"; _owner: number & { readonly [BrepHandleBrand]: never; }; _steps: SelectionStepExplanation[]; count: number; edges(selector?: string | undefined) => Selection; explain() => SelectorExplanation; faces(selector?: string | undefined) => Selection; kind: \"edge\" | \"face\" | \"vertex\"; vertices(selector?: string | undefined) => Selection} ; decl: Selection"
-        },
-        "SelectionEmptyError": {
-          "kind": "value+type",
-          "sig": "class ctor((what?: string) => SelectionEmptyError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (what?: string) => SelectionEmptyError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: \"E_SELECTOR_EMPTY\"; message: string; name: string; stack?: string | undefined} ; decl: SelectionEmptyError"
+          "sig": "class ctor((shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection) static{construct (shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection} instance{_itemAt(index: number) => EntityRef; _ordinals: number[]; _steps: SelectionStepExplanation[]; count: number; edges(selector?: string | undefined) => Selection; explain() => SelectorExplanation; faces(selector?: string | undefined) => Selection; first() => EntityRef; items() => readonly EntityRef[]; kind: \"edge\" | \"face\" | \"vertex\"; nth(index: number) => EntityRef; shape: Shape; unique() => EntityRef; vertices(selector?: string | undefined) => Selection} ; decl: Selection"
         },
         "SelectionStepExplanation": {
           "kind": "type",
           "sig": "interface {candidateCount: number; kind: \"edge\" | \"face\" | \"vertex\"; selectedCount: number; selector: string; trace: ExprTrace | null}"
+        },
+        "SelectorCandidateSet": {
+          "kind": "type",
+          "sig": "interface {items: EntityGeom[]; owner: BrepHandle | null}"
         },
         "SelectorExplanation": {
           "kind": "type",
@@ -14100,9 +14319,9 @@
           "kind": "type",
           "sig": "type = { op: \"atom\"; desc: AtomDesc; } | { op: \"and\" | \"exc\" | \"or\"; terms: SelectorExpr[]; } | { op: \"not\"; term: SelectorExpr; }"
         },
-        "SelectorMeshUnsupportedError": {
-          "kind": "value+type",
-          "sig": "class ctor((what?: string) => SelectorMeshUnsupportedError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (what?: string) => SelectorMeshUnsupportedError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: \"E_SELECTOR_MESH_UNSUPPORTED\"; message: string; name: string; stack?: string | undefined} ; decl: SelectorMeshUnsupportedError"
+        "SelectorSpec": {
+          "kind": "type",
+          "sig": "interface {kind: \"edge\" | \"face\" | \"vertex\"; selector: string}"
         },
         "SetTrace": {
           "kind": "type",
@@ -14158,7 +14377,7 @@
         },
         "ShellParams": {
           "kind": "type",
-          "sig": "interface {joinType?: ShellJoinType | undefined; openFaces: string | ShellFaceSelector[]; outward?: boolean | undefined; thickness: number; tolerance?: number | undefined}"
+          "sig": "interface {joinType?: ShellJoinType | undefined; openFaces: string | EntityRef | Selection | readonly EntityInput[]; outward?: boolean | undefined; thickness: number; tolerance?: number | undefined}"
         },
         "SketchOnPlaneParams": {
           "kind": "type",
@@ -14508,6 +14727,10 @@
           "kind": "value",
           "sig": "fn: (e: SolverEntity) => AssemblyVec3"
         },
+        "entityRefOf": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, kind: EntityKind, ordinal: number) => EntityRef"
+        },
         "err": {
           "kind": "value",
           "sig": "fn: <E>(error: E) => Err<E>"
@@ -14518,7 +14741,7 @@
         },
         "explainOwnerSelection": {
           "kind": "value",
-          "sig": "fn: (owner: BrepHandle, kind: EntityKind, selector: string) => SelectorExplanation"
+          "sig": "fn: (shape: Shape, kind: EntityKind, selector: string) => SelectorExplanation"
         },
         "explainSelection": {
           "kind": "value",
@@ -14752,6 +14975,10 @@
           "kind": "value",
           "sig": "fn: (shape: Shape) => boolean"
         },
+        "isEntityRef": {
+          "kind": "value",
+          "sig": "fn: (v: unknown) => boolean"
+        },
         "isEqual": {
           "kind": "value",
           "sig": "fn: (a: Shape, b: Shape) => boolean"
@@ -14928,6 +15155,10 @@
           "kind": "value",
           "sig": "fn: (kind: unknown, hasPlacement: boolean) => \"datum\" | \"dimension\" | \"featureDesignation\" | \"gdt\" | \"generalNote\" | \"generalSurfaceTexture\" | \"localNote\" | \"localSurfaceTexture\" | \"threadHole\""
         },
+        "nthCluster": {
+          "kind": "value",
+          "sig": "fn: (items: EntityGeom[], axis: Vec3, max: boolean, n: number, detailOut?: ((d: NthTrace) => void) | undefined) => EntityGeom[]"
+        },
         "nurbsCurve": {
           "kind": "value",
           "sig": "val: ((opts: NurbsCurveOptions) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
@@ -15060,6 +15291,10 @@
           "kind": "value",
           "sig": "fn: (shape: Shape, sel: string | null | undefined) => unknown[]"
         },
+        "resolveEntity": {
+          "kind": "value",
+          "sig": "fn: (ref: EntityRef, targetShape: Shape, expectedKind?: EntityKind | undefined) => EntityRef"
+        },
         "resolveFaceEdgeSelection": {
           "kind": "value",
           "sig": "fn: (shape: Shape, sel: string) => unknown[]"
@@ -15108,6 +15343,10 @@
           "kind": "value",
           "sig": "val: ((...args: unknown[]) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
+        "sameEntityRef": {
+          "kind": "value",
+          "sig": "fn: (a: EntityRef, b: EntityRef) => boolean"
+        },
         "scale": {
           "kind": "value",
           "sig": "val: ((input: Shape, params: Record<string, unknown>) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
@@ -15120,13 +15359,29 @@
           "kind": "value",
           "sig": "val: ((input: Shape, params: SectionByPlaneParams) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
+        "selectEdgeEntity": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, selector?: string | undefined) => EntityRef"
+        },
+        "selectEntities": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, spec: SelectorSpec) => Selection"
+        },
+        "selectFace": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, selector?: string | undefined) => EntityRef"
+        },
         "selectFromSelection": {
           "kind": "value",
           "sig": "fn: (parent: Selection, kind: EntityKind, selector?: string) => Selection"
         },
+        "selectVertex": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, selector?: string | undefined) => EntityRef"
+        },
         "selectionFromOwner": {
           "kind": "value",
-          "sig": "fn: (owner: BrepHandle, kind: EntityKind, selector?: string) => Selection"
+          "sig": "fn: (shape: Shape, kind: EntityKind, selector?: string) => Selection"
         },
         "selectionHandles": {
           "kind": "value",
@@ -15144,9 +15399,17 @@
           "kind": "value",
           "sig": "fn: (shape: Shape) => ShapeInfoResult"
         },
+        "sharedEdge": {
+          "kind": "value",
+          "sig": "fn: (faceA: EntityRef, faceB: EntityRef) => EntityRef"
+        },
         "sharedEdges": {
           "kind": "value",
           "sig": "fn: (a: Shape, b: Shape) => CurveShape[]"
+        },
+        "sharedEntityEdges": {
+          "kind": "value",
+          "sig": "fn: (faceA: EntityRef | Selection, faceB: EntityRef | Selection) => Selection"
         },
         "shell": {
           "kind": "value",
@@ -16209,6 +16472,39 @@
         }
       }
     },
+    "./api/internal/resolve-entity-inputs": {
+      "valueExports": [
+        "assertEdgeSlotInputShape",
+        "resolveEntityInput",
+        "resolveEntityInputToHandles"
+      ],
+      "typeExports": [
+        "EntityInput",
+        "EntitySlotSpec"
+      ],
+      "signatures": {
+        "EntityInput": {
+          "kind": "type",
+          "sig": "type = string | EntityRef | Selection | readonly EntityInput[]"
+        },
+        "EntitySlotSpec": {
+          "kind": "type",
+          "sig": "interface {allowAll?: boolean | undefined; allowCrossShapeEvolution?: boolean | undefined; allowEmpty?: boolean | undefined; kind: \"edge\" | \"face\" | \"vertex\"; name: string; rejectSeamOrDegenerate?: boolean | undefined; targetShape: Shape}"
+        },
+        "assertEdgeSlotInputShape": {
+          "kind": "value",
+          "sig": "fn: (edges: unknown, slotName: string, allowAll?: boolean) => void"
+        },
+        "resolveEntityInput": {
+          "kind": "value",
+          "sig": "fn: (input: unknown, spec: EntitySlotSpec) => EntityRef[]"
+        },
+        "resolveEntityInputToHandles": {
+          "kind": "value",
+          "sig": "fn: (input: unknown, spec: EntitySlotSpec, kernel?: BrepEngineApi | undefined) => BrepHandle[]"
+        }
+      }
+    },
     "./api/internal/result-unwrap": {
       "valueExports": [
         "OpError",
@@ -16286,7 +16582,6 @@
     },
     "./api/internal/selector-attach": {
       "valueExports": [
-        "SelectorMeshUnsupportedError",
         "applySelectionFromOwner",
         "setSelectionFromOwner"
       ],
@@ -16296,15 +16591,11 @@
       "signatures": {
         "SelectionFromOwner": {
           "kind": "type",
-          "sig": "type = (owner: BrepHandle, kind: EntityKind, selector?: string) => Selection"
-        },
-        "SelectorMeshUnsupportedError": {
-          "kind": "value+type",
-          "sig": "class ctor((what?: string) => SelectorMeshUnsupportedError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (what?: string) => SelectorMeshUnsupportedError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: \"E_SELECTOR_MESH_UNSUPPORTED\"; message: string; name: string; stack?: string | undefined} ; decl: SelectorMeshUnsupportedError"
+          "sig": "type = (shape: Shape, kind: EntityKind, selector?: string) => Selection"
         },
         "applySelectionFromOwner": {
           "kind": "value",
-          "sig": "fn: (owner: BrepHandle, kind: EntityKind, selector?: string | undefined) => Selection"
+          "sig": "fn: (shape: Shape, kind: EntityKind, selector?: string | undefined) => Selection"
         },
         "setSelectionFromOwner": {
           "kind": "value",
@@ -17195,7 +17486,7 @@
       "signatures": {
         "FaceFrameParams": {
           "kind": "type",
-          "sig": "interface {face: string | number | FaceTopoRef; flip?: boolean | undefined; on: Shape; xAxis?: Vec3Input | undefined}"
+          "sig": "interface {face: string | import(\"<ROOT>/packages/core/src/index\").EntityRef | import(\"<ROOT>/packages/core/src/index\").Selection; flip?: boolean | undefined; on: Shape; xAxis?: Vec3Input | undefined}"
         },
         "FaceTopoRef": {
           "kind": "type",
@@ -18266,7 +18557,7 @@
       "signatures": {
         "PunchHoleParams": {
           "kind": "type",
-          "sig": "interface {baseFeature?: Shape | undefined; contours: ProfileLoop[]; draftAngle?: number | undefined; face: string | number | import(\"<ROOT>/packages/core/src/index\").FaceTopoRef; height?: number | null | undefined; offset?: number | undefined; on: Shape; scaleMode?: \"bounds\" | \"native\" | \"original\" | undefined; upTo?: unknown}"
+          "sig": "interface {baseFeature?: Shape | undefined; contours: ProfileLoop[]; draftAngle?: number | undefined; face: string | import(\"<ROOT>/packages/core/src/index\").EntityRef | import(\"<ROOT>/packages/core/src/index\").Selection; height?: number | null | undefined; offset?: number | undefined; on: Shape; scaleMode?: \"bounds\" | \"native\" | \"original\" | undefined; upTo?: unknown}"
         },
         "buildPunchHole": {
           "kind": "value",
@@ -18946,8 +19237,6 @@
     "./api/selection": {
       "valueExports": [
         "Selection",
-        "SelectionEmptyError",
-        "SelectorMeshUnsupportedError",
         "explainOwnerSelection",
         "explainSelectionObject",
         "isSelection",
@@ -18967,7 +19256,7 @@
       "signatures": {
         "AtomTrace": {
           "kind": "type",
-          "sig": "interface {afterPrefilter: number; atom: string; detail?: NthTrace | undefined; inputCount: number; kind: \"centerNth\" | \"dir\" | \"minmax\" | \"minmaxNth\" | \"parallel\" | \"perpendicular\" | \"signed\" | \"type\"; matchedCount: number; op: \"atom\"}"
+          "sig": "interface {afterPrefilter: number; atom: string; detail?: NthTrace | undefined; inputCount: number; kind: \"centerNth\" | \"dir\" | \"minmax\" | \"minmaxNth\" | \"namedView\" | \"parallel\" | \"perpendicular\" | \"signed\" | \"type\"; matchedCount: number; op: \"atom\"}"
         },
         "EntityKind": {
           "kind": "type",
@@ -18983,11 +19272,7 @@
         },
         "Selection": {
           "kind": "value+type",
-          "sig": "class ctor((owner: BrepHandle, kind: EntityKind, handles: BrepHandle[], steps: SelectionStepExplanation[]) => Selection) static{construct (owner: BrepHandle, kind: EntityKind, handles: BrepHandle[], steps: SelectionStepExplanation[]) => Selection} instance{_handles: BrepHandle[]; _kind: \"edge\" | \"face\" | \"vertex\"; _owner: number & { readonly [BrepHandleBrand]: never; }; _steps: SelectionStepExplanation[]; count: number; edges(selector?: string | undefined) => Selection; explain() => SelectorExplanation; faces(selector?: string | undefined) => Selection; kind: \"edge\" | \"face\" | \"vertex\"; vertices(selector?: string | undefined) => Selection} ; decl: Selection"
-        },
-        "SelectionEmptyError": {
-          "kind": "value+type",
-          "sig": "class ctor((what?: string) => SelectionEmptyError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (what?: string) => SelectionEmptyError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: \"E_SELECTOR_EMPTY\"; message: string; name: string; stack?: string | undefined} ; decl: SelectionEmptyError"
+          "sig": "class ctor((shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection) static{construct (shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection} instance{_itemAt(index: number) => EntityRef; _ordinals: number[]; _steps: SelectionStepExplanation[]; count: number; edges(selector?: string | undefined) => Selection; explain() => SelectorExplanation; faces(selector?: string | undefined) => Selection; first() => EntityRef; items() => readonly EntityRef[]; kind: \"edge\" | \"face\" | \"vertex\"; nth(index: number) => EntityRef; shape: Shape; unique() => EntityRef; vertices(selector?: string | undefined) => Selection} ; decl: Selection"
         },
         "SelectionStepExplanation": {
           "kind": "type",
@@ -18997,17 +19282,13 @@
           "kind": "type",
           "sig": "interface {candidateCount: number; kind: \"edge\" | \"face\" | \"vertex\"; selected: SelectedEntitySummary[]; selectedCount: number; selector: string; steps: SelectionStepExplanation[]; trace: ExprTrace | null}"
         },
-        "SelectorMeshUnsupportedError": {
-          "kind": "value+type",
-          "sig": "class ctor((what?: string) => SelectorMeshUnsupportedError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (what?: string) => SelectorMeshUnsupportedError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: \"E_SELECTOR_MESH_UNSUPPORTED\"; message: string; name: string; stack?: string | undefined} ; decl: SelectorMeshUnsupportedError"
-        },
         "StepTrace": {
           "kind": "type",
           "sig": "interface {candidateCount: number; handles: BrepHandle[]; kind: \"edge\" | \"face\" | \"vertex\"; selector: string; trace: ExprTrace | null}"
         },
         "explainOwnerSelection": {
           "kind": "value",
-          "sig": "fn: (owner: BrepHandle, kind: EntityKind, selector: string) => SelectorExplanation"
+          "sig": "fn: (shape: Shape, kind: EntityKind, selector: string) => SelectorExplanation"
         },
         "explainSelectionObject": {
           "kind": "value",
@@ -19023,7 +19304,7 @@
         },
         "selectionFromOwner": {
           "kind": "value",
-          "sig": "fn: (owner: BrepHandle, kind: EntityKind, selector?: string) => Selection"
+          "sig": "fn: (shape: Shape, kind: EntityKind, selector?: string) => Selection"
         },
         "selectionHandles": {
           "kind": "value",
@@ -19172,7 +19453,7 @@
       "signatures": {
         "ShellFaceSelector": {
           "kind": "type",
-          "sig": "type = string | number | import(\"<ROOT>/packages/core/src/index\").TopoKey | FaceTopoRef"
+          "sig": "type = string | EntityRef | Selection"
         },
         "ShellJoinType": {
           "kind": "type",
@@ -19180,7 +19461,7 @@
         },
         "ShellParams": {
           "kind": "type",
-          "sig": "interface {joinType?: ShellJoinType | undefined; openFaces: string | ShellFaceSelector[]; outward?: boolean | undefined; thickness: number; tolerance?: number | undefined}"
+          "sig": "interface {joinType?: ShellJoinType | undefined; openFaces: string | EntityRef | Selection | readonly EntityInput[]; outward?: boolean | undefined; thickness: number; tolerance?: number | undefined}"
         },
         "shell": {
           "kind": "value",
@@ -19225,11 +19506,11 @@
       "signatures": {
         "FaceSelector": {
           "kind": "type",
-          "sig": "type = string | number | FaceTopoRef"
+          "sig": "type = string | EntityRef | Selection"
         },
         "SketchOnFaceParams": {
           "kind": "type",
-          "sig": "interface {as?: \"face\" | \"wire\" | undefined; contours: ProfileLoop[]; face: string | number | FaceTopoRef; on: Shape; scaleMode?: FaceScaleMode | undefined}"
+          "sig": "interface {as?: \"face\" | \"wire\" | undefined; contours: ProfileLoop[]; face: string | EntityRef | Selection; on: Shape; scaleMode?: FaceScaleMode | undefined}"
         },
         "buildSketchOnFaceWith": {
           "kind": "value",
@@ -19241,7 +19522,7 @@
         },
         "resolveFaceHandle": {
           "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, on: Shape, selector: FaceSelector) => BrepHandle"
+          "sig": "fn: (kernel: BrepEngineApi, on: Shape, selector: FaceSelector, slotName?: string) => BrepHandle"
         },
         "sketchOnFace": {
           "kind": "value",
@@ -19785,7 +20066,7 @@
         },
         "UpToTarget": {
           "kind": "type",
-          "sig": "type = { kind: \"distance\"; value: number; } | { kind: \"face\"; ref: FaceTopoRef | TopoKey; } | { kind: \"selector\"; selector: string; } | { kind: \"extent\"; which: \"first\" | \"last\" | \"next\"; } | { kind: \"plane\"; point: Vec3; normal: Vec3; }"
+          "sig": "type = { kind: \"distance\"; value: number; } | { kind: \"face\"; ref: EntityRef; } | { kind: \"selector\"; selector: string; } | { kind: \"extent\"; which: \"first\" | \"last\" | \"next\"; } | { kind: \"plane\"; point: Vec3; normal: Vec3; }"
         },
         "clipByUpToPlane": {
           "kind": "value",
@@ -22011,8 +22292,6 @@
         "STEP_AXES",
         "SYNTAX_FEATURES",
         "Selection",
-        "SelectionEmptyError",
-        "SelectorMeshUnsupportedError",
         "StepParseError",
         "TOPOLOGY_FACE_ID_NONE",
         "TYPE_NAMES",
@@ -22152,6 +22431,7 @@
         "entityDirection",
         "entityFromGeometry",
         "entityOrigin",
+        "entityRefOf",
         "err",
         "evaluateHandlesTrace",
         "expandChains",
@@ -22263,6 +22543,7 @@
         "isCompoundLike",
         "isDirectionCandidate",
         "isEdge",
+        "isEntityRef",
         "isEqual",
         "isErr",
         "isExprWhitelist",
@@ -22331,6 +22612,7 @@
         "normalizeColor",
         "normalizeConstraint",
         "normalizePmiKind",
+        "nthCluster",
         "nurbsCurve",
         "nurbsSurface",
         "observeEdgeGeom",
@@ -22381,6 +22663,7 @@
         "resetPmiRegistry",
         "resolveAngleConstraintRad",
         "resolveEdgeSelection",
+        "resolveEntity",
         "resolveFaceEdgeSelection",
         "resolveFaceGeometryOfRef",
         "resolveFaceSelector",
@@ -22397,13 +22680,18 @@
         "revolve",
         "rotate",
         "rotateBrep",
+        "sameEntityRef",
         "scale",
         "scaleBrep",
         "scanAst",
         "scanSource",
         "screw",
         "sectionByPlane",
+        "selectEdgeEntity",
+        "selectEntities",
+        "selectFace",
         "selectFromSelection",
+        "selectVertex",
         "selectionFromOwner",
         "selectionHandles",
         "semantic",
@@ -22418,7 +22706,9 @@
         "sew",
         "sewAndSolidify",
         "shapeInfo",
+        "sharedEdge",
         "sharedEdges",
+        "sharedEntityEdges",
         "shell",
         "sketchOnFace",
         "sketchOnPlane",
@@ -22600,6 +22890,7 @@
         "EdgeTopoRef",
         "EntityGeom",
         "EntityKind",
+        "EntityLocatorDTO",
         "EntityRef",
         "EntityResolutionEnv",
         "Err",
@@ -22720,6 +23011,7 @@
         "MetricResult",
         "MigrateLegacyRefsOptions",
         "MigrateLegacyRefsResult",
+        "NamedViewName",
         "NamingEdgeRow",
         "NamingFaceRow",
         "NamingVertexRow",
@@ -22839,6 +23131,7 @@
         "SelectionStepExplanation",
         "SelectorBuffers",
         "SelectorBundle",
+        "SelectorCandidateSet",
         "SelectorExplanation",
         "SelectorExpr",
         "SelectorKey",
@@ -22846,6 +23139,7 @@
         "SelectorProxy",
         "SelectorRuntime",
         "SelectorRuntimeData",
+        "SelectorSpec",
         "SetTrace",
         "SewParams",
         "Shape",
@@ -23024,11 +23318,11 @@
         },
         "AtomDesc": {
           "kind": "type",
-          "sig": "type = { kind: \"dir\"; vec: Vec3; } | { kind: \"parallel\"; vec: Vec3; } | { kind: \"perpendicular\"; vec: Vec3; } | { kind: \"signed\"; vec: Vec3; sign: 1 | -1; } | { kind: \"minmax\"; vec: Vec3; max: boolean; } | { kind: \"minmaxNth\"; vec: Vec3; max: boolean; n: number; } | { kind: \"centerNth\"; vec: Vec3; max: boolean; n: number | null; } | { kind: \"type\"; name: string; }"
+          "sig": "type = { kind: \"dir\"; vec: Vec3; } | { kind: \"parallel\"; vec: Vec3; } | { kind: \"perpendicular\"; vec: Vec3; } | { kind: \"signed\"; vec: Vec3; sign: 1 | -1; } | { kind: \"minmax\"; vec: Vec3; max: boolean; } | { kind: \"minmaxNth\"; vec: Vec3; max: boolean; n: number; } | { kind: \"centerNth\"; vec: Vec3; max: boolean; n: number | null; } | { kind: \"type\"; name: string; } | { kind: \"namedView\"; view: NamedViewName; }"
         },
         "AtomTrace": {
           "kind": "type",
-          "sig": "interface {afterPrefilter: number; atom: string; detail?: NthTrace | undefined; inputCount: number; kind: \"centerNth\" | \"dir\" | \"minmax\" | \"minmaxNth\" | \"parallel\" | \"perpendicular\" | \"signed\" | \"type\"; matchedCount: number; op: \"atom\"}"
+          "sig": "interface {afterPrefilter: number; atom: string; detail?: NthTrace | undefined; inputCount: number; kind: \"centerNth\" | \"dir\" | \"minmax\" | \"minmaxNth\" | \"namedView\" | \"parallel\" | \"perpendicular\" | \"signed\" | \"type\"; matchedCount: number; op: \"atom\"}"
         },
         "AxisHint": {
           "kind": "type",
@@ -23340,7 +23634,7 @@
         },
         "DraftParams": {
           "kind": "type",
-          "sig": "interface {angleRad: number | number[]; faces: string | (import(\"<ROOT>/packages/core/src/index\").TopoKey | FaceTopoRef)[]; neutral?: { point: Vec3; normal?: Vec3; } | undefined; pull?: Vec3 | undefined}"
+          "sig": "interface {angleRad: number | number[]; faces: string | import(\"<ROOT>/packages/core/src/index\").EntityRef | import(\"<ROOT>/packages/core/src/index\").Selection | readonly EntityInput[]; neutral?: { point: Vec3; normal?: Vec3; } | undefined; pull?: Vec3 | undefined}"
         },
         "DrillBrepParams": {
           "kind": "type",
@@ -23422,9 +23716,13 @@
           "kind": "type",
           "sig": "type = \"edge\" | \"face\" | \"vertex\""
         },
+        "EntityLocatorDTO": {
+          "kind": "type",
+          "sig": "interface {kind: \"edge\" | \"face\" | \"vertex\"; ordinal: number; partKey: string}"
+        },
         "EntityRef": {
           "kind": "type",
-          "sig": "type = { part: PartName; face: FaceRef; } | { part: PartName; edge: EdgeRef; } | { part: PartName; point: AssemblyVec3; } | { part: PartName; faceIndex: number; }"
+          "sig": "interface {kind: \"edge\" | \"face\" | \"vertex\"; ordinal: number; shape: Shape}"
         },
         "EntityResolutionEnv": {
           "kind": "type",
@@ -23716,7 +24014,7 @@
         },
         "ImportPart": {
           "kind": "type",
-          "sig": "interface {color?: [number, number, number] | undefined; exportable?: boolean | undefined; extruder?: number | undefined; index: number; meta?: ShapeMeta | undefined; name: string; objectId?: string | undefined; partId?: string | undefined; plateId?: number | undefined}"
+          "sig": "interface {color?: [number, number, number] | undefined; exportable?: boolean | undefined; extruder?: number | undefined; index: number; kind?: ShapeKind | undefined; meta?: ShapeMeta | undefined; name: string; objectId?: string | undefined; partId?: string | undefined; plateId?: number | undefined; solidCount?: number | undefined}"
         },
         "ImportStepPartResult": {
           "kind": "type",
@@ -23920,7 +24218,7 @@
         },
         "NAMED_VIEW": {
           "kind": "value",
-          "sig": "val: { [x: string]: { vec: Vec3; max: boolean; }; }"
+          "sig": "val: { front: Vec3; back: Vec3; top: Vec3; bottom: Vec3; left: Vec3; right: Vec3; }"
         },
         "NRAD_DEFAULT": {
           "kind": "value",
@@ -23937,6 +24235,10 @@
         "NTH_TOLERANCE": {
           "kind": "value",
           "sig": "val: 0.0001"
+        },
+        "NamedViewName": {
+          "kind": "type",
+          "sig": "type = \"back\" | \"bottom\" | \"front\" | \"left\" | \"right\" | \"top\""
         },
         "NamingEdgeRow": {
           "kind": "type",
@@ -24456,11 +24758,7 @@
         },
         "Selection": {
           "kind": "value+type",
-          "sig": "class ctor((owner: BrepHandle, kind: EntityKind, handles: BrepHandle[], steps: SelectionStepExplanation[]) => Selection) static{construct (owner: BrepHandle, kind: EntityKind, handles: BrepHandle[], steps: SelectionStepExplanation[]) => Selection} instance{_handles: BrepHandle[]; _kind: \"edge\" | \"face\" | \"vertex\"; _owner: number & { readonly [BrepHandleBrand]: never; }; _steps: SelectionStepExplanation[]; count: number; edges(selector?: string | undefined) => Selection; explain() => SelectorExplanation; faces(selector?: string | undefined) => Selection; kind: \"edge\" | \"face\" | \"vertex\"; vertices(selector?: string | undefined) => Selection} ; decl: Selection"
-        },
-        "SelectionEmptyError": {
-          "kind": "value+type",
-          "sig": "class ctor((what?: string) => SelectionEmptyError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (what?: string) => SelectionEmptyError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: \"E_SELECTOR_EMPTY\"; message: string; name: string; stack?: string | undefined} ; decl: SelectionEmptyError"
+          "sig": "class ctor((shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection) static{construct (shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection} instance{_itemAt(index: number) => EntityRef; _ordinals: number[]; _steps: SelectionStepExplanation[]; count: number; edges(selector?: string | undefined) => Selection; explain() => SelectorExplanation; faces(selector?: string | undefined) => Selection; first() => EntityRef; items() => readonly EntityRef[]; kind: \"edge\" | \"face\" | \"vertex\"; nth(index: number) => EntityRef; shape: Shape; unique() => EntityRef; vertices(selector?: string | undefined) => Selection} ; decl: Selection"
         },
         "SelectionStepExplanation": {
           "kind": "type",
@@ -24473,6 +24771,10 @@
         "SelectorBundle": {
           "kind": "type",
           "sig": "interface {buffers: SelectorBuffers; manifest: SelectorManifest}"
+        },
+        "SelectorCandidateSet": {
+          "kind": "type",
+          "sig": "interface {items: EntityGeom[]; owner: BrepHandle | null}"
         },
         "SelectorExplanation": {
           "kind": "type",
@@ -24490,10 +24792,6 @@
           "kind": "type",
           "sig": "interface {bbox?: BBox | undefined; buffers?: { littleEndian?: boolean; views?: Record<string, BufferViewDescriptor>; } | undefined; cadRef?: string | undefined; edgeColumns?: string[] | undefined; edgeProxy?: { positionsView?: string; indicesView?: string; edgeIdsView?: string; } | undefined; edges?: unknown[][] | undefined; entryKind?: string | undefined; faceColumns?: string[] | undefined; faceProxy?: { runsView?: string; runColumns?: string[]; } | undefined; faces?: unknown[][] | undefined; occurrenceColumns?: string[] | undefined; occurrences?: unknown[][] | undefined; profile?: string | undefined; relations?: Record<string, unknown> | undefined; schemaVersion?: number | undefined; shapeColumns?: string[] | undefined; shapes?: unknown[][] | undefined; stats?: Record<string, unknown> | undefined; stepHash?: string | undefined; stepPath?: string | undefined}"
         },
-        "SelectorMeshUnsupportedError": {
-          "kind": "value+type",
-          "sig": "class ctor((what?: string) => SelectorMeshUnsupportedError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (what?: string) => SelectorMeshUnsupportedError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: \"E_SELECTOR_MESH_UNSUPPORTED\"; message: string; name: string; stack?: string | undefined} ; decl: SelectorMeshUnsupportedError"
-        },
         "SelectorProxy": {
           "kind": "type",
           "sig": "interface {allPointPositions: Float32Array<ArrayBufferLike>; allPointRefIndices: Uint32Array<ArrayBufferLike>; allPointTypes: Uint8Array<ArrayBufferLike>; edgeFaceRows: Uint32Array<ArrayBufferLike> | number[]; edgeIds: Uint32Array<ArrayBufferLike>; edgeIndices: Uint32Array<ArrayBufferLike>; edgeMidCount: number; edgePositions: Float32Array<ArrayBufferLike>; faceCenterCount: number; faceEdgeRows: Uint32Array<ArrayBufferLike> | number[]; faceRunColumns: string[]; faceRuns: Uint32Array<ArrayBufferLike>; vertexPointCount: number}"
@@ -24505,6 +24803,10 @@
         "SelectorRuntimeData": {
           "kind": "type",
           "sig": "interface {bbox: BBox | null; cadPath: string; edges: EdgeRow[]; faces: FaceRow[]; occurrences: OccurrenceRow[]; proxy: SelectorProxy; references: Reference[]; shapes: ShapeRow[]; singleOccurrenceId: string & { readonly [__occurrenceId]: true; }; stepHash: string; vertexAdjacency?: VertexAdjacency | undefined; vertices: Record<string, unknown>[]}"
+        },
+        "SelectorSpec": {
+          "kind": "type",
+          "sig": "interface {kind: \"edge\" | \"face\" | \"vertex\"; selector: string}"
         },
         "SetTrace": {
           "kind": "type",
@@ -24568,7 +24870,7 @@
         },
         "ShellParams": {
           "kind": "type",
-          "sig": "interface {joinType?: ShellJoinType | undefined; openFaces: string | ShellFaceSelector[]; outward?: boolean | undefined; thickness: number; tolerance?: number | undefined}"
+          "sig": "interface {joinType?: ShellJoinType | undefined; openFaces: string | EntityRef | Selection | readonly EntityInput[]; outward?: boolean | undefined; thickness: number; tolerance?: number | undefined}"
         },
         "SketchOnPlaneParams": {
           "kind": "type",
@@ -25486,6 +25788,10 @@
           "kind": "value",
           "sig": "fn: (e: SolverEntity) => AssemblyVec3"
         },
+        "entityRefOf": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, kind: EntityKind, ordinal: number) => EntityRef"
+        },
         "err": {
           "kind": "value",
           "sig": "fn: <E>(error: E) => Err<E>"
@@ -25500,7 +25806,7 @@
         },
         "explainOwnerSelection": {
           "kind": "value",
-          "sig": "fn: (owner: BrepHandle, kind: EntityKind, selector: string) => SelectorExplanation"
+          "sig": "fn: (shape: Shape, kind: EntityKind, selector: string) => SelectorExplanation"
         },
         "explainSelection": {
           "kind": "value",
@@ -25930,6 +26236,10 @@
           "kind": "value",
           "sig": "fn: (shape: Shape) => boolean"
         },
+        "isEntityRef": {
+          "kind": "value",
+          "sig": "fn: (v: unknown) => boolean"
+        },
         "isEqual": {
           "kind": "value",
           "sig": "fn: (a: Shape, b: Shape) => boolean"
@@ -26202,6 +26512,10 @@
           "kind": "value",
           "sig": "fn: (kind: unknown, hasPlacement: boolean) => \"datum\" | \"dimension\" | \"featureDesignation\" | \"gdt\" | \"generalNote\" | \"generalSurfaceTexture\" | \"localNote\" | \"localSurfaceTexture\" | \"threadHole\""
         },
+        "nthCluster": {
+          "kind": "value",
+          "sig": "fn: (items: EntityGeom[], axis: Vec3, max: boolean, n: number, detailOut?: ((d: NthTrace) => void) | undefined) => EntityGeom[]"
+        },
         "nurbsCurve": {
           "kind": "value",
           "sig": "val: ((opts: NurbsCurveOptions) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
@@ -26402,6 +26716,10 @@
           "kind": "value",
           "sig": "fn: (shape: Shape, sel: string | null | undefined) => unknown[]"
         },
+        "resolveEntity": {
+          "kind": "value",
+          "sig": "fn: (ref: EntityRef, targetShape: Shape, expectedKind?: EntityKind | undefined) => EntityRef"
+        },
         "resolveFaceEdgeSelection": {
           "kind": "value",
           "sig": "fn: (shape: Shape, sel: string) => unknown[]"
@@ -26466,6 +26784,10 @@
           "kind": "value",
           "sig": "fn: (kernel: BrepEngineApi, solid: BrepHandle, angles: Vec3, pivot?: Vec3 | undefined) => BrepHandle"
         },
+        "sameEntityRef": {
+          "kind": "value",
+          "sig": "fn: (a: EntityRef, b: EntityRef) => boolean"
+        },
         "scale": {
           "kind": "value",
           "sig": "val: ((input: Shape, params: Record<string, unknown>) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
@@ -26490,13 +26812,29 @@
           "kind": "value",
           "sig": "val: ((input: Shape, params: SectionByPlaneParams) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
+        "selectEdgeEntity": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, selector?: string | undefined) => EntityRef"
+        },
+        "selectEntities": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, spec: SelectorSpec) => Selection"
+        },
+        "selectFace": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, selector?: string | undefined) => EntityRef"
+        },
         "selectFromSelection": {
           "kind": "value",
           "sig": "fn: (parent: Selection, kind: EntityKind, selector?: string) => Selection"
         },
+        "selectVertex": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, selector?: string | undefined) => EntityRef"
+        },
         "selectionFromOwner": {
           "kind": "value",
-          "sig": "fn: (owner: BrepHandle, kind: EntityKind, selector?: string) => Selection"
+          "sig": "fn: (shape: Shape, kind: EntityKind, selector?: string) => Selection"
         },
         "selectionHandles": {
           "kind": "value",
@@ -26550,9 +26888,17 @@
           "kind": "value",
           "sig": "fn: (shape: Shape) => ShapeInfoResult"
         },
+        "sharedEdge": {
+          "kind": "value",
+          "sig": "fn: (faceA: EntityRef, faceB: EntityRef) => EntityRef"
+        },
         "sharedEdges": {
           "kind": "value",
           "sig": "fn: (a: Shape, b: Shape) => CurveShape[]"
+        },
+        "sharedEntityEdges": {
+          "kind": "value",
+          "sig": "fn: (faceA: EntityRef | Selection, faceB: EntityRef | Selection) => Selection"
         },
         "shell": {
           "kind": "value",
@@ -30317,8 +30663,6 @@
         "STEP_AXES",
         "SYNTAX_FEATURES",
         "Selection",
-        "SelectionEmptyError",
-        "SelectorMeshUnsupportedError",
         "StepParseError",
         "TOPOLOGY_FACE_ID_NONE",
         "TYPE_NAMES",
@@ -30475,6 +30819,7 @@
         "entityDirection",
         "entityFromGeometry",
         "entityOrigin",
+        "entityRefOf",
         "err",
         "evaluateHandlesTrace",
         "executeScript",
@@ -30597,6 +30942,7 @@
         "isCompound",
         "isDirectionCandidate",
         "isEdge",
+        "isEntityRef",
         "isEqual",
         "isErr",
         "isExprWhitelist",
@@ -30669,6 +31015,7 @@
         "normalizeColor",
         "normalizeConstraint",
         "normalizePmiKind",
+        "nthCluster",
         "nurbsCurve",
         "nurbsSurface",
         "observeEdgeGeom",
@@ -30731,6 +31078,7 @@
         "resolveAngleConstraintRad",
         "resolveDisplayFaceHit",
         "resolveEdgeSelection",
+        "resolveEntity",
         "resolveFaceEdgeSelection",
         "resolveFaceGeometryOfRef",
         "resolveFaceSelector",
@@ -30748,6 +31096,7 @@
         "revolve",
         "rotate",
         "rotateBrep",
+        "sameEntityRef",
         "scale",
         "scaleBrep",
         "scanAst",
@@ -30755,7 +31104,11 @@
         "screw",
         "scriptUnitCtorOf",
         "sectionByPlane",
+        "selectEdgeEntity",
+        "selectEntities",
+        "selectFace",
         "selectFromSelection",
+        "selectVertex",
         "selectionFromOwner",
         "selectionHandles",
         "semantic",
@@ -30772,7 +31125,9 @@
         "sew",
         "sewAndSolidify",
         "shapeInfo",
+        "sharedEdge",
         "sharedEdges",
+        "sharedEntityEdges",
         "shell",
         "sketchOnFace",
         "sketchOnPlane",
@@ -30983,6 +31338,7 @@
         "EdgeTopoRef",
         "EntityGeom",
         "EntityKind",
+        "EntityLocatorDTO",
         "EntityRef",
         "EntityResolutionEnv",
         "Err",
@@ -31117,6 +31473,7 @@
         "ModelImportFormat",
         "ModelImportResult",
         "ModelPartInfo",
+        "NamedViewName",
         "NamingEdgeRow",
         "NamingFaceRow",
         "NamingVertexRow",
@@ -31248,6 +31605,7 @@
         "SelectionStepExplanation",
         "SelectorBuffers",
         "SelectorBundle",
+        "SelectorCandidateSet",
         "SelectorExplanation",
         "SelectorExpr",
         "SelectorKey",
@@ -31256,6 +31614,7 @@
         "SelectorProxy",
         "SelectorRuntime",
         "SelectorRuntimeData",
+        "SelectorSpec",
         "SetTrace",
         "SewParams",
         "Shape",
@@ -31464,11 +31823,11 @@
         },
         "AtomDesc": {
           "kind": "type",
-          "sig": "type = { kind: \"dir\"; vec: Vec3; } | { kind: \"parallel\"; vec: Vec3; } | { kind: \"perpendicular\"; vec: Vec3; } | { kind: \"signed\"; vec: Vec3; sign: 1 | -1; } | { kind: \"minmax\"; vec: Vec3; max: boolean; } | { kind: \"minmaxNth\"; vec: Vec3; max: boolean; n: number; } | { kind: \"centerNth\"; vec: Vec3; max: boolean; n: number | null; } | { kind: \"type\"; name: string; }"
+          "sig": "type = { kind: \"dir\"; vec: Vec3; } | { kind: \"parallel\"; vec: Vec3; } | { kind: \"perpendicular\"; vec: Vec3; } | { kind: \"signed\"; vec: Vec3; sign: 1 | -1; } | { kind: \"minmax\"; vec: Vec3; max: boolean; } | { kind: \"minmaxNth\"; vec: Vec3; max: boolean; n: number; } | { kind: \"centerNth\"; vec: Vec3; max: boolean; n: number | null; } | { kind: \"type\"; name: string; } | { kind: \"namedView\"; view: NamedViewName; }"
         },
         "AtomTrace": {
           "kind": "type",
-          "sig": "interface {afterPrefilter: number; atom: string; detail?: NthTrace | undefined; inputCount: number; kind: \"centerNth\" | \"dir\" | \"minmax\" | \"minmaxNth\" | \"parallel\" | \"perpendicular\" | \"signed\" | \"type\"; matchedCount: number; op: \"atom\"}"
+          "sig": "interface {afterPrefilter: number; atom: string; detail?: NthTrace | undefined; inputCount: number; kind: \"centerNth\" | \"dir\" | \"minmax\" | \"minmaxNth\" | \"namedView\" | \"parallel\" | \"perpendicular\" | \"signed\" | \"type\"; matchedCount: number; op: \"atom\"}"
         },
         "AxisHint": {
           "kind": "type",
@@ -31876,7 +32235,7 @@
         },
         "DraftParams": {
           "kind": "type",
-          "sig": "interface {angleRad: number | number[]; faces: string | (import(\"<ROOT>/packages/core/src/index\").TopoKey | FaceTopoRef)[]; neutral?: { point: Vec3; normal?: Vec3; } | undefined; pull?: Vec3 | undefined}"
+          "sig": "interface {angleRad: number | number[]; faces: string | import(\"<ROOT>/packages/core/src/index\").EntityRef | import(\"<ROOT>/packages/core/src/index\").Selection | readonly EntityInput[]; neutral?: { point: Vec3; normal?: Vec3; } | undefined; pull?: Vec3 | undefined}"
         },
         "DrillBrepParams": {
           "kind": "type",
@@ -31958,9 +32317,13 @@
           "kind": "type",
           "sig": "type = \"edge\" | \"face\" | \"vertex\""
         },
+        "EntityLocatorDTO": {
+          "kind": "type",
+          "sig": "interface {kind: \"edge\" | \"face\" | \"vertex\"; ordinal: number; partKey: string}"
+        },
         "EntityRef": {
           "kind": "type",
-          "sig": "type = { part: PartName; face: FaceRef; } | { part: PartName; edge: EdgeRef; } | { part: PartName; point: AssemblyVec3; } | { part: PartName; faceIndex: number; }"
+          "sig": "interface {kind: \"edge\" | \"face\" | \"vertex\"; ordinal: number; shape: Shape}"
         },
         "EntityResolutionEnv": {
           "kind": "type",
@@ -32544,11 +32907,15 @@
         },
         "NAMED_VIEW": {
           "kind": "value",
-          "sig": "val: { [x: string]: { vec: Vec3; max: boolean; }; }"
+          "sig": "val: { front: Vec3; back: Vec3; top: Vec3; bottom: Vec3; left: Vec3; right: Vec3; }"
         },
         "NTH_TOLERANCE": {
           "kind": "value",
           "sig": "val: 0.0001"
+        },
+        "NamedViewName": {
+          "kind": "type",
+          "sig": "type = \"back\" | \"bottom\" | \"front\" | \"left\" | \"right\" | \"top\""
         },
         "NamingEdgeRow": {
           "kind": "type",
@@ -33132,11 +33499,7 @@
         },
         "Selection": {
           "kind": "value+type",
-          "sig": "class ctor((owner: BrepHandle, kind: EntityKind, handles: BrepHandle[], steps: SelectionStepExplanation[]) => Selection) static{construct (owner: BrepHandle, kind: EntityKind, handles: BrepHandle[], steps: SelectionStepExplanation[]) => Selection} instance{_handles: BrepHandle[]; _kind: \"edge\" | \"face\" | \"vertex\"; _owner: number & { readonly [BrepHandleBrand]: never; }; _steps: SelectionStepExplanation[]; count: number; edges(selector?: string | undefined) => Selection; explain() => SelectorExplanation; faces(selector?: string | undefined) => Selection; kind: \"edge\" | \"face\" | \"vertex\"; vertices(selector?: string | undefined) => Selection} ; decl: Selection"
-        },
-        "SelectionEmptyError": {
-          "kind": "value+type",
-          "sig": "class ctor((what?: string) => SelectionEmptyError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (what?: string) => SelectionEmptyError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: \"E_SELECTOR_EMPTY\"; message: string; name: string; stack?: string | undefined} ; decl: SelectionEmptyError"
+          "sig": "class ctor((shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection) static{construct (shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection} instance{_itemAt(index: number) => EntityRef; _ordinals: number[]; _steps: SelectionStepExplanation[]; count: number; edges(selector?: string | undefined) => Selection; explain() => SelectorExplanation; faces(selector?: string | undefined) => Selection; first() => EntityRef; items() => readonly EntityRef[]; kind: \"edge\" | \"face\" | \"vertex\"; nth(index: number) => EntityRef; shape: Shape; unique() => EntityRef; vertices(selector?: string | undefined) => Selection} ; decl: Selection"
         },
         "SelectionStepExplanation": {
           "kind": "type",
@@ -33149,6 +33512,10 @@
         "SelectorBundle": {
           "kind": "type",
           "sig": "interface {buffers: SelectorBuffers; manifest: SelectorManifest}"
+        },
+        "SelectorCandidateSet": {
+          "kind": "type",
+          "sig": "interface {items: EntityGeom[]; owner: BrepHandle | null}"
         },
         "SelectorExplanation": {
           "kind": "type",
@@ -33170,10 +33537,6 @@
           "kind": "type",
           "sig": "interface {meshWithGroups: BrepMeshResult; shapeHandle: number & { readonly [BrepHandleBrand]: never; }}"
         },
-        "SelectorMeshUnsupportedError": {
-          "kind": "value+type",
-          "sig": "class ctor((what?: string) => SelectorMeshUnsupportedError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (what?: string) => SelectorMeshUnsupportedError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: \"E_SELECTOR_MESH_UNSUPPORTED\"; message: string; name: string; stack?: string | undefined} ; decl: SelectorMeshUnsupportedError"
-        },
         "SelectorProxy": {
           "kind": "type",
           "sig": "interface {allPointPositions: Float32Array<ArrayBufferLike>; allPointRefIndices: Uint32Array<ArrayBufferLike>; allPointTypes: Uint8Array<ArrayBufferLike>; edgeFaceRows: Uint32Array<ArrayBufferLike> | number[]; edgeIds: Uint32Array<ArrayBufferLike>; edgeIndices: Uint32Array<ArrayBufferLike>; edgeMidCount: number; edgePositions: Float32Array<ArrayBufferLike>; faceCenterCount: number; faceEdgeRows: Uint32Array<ArrayBufferLike> | number[]; faceRunColumns: string[]; faceRuns: Uint32Array<ArrayBufferLike>; vertexPointCount: number}"
@@ -33185,6 +33548,10 @@
         "SelectorRuntimeData": {
           "kind": "type",
           "sig": "interface {bbox: BBox | null; cadPath: string; edges: EdgeRow[]; faces: FaceRow[]; occurrences: OccurrenceRow[]; proxy: SelectorProxy; references: Reference[]; shapes: ShapeRow[]; singleOccurrenceId: string & { readonly [__occurrenceId]: true; }; stepHash: string; vertexAdjacency?: VertexAdjacency | undefined; vertices: Record<string, unknown>[]}"
+        },
+        "SelectorSpec": {
+          "kind": "type",
+          "sig": "interface {kind: \"edge\" | \"face\" | \"vertex\"; selector: string}"
         },
         "SetTrace": {
           "kind": "type",
@@ -33252,7 +33619,7 @@
         },
         "ShellParams": {
           "kind": "type",
-          "sig": "interface {joinType?: ShellJoinType | undefined; openFaces: string | ShellFaceSelector[]; outward?: boolean | undefined; thickness: number; tolerance?: number | undefined}"
+          "sig": "interface {joinType?: ShellJoinType | undefined; openFaces: string | EntityRef | Selection | readonly EntityInput[]; outward?: boolean | undefined; thickness: number; tolerance?: number | undefined}"
         },
         "SketchOnPlaneParams": {
           "kind": "type",
@@ -34258,6 +34625,10 @@
           "kind": "value",
           "sig": "fn: (e: SolverEntity) => AssemblyVec3"
         },
+        "entityRefOf": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, kind: EntityKind, ordinal: number) => EntityRef"
+        },
         "err": {
           "kind": "value",
           "sig": "fn: <E>(error: E) => Err<E>"
@@ -34276,7 +34647,7 @@
         },
         "explainOwnerSelection": {
           "kind": "value",
-          "sig": "fn: (owner: BrepHandle, kind: EntityKind, selector: string) => SelectorExplanation"
+          "sig": "fn: (shape: Shape, kind: EntityKind, selector: string) => SelectorExplanation"
         },
         "explainSelection": {
           "kind": "value",
@@ -34746,6 +35117,10 @@
           "kind": "value",
           "sig": "fn: (shape: Shape) => boolean"
         },
+        "isEntityRef": {
+          "kind": "value",
+          "sig": "fn: (v: unknown) => boolean"
+        },
         "isEqual": {
           "kind": "value",
           "sig": "fn: (a: Shape, b: Shape) => boolean"
@@ -35034,6 +35409,10 @@
           "kind": "value",
           "sig": "fn: (kind: unknown, hasPlacement: boolean) => \"datum\" | \"dimension\" | \"featureDesignation\" | \"gdt\" | \"generalNote\" | \"generalSurfaceTexture\" | \"localNote\" | \"localSurfaceTexture\" | \"threadHole\""
         },
+        "nthCluster": {
+          "kind": "value",
+          "sig": "fn: (items: EntityGeom[], axis: Vec3, max: boolean, n: number, detailOut?: ((d: NthTrace) => void) | undefined) => EntityGeom[]"
+        },
         "nurbsCurve": {
           "kind": "value",
           "sig": "val: ((opts: NurbsCurveOptions) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
@@ -35282,6 +35661,10 @@
           "kind": "value",
           "sig": "fn: (shape: Shape, sel: string | null | undefined) => unknown[]"
         },
+        "resolveEntity": {
+          "kind": "value",
+          "sig": "fn: (ref: EntityRef, targetShape: Shape, expectedKind?: EntityKind | undefined) => EntityRef"
+        },
         "resolveFaceEdgeSelection": {
           "kind": "value",
           "sig": "fn: (shape: Shape, sel: string) => unknown[]"
@@ -35350,6 +35733,10 @@
           "kind": "value",
           "sig": "fn: (kernel: BrepEngineApi, solid: BrepHandle, angles: Vec3, pivot?: Vec3 | undefined) => BrepHandle"
         },
+        "sameEntityRef": {
+          "kind": "value",
+          "sig": "fn: (a: EntityRef, b: EntityRef) => boolean"
+        },
         "scale": {
           "kind": "value",
           "sig": "val: ((input: Shape, params: Record<string, unknown>) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
@@ -35378,13 +35765,29 @@
           "kind": "value",
           "sig": "val: ((input: Shape, params: SectionByPlaneParams) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
+        "selectEdgeEntity": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, selector?: string | undefined) => EntityRef"
+        },
+        "selectEntities": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, spec: SelectorSpec) => Selection"
+        },
+        "selectFace": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, selector?: string | undefined) => EntityRef"
+        },
         "selectFromSelection": {
           "kind": "value",
           "sig": "fn: (parent: Selection, kind: EntityKind, selector?: string) => Selection"
         },
+        "selectVertex": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, selector?: string | undefined) => EntityRef"
+        },
         "selectionFromOwner": {
           "kind": "value",
-          "sig": "fn: (owner: BrepHandle, kind: EntityKind, selector?: string) => Selection"
+          "sig": "fn: (shape: Shape, kind: EntityKind, selector?: string) => Selection"
         },
         "selectionHandles": {
           "kind": "value",
@@ -35446,9 +35849,17 @@
           "kind": "value",
           "sig": "fn: (shape: Shape) => ShapeInfoResult"
         },
+        "sharedEdge": {
+          "kind": "value",
+          "sig": "fn: (faceA: EntityRef, faceB: EntityRef) => EntityRef"
+        },
         "sharedEdges": {
           "kind": "value",
           "sig": "fn: (a: Shape, b: Shape) => CurveShape[]"
+        },
+        "sharedEntityEdges": {
+          "kind": "value",
+          "sig": "fn: (faceA: EntityRef | Selection, faceB: EntityRef | Selection) => Selection"
         },
         "shell": {
           "kind": "value",
@@ -37554,7 +37965,7 @@
         },
         "ImportPart": {
           "kind": "type",
-          "sig": "interface {color?: [number, number, number] | undefined; exportable?: boolean | undefined; extruder?: number | undefined; index: number; meta?: ShapeMeta | undefined; name: string; objectId?: string | undefined; partId?: string | undefined; plateId?: number | undefined}"
+          "sig": "interface {color?: [number, number, number] | undefined; exportable?: boolean | undefined; extruder?: number | undefined; index: number; kind?: ShapeKind | undefined; meta?: ShapeMeta | undefined; name: string; objectId?: string | undefined; partId?: string | undefined; plateId?: number | undefined; solidCount?: number | undefined}"
         }
       }
     },

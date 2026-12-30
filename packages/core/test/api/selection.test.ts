@@ -88,6 +88,6 @@ describe('shape.faces/edges/vertices chain', () => {
 
   it('fillet parameter validation accepts edge Selection and rejects face Selection', () => {
     expect(() => assertFilletParams({ edges: cube.edges('|X'), radius: 0.1 })).not.toThrow()
-    expect(() => assertFilletParams({ edges: cube.faces('>Z'), radius: 0.1 })).toThrow(/E_FILLET_BAD_EDGE_REF/)
+    expect(() => assertFilletParams({ edges: cube.faces('>Z'), radius: 0.1 })).toThrow(/E_ENTITY_KIND_MISMATCH/)
   })
 })

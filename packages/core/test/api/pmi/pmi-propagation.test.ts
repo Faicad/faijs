@@ -78,7 +78,7 @@ part0 = cad.translate(part0, { offset: [10, 0, 0] })
     const r = await exec(`
 let part0 = cad.box(40, 40, 20, { pnt: [0, 0, 0] })
 part0.addDatum({ identifier: 'A', datumType: 'datumPlane', target: cad.faceRef(part0, 5) })
-part0 = cad.fillet(part0, { edges: [cad.edgeRef(part0, 1)], radius: 2 })
+part0 = cad.fillet(part0, { edges: [cad.edges(part0).nth(0)], radius: 2 })
 `)
     expect(r.failedAt).toBeUndefined()
     expect(kindsOf(pmiOfPart(r, 'part0'))).toEqual(['datum'])
@@ -102,7 +102,7 @@ let a = cad.box(40, 40, 20, { pnt: [0, 0, 0] })
 a.addDatum({ identifier: 'A', datumType: 'datumPlane', target: cad.faceRef(a, 5) })
 a.addGeneralNote({ items: [{ text: '未注公差按 GB/T 1804-m' }] })
 a = cad.translate(a, { offset: [5, 0, 0] })
-a = cad.fillet(a, { edges: [cad.edgeRef(a, 1)], radius: 2 })
+a = cad.fillet(a, { edges: [cad.edges(a).nth(0)], radius: 2 })
 let b = cad.box(10, 10, 10, { pnt: [0, 0, 0] })
 let c = cad.union(a, b)
 `)
@@ -116,7 +116,7 @@ describe('钻孔与倒角的顺序自由（用户指出的核心场景）', () =
     const r = await exec(`
 let part0 = cad.box(60, 60, 20, { pnt: [0, 0, 0] })
 ${TAP('[15, 15, 20]')}
-part0 = cad.fillet(part0, { edges: [cad.edgeRef(part0, 1)], radius: 3 })
+part0 = cad.fillet(part0, { edges: [cad.edges(part0).nth(0)], radius: 3 })
 `)
     expect(r.failedAt).toBeUndefined()
     const taps = pmiOfPart(r, 'part0').filter((i) => i.kind === 'threadHole') as PmiThreadHole[]
@@ -127,7 +127,7 @@ part0 = cad.fillet(part0, { edges: [cad.edgeRef(part0, 1)], radius: 3 })
   it('先倒角后钻孔也成立（顺序可反）', async () => {
     const r = await exec(`
 let part0 = cad.box(60, 60, 20, { pnt: [0, 0, 0] })
-part0 = cad.fillet(part0, { edges: [cad.edgeRef(part0, 1)], radius: 3 })
+part0 = cad.fillet(part0, { edges: [cad.edges(part0).nth(0)], radius: 3 })
 ${TAP('[15, 15, 20]')}
 `)
     expect(r.failedAt).toBeUndefined()

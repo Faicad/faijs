@@ -14,7 +14,8 @@
  *   **静默无操作**（体积与 bbox 均不变），而 ⊥ pull 的端面反而把 x/y 凸包各撑大
  *   0.524（= 10·tan 3°）。序号错配不能解释：破坏对称性与序号无关。
  *
- * 选面口径（设计原则 4）：`faces: FaceTopoRef[]`（`cad.faceRef` 产物）。
+ * 选面口径（拓扑重构方案 §2.5）：BREP 链 `faces` 统一为 `EntityInput`
+ * （面 `EntityRef` / face `Selection` / 非空选择器字符串 / 数组），空集抛 `E_SELECTION_EMPTY`。
  * `neutral` 用 `{point, normal}` 平面参数——不给 face 引用（方案 §7 建议 2）。
  *
  * 回归守卫：`api/feature-family.test.ts` 的「brepkit 下 draft 静态拒绝」用例。
@@ -26,20 +27,17 @@ import { solidToShape } from '../brep/brep-ops'
 import { getOcctBrepApi } from '../brep/handle-bridge'
 import { brepOf, fromBrep } from '../shape'
 import { defineOp } from '../sdk'
-import type { FaceTopoRef } from '../topology/naming'
-import { resolveTopoRef, TopoRefError } from '../topology/naming'
 import type { Provenance } from '../topology/naming/part-lineage'
-import { buildEdgeResolutionContext } from './topo-resolve'
-import { expandFaceSelectorRefs } from './selectors-to-refs'
 import { faijsError } from './faijs-error'
+import { resolveEntityInputToHandles, type EntityInput } from './internal/resolve-entity-inputs'
 import { normalizeVec3, pickAliasedOption, toBrepVec3 } from './internal/option-normalize'
 
 type Vec3 = [number, number, number]
 
 /** `cad.draft` 参数。 */
 export interface DraftParams {
-  /** 拔模面：面选择器字符串（如 "|Z"）或持久面引用 TopoKey[]（cad.topo 或 faceRef 产物）。 */
-  faces: Array<FaceTopoRef | import('../topology/journal/types').TopoKey> | string
+  /** 拔模面：面 EntityRef / face Selection / 面选择器字符串（如 "|Z"）或它们的数组。 */
+  faces: EntityInput
   /** 拔模角（弧度，≠0）；单值或与 faces 等长的数组。 */
   angleRad: number | number[]
   /** 拔模方向（默认 +Z）。 */
@@ -56,10 +54,7 @@ const DRAFT_HINT = 'cad.draft(part0, { faces: "|Z", angleRad: DEGREE(3), neutral
 /** BREP 路径：解析面引用 → L1 draft → 收养。 */
 function draftBrep(input: Shape, params: DraftParams): Shape {
   const rawParams: Record<string, unknown> = { ...(params ?? {}) }
-  const { faces, angleRad } = params ?? ({} as DraftParams)
-  if ((typeof faces !== 'string' && (!Array.isArray(faces) || faces.length === 0))) {
-    throw faijsError('E_DRAFT_NO_FACES', 'draft requires at least one FaceTopoRef or a face selector string in faces', { hint: 'draft 需要至少一个面引用：在 faces 中传入 FaceTopoRef 或面选择器字符串（如 ">Z"）。' })
-  }
+  const { angleRad } = params ?? ({} as DraftParams)
   if (
     (typeof angleRad !== 'number' || !Number.isFinite(angleRad) || angleRad === 0) &&
     (!Array.isArray(angleRad) || angleRad.length === 0 || angleRad.some((a) => typeof a !== 'number' || !Number.isFinite(a) || a === 0))
@@ -69,19 +64,12 @@ function draftBrep(input: Shape, params: DraftParams): Shape {
   const kernel = getOcctBrepApi()
   const solid = brepOf(input) as BrepHandle | undefined
   if (solid === undefined) throw faijsError('E_DRAFT_NO_BREP', 'draft input is not BREP', { hint: 'draft 只接受带 BREP 实体的形状：请传入实体或 BREP 面/壳，不要传纯网格或空值。' })
-  const ctx = buildEdgeResolutionContext(kernel, input as object)
-  if (!ctx) throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', 'draft: input has no BREP naming context')
-  // 展开选择器字符串 → FaceTopoRef[]，再逐 ref 解析句柄
-  const faceHandles = expandFaceSelectorRefs(input, faces as FaceTopoRef[] | string).map((ref) => {
-    if (!ref || (ref as { kind?: unknown }).kind !== 'face') {
-      throw faijsError('E_DRAFT_BAD_FACE_REF', 'every faces entry must be a FaceTopoRef (cad.faceRef) or a selector string', { hint: 'draft.faces 的每一项都必须是面引用或选择器字符串：请用 cad.faceRef(...) 或 ">Z" 这类选择器。' })
-    }
-    const r = resolveTopoRef(ref, ctx)
-    if (r.handle === undefined) {
-      throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', `draft: face resolved without handle (${ref.origin}/${ref.role})`)
-    }
-    return r.handle as BrepHandle
-  })
+  const faceHandles = resolveEntityInputToHandles(params?.faces, {
+    name: 'draft.faces',
+    kind: 'face',
+    targetShape: input,
+    allowEmpty: false,
+  }, kernel)
 
   const pullRaw = rawParams.pull === undefined ? [0, 0, 1] : rawParams.pull
   const pullTuple = normalizeVec3(pullRaw, 'draft.pull', DRAFT_HINT)
@@ -146,13 +134,12 @@ function draftBrep(input: Shape, params: DraftParams): Shape {
  *       （mesh 输入执行前报错）。
  * @returns Shape 拔模后的几何。
  * @param input - 目标几何。type:Shape required:true
- * @param params.faces - 拔模面：面选择器字符串（如 "|Z"，AI 生成）或 FaceTopoRef[]（UI 拾取产物字面量；禁止 cad.faceRef 序号）。type:FaceTopoRef[]|string required:true
+ * @param params.faces - 拔模面：面 EntityRef / face Selection / 面选择器字符串（如 "|Z"）或它们的数组（空集报 E_SELECTION_EMPTY）。type:EntityInput required:true
  * @param params.angleRad - 拔模角（弧度，≠0）。type:number required:true
  * @param params.pull - 拔模方向（默认 +Z）。type:Vec3 required:false
  * @param params.neutral - 中性平面 `{ point, normal? }`；normal 缺省取归一化后的 pull（省略 neutral 等价于过原点的 XY 平面）。type:{point:Vec3,normal?:Vec3} required:false
  * @example
- * // faces 取 UI 拾取产物的 FaceTopoRef 字面量；❌ 禁止 cad.faceRef 序号（跨内核不可移植）
- * const d = cad.draft(part0, { faces: pickedFaces, angleRad: DEGREE(3) })
+ * const d = cad.draft(part0, { faces: cad.faces(part0, "|Z"), angleRad: DEGREE(3) })
  * // AI 生成可写 CadQuery 面选择器字符串（"|Z" 法向平行 Z 的面）
  * const d2 = cad.draft(part0, { faces: "|Z", angleRad: DEGREE(3) })
  */

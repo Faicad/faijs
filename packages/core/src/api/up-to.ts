@@ -23,17 +23,17 @@
 import { Vec3 as Vec3C, Mat4 } from '../math3d'
 import { matrixToArray } from '../brep/brep-ops'
 import { getSolidBoundingBox } from '../brep/brep-utils'
-import { resolveSelectorToFaceRefs } from './selectors-to-refs'
-import { brepOf, isShape } from '../shape'
+import { brepOf } from '../shape'
 import type { Shape, Vec3 } from '../shape/types'
 import type { BrepHandle } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
-import type { FaceTopoRef } from '../topology/naming'
-import { TopoRefError, captureFaceHint } from '../topology/naming'
+import { captureFaceHint } from '../topology/naming'
 import { faijsError } from './faijs-error'
-import type { TopoKey } from '../topology/journal/types'
-import { journalOfShape } from '../topology/journal/shape-journal'
-import { resolveTopoKey } from '../topology/journal/resolve-topo-key'
+import type { EntityRef } from '../topology/entity/types'
+import { isEntityRef } from '../topology/entity/ref'
+import { topoError } from '../topology/entity/errors'
+import { isSelection, type Selection } from './selection'
+import { resolveEntityInput } from './internal/resolve-entity-inputs'
 
 function assertPlanarUpToTarget(hint: { surfaceType?: string; center?: readonly number[]; normal?: readonly number[] }, target: UpToTarget): void {
   // Non-planar targets need BRepFeat_MakeDPrism (kernel K-01). Trimming against
@@ -50,7 +50,7 @@ function assertPlanarUpToTarget(hint: { surfaceType?: string; center?: readonly 
           `改用 length / through / 显式平面：` +
           `cad.extrude(profile, { length: 10 }) 或 cad.extrude(profile, { through: true }) 或 ` +
           `cad.extrude(profile, { upTo: { plane: { point: [0, 0, 5], normal: [0, 0, 1] } } })；` +
-          `若目标是平面，可写 faces 选择器（如 "${selectorExample}"）或 cad.faceRef。`,
+          `若目标是平面，可写选择器字符串（如 "${selectorExample}"）或 cad.face(base, "top")。`,
         details: { surfaceType: hint.surfaceType ?? null },
       },
     )
@@ -92,7 +92,7 @@ export interface UpToContext {
  */
 export type UpToTarget =
   | { kind: 'distance'; value: number }
-  | { kind: 'face'; ref: FaceTopoRef | TopoKey }
+  | { kind: 'face'; ref: EntityRef }
   | { kind: 'selector'; selector: string }
   | { kind: 'extent'; which: 'first' | 'last' | 'next' }
   | { kind: 'plane'; point: Vec3; normal: Vec3 }
@@ -103,7 +103,7 @@ export type UpToTarget =
  * - `'last'` / `'first'` → `extent`
  * - any other string → CadQuery face `selector`
  * - `{ plane: { point, normal } }` → `plane`
- * - `FaceTopoRef` literal (has `hint`) → `face`
+ * - face `EntityRef` (or single face `Selection`) → `face`
  * - already-canonical `{ kind, ... }` → passed through
  *
  * @param input - the up-to argument as supplied by a caller.
@@ -120,15 +120,24 @@ export function normalizeUpToTarget(input: unknown): UpToTarget {
   if (!input || typeof input !== 'object') {
     throw faijsError('E_UP_TO_BAD_TARGET', 'upTo expects a number-like extent, face ref, plane, or selector string', { hint: 'upTo 只接受数值长度、FaceRef、平面对象或选择器字符串；检查目标类型与拼写。' })
   }
+  if (isEntityRef(input)) {
+    if (input.kind !== 'face') throw faijsError('E_UP_TO_BAD_TARGET', `upTo face EntityRef must have kind 'face' (got ${input.kind})`, { hint: 'upTo 面引用必须是 face 类型的 EntityRef（如 cad.face(base, "top")）。' })
+    return { kind: 'face', ref: input }
+  }
+  if (isSelection(input)) {
+    if (input.kind !== 'face') throw faijsError('E_UP_TO_BAD_TARGET', `upTo Selection must be of kind 'face' (got ${input.kind})`, { hint: 'upTo 面选择必须是 face 类型的 Selection（如 cad.faces(base, "top")）。' })
+    return { kind: 'face', ref: input.unique() }
+  }
   const o = input as Record<string, unknown>
   if ('plane' in o && o.plane && typeof o.plane === 'object') {
     const p = o.plane as { point: Vec3; normal: Vec3 }
     return { kind: 'plane', point: p.point, normal: p.normal }
   }
-  // Canonical face wrapper { kind:'face', ref } (distinct from a FaceTopoRef,
-  // which itself carries kind:'face' plus origin/role/hint but no `ref`).
-  if (o.kind === 'face' && o.ref && typeof o.ref === 'object' && ('hint' in (o.ref as object) || 'role' in (o.ref as object))) {
-    return input as UpToTarget
+  // Canonical face wrapper { kind:'face', ref } carrying a face EntityRef (or face Selection).
+  if (o.kind === 'face' && o.ref !== undefined && !('shape' in o && 'ordinal' in o)) {
+    if (isEntityRef(o.ref) && o.ref.kind === 'face') return { kind: 'face', ref: o.ref }
+    if (isSelection(o.ref) && o.ref.kind === 'face') return { kind: 'face', ref: (o.ref as Selection).unique() }
+    throw faijsError('E_UP_TO_BAD_TARGET', 'upTo { kind: "face", ref } ref must be a face EntityRef', { hint: 'upTo { kind: "face", ref } 的 ref 必须传 face EntityRef（如 cad.face(base, "top")）。' })
   }
   if (
     o.kind === 'extent' || o.kind === 'selector' || o.kind === 'plane' ||
@@ -136,15 +145,7 @@ export function normalizeUpToTarget(input: unknown): UpToTarget {
   ) {
     return input as UpToTarget
   }
-  // Flat runtime/exported durable TopoKey produced by faceRef or cad.topo.
-  const isFlatFaceKey = (v: unknown): v is TopoKey =>
-    typeof v === 'object' && v !== null && (v as { kind?: unknown }).kind === 'face' && isShape((v as { origin?: unknown }).origin) && 'role' in v
-  if (isFlatFaceKey(input)) {
-    return { kind: 'face', ref: input }
-  }
-  // Legacy FaceTopoRef literal produced by UI picking.
-  if ('hint' in o) return { kind: 'face', ref: input as FaceTopoRef }
-  throw faijsError('E_UP_TO_BAD_TARGET', 'unrecognized upTo target object', { hint: 'upTo 只接受数值长度、FaceRef、平面对象或选择器字符串；检查目标类型与拼写。' })
+  throw faijsError('E_UP_TO_BAD_TARGET', 'unrecognized upTo target object', { hint: 'upTo 只接受面 EntityRef、平面对象、extent 字符串或选择器字符串；检查目标类型与拼写。' })
 }
 
 /** bbox diagonal length — the safety margin base for long tools. */
@@ -365,7 +366,7 @@ function resolveNextFacePlane(
  * @param ctx - resolution context (base shape, offset, travel origin/direction).
  * @returns the resolved cut plane (center point + normal, offset already applied).
  * @throws Error `E_UP_TO_NO_BASE` when extent/selector targets lack a base.
- * @throws TopoRefError when a selector matches zero or multiple faces.
+ * @throws Error `E_SELECTION_EMPTY` / `E_SELECTION_NOT_UNIQUE` when selector resolves to 0 or >1 faces.
  */
 export function resolveUpToPlane(target: UpToTarget, ctx: UpToContext): CutPlane {
   const offset = ctx.offset ?? 0
@@ -373,15 +374,23 @@ export function resolveUpToPlane(target: UpToTarget, ctx: UpToContext): CutPlane
   let normal: Vec3
   switch (target.kind) {
     case 'face': {
-      if (ctx.base === undefined) {
-        throw faijsError('E_UP_TO_NO_BASE', 'upTo durable TopoKey requires a baseFeature shape', { hint: 'upTo 使用持久 TopoKey 时必须同时传 baseFeature 实体作为参考基体。' })
+      // targetShape = baseFeature（ctx.base）?? 主输入/引用自身 Shape（方案 §2.5 upTo 槽位规则）。
+      const targetShape = ctx.base ?? target.ref.shape
+      const refs = resolveEntityInput(target.ref, {
+        name: 'upTo',
+        kind: 'face',
+        targetShape,
+        allowEmpty: false,
+      })
+      const supportSolid = brepOf(targetShape) as BrepHandle
+      const handle = ctx.kernel.getSubShapes(supportSolid, 'face')[refs[0]!.ordinal]
+      if (handle === undefined) {
+        throw topoError('E_ENTITY_STALE', `upTo: face ordinal ${refs[0]!.ordinal} has no live handle on support solid`)
       }
-      const key = target.ref as TopoKey
-      const handle = resolveTopoKey(key, { shape: ctx.base, journal: journalOfShape(ctx.base), kernel: ctx.kernel })
       const hint = captureFaceHint(ctx.kernel, handle)
       assertPlanarUpToTarget(hint, target)
       if (!hint.center || !hint.normal) {
-        throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', 'upTo: face ref has no center/normal geometry')
+        throw topoError('E_ENTITY_STALE', 'upTo: resolved face has no center/normal geometry')
       }
       center = [...hint.center] as Vec3
       normal = [...hint.normal] as Vec3
@@ -392,22 +401,24 @@ export function resolveUpToPlane(target: UpToTarget, ctx: UpToContext): CutPlane
       if (base === undefined) {
         throw faijsError('E_UP_TO_NO_BASE', 'upTo selector requires a baseFeature shape', { hint: 'upTo 使用选择器或 "first"/"last" 时必须同时传 baseFeature 实体作为参考基体。' })
       }
-      const refs = resolveSelectorToFaceRefs(base, target.selector)
-      if (refs.length === 0) {
-        throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', `upTo: selector "${target.selector}" matched no face on baseFeature`)
+      const refs = resolveEntityInput(target.selector, {
+        name: 'upTo.selector',
+        kind: 'face',
+        targetShape: base,
+        allowEmpty: false,
+      })
+      if (refs.length !== 1) {
+        throw topoError('E_SELECTION_NOT_UNIQUE', `upTo: selector "${target.selector}" matched ${refs.length} faces; upTo takes exactly one face`)
       }
-      if (refs.length > 1) {
-        throw new TopoRefError(
-          'E_TOPO_NOT_FOUND',
-          'face',
-          `upTo: selector "${target.selector}" matched ${refs.length} faces; upTo takes exactly one face`,
-        )
+      const supportSolid = brepOf(base) as BrepHandle
+      const handle = ctx.kernel.getSubShapes(supportSolid, 'face')[refs[0]!.ordinal]
+      if (handle === undefined) {
+        throw topoError('E_ENTITY_STALE', `upTo: selector face ordinal ${refs[0]!.ordinal} has no live handle on baseFeature`)
       }
-      const handle = resolveTopoKey(refs[0]!, { shape: base, journal: journalOfShape(base), kernel: ctx.kernel })
       const hint = captureFaceHint(ctx.kernel, handle)
       assertPlanarUpToTarget(hint, target)
       if (!hint.center || !hint.normal) {
-        throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', 'upTo: selector-resolved face ref hint has no center/normal snapshot')
+        throw topoError('E_ENTITY_STALE', 'upTo: selector-resolved face has no center/normal snapshot')
       }
       center = [...hint.center] as Vec3
       normal = [...hint.normal] as Vec3

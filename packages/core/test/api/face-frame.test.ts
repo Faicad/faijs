@@ -9,6 +9,7 @@ import { __resetEngineRegistriesForTests } from '../support/engine-registry-rese
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
 import { faceFrame, planeFrame } from '../../src/api/plane-frame'
+import { face as selectFaceEntity } from '../../src/api/entity'
 import { asPartName } from '../../src/identity'
 import type { Shape } from '../../src/shape/types'
 
@@ -90,10 +91,12 @@ describe('faceFrame', () => {
     const part = await boxShape()
     expect(() => faceFrame({ on: part, face: '>Z', xAxis: [0, 0, 1] })).toThrow(/E_FACE_FRAME_XAXIS_PARALLEL/)
   })
-  it('accepts 1-based face ordinal and FeedTopoRef-like selector', async () => {
+  it('accepts face EntityRef and selector string; rejects 1-based ordinal', async () => {
     const part = await boxShape()
-    const byNum = faceFrame({ on: part, face: 6 })
-    expect(Math.abs(byNum.normal[2]!)).toBeCloseTo(1, 6)
+    const topRef = selectFaceEntity(part, 'top')
+    const byRef = faceFrame({ on: part, face: topRef })
+    expect(Math.abs(byRef.normal[2]!)).toBeCloseTo(1, 6)
+    expect(() => faceFrame({ on: part, face: 6 as never })).toThrow(/E_SELECTION_BAD_INPUT/)
     const f = faceFrame({ on: part, face: '>X' })
     close(f.normal, [1, 0, 0])
   })

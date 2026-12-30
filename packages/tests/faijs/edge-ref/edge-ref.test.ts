@@ -53,10 +53,10 @@ describe('cad.edgeRef e2e (BREP/OCCT)', () => {
     runtime.dispose()
   })
 
-  it('resolves edge 1 of a box and chamfers it (face 6→7, removed volume 10)', async () => {
+  it('selects edge via EntityRef nth(0) of a box and chamfers it (face 6→7, removed volume 10)', async () => {
     const code = `
       const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
-      const part1 = cad.chamfer(part0, { edges: [cad.edgeRef(part0, 1)], type: 'equal', width: 1 })
+      const part1 = cad.chamfer(part0, { edges: [cad.edges(part0).nth(0)], type: 'equal', width: 1 })
     `
     const result = await runtime.execute(code, { topology: 'auto' })
     expect(result.failedAt).toBeUndefined()
@@ -64,10 +64,10 @@ describe('cad.edgeRef e2e (BREP/OCCT)', () => {
     expect(8000 - volumeOf(result, asPartName('part1'))).toBeCloseTo(10, 6)
   })
 
-  it('resolves the last edge ordinal (12) of a box', async () => {
+  it('resolves the last edge ordinal (0-based 11 = 12th edge) via EntityRef', async () => {
     const code = `
       const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
-      const part1 = cad.chamfer(part0, { edges: [cad.edgeRef(part0, 12)], type: 'equal', width: 1 })
+      const part1 = cad.chamfer(part0, { edges: [cad.edges(part0).nth(11)], type: 'equal', width: 1 })
     `
     const result = await runtime.execute(code, { topology: 'auto' })
     expect(result.failedAt).toBeUndefined()
@@ -75,10 +75,10 @@ describe('cad.edgeRef e2e (BREP/OCCT)', () => {
     expect(8000 - volumeOf(result, asPartName('part1'))).toBeCloseTo(10, 6)
   })
 
-  it('feeds cad.fillet from an edge anchor', async () => {
+  it('feeds cad.fillet from an edge EntityRef anchor', async () => {
     const code = `
       const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
-      const part1 = cad.fillet(part0, { edges: [cad.edgeRef(part0, 1)], radius: 2 })
+      const part1 = cad.fillet(part0, { edges: [cad.edges(part0).nth(0)], radius: 2 })
     `
     const result = await runtime.execute(code, { topology: 'auto' })
     expect(result.failedAt).toBeUndefined()
@@ -90,7 +90,7 @@ describe('cad.edgeRef e2e (BREP/OCCT)', () => {
   it('chamfers several anchored edges in one call', async () => {
     const code = `
       const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
-      const part1 = cad.chamfer(part0, { edges: [cad.edgeRef(part0, 1), cad.edgeRef(part0, 2)], type: 'equal', width: 1 })
+      const part1 = cad.chamfer(part0, { edges: [cad.edges(part0).nth(0), cad.edges(part0).nth(1)], type: 'equal', width: 1 })
     `
     const result = await runtime.execute(code, { topology: 'auto' })
     expect(result.failedAt).toBeUndefined()
@@ -187,11 +187,11 @@ describe('naming chain across cad.extrude (E3 后续)', () => {
     expect(result.failedAt).toBeUndefined()
   })
 
-  it('drives the FCStd Pad→Fillet shape: fillet(edgeRef(extrude(sketch)))', async () => {
+  it('drives the FCStd Pad→Fillet shape: fillet(edge EntityRef of extrude(sketch))', async () => {
     const code = `
       const part0 = cad.profile(${SQUARE})
       const part1 = cad.extrude(part0, [0, 0, 10])
-      const part2 = cad.fillet(part1, { edges: [cad.edgeRef(part1, 2)], radius: 1 })
+      const part2 = cad.fillet(part1, { edges: [cad.edges(part1).nth(1)], radius: 1 })
     `
     const result = await runtime.execute(code, { topology: 'auto' })
     expect(result.failedAt).toBeUndefined()

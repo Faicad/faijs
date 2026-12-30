@@ -9,9 +9,7 @@
  * the host face normal must give a positive volume — proving the face-sketch
  * entrance feeds the unified profile/draw/sketch placement + extrude pipeline.
  *
- * GOTCHA (occt face enumeration): the ordered face ordinal is engine-specific
- * and NOT guaranteed normal-facing, so the test probes the box's faces for the
- * +Z outward-normal one and feeds its ordinal into the `.faijs` literal.
+ * 面定位使用 Z-up 选择器 `'top'`（外法向 +Z 平面），不写死内核枚举序号。
  *
  * Run: npx vitest run src/api/sketch-on-face-e2e.test.ts
  */
@@ -72,25 +70,11 @@ function solidsOf(handle: never): never[] {
   return getBrepApi().getSubShapes(handle, 'solid' as never) as never[]
 }
 
-/** Build a 20×20×10 box and return its +Z-outer-normal face ordinal (1-based). */
-async function boxTopFaceOrdinal(): Promise<number> {
-  const base = await exec('const p0 = cad.box(20, 20, 10, { pnt: [0, 0, 0] })\n')
-  if (base.failedAt) throw new Error(base.failedAt.message)
-  const boxHandle = handleOf(base, 'p0')
-  const faces = getBrepApi().getSubShapes(boxHandle, 'face' as never) as never[]
-  for (let i = 0; i < faces.length; i++) {
-    const n = getBrepApi().surfaceNormal(faces[i]!, 0, 0)
-    if (Math.abs(n.z - 1) < 1e-6) return i + 1
-  }
-  throw new Error('no +Z top face found on box')
-}
-
 describe('cad.sketchOnFace placement e2e (E3, occt)', () => {
   it('places a square contour on the box top face and extrudes → positive volume', async () => {
-    const topOrd = await boxTopFaceOrdinal()
     const result = await exec(
       `const p0 = cad.box(20, 20, 10, { pnt: [0, 0, 0] })\n` +
-        `const sk = cad.sketchOnFace({ contours: ${JSON.stringify([sq(5, 5, 5)])}, on: p0, face: ${topOrd}, scaleMode: 'original' })\n` +
+        `const sk = cad.sketchOnFace({ contours: ${JSON.stringify([sq(5, 5, 5)])}, on: p0, face: 'top', scaleMode: 'original' })\n` +
         `const part1 = cad.extrude(sk, [0, 0, 3])`,
     )
     if (result.failedAt) throw new Error(`sketchOnFace failed: ${result.failedAt.message}`)
@@ -100,10 +84,9 @@ describe('cad.sketchOnFace placement e2e (E3, occt)', () => {
   })
 
   it("as:'wire' returns a 1D curve placed on the face", async () => {
-    const topOrd = await boxTopFaceOrdinal()
     const result = await exec(
       `const p = cad.box(20, 20, 10, { pnt: [0, 0, 0] })\n` +
-        `const sk = cad.sketchOnFace({ contours: ${JSON.stringify([sq(0, 0, 4)])}, on: p, face: ${topOrd}, scaleMode: 'bounds', as: 'wire' })\n`,
+        `const sk = cad.sketchOnFace({ contours: ${JSON.stringify([sq(0, 0, 4)])}, on: p, face: 'top', scaleMode: 'bounds', as: 'wire' })\n`,
     )
     if (result.failedAt) throw new Error(`sketchOnFace failed: ${result.failedAt.message}`)
     const s = result.outputs.get(asPartName('sk')) as Shape
@@ -115,10 +98,9 @@ describe('cad.sketchOnFace placement e2e (E3, occt)', () => {
   })
 
   it("scaleMode 'bounds' affine-fits the contour onto the face UV bounds and still extrudes", async () => {
-    const topOrd = await boxTopFaceOrdinal()
     const result = await exec(
       `const p0 = cad.box(20, 20, 10, { pnt: [0, 0, 0] })\n` +
-        `const sk = cad.sketchOnFace({ contours: ${JSON.stringify([sq(0, 0, 4)])}, on: p0, face: ${topOrd}, scaleMode: 'bounds' })\n` +
+        `const sk = cad.sketchOnFace({ contours: ${JSON.stringify([sq(0, 0, 4)])}, on: p0, face: 'top', scaleMode: 'bounds' })\n` +
         `const part1 = cad.extrude(sk, [0, 0, 3])`,
     )
     if (result.failedAt) throw new Error(`sketchOnFace failed: ${result.failedAt.message}`)

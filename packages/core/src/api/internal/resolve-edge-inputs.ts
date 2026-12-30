@@ -160,7 +160,7 @@ export function resolveEdgeInputsToHandles(
       const hs = resolveEdgeSelection(input, item) as BrepHandle[]
       if (hs.length === 0) {
         const total = targetHandle !== undefined ? kernel.subShapeCount(targetHandle, 'edge') : 0
-        throw faijsError('E_SELECTION_EMPTY', `${op} selector "${item}": 0 of ${total} edges matched (examples: >Z, <Z, |Z)`)
+        throw faijsError('E_SELECTION_EMPTY', `${op} selector "${item}": 0 of ${total} edges matched (examples: >Z, <Z, |Z)`, { hint: '选择器未命中任何边：调整选择器表达式或检查目标实体几何。' })
       }
       for (const h of hs) push(h)
       continue
@@ -171,7 +171,7 @@ export function resolveEdgeInputsToHandles(
           hint: `${op} 的边选择器必须来自 cad.edges(shape) 得到的 EdgeRef、选择器字符串或 "all"。`,
         })
       }
-      if (item.count === 0) throw faijsError('E_SELECTION_EMPTY', `${op}: selection is empty`)
+      if (item.count === 0) throw faijsError('E_SELECTION_EMPTY', `${op}: selection is empty`, { hint: '传入非空的边 Selection 或选择器字符串。' })
       for (const h of selectionHandles(item)) push(h)
       continue
     }
@@ -193,7 +193,7 @@ export function resolveEdgeInputsToHandles(
       const h = subEdges[item - 1]
       for (const se of subEdges) { if (se !== h) { try { kernel.release(se) } catch { /* ignore */ } } }
       if (h === undefined) {
-        throw faijsError('E_SELECTION_EMPTY', `${op} edge ordinal ${item} is out of range`)
+        throw faijsError('E_SELECTION_EMPTY', `${op} edge ordinal ${item} is out of range`, { hint: `边序号超出范围（实体共有 ${subEdges.length} 条边，1 基）。` })
       }
       push(h)
       continue
@@ -219,7 +219,7 @@ export function resolveEdgeInputsToHandles(
     })
   }
   if (out.length === 0) {
-    throw faijsError('E_SELECTION_EMPTY', `${op}: selection is empty`)
+    throw faijsError('E_SELECTION_EMPTY', `${op}: selection is empty`, { hint: '至少选择一条边（选择器、EntityRef 或 "all"）。' })
   }
   return dedupe(out, kernel)
 }

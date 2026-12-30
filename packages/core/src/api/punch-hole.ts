@@ -47,7 +47,7 @@ export interface PunchHoleParams {
   contours: ProfileLoop[]
   /** The target solid on which the hole is punched. */
   on: Shape
-  /** The host face: a FaceTopoRef (UI-picked literal), a CadQuery face selector string (e.g. ">Z", resolved on `on`), or a 1-based ordinal (mesh chain / current kernel snapshot only). */
+  /** The host face: a face EntityRef, a single face Selection, or a CadQuery face selector string resolved on `on`. */
   face: FaceSelector
   /** Removal depth along the face inward normal. `null`/absent = through hole. Mutually exclusive with `upTo`. */
   height?: number | null
@@ -141,7 +141,10 @@ function buildPolygon3d(
  * @returns the holed solid handle.
  */
 export function punchSolidOf(kernel: BrepEngineApi, solid: BrepHandle, params: PunchHoleParams): BrepHandle {
-  const host = resolveFaceHandle(kernel, params.on, params.face)
+  if (params.upTo !== undefined && params.height !== null && params.height !== undefined) {
+    throw faijsError('E_PUNCH_HEIGHT_UPTO', 'punchHole height and upTo are mutually exclusive', { hint: 'punchHole 的 height 与 upTo 互斥：只保留其中一个，删除另一个参数。' })
+  }
+  const host = resolveFaceHandle(kernel, params.on, params.face, 'punchHole.face')
   const mode = params.scaleMode ?? 'original'
   let depth = punchDepth(kernel, solid, params.height ?? null)
 
@@ -167,9 +170,6 @@ export function punchSolidOf(kernel: BrepEngineApi, solid: BrepHandle, params: P
   let upToPlane: CutPlane | undefined
   const inward: [number, number, number] = [-n.x, -n.y, -n.z]
   if (params.upTo !== undefined) {
-    if (params.height !== null && params.height !== undefined) {
-      throw faijsError('E_PUNCH_HEIGHT_UPTO', 'punchHole height and upTo are mutually exclusive', { hint: 'punchHole 的 height 与 upTo 互斥：只保留其中一个，删除另一个参数。' })
-    }
     const origin: [number, number, number] = [anchor.x, anchor.y, anchor.z]
     const plane = resolveUpToPlane(normalizeUpToTarget(params.upTo), {
       kernel,
@@ -315,9 +315,9 @@ export function buildPunchHole(kernel: BrepEngineApi, params: PunchHoleParams): 
  * @returns Shape with the profile punched out of `on`.
  * @param params.contours - ordered 2D closed contours (the hole profile).type:any[] required:true
  * @param params.on - the target solid to punch.type:Shape required:true
- * @param params.face - host face: FaceTopoRef（UI 拾取产物字面量）| 面选择器字符串（如 ">Z"，在 on 上解析，多面命中抛错）| 1 起序号（仅网格链/当前内核快照，禁止用于生成脚本）。type:any required:true
+ * @param params.face - host face: 面 EntityRef / 单元素 face Selection / 面选择器字符串（如 ">Z"，在 on 上解析且必须唯一）。type:EntityRef|Selection|string required:true
  * @param params.height - blind depth along the face inward normal (null/absent = through). Mutually exclusive with `upTo`.type:number|object required:false
- * @param params.upTo - terminate at a target plane/face/extent instead of a fixed height: FaceTopoRef | 'last' | 'first' | CadQuery selector string | {plane:{point,normal}}. BREP-only.type:any required:false
+ * @param params.upTo - terminate at a target plane/face/extent instead of a fixed height: EntityRef | 'last' | 'first' | CadQuery selector string | {plane:{point,normal}}. BREP-only.type:any required:false
  * @param params.baseFeature - support body for `upTo` extent/selector; defaults to `on`.type:Shape required:false
  * @param params.offset - cut-plane offset along its normal (mm).type:number required:false
  * @param params.draftAngle - wall taper in radians (default 0 = straight; built as an occt loft frustum).type:number required:false

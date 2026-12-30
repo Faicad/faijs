@@ -67,9 +67,9 @@ const BOX_LINE = 'let part0 = cad.box(10 * MM, 20 * MM, 30 * MM, { pnt: [0, 0, 0
 const SELECTOR_CODE = `${BOX_LINE}
 let part1 = cad.shell(part0, { openFaces: ">X", thickness: 2 * MM })`
 const RIGHT_REF_CODE = `${BOX_LINE}
-let part1 = cad.shell(part0, { openFaces: [cad.topo('face', part0, { type: 'named', name: 'right' })], thickness: 2 * MM })`
+let part1 = cad.shell(part0, { openFaces: [cad.face(part0, 'right')], thickness: 2 * MM })`
 const LEFT_REF_CODE = `${BOX_LINE}
-let part1 = cad.shell(part0, { openFaces: [cad.topo('face', part0, { type: 'named', name: 'left' })], thickness: 2 * MM })`
+let part1 = cad.shell(part0, { openFaces: [cad.face(part0, 'left')], thickness: 2 * MM })`
 
 async function run(code: string): Promise<Shape> {
   const rt = createEditorRuntime(createNodePorts())
@@ -96,13 +96,13 @@ describe('shell 开面方向（occt / brep 链）', () => {
     expect(areaAtPlaneX(s, 0)).toBeCloseTo(600, 0)
   })
 
-  it('role:"right" 的 FaceTopoRef：与 ">X" 一致（开 +X 而非 −X）', async () => {
+  it('"right" 面 EntityRef：与 ">X" 一致（开 +X 而非 −X）', async () => {
     const s = await run(RIGHT_REF_CODE)
     expect(areaAtPlaneX(s, 10)).toBeCloseTo(184, 0)
     expect(areaAtPlaneX(s, 0)).toBeCloseTo(600, 0)
   })
 
-  it('反面对照 role:"left"：开 −X 面（x=0 处只剩边界环，x=10 完整）', async () => {
+  it('反面对照 "left" 面 EntityRef：开 −X 面（x=0 处只剩边界环，x=10 完整）', async () => {
     const s = await run(LEFT_REF_CODE)
     expect(areaAtPlaneX(s, 0)).toBeCloseTo(184, 0)
     expect(areaAtPlaneX(s, 10)).toBeCloseTo(600, 0)

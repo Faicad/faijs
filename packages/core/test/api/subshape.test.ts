@@ -81,12 +81,12 @@ describe('cad.edgeN / faceN / vertexN — script surface', () => {
     expect(SYMBOL_TABLE).toHaveProperty('faceRef')
   })
 
-  it('edgeN feeds wireFromEdges and fillet; vertexN is a vertex kind', async () => {
+  it('edgeN feeds geometry Shape slots (wireFromEdges) while fillet uses EntityRef; vertexN is a vertex kind', async () => {
     const code = `
       let b = cad.box(10, 20, 30)
       let e1 = cad.edgeN(b, 1)
       let w = cad.wireFromEdges([e1])
-      let f1 = cad.fillet(b, { edges: [cad.edgeN(b, 1), cad.edgeN(b, 2)], radius: 1 })
+      let f1 = cad.fillet(b, { edges: [cad.edges(b).nth(0), cad.edges(b).nth(1)], radius: 1 })
       let v = cad.vertexN(b, 1)
     `
     const { failedAt } = await runCode(code)

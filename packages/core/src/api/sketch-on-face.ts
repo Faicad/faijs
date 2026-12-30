@@ -27,9 +27,10 @@ import { solidToShape } from '../brep/brep-ops'
 import { fromBrep, fromBrepCurve, fromBrepFace, brepOf } from '../shape'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/part-lineage'
-import { TopoRefError, resolveTopoRef, type FaceTopoRef } from '../topology/naming'
-import { buildEdgeResolutionContext } from './topo-resolve'
-import { resolveSelectorToFaceRefs } from './selectors-to-refs'
+import type { EntityRef } from '../topology/entity/types'
+import { topoError } from '../topology/entity/errors'
+import type { Selection } from './selection'
+import { resolveEntityInput } from './internal/resolve-entity-inputs'
 import { Blueprint } from '../geometry2d/blueprint'
 import { CompoundBlueprint } from '../geometry2d/compound-blueprint'
 import { organiseBlueprints } from '../geometry2d/organise'
@@ -42,10 +43,9 @@ import { contoursDimSpec } from '../sketch/dim-spec.js'
 import { BrepUnsupportedError, getCurrentStmt, getBackends } from '../runtime-state'
 import { FaijsError } from './faijs-error'
 
-/** A face selector on a target solid: a 1-based ordinal (FreeCAD `FaceN` /
- * current kernel snapshot only), a `cad.faceRef` result, or a CadQuery face selector
- * string (e.g. `">Z"` — precision chain, resolved on `on`). */
-export type FaceSelector = number | FaceTopoRef | string
+/** A face selector on a target solid: a face `EntityRef`, a face `Selection`,
+ * or a CadQuery face selector string (e.g. `">Z"` — resolved on `on`). */
+export type FaceSelector = EntityRef | Selection | string
 
 /** Contour loops + the target face for `cad.sketchOnFace`. */
 export interface SketchOnFaceParams {
@@ -53,7 +53,7 @@ export interface SketchOnFaceParams {
   contours: ProfileLoop[]
   /** The target solid on which the host face lives. */
   on: Shape
-  /** The host face: a FaceTopoRef (UI-picked literal), a CadQuery face selector string (e.g. ">Z", resolved on `on`), or a 1-based face ordinal (current kernel snapshot only). */
+  /** The host face: a face EntityRef, a face Selection with exactly one entity, or a CadQuery face selector string resolved on `on`. */
   face: FaceSelector
   /** How 2D coords map onto the face UV space: `'original'` (identity) | `'bounds'`/`'native'` (affine-fit). */
   scaleMode?: FaceScaleMode
@@ -62,60 +62,29 @@ export interface SketchOnFaceParams {
 }
 
 /**
- * Resolve a face on `on` to its live BREP handle (1-based ordinal, `cad.faceRef`,
- * or CadQuery face selector string resolved on `on`).
+ * Resolve a host face on `on` to its live BREP handle via the unified entity-slot resolver.
  * @param kernel - the BREP engine surface.
- * @param on - the target solid shape.
- * @param selector - the face ordinal, `cad.faceRef` result, or selector string.
+ * @param on - the target solid shape (`params.on`).
+ * @param selector - face EntityRef, single face Selection, or selector string resolved on `on`.
+ * @param slotName - error-message slot name (defaults to `'face'`).
  * @returns the live face handle.
  */
-export function resolveFaceHandle(kernel: BrepEngineApi, on: Shape, selector: FaceSelector): BrepHandle {
-  const solid = brepOf(on) as BrepHandle | undefined
-  if (solid === undefined) {
-    throw new TopoRefError('E_TOPO_MESH_UNSUPPORTED', 'face', 'sketchOnFace: target `on` has no BREP solid')
+export function resolveFaceHandle(kernel: BrepEngineApi, on: Shape, selector: FaceSelector, slotName = 'face'): BrepHandle {
+  const refs = resolveEntityInput(selector, {
+    name: slotName,
+    kind: 'face',
+    targetShape: on,
+    allowEmpty: false,
+  })
+  if (refs.length !== 1) {
+    throw topoError('E_SELECTION_NOT_UNIQUE', `${slotName}: expected exactly 1 face but resolved ${refs.length} faces`)
   }
-  if (typeof selector === 'number') {
-    const faces = kernel.getSubShapes(solid, 'face')
-    if (!Number.isInteger(selector) || selector < 1 || selector > faces.length) {
-      throw new TopoRefError(
-        'E_TOPO_NOT_FOUND',
-        'face',
-        `sketchOnFace: face ordinal ${selector} out of range [1, ${faces.length}]`,
-      )
-    }
-    return faces[selector - 1] as BrepHandle
+  const solid = brepOf(on) as BrepHandle
+  const face = kernel.getSubShapes(solid, 'face')[refs[0]!.ordinal]
+  if (face === undefined) {
+    throw topoError('E_ENTITY_STALE', `${slotName}: resolved face ordinal ${refs[0]!.ordinal} has no live handle`)
   }
-  if (typeof selector === 'string') {
-    // CadQuery 面选择器字符串（精度链）：在 `on` 上解析为单个宿主面。
-    const refs = resolveSelectorToFaceRefs(on, selector)
-    if (refs.length === 0) {
-      throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', `sketchOnFace: selector "${selector}" matched no face on target`)
-    }
-    if (refs.length > 1) {
-      throw new TopoRefError(
-        'E_TOPO_NOT_FOUND',
-        'face',
-        `sketchOnFace: selector "${selector}" matched ${refs.length} faces; the host face must be unique`,
-      )
-    }
-    const ctx = buildEdgeResolutionContext(kernel, on as object)
-    if (!ctx) throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', 'sketchOnFace: input has no naming context')
-    const resolved = resolveTopoRef(refs[0]!, ctx)
-    if (resolved.handle === undefined) {
-      throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', 'sketchOnFace: selector-resolved face ref resolved to no live handle')
-    }
-    return resolved.handle as BrepHandle
-  }
-  if (selector.kind !== 'face') {
-    throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', 'sketchOnFace: selector must be a face ordinal, a selector string, or a face ref')
-  }
-  const ctx = buildEdgeResolutionContext(kernel, on as object)
-  if (!ctx) throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', 'sketchOnFace: input has no naming context')
-  const resolved = resolveTopoRef(selector, ctx)
-  if (resolved.handle === undefined) {
-    throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', 'sketchOnFace: face ref resolved to no live handle')
-  }
-  return resolved.handle as BrepHandle
+  return face
 }
 
 /**
@@ -169,7 +138,7 @@ function buildPlanarFaceOnHost(
  * @throws {BrepUnsupportedError} when the host face is not planar (use `cad.sketchOnSurface`).
  */
 export function buildSketchOnFaceWith(kernel: BrepEngineApi, params: SketchOnFaceParams): Shape {
-  const host = resolveFaceHandle(kernel, params.on, params.face)
+  const host = resolveFaceHandle(kernel, params.on, params.face, 'sketchOnFace.face')
   const mode = params.scaleMode ?? 'original'
 
   // Planar-only gate: the curved / UV-conform capability moved to `cad.sketchOnSurface`.
@@ -245,7 +214,7 @@ export function buildSketchOnFaceWith(kernel: BrepEngineApi, params: SketchOnFac
  * @returns Shape on the target face (face, or a wire curve when `as:'wire'`).
  * @param params.contours - ordered 2D closed contours (same shape as `cad.profile`).type:any[] required:true
  * @param params.on - the target solid on which the face lives.type:Shape required:true
- * @param params.face - the host face: FaceTopoRef（UI 拾取产物字面量）| 面选择器字符串（如 ">Z"，在 on 上解析，多面命中抛错）| 1 起序号（仅当前内核快照，禁止用于生成脚本）。type:any required:true
+ * @param params.face - the host face: 面 EntityRef / 单元素 face Selection / 面选择器字符串（如 ">Z" 或 "top"，在 on 上解析且必须唯一）。type:EntityRef|Selection|string required:true
  * @param params.scaleMode - UV mapping: 'original' (identity) | 'bounds'/'native' (affine-fit; OCCT planar only).type:string required:false
  * @param params.as - `'face'` (default) or `'wire'` (outer loop only).type:string required:false
  * @example

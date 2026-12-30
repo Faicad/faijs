@@ -15,7 +15,7 @@ import { CadRuntime } from '../../src/cad-runtime/runtime'
 import type { HostPorts } from '../../src/cad-runtime/ports'
 import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import { getBackends } from '../../src/runtime-state'
-import { faceRef } from '../../src/api/face-ref'
+import { face as cadFace } from '../../src/api/entity'
 import { asPartName } from '../../src/identity'
 import { brepOf } from '../../src/shape'
 import { getSolidBoundingBox } from '../../src/brep/brep-utils'
@@ -107,10 +107,10 @@ describe('resolveUpToPlane', () => {
     expect(last.normal).toEqual([0, 0, 1])
   })
 
-  it('face target uses the faceRef hint snapshot', async () => {
+  it('face target resolves a face EntityRef on the support shape; legacy FaceRef literal rejected', async () => {
     const outputs = await runCode(`let base = cad.box(10, 10, 100, { pnt: [-5, -5, 0] })`)
     const base = outputs.get(asPartName('base'))!
-    const ref = faceRef(base, 6) // +Z top face at z=100
+    const ref = cadFace(base, 'top') // +Z top face at z=100
     const ctx = {
       kernel: kernel(), base,
       origin: [0, 0, 0] as [number, number, number],
@@ -118,6 +118,8 @@ describe('resolveUpToPlane', () => {
     }
     const plane = resolveUpToPlane({ kind: 'face', ref }, ctx)
     expect(plane.point[2]).toBeCloseTo(100, 3)
+    const legacyRef = { kind: 'face', origin: base, role: { type: 'named', name: 'top' }, hint: {} }
+    expect(() => normalizeUpToTarget(legacyRef)).toThrow(/E_UP_TO_BAD_TARGET/)
   })
 
   it('extent without a base throws E_UP_TO_NO_BASE', async () => {

@@ -10,6 +10,7 @@
 import { describe, it, expect, beforeAll } from 'vitest'
 import { configureBackends, CONTRACT_VERSION, type Backends } from '../../src/runtime-state'
 import { initOcctWasm, getOcctKernel } from '../../src/occt-kernel/occtKernel'
+import { createOcctPrimitives } from '../../src/occt-kernel/occt-primitives'
 import { primitiveToBrepSolid } from '../../src/primitives/brep-primitives'
 import { brepOf, fromBrep } from '../../src/shape'
 import { buildProfileShape, type ProfileLoop } from '../../src/api/profile'
@@ -23,8 +24,9 @@ let kernel: any
 
 beforeAll(async () => {
   await initOcctWasm()
+  const l1 = await createOcctPrimitives()
   kernel = getOcctKernel() as any
-  configureBackends(makeBackends(kernel))
+  configureBackends(makeBackends(l1))
 }, 120000)
 
 function makeBackends(kernelBrep: unknown): Backends {
@@ -60,21 +62,6 @@ function squareContour(side = 8): ProfileLoop {
 function buildBox(): { solid: BrepHandle; shape: Shape } {
   const { solid } = primitiveToBrepSolid(kernel, 'box', { width: 10, depth: 10, height: 10 })
   return { solid, shape: wrapSolid(solid) }
-}
-
-/** 1-based ordinal of the box face whose surface centroid has the max z. */
-function topFaceOrdinal(solid: BrepHandle): number {
-  const faces = kernel.getSubShapes(solid, 'face')
-  let best = 1
-  let bz = -Infinity
-  for (let i = 0; i < faces.length; i++) {
-    const bb = kernel.getBoundingBox(faces[i])
-    if (bb.zmax > bz) {
-      bz = bb.zmax
-      best = i + 1
-    }
-  }
-  return best
 }
 
 describe('buildProfileShape', () => {
@@ -114,8 +101,7 @@ describe('punchSolidOf / buildPunchHole / buildSketchOnFaceWith', () => {
   it('buildSketchOnFaceWith places a square face on the box top face', () => {
     const { solid, shape } = buildBox()
     try {
-      const top = topFaceOrdinal(solid)
-      const face = buildSketchOnFaceWith(kernel, { contours: [squareContour(6)], on: shape, face: top })
+      const face = buildSketchOnFaceWith(kernel, { contours: [squareContour(6)], on: shape, face: 'top' })
       const handle = brepOf(face) as BrepHandle
       const faces = kernel.getSubShapes(handle, 'face')
       expect(faces.length).toBeGreaterThan(0)
@@ -128,8 +114,7 @@ describe('punchSolidOf / buildPunchHole / buildSketchOnFaceWith', () => {
   it('punchSolidOf cuts a square through the box on the top face', () => {
     const { solid, shape } = buildBox()
     try {
-      const top = topFaceOrdinal(solid)
-      const holed = punchSolidOf(kernel, solid, { contours: [squareContour(6)], on: shape, face: top })
+      const holed = punchSolidOf(kernel, solid, { contours: [squareContour(6)], on: shape, face: 'top' })
       expect(kernel.getVolume(holed)).toBeGreaterThan(0)
       expect(kernel.getVolume(holed)).toBeLessThan(1000)
       kernel.release(holed)
@@ -141,8 +126,7 @@ describe('punchSolidOf / buildPunchHole / buildSketchOnFaceWith', () => {
   it('buildPunchHole returns a Shape wrapping the punched solid', () => {
     const { solid, shape } = buildBox()
     try {
-      const top = topFaceOrdinal(solid)
-      const holedShape = buildPunchHole(kernel, { contours: [squareContour(6)], on: shape, face: top })
+      const holedShape = buildPunchHole(kernel, { contours: [squareContour(6)], on: shape, face: 'top' })
       expect(brepOf(holedShape)).toBeTruthy()
       kernel.release(brepOf(holedShape))
     } finally {

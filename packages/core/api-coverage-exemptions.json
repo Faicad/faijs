@@ -165,12 +165,6 @@
     },
     {
       "kind": "l1",
-      "name": "SelectionEmptyError",
-      "category": "type-or-constant",
-      "reason": "类型、错误类或单位/常量导出；运行时由类型测试或消费方类型检查覆盖，不属于行为测试面。"
-    },
-    {
-      "kind": "l1",
       "name": "StepToolsError",
       "category": "type-or-constant",
       "reason": "类型、错误类或单位/常量导出；运行时由类型测试或消费方类型检查覆盖，不属于行为测试面。"
@@ -190,12 +184,6 @@
     {
       "kind": "l1",
       "name": "ValueWithUnits",
-      "category": "type-or-constant",
-      "reason": "类型、错误类或单位/常量导出；运行时由类型测试或消费方类型检查覆盖，不属于行为测试面。"
-    },
-    {
-      "kind": "l1",
-      "name": "YARD",
       "category": "type-or-constant",
       "reason": "类型、错误类或单位/常量导出；运行时由类型测试或消费方类型检查覆盖，不属于行为测试面。"
     },
@@ -478,12 +466,6 @@
     {
       "kind": "l1",
       "name": "enterFunctionBrep",
-      "category": "advanced-api",
-      "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
-    },
-    {
-      "kind": "l1",
-      "name": "evaluateHandlesTrace",
       "category": "advanced-api",
       "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
     },

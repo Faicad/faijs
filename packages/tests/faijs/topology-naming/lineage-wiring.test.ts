@@ -26,7 +26,7 @@ import { createEditorRuntime } from '../_support/editor-runtime'
  */
 const CODE = [
   'const a = cad.box(10, 10, 10, { pnt: [0, 0, 0] })',
-  'const b = cad.fillet(a, { edges: [cad.edgeRef(a, 2)], radius: 2 })',
+  'const b = cad.fillet(a, { edges: [cad.edges(a).nth(1)], radius: 2 })',
 ].join('\n')
 
 describe('§1.4/1.5 lineage wiring (integration)', () => {

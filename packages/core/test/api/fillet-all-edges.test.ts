@@ -8,10 +8,10 @@ import { executeScript } from '../../src/node-host/execute-script'
 import { assertFilletParams } from '../../src/api/fillet'
 
 describe('WP-1 fillet all-edges selector', () => {
-  it("accepts explicit 'all' and keeps omitted/empty as E_FILLET_NO_EDGES with hint", () => {
+  it("accepts explicit 'all' and reports omitted/empty as E_SELECTION_EMPTY with 'all' hint", () => {
     expect(() => assertFilletParams({ edges: 'all', radius: 1 })).not.toThrow()
-    expect(() => assertFilletParams({ radius: 1 })).toThrow(/E_FILLET_NO_EDGES.*'all'/)
-    expect(() => assertFilletParams({ edges: [], radius: 1 })).toThrow(/E_FILLET_NO_EDGES.*'all'/)
+    expect(() => assertFilletParams({ radius: 1 })).toThrow(/E_SELECTION_EMPTY.*'all'/)
+    expect(() => assertFilletParams({ edges: [], radius: 1 })).toThrow(/E_SELECTION_EMPTY.*'all'/)
   })
 
   it("edges:'all' matches the array and or selector combinations", async () => {
@@ -38,7 +38,7 @@ describe('WP-1 fillet all-edges selector', () => {
       {},
     )
     expect(r.failedAt?.code).toBe('E_SELECTION_EMPTY')
-    expect(r.failedAt?.message).toMatch(/0 of \d+ edges/)
+    expect(r.failedAt?.message).toMatch(/0 edge entities/)
     expect(r.failedAt?.message).toMatch(/>Z/)
   }, 60_000)
 })

@@ -144,7 +144,7 @@ let part1 = positive
       'brep',
       `const base = cad.cylinder(20, 10, { pnt: [0, 0, 0] })
 const f0 = ${SQUARE_SKETCH}
-let part1 = cad.extrude(f0, { upTo: cad.faceRef(base, 1), baseFeature: base })
+let part1 = cad.extrude(f0, { upTo: cad.face(base, '%CYLINDER'), baseFeature: base })
 `,
     )
     expect(bad.failedAt).toBeDefined()

@@ -29,7 +29,7 @@ export interface PlaneFrame {
 export interface FaceFrameParams {
   /** Host shape carrying the face. */
   on: Shape
-  /** Face selector string (e.g. ">Z"), picked FaceTopoRef, or 1-based face ordinal. */
+  /** Face EntityRef, single face Selection, or face selector string (e.g. ">Z" / "top") resolved on `on`. */
   face: FaceSelector
   /** Desired in-plane X direction reference; projected onto the face plane. Auto-picked when omitted. */
   xAxis?: Vec3Input
@@ -100,7 +100,7 @@ export function planeFrame(plane: PlaneSpec | string): PlaneFrame {
  * @name faceFrame
  * @returns PlaneFrame 草图坐标系纯数据 `{ origin, normal, xAxis, yAxis }`（可直接交给 beginSketch）。
  * @param params.on - 宿主形状。type:Shape required:true
- * @param params.face - 面选择器字符串（如 ">Z"）、拾取的面引用（FaceTopoRef）或 1-based 面序号。type:string|FaceTopoRef|number required:true
+ * @param params.face - 面 EntityRef、单元素 face Selection 或面选择器字符串（如 ">Z"）。type:EntityRef|Selection|string required:true
  * @param params.xAxis - 希望的面内 X 方向参考（投影到面平面）；缺省自动取与法向不平行的世界轴。type:[x,y,z] required:false
  * @param params.flip - true 时反转法向并按右手系重算 yAxis。type:boolean required:false
  * @example
@@ -115,10 +115,10 @@ export function faceFrame(params: FaceFrameParams): PlaneFrame {
     throw faijsError('E_FACE_FRAME_BAD_PARAMS', 'faceFrame requires `on` (host shape)', { hint: 'faceFrame 需要 { on, face, xAxis?, flip? }：传 host 形状与 cad.faces(shape) 的面引用。' })
   }
   if (params.face === undefined) {
-    throw faijsError('E_FACE_FRAME_BAD_PARAMS', 'faceFrame requires `face` (selector string, FaceTopoRef, or 1-based ordinal)', { hint: 'faceFrame 需要 { on, face, xAxis?, flip? }：传 host 形状与 cad.faces(shape) 的面引用。' })
+    throw faijsError('E_FACE_FRAME_BAD_PARAMS', 'faceFrame requires `face` (face EntityRef, face Selection, or selector string)', { hint: 'faceFrame 需要 { on, face, xAxis?, flip? }：传 host 形状与 cad.face(shape, ...) 的面引用。' })
   }
   const kernel = getBrepApi()
-  const handle = resolveFaceHandle(kernel, params.on, params.face as FaceSelector)
+  const handle = resolveFaceHandle(kernel, params.on, params.face as FaceSelector, 'faceFrame.face')
   let surfaceType = ''
   try { surfaceType = kernel.surfaceType(handle) } catch { /* best effort */ }
   if (surfaceType && surfaceType !== 'plane') {

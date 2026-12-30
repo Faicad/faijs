@@ -33,11 +33,6 @@ import type { Shape } from '../../../src/shape/types'
 import { fai_drill } from '../../../src/extra/ops/fai_drill'
 import { pmiThreads } from '../../../src/api/pmi/query'
 import { formatThreadHole } from '../../../src/api/pmi/text'
-import { faceRef } from '../../../src/api/face-ref'
-import type { TopoKey } from '../../../src/topology/journal/types'
-import { captureFaceHint } from '../../../src/topology/naming'
-import { buildShapeResolutionContext } from '../../../src/api/topo-resolve'
-import { resolveTopoRef } from '../../../src/topology/naming/resolver'
 import { CadRuntime } from '../../../src/cad-runtime/runtime'
 import type { HostPorts } from '../../../src/cad-runtime/ports'
 import {} from '../../../src/shape'
@@ -72,23 +67,13 @@ async function drill(shape: Shape, params: Record<string, unknown>): Promise<Sha
   return (await fai_drill(shape, params)) as Shape
 }
 
-/** A box made by a real op, so `faceRef` has a naming context to resolve against. */
+/** A box made by a real op via runtime (carries BREP handle for face slots). */
 async function namedBlock(): Promise<Shape> {
   const ports = { events: { emit: () => {} } } as HostPorts
   const rt = new CadRuntime(ports, { cad: createApiNamespaceWithEditorOps() })
   const result = await rt.execute('let base = cad.box(40, 40, 20, { pnt: [0, 0, 0] })')
   if (result.failedAt) throw new Error(result.failedAt.message)
   return [...result.outputs.values()][0] as Shape
-}
-
-function capRefOf(shape: Shape, normalSign: number): TopoKey {
-  const ctx = buildShapeResolutionContext(kernel, shape)!
-  for (let i = 1; i <= 6; i++) {
-    const ref = faceRef(shape, i)
-    const hint = captureFaceHint(kernel, resolveTopoRef(ref, ctx).handle as never)
-    if ((hint.normal?.[2] ?? 0) * normalSign > 0.9) return ref
-  }
-  throw new Error(`no ${normalSign > 0 ? '+Z' : '-Z'} cap on the block`)
 }
 
 describe('fai_drill upTo (P1)', () => {
@@ -172,10 +157,10 @@ describe('fai_drill upTo (P1)', () => {
       upTo: { plane: { point: [0, 0, midZ], normal: [0, 0, 1] } },
     }
     const fromBottom = await drill(base, {
-      ...common, face: capRefOf(base, -1), position: [0, 0, zMin], direction: 'normal',
+      ...common, face: 'bottom', position: [0, 0, zMin], direction: 'normal',
     })
     const fromTop = await drill(base, {
-      ...common, face: capRefOf(base, 1), position: [0, 0, zMax], direction: 'normal',
+      ...common, face: 'top', position: [0, 0, zMax], direction: 'normal',
     })
     const bottomPmi = pmiThreads(fromBottom)[0]!
     const topPmi = pmiThreads(fromTop)[0]!

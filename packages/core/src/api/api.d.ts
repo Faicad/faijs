@@ -136,7 +136,6 @@ export const CAD_ROLE_VOCAB: readonly CadRoleVocab[] = [
   { op: 'draftPrism', kind: 'unmodeled' as CadRoleVocab['kind'], reason: "tapered prism face vocabulary not defined", vocab: [] },
   { op: 'drill', kind: 'kernel' as CadRoleVocab['kind'], vocab: ['gen:drill:<i>'] },
   { op: 'dxfExtrude', kind: 'construct' as CadRoleVocab['kind'], vocab: [] },
-  { op: 'edge', kind: 'unmodeled' as CadRoleVocab['kind'], reason: "1D edge has no face role vocabulary", vocab: [] },
   { op: 'edgeOn', kind: 'unmodeled' as CadRoleVocab['kind'], reason: "edge mapped onto a host surface has no source-derived face role vocabulary", vocab: [] },
   { op: 'ellipseArc', kind: 'unmodeled' as CadRoleVocab['kind'], reason: "1D ellipse arc has no face role vocabulary", vocab: [] },
   { op: 'ellipseEdge', kind: 'unmodeled' as CadRoleVocab['kind'], reason: "1D ellipse has no face role vocabulary", vocab: [] },

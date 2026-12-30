@@ -23,16 +23,15 @@ import { solidToShape } from '../brep/brep-ops'
 import { filletWithHistory } from '../brep/face-evolution'
 import { getBrepApi } from '../brep/handle-bridge'
 import { getCurrentStmt, getDisplayMeshMode, isHandleLikeDisplayMode, nameOf, setName } from '../runtime-state'
-import { fromBrep, brepOf, isShape, resolveCompoundMember, replaceCompoundMember } from '../shape'
+import { fromBrep, brepOf, resolveCompoundMember, replaceCompoundMember } from '../shape'
 import { defineOp } from '../sdk'
 import type { BrepHandle, BrepEvolutionData } from '../brep/engine/types'
 import type { ResolutionContext } from '../topology/naming'
 import type { Provenance } from '../topology/naming/part-lineage'
 import { buildEdgeResolutionContext } from './topo-resolve'
-import { isSelection } from './selection'
 import { measureOpEffect, recordOpEffect } from './internal/op-effect'
 import { faijsError } from './faijs-error'
-import { resolveEdgeInputsToHandles } from './internal/resolve-edge-inputs'
+import { assertEdgeSlotInputShape, resolveEntityInputToHandles } from './internal/resolve-entity-inputs'
 import {
   attachJournal,
   attachNoTracking,
@@ -46,73 +45,14 @@ import { resolveOpBirthOrigin } from '../topology/journal/origin-context'
 
 // ── 参数自校验（api 层被直接 import 时的防御层）──
 
-/** 边选择器校验选项。 */
-export interface EdgeSelectorCheckOptions {
-  /**
-   * 允许 1 起序号作为边选择器（**仅网格链**；见 `resolveMeshEdges`）。
-   *
-   * 精度链不开这个口子：BREP 的边身份是 role 线路（两个相邻面的 `(origin, role)`），
-   * 序号只是内核枚举序，跨特征会漂移——让精度链接受序号等于把"可重放的引用"降级成
-   * "这次跑出来的下标"。近似链相反：没有 role 层，序号是唯一无歧义的指认方式。
-   */
-  readonly allowOrdinals?: boolean
-}
-
 /**
- * Validate fillet parameters: `edges` must be a non-empty array of TopoKey
- * entries (runtime `TopoKey` or exported `{ kind: 'edge', origin, role }` string form)
- * or of selector strings
- * (`"|Z"` etc., precision chain) — or of 1-based ordinals when
- * `opts.allowOrdinals` (the mesh chain); a top-level selector string is also
- * accepted. `radius` must be a positive number (M1: uniform radius only).
- * @param params the raw fillet operation parameters.
- * @param opts the selector-form options (mesh chain allows ordinals).
+ * Validate fillet parameters: `edges` accepts `EntityInput` (edge `EntityRef`, edge
+ * `Selection`, non-empty selector string, `'all'`, or nested arrays of them); `radius`
+ * must be a positive number (M1: uniform radius only).
+ * @param params - the raw fillet operation parameters.
  */
-export function assertFilletParams(
-  params: Record<string, unknown>,
-  opts?: EdgeSelectorCheckOptions,
-): void {
-  const edges = params.edges
-  if (edges === 'all') {
-    // explicit sentinel: fillet every non-seam edge
-  } else {
-    const singleForm = typeof edges === 'string' || isSelection(edges) || isShape(edges)
-    const list = singleForm ? [edges] : (edges as unknown[])
-    if (!singleForm && (!Array.isArray(edges) || list.length === 0)) {
-      throw faijsError('E_FILLET_NO_EDGES', 'fillet requires at least one edge — pass edges: \'all\' for every edge, or a selector array / Edge Shape / ">Z or <Z" combination', { hint: 'fillet 至少选择一条边：传 edges:"all"、选择器数组、Edge Shape 或 cad.edges(shape)。' })
-    }
-    for (const e of list) {
-    if (isSelection(e)) {
-      if (e.kind !== 'edge') {
-        throw faijsError('E_FILLET_BAD_EDGE_REF', `fillet requires an edge Selection (got ${e.kind})`, { hint: 'fillet 的边选择器必须来自 cad.edges(shape) 得到的 EdgeRef、选择器字符串或 "all"；检查边 ordinal 是否从 1 开始。' })
-      }
-      continue
-    }
-    if (isShape(e)) {
-      // Shape entries are type/ownership-checked against the target solid once the
-      // BREP kernel is available (resolveFilletEdges).
-      continue
-    }
-    if (opts?.allowOrdinals && typeof e === 'number') {
-      if (!Number.isInteger(e) || e < 1) {
-        throw faijsError('E_FILLET_BAD_EDGE_REF', 'an edge ordinal must be a positive integer (1-based)', { hint: 'fillet 的边选择器必须来自 cad.edges(shape) 得到的 EdgeRef、选择器字符串或 "all"；检查边 ordinal 是否从 1 开始。' })
-      }
-      continue
-    }
-    if (typeof e === 'string') {
-      if (e.trim() === '') {
-        throw faijsError('E_FILLET_BAD_EDGE_REF', 'an edge selector string must not be empty', { hint: 'fillet 的边选择器必须来自 cad.edges(shape) 得到的 EdgeRef、选择器字符串或 "all"；检查边 ordinal 是否从 1 开始。' })
-      }
-      continue
-    }
-    if (!e || typeof e !== 'object' || (e as { kind?: unknown }).kind !== 'edge') {
-      throw faijsError('E_FILLET_BAD_EDGE_REF', 'every edge entry must be an EdgeTopoRef with kind:"edge" or an Edge Shape', { hint: 'fillet 的边选择器必须来自 cad.edges(shape) 得到的 EdgeRef、选择器字符串、Edge Shape 或 "all"；检查边 ordinal 是否从 1 开始。' })
-    }
-    const rec = e as { origin?: unknown; role?: unknown }
-    if (isShape(rec.origin) && rec.role !== null && typeof rec.role === 'object' && !Array.isArray(rec.role)) continue
-    throw faijsError('E_FILLET_BAD_EDGE_REF', 'every edge entry must be a TopoKey { kind:"edge", origin: Shape, role: Role }', { hint: '请用 cad.topo(...) 或 edgeRef 返回的 TopoKey；字符串 origin 与字符串 role 仅在导出边界有效。' })
-  }
-  }
+export function assertFilletParams(params: Record<string, unknown>): void {
+  assertEdgeSlotInputShape(params.edges, 'fillet.edges', true)
   const radius = params.radius
   if (typeof radius !== 'number' || !Number.isFinite(radius) || radius <= 0) {
     throw faijsError('E_FILLET_BAD_RADIUS', 'fillet.radius must be a positive number', { hint: 'fillet.radius 必须是正有限数，且不能超过相邻面可行尺寸。' })
@@ -133,7 +73,13 @@ function resolveFilletEdges(
   _ctx: ResolutionContext | undefined,
   kernel: ReturnType<typeof getBrepApi>,
 ): BrepHandle[] {
-  return resolveEdgeInputsToHandles(input, edges, kernel, { opName: 'fillet' })
+  return resolveEntityInputToHandles(edges, {
+    name: 'fillet.edges',
+    kind: 'edge',
+    targetShape: input,
+    allowAll: true,
+    rejectSeamOrDegenerate: true,
+  }, kernel)
 }
 /**
  * 把内核 OcctError 回译成 E_FILLET_RADIUS_TOO_LARGE。
@@ -358,20 +304,17 @@ function adoptParentPartName(input: Shape, target: Shape): void {
  *       序号（近似拓扑 `edges` 数组下标 + 1）指认。
  * @returns Shape 圆角后的几何。
  * @param input - 目标几何。type:Shape required:true
- * @param params.edges - 参与圆角的边：显式哨兵 `'all'`（全部非 seam 边）；或 CadQuery 边选择器字符串（如 `"|Z"`、`">Z or <Z"`）及其字符串数组（如 `['>Z', '<Z']`，按 kernel.isSame 去重）；或边持久引用 TopoKey（运行时结构化对象，或外部导出的 `{ kind:'edge', origin, role:string }`，如 `cad.topo('edge', ...)` / `edgeRef(...)`，旧 `{faces}` 形态已拒绝）；或边 `Shape`（单个或 `Shape[]`，如 `cad.iterShapes` 取出的边，边必须属于目标实体）；网格链上也可用 1 起序号。省略 `edges` 与空数组均报 `E_FILLET_NO_EDGES`（不默认全边）；零命中报 `E_SELECTOR_EMPTY` 并附边数与可用示例。type:TopoKey[]|Shape|Shape[]|string|string[] required:true
+ * @param params.edges - 参与圆角的边：EntityRef（`cad.edge` 产物）/ edge Selection（`cad.edges` 产物）/ 非空选择器字符串（如 `"|Z"`）/ `'all'` 哨兵（全部非接缝边）/ 上述项的数组。省略、空数组或纯接缝边报 `E_SELECTION_EMPTY`（不默认全边）。type:EntityInput required:true
  * @param params.radius - 圆角半径（mm，>0）。type:number required:true
  * @example
- * const e = cad.topo('edge', part0, { type: 'named', name: 'rim' })
+ * const e = cad.edge(part0, '|X and >Y and >Z')
  * const p = part0.fillet({ edges: [e], radius: 2 })
  * // AI 生成可写 CadQuery 边选择器字符串（"|Z" 切线平行 Z 的边），或用数组 / or 组合
  * const p2 = part0.fillet({ edges: "|Z", radius: 2 })
  * const p3 = part0.fillet({ edges: ['>Z', '<Z'], radius: 2 })
  * const p4 = part0.fillet({ edges: '>Z or <Z', radius: 2 })
  * const p5 = part0.fillet({ edges: 'all', radius: 2 })
- * // 直接传属于目标实体的边 Shape（例如 cad.iterShapes(part0) 中取出的边，或宿主拾取的边 Shape）
- * const allSubs = cad.iterShapes(part0)
- * const p6 = part0.fillet({ edges: allSubs, radius: 2 })
- * const q = meshPart.fillet({ edges: [3], radius: 1 })
+ * const p6 = part0.fillet({ edges: cad.edges(part0, '|Z'), radius: 2 })
  */
 export const fillet = defineOp({
   // 错误文案里的 op 名（`needsSolid` / 通用 OpError 都取它，缺省会显示 `<anon>`）。

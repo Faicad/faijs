@@ -976,9 +976,9 @@ const plate = cad.punchHole({ contours: [loop], on: cad.box(40, 40, 4), face: '>
 |---|---|---|---|---|
 | `contours` | `any[]` | ✅ | — | ordered 2D closed contours (the hole profile). |
 | `on` | `Shape` | ✅ | — | the target solid to punch. |
-| `face` | `any` | ✅ | — | host face: FaceTopoRef（UI 拾取产物字面量）| 面选择器字符串（如 ">Z"，在 on 上解析，多面命中抛错）| 1 起序号（仅网格链/当前内核快照，禁止用于生成脚本） |
+| `face` | `EntityRef|Selection|string` | ✅ | — | host face: 面 EntityRef / 单元素 face Selection / 面选择器字符串（如 ">Z"，在 on 上解析且必须唯一） |
 | `height` | `number|object` |  | — | blind depth along the face inward normal (null/absent = through). Mutually exclusive with `upTo`. |
-| `upTo` | `any` |  | — | terminate at a target plane/face/extent instead of a fixed height: FaceTopoRef | 'last' | 'first' | CadQuery selector string | {plane:{point,normal}}. BREP-only. |
+| `upTo` | `any` |  | — | terminate at a target plane/face/extent instead of a fixed height: EntityRef | 'last' | 'first' | CadQuery selector string | {plane:{point,normal}}. BREP-only. |
 | `baseFeature` | `Shape` |  | — | support body for `upTo` extent/selector; defaults to `on`. |
 | `offset` | `number` |  | — | cut-plane offset along its normal (mm). |
 | `draftAngle` | `number` |  | — | wall taper in radians (default 0 = straight; built as an occt loft frustum). |
@@ -1031,7 +1031,7 @@ const face = cad.sketchOnFace({ contours: [loop], on: cad.box(20, 20, 10), face:
 |---|---|---|---|---|
 | `contours` | `any[]` | ✅ | — | ordered 2D closed contours (same shape as `cad.profile`). |
 | `on` | `Shape` | ✅ | — | the target solid on which the face lives. |
-| `face` | `any` | ✅ | — | the host face: FaceTopoRef（UI 拾取产物字面量）| 面选择器字符串（如 ">Z"，在 on 上解析，多面命中抛错）| 1 起序号（仅当前内核快照，禁止用于生成脚本） |
+| `face` | `EntityRef|Selection|string` | ✅ | — | the host face: 面 EntityRef / 单元素 face Selection / 面选择器字符串（如 ">Z" 或 "top"，在 on 上解析且必须唯一） |
 | `scaleMode` | `string` |  | — | UV mapping: 'original' (identity) | 'bounds'/'native' (affine-fit; OCCT planar only). |
 | `as` | `string` |  | — | `'face'` (default) or `'wire'` (outer loop only). |
 
@@ -1079,7 +1079,7 @@ const sk = cad.sketchOnSurface({ contours: [loop], on: cad.cylinder(20, 30), fac
 |---|---|---|---|---|
 | `contours` | `any[]` | ✅ | — | ordered 2D closed contours (same shape as `cad.profile`). |
 | `on` | `Shape` | ✅ | — | the target solid on which the face lives. |
-| `face` | `any` | ✅ | — | the host face: FaceTopoRef（UI 拾取产物字面量）| 面选择器字符串（如 ">Z"，在 on 上解析，多面命中抛错）| 1 起序号（仅网格链/当前内核快照，禁止用于生成脚本） |
+| `face` | `EntityRef|Selection|string` | ✅ | — | the host face: 面 EntityRef / 单元素 face Selection / 面选择器字符串（如 ">Z"，在 on 上解析且必须唯一） |
 | `scaleMode` | `string` |  | — | UV mapping: 'original' (identity) | 'bounds'/'native' (affine-fit). |
 | `as` | `string` |  | — | `'face'` (default) or `'wire'` (outer loop only). |
 
@@ -1538,23 +1538,20 @@ boss(shape: Shape, options: BossOptions): Shape
 在几何体上倒角（等距 / 双距 / 距角）。
 
 ```js
-const e = cad.topo('edge', part0, { type: 'named', name: 'rim' })
+const e = cad.edge(part0, '|X and >Y and >Z')
 const p = part0.chamfer({ edges: [e], type:'equal', width:1 })
 // AI 生成可写 CadQuery 边选择器字符串
 const p2 = part0.chamfer({ edges: "|Z", type:'equal', width:1 })
-// 直接传属于目标实体的边 Shape（例如 cad.iterShapes(part0) 中取出的边，或宿主拾取的边 Shape）
-const allSubs = cad.iterShapes(part0)
-const p3 = part0.chamfer({ edges: allSubs, type:'equal', width:1 })
-const q = meshPart.chamfer({ edges: [3], type:'equal', width:1 })
+const p3 = part0.chamfer({ edges: cad.edges(part0, '|X'), type:'equal', width:1 })
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
-| `edges` | `TopoKey[]|Shape|Shape[]|string|string[]` | ✅ | — | 参与倒角的边：CadQuery 边选择器字符串（如 "|Z"，AI 生成）、边持久引用 TopoKey（运行时结构化对象，或外部导出的 `{ kind:'edge', origin, role:string }`，旧 `{faces}` 形态已拒绝），或边 Shape（单个或 Shape[]，如 `cad.iterShapes` 取出的边，边必须属于目标实体）；可混合使用 |
+| `edges` | `EntityInput` | ✅ | — | 参与倒角的边：边 EntityRef（`cad.edge` 产物）/ edge Selection（`cad.edges` 产物）/ 非空选择器字符串（如 `"|Z"`）/ `'all'` 哨兵 / 上述项的数组 |
 | `type` | `string` | ✅ | — | 倒角类型（equal | twoDistances | distanceAngle） |
 | `width` | `number` |  | 1 | type=equal: 倒角宽度（mm） |
-| `width1` | `number` |  | 参考面侧。type:number | type=twoDistances: width1 对应内核参考面（由 `refFaceIndex` 按 0 起面枚举确定的相邻面）一侧的距离（mm）；TopoKey 路径对应其相邻面顺序的第 1 面侧，显式 Shape 路径对应内核 |
-| `width2` | `number` |  | — | type=twoDistances: width2 对应另一相邻面一侧的距离（mm）；TopoKey 路径对应其相邻面顺序的第 2 面侧 |
+| `width1` | `number` |  | — | type=twoDistances: width1 对应内核参考面（由 `refFaceIndex` 按 0 起面枚举确定的相邻面）一侧的距离（mm） |
+| `width2` | `number` |  | — | type=twoDistances: width2 对应另一相邻面一侧的距离（mm） |
 | `angle` | `number` |  | — | type=distanceAngle: 与参考面夹角（弧度，(0,π/2)） |
 
 **异步**。Shape 倒角后的几何。
@@ -1654,15 +1651,14 @@ const hollow = part0.cut(part1)
 拔模：对选定面施加拔模斜度（铸造/注塑出模角）。
 
 ```js
-// faces 取 UI 拾取产物的 FaceTopoRef 字面量；❌ 禁止 cad.faceRef 序号（跨内核不可移植）
-const d = cad.draft(part0, { faces: pickedFaces, angleRad: DEGREE(3) })
+const d = cad.draft(part0, { faces: cad.faces(part0, "|Z"), angleRad: DEGREE(3) })
 // AI 生成可写 CadQuery 面选择器字符串（"|Z" 法向平行 Z 的面）
 const d2 = cad.draft(part0, { faces: "|Z", angleRad: DEGREE(3) })
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
-| `faces` | `FaceTopoRef[]|string` | ✅ | — | 拔模面：面选择器字符串（如 "|Z"，AI 生成）或 FaceTopoRef[]（UI 拾取产物字面量；禁止 cad.faceRef 序号） |
+| `faces` | `EntityInput` | ✅ | — | 拔模面：面 EntityRef / face Selection / 面选择器字符串（如 "|Z"）或它们的数组（空集报 E_SELECTION_EMPTY） |
 | `angleRad` | `number` | ✅ | — | 拔模角（弧度，≠0） |
 | `pull` | `Vec3` |  | +Z）。type:Vec3 required:false | 拔模方向（ |
 | `neutral` | `{point:Vec3,normal?:Vec3}` |  | — | 中性平面 `{ point, normal? }`；normal 缺省取归一化后的 pull（省略 neutral 等价于过原点的 XY 平面） |
@@ -1750,13 +1746,13 @@ const p = cad.fai_drill(part0, { position: [47.5, 0, 55], direction: 'x', holeTy
 | `diameter` | `number` |  | — | 孔径（mm）；`tapped`/`screw` 时省略则按表反算底孔（M16 → Φ14；显式值优先，图纸值唯一真源），`simple` 必填 |
 | `thread` | `string` |  | — | 描述性螺纹规格（一个键即完整规格，不写 `screwSystem`/`screwSpecIdx`/`screwThread`）：metric `'M<dia>[×<pitch>][-<class>][↧|↓<depth>]'`（'M16'、'M16×1.5'、'M4 X 0.7 - 6H'、'M16-6H↧18'）、imperial `'(#<gauge>|<frac>"|<dec>")[-<tpi>][-<class>][↧|↓<depth>]'`（'1/4"-20-2B↧10'）、pipe `'PT|R|Rc<size>[↧|↓<depth>]'`（'PT1/8'）。空格/大小写全容忍。深度后缀亦可用 `'<depth> DEEP'`（'M16 18 DEEP'）；`'THRU'`/`'THROUGH'` 后缀 = 通孔（与显式 `depth` 同给报错）。OCR 变体白名单（只收敛、不扩语法）：NFKC 等价（全角、分数字形）、破折号/×/引号/箭头形近字、数字逗号小数（'1,5'→'1.5'）、前导点小数英寸（'.25"'）、公差等级闭字母表唯一修复（'GH'→'6H'、'ZB'→'2B'，自由数字绝不猜测，仅报错并附最近表项建议）；白名单外显式拒绝（>64 字符、零宽/双向控制字符、表外字符如西里尔 'М'、注入载荷）。给出后：`holeType` 缺省 `'tapped'`（显式 `'tapped'`/`'screw'` 合法，`'simple'` 报错）；底孔按表反算（显式 `diameter` 优先）；**串内带公差后缀（-6H）或显式 `threadClass` 才产出 PMI**（'M4×0.7' 无 PMI）；串内 `↧18`/`↓18`/`18 DEEP` = 孔深 18（与显式 `depth` 同给报错）；解析失败/表外显式报错（E_THREAD_SPEC），不静默回落 |
 | `depth` | `number` |  | 0 | 孔深（mm）；0 = 通孔，> 0 = 盲孔。与 `upTo` 互斥 |
-| `upTo` | `'last' | 'first' | FaceTopoRef | string | object` |  | — | 钻孔到面：FaceTopoRef（UI 拾取产物字面量）/ 'last' 支持体远端面 / 'first' 近端面 / CadQuery 面选择器字符串（如 '>Z'，在 baseFeature 上解析）/ {plane:{point,normal}} 显式基准面。提供时按其解析实际孔深，与 `depth` 及带深度后缀的描述串互斥。BREP-only |
+| `upTo` | `'last' | 'first' | EntityRef | string | object` |  | — | 钻孔到面：面 EntityRef / 'last' 支持体远端面 / 'first' 近端面 / CadQuery 面选择器字符串（如 '>Z'，在 baseFeature 上解析）/ {plane:{point,normal}} 显式基准面。提供时按其解析实际孔深，与 `depth` 及带深度后缀的描述串互斥。BREP-only |
 | `baseFeature` | `Shape` |  | — | upTo 'last'/'first'/面选择器的支持体几何；缺省用输入体 |
 | `offset` | `number` |  | 0 | upTo 截断面沿其法向的偏移（mm） |
 | `holeType` | `'simple' | 'screw' | 'tapped'` |  | 'simple' | 孔类型：simple 光孔 / screw 建模螺纹 / tapped 攻丝孔（底孔 + 螺纹 PMI）。`thread` 给出时缺省 'tapped' |
 | `direction` | `'normal' | 'x' | 'y' | 'z'` |  | 'normal' | 钻孔轴向：`'normal'` = 沿该面法向进入材料（面在底面时即"向上"），`x`/`y`/`z` = 世界轴，两类都会按面法向自动定号；PMI 的 `axis.direction` 记的是定号后的实际钻孔方向 |
 | `position` | `[x,y,z]` |  | 原点 | 孔心位置 |
-| `face` | `FaceTopoRef` |  | — | 面引用（§6.2 新形态：`FaceTopoRef`，执行期按输入 Shape 解析派生法向；优先于 `faceNormal`） |
+| `face` | `EntityRef|Selection|string` |  | — | 面引用：面 EntityRef / 单元素 face Selection / 面选择器字符串（targetShape 为主输入实体 `input`，解析其面法向；若同时显式传 `faceNormal` 则优先用 `faceNormal`） |
 | `faceNormal` | `[x,y,z]` |  | [0,0,1] | 面法向（决定朝向；历史兜底，§6.2 起宿主不再写，改由 `face` 解析） |
 | `tolerance` | `number` |  | — | 公差（mm）；BREP 链缺省 0（名义孔径，+tolerance/2 扩孔），mesh 链缺省 0.3（冻结链）；screw 孔不吃 tolerance（底孔+牙型配对不可扩孔） |
 | `screwSystem` | `'metric' | 'imperial' | 'pipe'` |  | 'metric' | 螺纹制式（holeType='screw'/'tapped' 时用）。'metric' 公制 / 'imperial' 英制 / 'pipe' 55° 锥管螺纹（PT·R·BSPT，**只支持 tapped**：几何只钻底孔、螺纹进 PMI；'screw' + 'pipe' 会直接报错） |
@@ -1872,22 +1868,19 @@ const { front: part1, back: part2 } = cad.fai_split(part0, { normal: [0, 0, 1], 
 在几何体上做圆角（等半径）。 两条路径都以 `meshEngines: ['brepkit']` 之外的事实为界：BREP 输入走 `filletWithHistory`（带面演化与 roleTable 传播）；**网格实体**输入走网格后端 （近似拓扑无 role，边按几何或序号解析，无面演化）。非 BREP 的**裸网格**输入仍抛 `E_MESH_SOLID_UNSUPPORTED`——裸网格没有近似拓扑，没有边可选。
 
 ```js
-const e = cad.topo('edge', part0, { type: 'named', name: 'rim' })
+const e = cad.edge(part0, '|X and >Y and >Z')
 const p = part0.fillet({ edges: [e], radius: 2 })
 // AI 生成可写 CadQuery 边选择器字符串（"|Z" 切线平行 Z 的边），或用数组 / or 组合
 const p2 = part0.fillet({ edges: "|Z", radius: 2 })
 const p3 = part0.fillet({ edges: ['>Z', '<Z'], radius: 2 })
 const p4 = part0.fillet({ edges: '>Z or <Z', radius: 2 })
 const p5 = part0.fillet({ edges: 'all', radius: 2 })
-// 直接传属于目标实体的边 Shape（例如 cad.iterShapes(part0) 中取出的边，或宿主拾取的边 Shape）
-const allSubs = cad.iterShapes(part0)
-const p6 = part0.fillet({ edges: allSubs, radius: 2 })
-const q = meshPart.fillet({ edges: [3], radius: 1 })
+const p6 = part0.fillet({ edges: cad.edges(part0, '|Z'), radius: 2 })
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
-| `edges` | `TopoKey[]|Shape|Shape[]|string|string[]` | ✅ | 全边）；零命中报 `E_SELECTOR_EMPTY` 并附边数与可用示例。type:TopoKey[]|Shape|Shape[]|string|string[] required:true | 参与圆角的边：显式哨兵 `'all'`（全部非 seam 边）；或 CadQuery 边选择器字符串（如 `"|Z"`、`">Z or <Z"`）及其字符串数组（如 `['>Z', '<Z']`，按 kernel.isSame 去重）；或边持久引用 TopoKey（运行时结构化对象，或外部导出的 `{ kind:'edge', origin, role:string }`，如 `cad.topo('edge', ...)` / `edgeRef(...)`，旧 `{faces}` 形态已拒绝）；或边 `Shape`（单个或 `Shape[]`，如 `cad.iterShapes` 取出的边，边必须属于目标实体）；网格链上也可用 1 起序号。省略 `edges` 与空数组均报 `E_FILLET_NO_EDGES`（不 |
+| `edges` | `EntityInput` | ✅ | 全边）。type:EntityInput required:true | 参与圆角的边：EntityRef（`cad.edge` 产物）/ edge Selection（`cad.edges` 产物）/ 非空选择器字符串（如 `"|Z"`）/ `'all'` 哨兵（全部非接缝边）/ 上述项的数组。省略、空数组或纯接缝边报 `E_SELECTION_EMPTY`（不 |
 | `radius` | `number` | ✅ | — | 圆角半径（mm，>0） |
 
 **异步**。Shape 圆角后的几何。
@@ -1908,7 +1901,7 @@ const v2 = cad.filletVariable(part0, "|Z", 1, 4)
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
-| `edge` | `TopoKey|EdgeTopoRef|string` | ✅ | — | 目标边：持久 TopoKey（cad.edgeRef/cad.edges 产物）、兼容的 EdgeTopoRef 或 CadQuery 边选择器字符串（如 "|Z"，AI 生成；多边命中抛错） |
+| `edge` | `EntityRef|TopoKey|EdgeTopoRef|string` | ✅ | — | 目标边：EntityRef（如 `cad.edges(shape).nth(0)`）、兼容的 EdgeTopoRef 或 CadQuery 边选择器字符串（多边命中抛错） |
 | `r1` | `number` | ✅ | — | 起点半径（mm，>0） |
 | `r2` | `number` | ✅ | — | 终点半径（mm，>0） |
 
@@ -2215,20 +2208,16 @@ const area = await cad.area(cad.sectionByPlane(part0, { point: [0,0,5], normal: 
 抽壳/薄壁：移除指定面并把余下面偏置成等厚薄壁（产物仍是**实体**，不是壳——壳构造走 `cad.sew`）。
 
 ```js
-// openFaces 取 UI 拾取产物的 FaceTopoRef 字面量（origin/role 由命名层分配，不手写）；
-// ❌ 不要用 cad.faceRef 序号——跨内核不可移植
-const sh = part0.shell({ openFaces: pickedFaces, thickness: 2 })
+const sh = part0.shell({ openFaces: cad.face(part0, "top"), thickness: 2 })
 // 尖角过渡 + 向外增厚（occt）：原实体表面成为内壁，外壁外扩 2mm
 const shOut = part0.shell({ openFaces: ">Z", thickness: 2, joinType: "intersection", outward: true })
 // AI 生成可写 CadQuery 面选择器字符串（"|Z" 法向平行 Z 的面、"top" 命名视图）
-const sh2 = part0.shell({ openFaces: "|Z", thickness: 2 })
-// 网格链（3MF mesh-solid）：无 role 层，序号是唯一无歧义指认（仅当前内核快照）
-const sm = meshPart.shell({ openFaces: [4], thickness: 2 })
+const sh2 = part0.shell({ openFaces: "top", thickness: 2 })
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
-| `openFaces` | `ShellFaceSelector[]|string` | ✅ | — | 要移除的面：面选择器字符串（如 ">Z"，AI 生成）或 FaceTopoRef[]（UI 拾取产物字面量；禁止 cad.faceRef 序号；网格链可用 1 起序号） |
+| `openFaces` | `EntityInput` | ✅ | — | 要移除的面：面 EntityRef / face Selection / 面选择器字符串（如 "top"、"|Z"）或它们的数组（空数组 [] = 全封闭薄壁） |
 | `thickness` | `number` | ✅ | — | 壁厚（mm，>0；始终为正值） |
 | `tolerance` | `number` |  | — | 容差（mm） |
 | `joinType` | `'arc'|'intersection'` |  | ，圆角）或 'intersection'（尖角相交）；仅 occt 支持非默认值。type:'arc'|'intersection' required:false | 拐角连接方式：'arc'（ |
@@ -2236,7 +2225,7 @@ const sm = meshPart.shell({ openFaces: [4], thickness: 2 })
 
 **异步**。Shape 抽壳后的薄壁体（实体）。
 
-> 中立 op：L1 shell 两引擎同实现。`openFaces` 为空数组时生成全封闭薄壁。 **`cad.shell` ≠ 壳构造**：输入实体、产物也是实体（薄壁体）；把面/壳 组装成壳的正门是 `cad.sew`（缝合）。精度链按 role 线路选面（TopoRef 字面量或 CadQuery 面选择器字符串）；**禁止 `cad.faceRef` 序号**—— 序号跨内核不可移植。网格链没有 role 层，序号是唯一无歧义的指认方式 （仅当前内核快照），选择器字符串只服务精度链。
+> 中立 op：L1 shell 两引擎同实现。`openFaces` 为空数组时生成全封闭薄壁。 **`cad.shell` ≠ 壳构造**：输入实体、产物也是实体（薄壁体）；把面/壳 组装成壳的正门是 `cad.sew`（缝合）。BREP 精度链用面 EntityRef、face Selection 或 CadQuery 面选择器字符串；不接受 1 基数字序号与 FaceTopoRef。
 
 ### 5.34 `solidFromFaces` ✅
 
@@ -3001,7 +2990,22 @@ const gap = cad.distanceBetween(box1, box2)
 
 > 平台 op：仅 occt 引擎（原生 distanceBetween，BRepExtrema_DistShapeShape）。 非 occt 引擎执行前报 E_BREP_UNSUPPORTED。
 
-### 8.17 `edgeCount` ✅
+### 8.17 `edge` ✅
+
+当前态边单选（selector 缺省/空白时要求全部边中唯一）。 脚本面 `cad.edge` 同时兼容两顶点构造直线边 `cad.edge(v1, v2)` 的调用形式。
+
+```js
+const topEdge = cad.edge(part, '>Z and |X')
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `shape` | `` |  | — | BREP Shape 快照 |
+| `selector` | `` |  | — | 选择器表达式 |
+
+**同步**。唯一命中的边 EntityRef。
+
+### 8.18 `edgeCount` ✅
 
 ```js
 (shape: Shape) -> number(边数)
@@ -3017,7 +3021,7 @@ const gap = cad.distanceBetween(box1, box2)
 >
 > 实现：`measurement/index.js#edgeCount`。
 
-### 8.18 `edgeN` ✅
+### 8.19 `edgeN` ✅
 
 返回 shape 的第 n 条边（1 起始；n 与 FreeCAD 的 `EdgeN` 同序号）。
 
@@ -3026,9 +3030,9 @@ const gap = cad.distanceBetween(box1, box2)
 | `shape` | `` |  | — | 携带 BREP 句柄的 faijs Shape |
 | `n` | `` |  | — | 边序号（1 起始，等于 FreeCAD 的 `EdgeN`） |
 
-**同步**。该边的 Edge Shape（空 mesh 载荷 + 子句柄），可直接传给 `fillet` / `chamfer` / `fillSurface`。
+**同步**。该边的几何 Edge Shape（空 mesh 载荷 + 子句柄），供几何形参用途；拓扑槽请用 `cad.edges(shape).nth(n-1)`。
 
-### 8.19 `edgeRef` ✅
+### 8.20 `edgeRef` ✅
 
 查询几何体第 N 条边的持久拓扑引用（1 基序号转 0 基后查 `topoJournal`）。 仅当该序号属于唯一 `alive` key 时返回 `TopoKey`；所属 key 为 `split` 时抛 `E_TOPO_AMBIGUOUS`， 无 journal / `noTracking` 抛 `E_TOPO_NO_ROLE_TABLE`，其余找不到抛 `E_TOPO_NOT_FOUND`。
 
@@ -3041,9 +3045,9 @@ const gap = cad.distanceBetween(box1, box2)
 
 > 序号 1 起对应 FreeCAD `EdgeN`，内部转换为 0 基后查询拓扑账本；该序号所属 key 为 split 时不产出单值引用。
 
-### 8.20 `explainSelector` ✅
+### 8.21 `explainSelector` ✅
 
-api/explain-selector — 只读诊断：解释单步 CadQuery 选择器为什么选中这些实体 与 `Selection` / `resolveStepHandles` 共用同一套求值实现，不改变选择语义； 不依赖 roleTable，可解释 loft/revolve 等无名几何。链式查询请用 `shape.faces(sel).edges(sel).explain()` 或 `cad.explainSelection(selection)`。
+api/explain-selector — 只读诊断：解释单步选择器为什么选中这些实体 与 `Selection` 共用同一套当前态求值实现，不改变选择语义；不依赖构造历史。 链式查询请用 `shape.faces(sel).edges(sel).explain()` 或 `cad.explainSelection(selection)`。
 
 ```js
 const diag = cad.explainSelector(part, 'edge', '>>Z[-4]')
@@ -3054,13 +3058,28 @@ const diag = cad.explainSelector(part, 'edge', '>>Z[-4]')
 |---|---|---|---|---|
 | `of` | `Shape` | ✅ | — | 目标几何（BREP 实体） |
 | `kind` | `string` | ✅ | — | 要选择的子实体类型：'face' | 'edge' | 'vertex' |
-| `selector` | `string` | ✅ | — | CadQuery 字符串选择器，如 '>Z[k]' / '>>Z[-1]' / '|Z and %PLANE' |
+| `selector` | `string` | ✅ | — | 字符串选择器，如 '>Z[k]' / '>>Z[-1]' / 'top' / '|Z and %PLANE' |
 
 **同步**。SelectorExplanation 单步选择诊断（候选数、过滤/聚类明细与选中实体摘要）。
 
-> 仅解释几何选择结果，不建立/查询 role 血统；mesh 输入主动抛 E_SELECTOR_MESH_UNSUPPORTED。
+> 当前态纯几何诊断；mesh 输入主动抛 E_TOPO_MESH_UNSUPPORTED。
 
-### 8.21 `faceBySelector` ✅
+### 8.22 `face` ✅
+
+当前态面单选（selector 缺省/空白时要求全部面中唯一）。
+
+```js
+const topFace = cad.face(part, 'top')
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `shape` | `` |  | — | BREP Shape 快照 |
+| `selector` | `` |  | — | 选择器表达式（如 'top'） |
+
+**同步**。唯一命中的面 EntityRef。
+
+### 8.23 `faceBySelector` ✅
 
 按语义选择器定位一张面并返回它的 `FaceTopoRef`。 结果可直接作为 `addDatum` / `addGdt` / `addLocalSurfaceTexture` / `addDimension` 的 `target(s)`，PMI 数据模型仍是纯 `TopoRef`， 解析发生在**参数层**而不是执行后回填数据层。
 
@@ -3080,7 +3099,7 @@ part0.addDatum({ identifier: 'A', datumType: 'datumPlane', target: base })
 >
 > 定不了案（无 BREP / 无 role 血统 / 语法不支持 / 无可用质心）一律抛 `TopoRefError`，不静默退化。
 
-### 8.22 `faceCount` ✅
+### 8.24 `faceCount` ✅
 
 ```js
 (shape: Shape) -> number(面数)
@@ -3096,7 +3115,7 @@ part0.addDatum({ identifier: 'A', datumType: 'datumPlane', target: base })
 >
 > 实现：`measurement/index.js#faceCount`。
 
-### 8.23 `faceFrame` ✅
+### 8.25 `faceFrame` ✅
 
 Derive a sketch frame from an existing planar face. The origin is the face center and the normal follows the face normal. When `xAxis` is given it is projected onto the face plane; if it is parallel to the face normal, `E_FACE_FRAME_XAXIS_PARALLEL` is thrown. With `flip:true` the normal is reversed and `yAxis` is recomputed right-handed.
 
@@ -3108,13 +3127,13 @@ const hole = cad.beginSketch(frame).circle(5, { hole: true }).extrude({ length: 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `on` | `Shape` | ✅ | — | 宿主形状 |
-| `face` | `string|FaceTopoRef|number` | ✅ | — | 面选择器字符串（如 ">Z"）、拾取的面引用（FaceTopoRef）或 1-based 面序号 |
+| `face` | `EntityRef|Selection|string` | ✅ | — | 面 EntityRef、单元素 face Selection 或面选择器字符串（如 ">Z"） |
 | `xAxis` | `[x,y,z]` |  | — | 希望的面内 X 方向参考（投影到面平面）；缺省自动取与法向不平行的世界轴 |
 | `flip` | `boolean` |  | — | true 时反转法向并按右手系重算 yAxis |
 
 **同步**。PlaneFrame 草图坐标系纯数据 `{ origin, normal, xAxis, yAxis }`（可直接交给 beginSketch）。
 
-### 8.24 `faceN` ✅
+### 8.26 `faceN` ✅
 
 返回 shape 的第 n 张面（1 起始；n 与 FreeCAD 的 `FaceN` 同序号）。
 
@@ -3125,7 +3144,7 @@ const hole = cad.beginSketch(frame).circle(5, { hole: true }).extrude({ length: 
 
 **同步**。该面的 Face Shape（空 mesh 载荷 + 子句柄），可作 `fillSurface` 的 `supportFace` 等用途。
 
-### 8.25 `faceNormal` ✅
+### 8.27 `faceNormal` ✅
 
 查询面上某点（锚点）的法向。
 
@@ -3141,7 +3160,7 @@ const n = cad.faceNormal(part0, [0, 0, 5])
 
 **同步**。Vec3 面上锚点处的法向 [x,y,z]。
 
-### 8.26 `faceRef` ✅
+### 8.28 `faceRef` ✅
 
 查询几何体第 N 张面的持久拓扑引用（1 基序号转 0 基后查 `topoJournal`）。 仅当该序号属于唯一 `alive` key 时返回 `TopoKey`；所属 key 为 `split` 时抛 `E_TOPO_AMBIGUOUS`， 无 journal / `noTracking` 抛 `E_TOPO_NO_ROLE_TABLE`，其余找不到抛 `E_TOPO_NOT_FOUND`。
 
@@ -3154,7 +3173,7 @@ const n = cad.faceNormal(part0, [0, 0, 5])
 
 > 序号 1 起对应 FreeCAD `FaceN`，内部转换为 0 基后查询拓扑账本；该序号所属 key 为 split 时不产出单值引用。
 
-### 8.27 `formatGeneralNote` ✅
+### 8.29 `formatGeneralNote` ✅
 
 通用注释的完整显示文本（多行，以 `\n` 连接）。 例：`'技术要求\n1. 未注倒角 C0.3\n2. 未注公差按 GB/T 1804-m'`。
 
@@ -3168,7 +3187,7 @@ const text = cad.formatGeneralNote(cad.pmiGeneralNotes(part0)[0])
 
 **同步**。string 多行显示文本。
 
-### 8.28 `formatThreadHole` ✅
+### 8.30 `formatThreadHole` ✅
 
 螺纹孔标注的完整显示文本——**底孔 + 螺纹一起呈现**。 例： - 攻丝孔：`'4×M6-6H ↓14（底孔 Φ5 ↓16，攻丝）'` - 无公差等级：`'M6 ↓14（底孔 Φ5 ↓16，攻丝）'` - 建模螺纹：`'M6 ↓14（实体螺纹）'`
 
@@ -3182,7 +3201,7 @@ const text = cad.formatThreadHole(cad.pmiThreads(part0)[0])
 
 **同步**。string 单行显示文本。
 
-### 8.29 `inertia` ✅
+### 8.31 `inertia` ✅
 
 绕质心的惯性矩阵（row-major 3×3，长度 9；对称：[1]==[3]、[2]==[6]、[5]==[7]）。
 
@@ -3198,7 +3217,7 @@ const m = cad.inertia(box)
 
 > 平台 op：仅 occt 引擎（原生 getInertia）。非 occt 引擎执行前报 E_BREP_UNSUPPORTED。
 
-### 8.30 `inspectMassProps` ✅
+### 8.32 `inspectMassProps` ✅
 
 occt 独占诊断（绕轴惯性矩/主轴，中立面没有）→ inspect* 命名进脚本面（§7 待裁决 4）
 
@@ -3218,7 +3237,7 @@ occt 独占诊断（绕轴惯性矩/主轴，中立面没有）→ inspect* 命�
 >
 > 实现：`measurement/measureFns.js#measureVolumeProps`。
 
-### 8.31 `inverseKinematics` ✅
+### 8.33 `inverseKinematics` ✅
 
 `cad.inverseKinematics({ joints, endEffector, target, options? })` — damped-least-squares IK：求使末端到达 target 的关节值。关节范围在每个迭代 clamp；不可达目标返回 converged:false 与最优配置。纯函数，无副作用。
 
@@ -3230,7 +3249,7 @@ occt 独占诊断（绕轴惯性矩/主轴，中立面没有）→ inspect* 命�
 
 > 纯函数：输入输出都是纯数据，不产 Shape、不依赖引擎；装配面契约见 `docs/api-contract.md` §12。
 
-### 8.32 `isCompound` ✅
+### 8.34 `isCompound` ✅
 
 形状是否为复合体（compound）。
 
@@ -3242,7 +3261,7 @@ occt 独占诊断（绕轴惯性矩/主轴，中立面没有）→ inspect* 命�
 
 > 平台 op：仅 occt 引擎（原生 isCompound）。非 occt 引擎执行前报 E_BREP_UNSUPPORTED。
 
-### 8.33 `isCompSolid` ✅
+### 8.35 `isCompSolid` ✅
 
 形状是否为组合实体（comp-solid）。
 
@@ -3254,7 +3273,7 @@ occt 独占诊断（绕轴惯性矩/主轴，中立面没有）→ inspect* 命�
 
 > 平台 op：仅 occt 引擎（原生 isCompSolid）。非 occt 引擎执行前报 E_BREP_UNSUPPORTED。
 
-### 8.34 `isEdge` ✅
+### 8.36 `isEdge` ✅
 
 形状是否为边（edge）。
 
@@ -3271,7 +3290,7 @@ const yes = cad.isEdge(e)
 
 > 平台 op：仅 occt 引擎（原生 isEdge）。非 occt 引擎执行前报 E_BREP_UNSUPPORTED。
 
-### 8.35 `isEqual` ✅
+### 8.37 `isEqual` ✅
 
 两个形状是否为同一几何实体（occt 原生 `isEqual` 语义）。 occt 的 `IsEqual` 当且仅当两形状共享同一 `TShape` 且 `Location`/`Orientation` 相同时返回 true——即「同一几何实体」，不是「几何内容相同但独立构造」。因此两个 几何相同但各自 `makeBox` 出来的形状会返回 false；要比较「内容相同」需另走几何 比较（非本 op 职责）。区别于 `isSame`（同一句柄引用）。
 
@@ -3289,7 +3308,7 @@ const diff = cad.isEqual(part0, part1)   // 独立构造的相同几何 → fals
 
 > 平台 op：仅 occt 引擎（原生 isEqual，L1 无对应成员）。非 occt 引擎执行前报 E_BREP_UNSUPPORTED。
 
-### 8.36 `isFace` ✅
+### 8.38 `isFace` ✅
 
 形状是否为面（face）。
 
@@ -3306,7 +3325,7 @@ const yes = cad.isFace(f)
 
 > 平台 op：仅 occt 引擎（原生 isFace）。非 occt 引擎执行前报 E_BREP_UNSUPPORTED。
 
-### 8.37 `isSameShape` ✅
+### 8.39 `isSameShape` ✅
 
 两整件同构比较（纯数据），query
 
@@ -3325,7 +3344,7 @@ isSameShape(a: Shape, b: Shape): boolean（core）
 >
 > 实现：`core:brep-operations#isSameShape`。
 
-### 8.38 `isShell` ✅
+### 8.40 `isShell` ✅
 
 形状是否为壳（shell）。
 
@@ -3337,7 +3356,7 @@ isSameShape(a: Shape, b: Shape): boolean（core）
 
 > 平台 op：仅 occt 引擎（原生 isShell）。非 occt 引擎执行前报 E_BREP_UNSUPPORTED。
 
-### 8.39 `isSolid` ✅
+### 8.41 `isSolid` ✅
 
 ```js
 (shape: Shape) -> boolean(是否实体)
@@ -3353,7 +3372,7 @@ isSameShape(a: Shape, b: Shape): boolean（core）
 >
 > 实现：`measurement/index.js#isSolid`。
 
-### 8.40 `isValid` ✅
+### 8.42 `isValid` ✅
 
 整件合法性检查（Shape → boolean 纯数据），query
 
@@ -3371,7 +3390,7 @@ isValid(shape: Shape): boolean（core）
 >
 > 实现：`core:brep-operations#isValid`。
 
-### 8.41 `isVertex` ✅
+### 8.43 `isVertex` ✅
 
 形状是否为顶点（vertex）。
 
@@ -3383,7 +3402,7 @@ isValid(shape: Shape): boolean（core）
 
 > 平台 op：仅 occt 引擎（原生 isVertex）。非 occt 引擎执行前报 E_BREP_UNSUPPORTED。
 
-### 8.42 `isWire` ✅
+### 8.44 `isWire` ✅
 
 形状是否为线（wire）。
 
@@ -3395,7 +3414,7 @@ isValid(shape: Shape): boolean（core）
 
 > 平台 op：仅 occt 引擎（原生 isWire）。非 occt 引擎执行前报 E_BREP_UNSUPPORTED。
 
-### 8.43 `iterShapes` ✅
+### 8.45 `iterShapes` ✅
 
 遍历全部子形状（递归展平，返回 Shape[]）。
 
@@ -3411,7 +3430,7 @@ const subs = cad.iterShapes(box)
 
 > 平台 op：仅 occt 引擎（原生 iterShapes；L1 契约的 getSubShapes 只按类型单层取）。 非 occt 引擎执行前报 E_BREP_UNSUPPORTED。 返回 Shape 数组（非单个 Shape）⇒ 普通函数形态，与 shape-type 同口径。
 
-### 8.44 `jointTrajectory` ✅
+### 8.46 `jointTrajectory` ✅
 
 `cad.jointTrajectory({ joints, from, to, steps })` — 关节空间直线路径采样。 产出 steps+1 个采样（含两端点）；joints 缺省值在两端取存储值。 无 endEffector 参数（关节空间插值，不追踪端点）。
 
@@ -3423,7 +3442,7 @@ const subs = cad.iterShapes(box)
 
 > 纯函数：输入输出都是纯数据，不产 Shape、不依赖引擎；装配面契约见 `docs/api-contract.md` §12。
 
-### 8.45 `length` ✅
+### 8.47 `length` ✅
 
 ```js
 (shape: Shape) -> number(长度 mm)
@@ -3441,7 +3460,7 @@ const subs = cad.iterShapes(box)
 >
 > 实现：`measurement/index.js#length`。
 
-### 8.46 `linearCenterOfMass` ✅
+### 8.48 `linearCenterOfMass` ✅
 
 线性质心（按边长加权的质心；wire/edge 用它与体积质心区分）。
 
@@ -3457,7 +3476,7 @@ const c = cad.linearCenterOfMass(wire)
 
 > 平台 op：仅 occt 引擎（原生 getLinearCenterOfMass）。非 occt 引擎执行前报 E_BREP_UNSUPPORTED。返回脚本面的 [x,y,z]（非 occt 的 {x,y,z} 对象）。 **仅用于 wire/edge**：这是线框质心（按边长加权），实体上误差巨大； 实体请用 `cad.volumeCenterOfMass`。
 
-### 8.47 `mechanismDOF` ✅
+### 8.49 `mechanismDOF` ✅
 
 `cad.mechanismDOF({ joints })` — 开链机构自由度 = 各 joint DOF 数之和 （revolute/prismatic 各 1；串联两 revolute = 2）。纯函数，无副作用。
 
@@ -3469,7 +3488,7 @@ const c = cad.linearCenterOfMass(wire)
 
 > 纯函数：输入输出都是纯数据，不产 Shape、不依赖引擎；装配面契约见 `docs/api-contract.md` §12。
 
-### 8.48 `outerWire` ✅
+### 8.50 `outerWire` ✅
 
 取面的外环（outer wire）：面上边界中最大的闭合 wire，1D 产物。
 
@@ -3485,7 +3504,7 @@ const ow = cad.outerWire(face0)
 
 > 平台 op：仅 occt 引擎（原生 outerWire）。产物是 1D `wire`，**永不被消费**（2D 产物， R6）；喂进体积型语句后按 R7 隐式隐藏。
 
-### 8.49 `planeFrame` ✅
+### 8.51 `planeFrame` ✅
 
 Resolve a plane specification into pure data (no geometry created). Accepts a named plane string, `{ plane, origin?, offset? }` (legacy `{ name }` also accepted), or an explicit `{ origin, normal, xAxis? }` frame. `offset` shifts the origin along the plane's positive normal (mm).
 
@@ -3500,7 +3519,7 @@ const f = cad.planeFrame({ plane: 'XZ', offset: 5 })
 
 **同步**。PlaneFrame 草图坐标系纯数据 `{ origin, normal, xAxis, yAxis }`（数组形式，可直接交给 beginSketch）。
 
-### 8.50 `pmiDatums` ✅
+### 8.52 `pmiDatums` ✅
 
 Query datum identifier → datum mapping.
 
@@ -3514,7 +3533,7 @@ const datums = cad.pmiDatums(part0)
 
 **同步**。Record<string, PmiDatum> — datum identifier → datum.
 
-### 8.51 `pmiGeneralNotes` ✅
+### 8.53 `pmiGeneralNotes` ✅
 
 查询通用注释（整张图 / 整个零件适用；编号条目块或单条无编号要求）。 便捷封装：等价 `pmiItems(shape, { kind: 'generalNote' })`，但返回精确类型。 这类条目无 `target` / `anchor`，渲染时进图纸的通用注释区，不参与视图归属打分。
 
@@ -3529,7 +3548,7 @@ console.log(cad.formatGeneralNote(blocks[0]))
 
 **同步**。PmiGeneralNote[] — 该零件上的全部通用注释。
 
-### 8.52 `pmiGeneralSurfaceTextures` ✅
+### 8.54 `pmiGeneralSurfaceTextures` ✅
 
 查询图样统一标注的表面结构（无拓扑目标，程序写入）。 便捷封装：等价 `pmiItems(shape, { kind: 'generalSurfaceTexture' })`。
 
@@ -3543,7 +3562,7 @@ const textures = cad.pmiGeneralSurfaceTextures(part0)
 
 **同步**。PmiGeneralSurfaceTexture[] — 该零件上的全部全局表面结构标注。
 
-### 8.53 `pmiItems` ✅
+### 8.55 `pmiItems` ✅
 
 Query PMI annotations on a shape, optionally filtered by kind or target type.
 
@@ -3558,7 +3577,7 @@ const dims = cad.pmiItems(part0, { kind: 'dimension' })
 
 **同步**。PmiItem[] — matching PMI annotations.
 
-### 8.54 `pmiLocalSurfaceTextures` ✅
+### 8.56 `pmiLocalSurfaceTextures` ✅
 
 查询贴在具体面上的表面结构（AI 在 model 阶段写入）。 便捷封装：等价 `pmiItems(shape, { kind: 'localSurfaceTexture' })`。
 
@@ -3572,7 +3591,7 @@ const textures = cad.pmiLocalSurfaceTextures(part0)
 
 **同步**。PmiLocalSurfaceTexture[] — 该零件上的全部局部表面结构标注。
 
-### 8.55 `pmiOn` ✅
+### 8.57 `pmiOn` ✅
 
 Query all PMI annotations attached to a specific TopoRef.
 
@@ -3587,7 +3606,7 @@ const annos = cad.pmiOn(part0, cad.faceBySelector(part0, '>Z'))
 
 **同步**。PmiItem[] — annotations attached to the given TopoRef.
 
-### 8.56 `pmiThreads` ✅
+### 8.58 `pmiThreads` ✅
 
 查询螺纹孔标注（含底孔几何 + 后加工攻丝两组信息）。 便捷封装：等价 `pmiItems(shape, { kind: 'threadHole' })`，但返回精确类型。
 
@@ -3602,7 +3621,7 @@ console.log(cad.formatThreadHole(taps[0]))  // 'M6-6H ↓14（底孔 Φ5 ↓16�
 
 **同步**。PmiThreadHole[] — 该零件上的全部螺纹孔标注。
 
-### 8.57 `projectPointOnEdge` ✅
+### 8.59 `projectPointOnEdge` ✅
 
 点到边的最近点（含该处切向与参数）。
 
@@ -3619,7 +3638,7 @@ const hit = cad.projectPointOnEdge(e, [3, 4, 0])
 
 > 平台 op：仅 occt 引擎（原生 projectPointOnEdge）。非 occt 引擎执行前报 E_BREP_UNSUPPORTED。返回体里的 point/tangent 是脚本面的 [x,y,z]。
 
-### 8.58 `projectPointOnFace` ✅
+### 8.60 `projectPointOnFace` ✅
 
 点到面的最近点（三维坐标）。
 
@@ -3636,7 +3655,7 @@ const p = cad.projectPointOnFace(f, [3, 4, 5])
 
 > 平台 op：仅 occt 引擎（原生 projectPointOnFace）。非 occt 引擎执行前报 E_BREP_UNSUPPORTED。要 UV 参数用 `uvFromPoint`。
 
-### 8.59 `projectSheet` ✅
+### 8.61 `projectSheet` ✅
 
 多视图投影图纸 → 组合 SVG 字符串（纯数据，不消费/修改 shape）。
 
@@ -3658,7 +3677,7 @@ const sheet = cad.projectSheet(part0, [{ view: 'front', label: '主视图' }], {
 
 **同步**。SVG 字符串（嵌套 <svg x y width height viewBox preserveAspectRatio> + <text> 标签）。空列表返回空 SVG 不抛错。
 
-### 8.60 `projectView` ✅
+### 8.62 `projectView` ✅
 
 单视图投影 → SVG 线稿字符串（纯数据，不消费/修改 shape；规则 1 下裸调用不消费输入）。
 
@@ -3682,7 +3701,7 @@ const svg = cad.projectView(part0, 'front', { pmi: { fontSize: 9, showHiddenTarg
 
 **同步**。SVG 字符串（<svg viewBox="…"> + 可见实线 <path> + 隐藏虚线 <path>）。裸调用 cad.projectView(part0, 'front') 不消费 part0（规则 1），part 仍留在 canvas。
 
-### 8.61 `reverseSurfaceU` ✅
+### 8.63 `reverseSurfaceU` ✅
 
 反转面的 U 参数方向（occt `Geom_Surface::UReverse` 语义）：返回新面代理， 其曲面是原曲面的 U 反转版（拓扑不变，UV 求值随之镜像）。
 
@@ -3698,7 +3717,7 @@ const flipped = cad.reverseSurfaceU(f)
 
 > 平台 op：仅 occt 引擎（原生 reverseSurfaceU）。输入面。
 
-### 8.62 `sections` ✅
+### 8.64 `sections` ✅
 
 求 BREP 实体与一族平行平面的截面（逐层扫描，产物是纯数据）。 每层：内核求交 → 穿环 → 归一到 `(u, v)` 2D → 分类外环/孔 → 面积。 `area` 优先取内核精确值（缝面后 `getSurfaceArea`）；缝面失败时退回折线多边形面积 并置 `areaExact: false`，**不中断整批扫描**。
 
@@ -3721,7 +3740,7 @@ const json = cad.sectionsToJson(sec, { fields: 'areas' })
 
 > 与 `cad_mesh.sections` 同名、同参、同产物：BREP 源走本 op，STL/3MF 网格源走 `cad_mesh.sections`。`levels` 超出包围盒不报错，给空层（`area: 0, rings: []`，`status: 'empty'`）—— "扫一片过去"里没有交点本身就是观测值。每层新增 `status`: `compared`（正常）/ `empty`（平面与包围盒不相交）/ `degenerate`（平面在包围盒内但交线退化：空交线/相切/开链/零面积，带 `diagnostics` 端点与候选偏移）/ `error`（单层异常不中断扫描）。`autoOffset: true | ε` 时退化层沿法向 ±ε 重试，命中后 `at` 保留请求层位、 `sampledOffset` 写回实际偏移。`pts` 是 `(u, v)` 平面坐标（`u × v = n`）， 量长度请用平面内两点距离，不是 3D 距离；`area` 优先取内核精确值，缝面失败才退回 折线面积并标 `areaExact: false`。孔环 `parent` 指向前面的外环下标。
 
-### 8.63 `sectionsToJson` ✅
+### 8.65 `sectionsToJson` ✅
 
 把 `SectionSet` 序列化成 JSON 字符串。
 
@@ -3739,7 +3758,22 @@ const full = cad.sectionsToJson(sec)
 
 > 这是 `SectionSet` 的**唯一导出通道**：产物是字符串，宿主的运行器直接落盘 （如 faijs-step 的 `fai_run.mjs scan.faijs --save json=out/sections.json`；本仓 `faijs` CLI 没有 `--save`），不需要新增文件 IO op，也不受 `scriptExportPolicy: 'noop'` 门禁。`fields: 'areas'` 只出 A(z) 表（几十 KB）， 要拿去和 Python 的测量结果比对就用这档；`fields: 'segments'` 只出每环精确段 （line/arc/other，不带 `pts`，弧角为度）；`fields: 'all'` 两者都带。环没有精确段时 不输出 `segments` 字段。
 
-### 8.64 `shapeType` ✅
+### 8.66 `select` ✅
+
+按 `{ kind, selector }` 在当前 Shape 上通用求值；0 匹配返回空 Selection（不抛错）。
+
+```js
+const top = cad.select(part, { kind: 'face', selector: 'top' }).unique()
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `shape` | `` |  | — | BREP Shape 快照 |
+| `spec` | `` |  | — | 选择器描述 `{ kind, selector }`（selector 必须是字符串，`''` 表示全部） |
+
+**同步**。当前态 Selection。
+
+### 8.67 `shapeType` ✅
 
 ```js
 (shape: Shape) -> string(solid/face/edge/wire/compound)
@@ -3755,7 +3789,37 @@ const full = cad.sectionsToJson(sec)
 >
 > 实现：`measurement/index.js#shapeType`。
 
-### 8.65 `stepPlacements` ✅
+### 8.68 `sharedEdge` ✅
+
+求同一当前 Shape 快照上两张面的唯一公共棱边 EntityRef。
+
+```js
+const e = cad.sharedEdge(cad.face(base, 'front'), cad.face(base, 'right'))
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `faceA` | `` |  | — | 面 EntityRef（shape 为 owner 快照） |
+| `faceB` | `` |  | — | 面 EntityRef（必须与 faceA 同一 shape 对象） |
+
+**同步**。唯一共享边的 EntityRef（kind:'edge'）。
+
+### 8.69 `sharedEdges` ✅
+
+求两组面之间笛卡尔积（排除 a === b）的所有公共边并集 Selection（可空）。
+
+```js
+const shared = cad.sharedEdges(cad.faces(base, '|Z'), cad.faces(base, '|X'))
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `faceA` | `` |  | — | 面 EntityRef 或 face Selection |
+| `faceB` | `` |  | — | 面 EntityRef 或 face Selection（与 faceA 同一 Shape 快照） |
+
+**同步**。共享边 Selection（owner 为该共同 shape，kind:'edge'）。
+
+### 8.70 `stepPlacements` ✅
 
 api/step-placements — 只读读取 import_step 装配成员放置元数据（I-08） 内核句柄已是世界坐标；本函数只回读 `faijs:assemblyMembers` 元数据，不做 任何坐标变换、不消费形状。无装配元数据时返回空数组。
 
@@ -3772,7 +3836,7 @@ console.log(placements[0]?.location)
 
 > 只读元数据；内核几何/faceDetails/edgeDetails 已经是世界坐标，切勿再把 `location` 乘到它们上面。
 
-### 8.66 `subShapeCount` ✅
+### 8.71 `subShapeCount` ✅
 
 子形状计数（不物化逐个子形状句柄）。
 
@@ -3789,7 +3853,7 @@ const n = cad.subShapeCount(box, 'face')
 
 > 平台 op：仅 occt 引擎（原生 subShapeCount；L1 契约只有 getSubShapes， 计数能力是 occt 独有）。非 occt 引擎执行前报 E_BREP_UNSUPPORTED。
 
-### 8.67 `uvFromPoint` ✅
+### 8.72 `uvFromPoint` ✅
 
 三维点 → 面的 UV 参数。
 
@@ -3806,7 +3870,22 @@ const { u, v } = cad.uvFromPoint(f, [1, 2, 0])
 
 > 平台 op：仅 occt 引擎（原生 uvFromPoint）。非 occt 引擎执行前报 E_BREP_UNSUPPORTED。
 
-### 8.68 `vertexCount` ✅
+### 8.73 `vertex` ✅
+
+当前态顶点单选（selector 缺省/空白时要求全部顶点中唯一）。
+
+```js
+const v = cad.vertex(part, '>Z and >X')
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `shape` | `` |  | — | BREP Shape 快照 |
+| `selector` | `` |  | — | 选择器表达式 |
+
+**同步**。唯一命中的顶点 EntityRef。
+
+### 8.74 `vertexCount` ✅
 
 ```js
 (shape: Shape) -> number(顶点数)
@@ -3822,7 +3901,7 @@ const { u, v } = cad.uvFromPoint(f, [1, 2, 0])
 >
 > 实现：`measurement/index.js#vertexCount`。
 
-### 8.69 `vertexN` ✅
+### 8.75 `vertexN` ✅
 
 返回 shape 的第 n 个顶点（1 起始；n 与 FreeCAD 的 `VertexN` 同序号）。
 
@@ -3833,7 +3912,7 @@ const { u, v } = cad.uvFromPoint(f, [1, 2, 0])
 
 **同步**。该顶点的 Vertex Shape（空 mesh 载荷 + 子句柄）。
 
-### 8.70 `vertexPosition` ✅
+### 8.76 `vertexPosition` ✅
 
 顶点坐标。
 
@@ -3849,7 +3928,7 @@ const p = cad.vertexPosition(v)
 
 > 平台 op：仅 occt 引擎（原生 vertexPosition）。非 occt 引擎执行前报 E_BREP_UNSUPPORTED。返回脚本面的 [x,y,z]。
 
-### 8.71 `viewCamera` ✅
+### 8.77 `viewCamera` ✅
 
 解析视图规格为投影相机（纯数据，无 Shape 输入；不消费任何几何）。
 
@@ -3864,7 +3943,7 @@ const cam = cad.viewCamera({ dir: [1, -1, 1] })
 
 **同步**。{ direction, xAxis? } 归一化方向向量（iso = (1,-1,1)/√3，与 FreeCAD/OCCT 惯例一致）。未知视图名抛错；零方向向量抛错。用于 3d_editor 侧三轴相机渲染（mesh/SDF 形状的截图通道）。
 
-### 8.72 `volume` ✅
+### 8.78 `volume` ✅
 
 ```js
 (shape: Shape) -> number(体积 mm³)
@@ -4286,7 +4365,7 @@ const svg = cad.toSVG(box, 'iso')
 特征: boolean / boss / chamfer / circularPattern / clone / complexExtrude / cut / draft / drill / extrude / fai_drill_tapper / fillet / fuse / gridPattern / intersect / linearPattern / loft / loftAdvanced / mirror / mirrorJoin / offset2d / pattern / pocket / rectangularPattern / revolve / roof / sectionByPlane / shell / solidFromFaces / split / splitByPlane / subtract / sweepRaw / thicken / twistExtrude / union
 修复: autoHeal / defeature / fixSelfIntersection / fixShape / heal / healSolid / removeHolesFromFace / reverseShape / sew / sewAndSolidify / simplify / unifySameDomain / unifySameDomain
 结构: assembly / childShapes / compound / group
-查询: area / asset / bboxCenter / bboxMax / bboxMin / booleanDiagnose / bounds3D / centerOfMass / classifyPointOnFace / compareSections / containsPoint / curveDegreeElevate / curveIsPeriodic / curveKnotInsert / curveKnotRemove / distanceBetween / edgeCount / edgeN / edgeRef / explainSelector / faceBySelector / faceCount / faceFrame / faceN / faceNormal / faceRef / formatGeneralNote / formatThreadHole / inertia / inspectMassProps / inverseKinematics / isCompound / isCompSolid / isEdge / isEqual / isFace / isSameShape / isShell / isSolid / isValid / isVertex / isWire / iterShapes / jointTrajectory / length / linearCenterOfMass / mechanismDOF / outerWire / planeFrame / pmiDatums / pmiGeneralNotes / pmiGeneralSurfaceTextures / pmiItems / pmiLocalSurfaceTextures / pmiOn / pmiThreads / projectPointOnEdge / projectPointOnFace / projectSheet / projectView / reverseSurfaceU / sections / sectionsToJson / shapeType / stepPlacements / subShapeCount / uvFromPoint / vertexCount / vertexN / vertexPosition / viewCamera / volume
+查询: area / asset / bboxCenter / bboxMax / bboxMin / booleanDiagnose / bounds3D / centerOfMass / classifyPointOnFace / compareSections / containsPoint / curveDegreeElevate / curveIsPeriodic / curveKnotInsert / curveKnotRemove / distanceBetween / edge / edgeCount / edgeN / edgeRef / explainSelector / face / faceBySelector / faceCount / faceFrame / faceN / faceNormal / faceRef / formatGeneralNote / formatThreadHole / inertia / inspectMassProps / inverseKinematics / isCompound / isCompSolid / isEdge / isEqual / isFace / isSameShape / isShell / isSolid / isValid / isVertex / isWire / iterShapes / jointTrajectory / length / linearCenterOfMass / mechanismDOF / outerWire / planeFrame / pmiDatums / pmiGeneralNotes / pmiGeneralSurfaceTextures / pmiItems / pmiLocalSurfaceTextures / pmiOn / pmiThreads / projectPointOnEdge / projectPointOnFace / projectSheet / projectView / reverseSurfaceU / sections / sectionsToJson / select / shapeType / sharedEdge / sharedEdges / stepPlacements / subShapeCount / uvFromPoint / vertex / vertexCount / vertexN / vertexPosition / viewCamera / volume
 测量: approximateEdge / approximateFace / edgeDetails / faceDetails / formatBandProfilesSummary / shapeInfo / sliceBandProfiles / volumeCenterOfMass
 布尔: commonCells
 导出: export3mf / exportBrep / exportStep / exportStepInfo / exportStl
@@ -4330,7 +4409,6 @@ BREP 链上每个面的身份 = `(StmtId, role)`。下表列出每个 op 对**�
 | `draftPrism` | 未建模 | —（不造新面） | tapered prism face vocabulary not defined |
 | `drill` | 内核历史 | `gen:drill:<i>` |  |
 | `dxfExtrude` | 构造语义 | —（不造新面） |  |
-| `edge` | 未建模 | —（不造新面） | 1D edge has no face role vocabulary |
 | `edgeOn` | 未建模 | —（不造新面） | edge mapped onto a host surface has no source-derived face role vocabulary |
 | `ellipseArc` | 未建模 | —（不造新面） | 1D ellipse arc has no face role vocabulary |
 | `ellipseEdge` | 未建模 | —（不造新面） | 1D ellipse has no face role vocabulary |

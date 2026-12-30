@@ -89,7 +89,7 @@ export function placeContoursOnFace(
  * @returns Shape on the target face (face, or the outer wire when `as:'wire'`).
  */
 export function buildSketchOnSurfaceWith(kernel: BrepEngineApi, params: SketchOnFaceParams): Shape {
-  const host = resolveFaceHandle(kernel, params.on, params.face)
+  const host = resolveFaceHandle(kernel, params.on, params.face, 'sketchOnSurface.face')
   const mode = params.scaleMode ?? 'original'
   const blueprints = params.contours.map(
     (loop) => new Blueprint(loop.segments.map((s) => profileSegToCurve(s as ProfileSegLike))),
@@ -135,7 +135,7 @@ export function buildSketchOnSurfaceWith(kernel: BrepEngineApi, params: SketchOn
  * @returns Shape on the target face (face, or a wire curve when `as:'wire'`).
  * @param params.contours - ordered 2D closed contours (same shape as `cad.profile`).type:any[] required:true
  * @param params.on - the target solid on which the face lives.type:Shape required:true
- * @param params.face - the host face: FaceTopoRef（UI 拾取产物字面量）| 面选择器字符串（如 ">Z"，在 on 上解析，多面命中抛错）| 1 起序号（仅网格链/当前内核快照，禁止用于生成脚本）。type:any required:true
+ * @param params.face - the host face: 面 EntityRef / 单元素 face Selection / 面选择器字符串（如 ">Z"，在 on 上解析且必须唯一）。type:EntityRef|Selection|string required:true
  * @param params.scaleMode - UV mapping: 'original' (identity) | 'bounds'/'native' (affine-fit).type:string required:false
  * @param params.as - `'face'` (default) or `'wire'` (outer loop only).type:string required:false
  * @example

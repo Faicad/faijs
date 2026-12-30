@@ -84,25 +84,11 @@ function solidsOf(handle: never): never[] {
   return getBrepApi().getSubShapes(handle, 'solid' as never) as never[]
 }
 
-/** Ordinal (1-based) of a host face whose OCCT surfaceType is `cylindrical`. */
-async function curvedFaceOrdinal(): Promise<number> {
-  const base = await exec('const p0 = cad.cylinder(5, 20)\n')
-  if (base.failedAt) throw new Error(base.failedAt.message)
-  const h = handleOf(base, 'p0')
-  const faces = getBrepApi().getSubShapes(h, 'face' as never) as never[]
-  for (let i = 0; i < faces.length; i++) {
-    const t: string = getBrepApi().surfaceType(faces[i]!) as string
-    if (t.toLowerCase().includes('cylind')) return i + 1
-  }
-  throw new Error('no cylindrical face found on cad.cylinder')
-}
-
 describe('cad.sketchOnSurface on a curved face — pinned boundary (G2/fixWireOnFace)', () => {
   it('curved(cylindrical) host face -> sketchOnSurface builds the on-surface shape', async () => {
-    const ord = await curvedFaceOrdinal()
     const code =
       `const p0 = cad.cylinder(5, 20)\n` +
-      `const sk = cad.sketchOnSurface({ contours: ${JSON.stringify([sq(1, 2, 2)])}, on: p0, face: ${ord}, scaleMode: 'original' })\n`
+      `const sk = cad.sketchOnSurface({ contours: ${JSON.stringify([sq(1, 2, 2)])}, on: p0, face: '%CYLINDER', scaleMode: 'original' })\n`
     const result = await exec(code)
     // The contour (u∈[1,4],v∈[2,5]) is inside the UV bounds. After the
     // curve-domain sampling fix (line parameters span [0,len], not [0,1]),
@@ -113,21 +99,9 @@ describe('cad.sketchOnSurface on a curved face — pinned boundary (G2/fixWireOn
   })
 
   it('control: planar top-face sketchOnFace still extrudes (harness + planar valid)', async () => {
-    const base = await exec('const p0 = cad.box(20, 20, 10, { pnt: [0, 0, 0] })\n')
-    if (base.failedAt) throw new Error(base.failedAt.message)
-    const box = handleOf(base, 'p0')
-    const faces = getBrepApi().getSubShapes(box, 'face' as never) as never[]
-    let top = 1
-    for (let i = 0; i < faces.length; i++) {
-      const n = getBrepApi().surfaceNormal(faces[i]!, 0, 0)
-      if (Math.abs(n.z - 1) < 1e-6) {
-        top = i + 1
-        break
-      }
-    }
     const result = await exec(
       `const p0 = cad.box(20, 20, 10, { pnt: [0, 0, 0] })\n` +
-        `const sk = cad.sketchOnFace({ contours: ${JSON.stringify([sq(5, 5, 5)])}, on: p0, face: ${top}, scaleMode: 'original' })\n` +
+        `const sk = cad.sketchOnFace({ contours: ${JSON.stringify([sq(5, 5, 5)])}, on: p0, face: 'top', scaleMode: 'original' })\n` +
         `const part1 = cad.extrude(sk, [0, 0, 3])`,
     )
     if (result.failedAt) throw new Error(`planar sketchOnFace failed: ${result.failedAt.message}`)

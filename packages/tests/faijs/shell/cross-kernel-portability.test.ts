@@ -24,9 +24,9 @@ import { asPartName } from '@faicad/faijs/identity'
 import type { Shape } from '@faicad/faijs/shape/types'
 import type { PartNaming } from '@faicad/faijs/topology/naming'
 
-/** 用户真机在微信小程序端实测产出的抽壳代码（R4 硬切：openFaces 直接用持久键入口）。 */
+/** 跨内核抽壳代码：openFaces 用当前态 face EntityRef（cad.face(part0, '>X')），两内核同一代码解析同一几何面。 */
 const WEAPP_SHELL_CODE = `let part0 = cad.box(10 * MM, 20 * MM, 30 * MM, { pnt: [0, 0, 0] })
-let part1 = cad.shell(part0, { openFaces:[cad.faceBySelector(part0, '>X')], thickness:2 * MM })`
+let part1 = cad.shell(part0, { openFaces:[cad.face(part0, '>X')], thickness:2 * MM })`
 
 const BOX_ONLY_CODE = 'let part0 = cad.box(10 * MM, 20 * MM, 30 * MM, { pnt: [0, 0, 0] })'
 
@@ -74,7 +74,7 @@ async function kernelCase(label: string): Promise<{ cx10: number; cx0: number; r
   }
 }
 
-describe('跨内核：用户实测抽壳代码 + FaceTopoRef 身份', () => {
+describe('跨内核：抽壳代码 + 当前态 EntityRef 面引用', () => {
   it(`occt（${OCCT_BREP_ENGINE_ID}）：执行通过，开 +X，role='right'`, async () => {
     __resetEngineRegistriesForTests()
     await registerOcctBrepEngine()

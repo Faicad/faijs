@@ -25,19 +25,6 @@ beforeAll(async () => {
   await registerOcctBrepEngine()
 }, 120000)
 
-/** box 20³ 的一条棱（top ∩ front）的导出 TopoKey JSON：origin='part0'，role 为相邻两面 Role 串。 */
-const BOX_EDGE = JSON.stringify({
-  kind: 'edge',
-  origin: 'part0',
-  role: JSON.stringify({
-    type: 'adjacent',
-    faces: [
-      { type: 'named', name: 'top' },
-      { type: 'named', name: 'front' },
-    ],
-  }),
-})
-
 function volumeOf(result: ExecutionResult, partName: PartName): number {
   const kernel = result.brepChain.kernel as BrepEngineApi
   const solid = result.brepChain.solidCache.get(partName) as BrepHandle | undefined
@@ -66,7 +53,7 @@ describe('chamfer e2e (BREP/OCCT)', () => {
   it('T-A4 equal width=1: 体积减少 =0.5·1·20=10, 面数 6→7, BREP 未断链', async () => {
     const code = `
       const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
-      const part1 = cad.chamfer(part0, { edges: [cad.importTopoKey(${BOX_EDGE})], type: 'equal', width: 1 })
+      const part1 = cad.chamfer(part0, { edges: [cad.edges(part0).nth(0)], type: 'equal', width: 1 })
     `
     const result = await runtime.execute(code, { topology: 'auto' })
     expect(result.failedAt).toBeUndefined()
@@ -79,7 +66,7 @@ describe('chamfer e2e (BREP/OCCT)', () => {
   it('T-A5 distanceAngle width=2 angle=30: 体积减少 = ½·dF·dO·L (dO = dF·sinθ/sin(β+θ))', async () => {
     const code = `
       const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
-      const part1 = cad.chamfer(part0, { edges: [cad.importTopoKey(${BOX_EDGE})], type: 'distanceAngle', width: 2, angle: DEGREE(30) })
+      const part1 = cad.chamfer(part0, { edges: [cad.edges(part0).nth(0)], type: 'distanceAngle', width: 2, angle: DEGREE(30) })
     `
     const result = await runtime.execute(code, { topology: 'auto' })
     expect(result.failedAt).toBeUndefined()
@@ -89,7 +76,7 @@ describe('chamfer e2e (BREP/OCCT)', () => {
   it('T-A5 twoDistances width1=1 width2=3: 体积减少 = ½·1·3·20 = 30', async () => {
     const code = `
       const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
-      const part1 = cad.chamfer(part0, { edges: [cad.importTopoKey(${BOX_EDGE})], type: 'twoDistances', width1: 1, width2: 3 })
+      const part1 = cad.chamfer(part0, { edges: [cad.edges(part0).nth(0)], type: 'twoDistances', width1: 1, width2: 3 })
     `
     const result = await runtime.execute(code, { topology: 'auto' })
     expect(result.failedAt).toBeUndefined()
@@ -98,7 +85,7 @@ describe('chamfer e2e (BREP/OCCT)', () => {
     expect(removed).toBeCloseTo(30, 6)
   })
 
-  it('T-A6a 空 edges → E_CHAMFER_NO_EDGES (stderr zero-tolerance)', async () => {
+  it('T-A6a 空 edges → E_SELECTION_EMPTY (stderr zero-tolerance)', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const code = `
@@ -109,7 +96,7 @@ describe('chamfer e2e (BREP/OCCT)', () => {
       // T5 direct-only: all execution errors land in failedAt (no re-throw)
       const result = await runtime.execute(code, { topology: 'auto' })
       expect(result.failedAt).toBeDefined()
-      expect(result.failedAt!.message).toMatch(/E_CHAMFER_NO_EDGES/)
+      expect(result.failedAt!.message).toMatch(/E_SELECTION_EMPTY/)
     } finally {
       warnSpy.mockRestore()
       errorSpy.mockRestore()
@@ -119,7 +106,7 @@ describe('chamfer e2e (BREP/OCCT)', () => {
   })
 
 
-  it('T-A6c: EdgeTopoRef 缺 faces → E_CHAMFER_BAD_EDGE_REF (spy stderr)', async () => {
+  it('T-A6c: 旧 EdgeTopoRef 结构不再作为拓扑槽输入 → E_SELECTION_BAD_INPUT (spy stderr)', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const code = `
@@ -130,7 +117,7 @@ describe('chamfer e2e (BREP/OCCT)', () => {
       // T5 direct-only: all execution errors land in failedAt (no re-throw)
       const result = await runtime.execute(code, { topology: 'auto' })
       expect(result.failedAt).toBeDefined()
-      expect(result.failedAt!.message).toMatch(/E_CHAMFER_BAD_EDGE_REF/)
+      expect(result.failedAt!.message).toMatch(/E_SELECTION_BAD_INPUT/)
     } finally {
       warnSpy.mockRestore()
       errorSpy.mockRestore()
@@ -144,7 +131,7 @@ describe('chamfer e2e (BREP/OCCT)', () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const code = `
       const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
-      const part1 = cad.chamfer(part0, { edges: [cad.importTopoKey(${BOX_EDGE})], type: 'equal', width: 0 })
+      const part1 = cad.chamfer(part0, { edges: [cad.edges(part0).nth(0)], type: 'equal', width: 0 })
     `
     try {
       // T5 direct-only: all execution errors land in failedAt (no re-throw)
@@ -164,7 +151,7 @@ describe('chamfer e2e (BREP/OCCT)', () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const code = `
       const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
-      const part1 = cad.chamfer(part0, { edges: [cad.importTopoKey(${BOX_EDGE})], type: 'distanceAngle', width: 1, angle: DEGREE(90) })
+      const part1 = cad.chamfer(part0, { edges: [cad.edges(part0).nth(0)], type: 'distanceAngle', width: 1, angle: DEGREE(90) })
     `
     try {
       // T5 direct-only: all execution errors land in failedAt (no re-throw)

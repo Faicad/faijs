@@ -273,9 +273,8 @@ describe('C4-3. chamferAsymmetric ⇒ chamfer(type:"twoDistances")', () => {
     const r = await exec(
       'brep',
       `let part0 = cad.box(10,10,10, { pnt: [0, 0, 0] })\n` +
-        // edges 用 cad.edgeRef(part0, 1) 合成（手写 role 字面量对不上 box 的命名槽，
-        // 实测报 E_TOPO_NOT_FOUND）。序号 1 起，与 C1/C2 里 edges[0] 同一个次序口径。
-        `let part1 = cad.chamfer(part0, { edges: [cad.edgeRef(part0, 1)], ` +
+        // edges 用当前态 cad.edges(part0).nth(0) 的 EntityRef（与 C1/C2 里 edges[0] 同次序口径）。
+        `let part1 = cad.chamfer(part0, { edges: [cad.edges(part0).nth(0)], ` +
         `type:'twoDistances', width1:1, width2:2 })\n`,
     )
     expect(r.failedAt).toBeUndefined()

@@ -77,7 +77,7 @@ describe('D13: extrude first-stmt solid must register role table (0-based handle
     }, 120000)
   }
 
-  it('brepkit: every edge of sketch-extruded part0 is edgeRef+chamfer-able', async () => {
+  it('brepkit: every edge of sketch-extruded part0 is EntityRef+chamfer-able', async () => {
     const runtime: CadRuntime = createRuntime(createNodePorts())
     try {
       const base: ExecutionResult = await runtime.execute(SKETCH_EXTRUDE_FIRST_STMT, { topology: 'auto' })
@@ -92,7 +92,7 @@ describe('D13: extrude first-stmt solid must register role table (0-based handle
       for (let n = 1; n <= edgeCount; n++) {
         const r2 = createRuntime(createNodePorts())
         try {
-          const code = `${SKETCH_EXTRUDE_FIRST_STMT}\n  let part1 = cad.chamfer(part0, { edges: [cad.edgeRef(part0, ${n})], type: 'equal', width: 1 })`
+          const code = `${SKETCH_EXTRUDE_FIRST_STMT}\n  let part1 = cad.chamfer(part0, { edges: [cad.edges(part0).nth(${n - 1})], type: 'equal', width: 1 })`
           const res: ExecutionResult = await r2.execute(code, { topology: 'auto' })
           if (res.failedAt) fails.push(`${n}: ${res.failedAt.code}: ${res.failedAt.message}`)
         } finally {

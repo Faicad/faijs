@@ -280,20 +280,20 @@ describe('fai_drill_tapper — 放置词汇与 compound（faceNormal / partIndex
     expect(pmiThreads(r as Shape)[0]!.thread.handedness).toBe('left')
   })
 
-  it('face：无命名上下文的裸形状上给结构化 FaceTopoRef → 显式报错（不静默回落）', async () => {
+  it('face：旧结构化 FaceTopoRef 不再作为拓扑槽输入 → E_SELECTION_BAD_INPUT', async () => {
     const bare = block()
     await expect(fai_drill_tapper(bare, {
       position: [0, 0, 10], direction: 'normal',
       drill: 'Ø2.5 完全贯穿', tap: 'M3-6H',
-      face: { kind: 'face', origin: bare, role: { type: 'named', name: 'top' } },
-    })).rejects.toThrow(/E_TOPO_NO_ROLE_TABLE|E_TOPO_NOT_FOUND|no naming context/)
+      face: { kind: 'face', origin: bare, role: { type: 'named', name: 'top' } } as never,
+    })).rejects.toThrow(/E_SELECTION_BAD_INPUT/)
   })
 
-  it('face：R4/R5 硬切拒绝字符串 role 的旧 FaceTopoRef', async () => {
+  it('face：旧字符串 role FaceTopoRef 同样拒绝 → E_SELECTION_BAD_INPUT', async () => {
     await expect(fai_drill_tapper(block(), {
       position: [0, 0, 10], direction: 'normal',
       drill: 'Ø2.5 完全贯穿', tap: 'M3-6H',
-      face: { kind: 'face', origin: 's1', role: 'top' },
-    })).rejects.toThrow(/E_TOPO_ROLE_INVALID/)
+      face: { kind: 'face', origin: 's1', role: 'top' } as never,
+    })).rejects.toThrow(/E_SELECTION_BAD_INPUT/)
   })
 })

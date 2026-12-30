@@ -93,12 +93,12 @@ describe('cad.drill upTo (P1)', () => {
     expect(volumeOf(outputs.get(asPartName('d'))!)).toBeCloseTo(2000 - Math.PI * 4 * 20, 1)
   })
 
-  it('upTo a picked face (FaceTopoRef) drills to that face', async () => {
+  it('upTo a picked face EntityRef (cad.face top) drills to that face', async () => {
     const outputs = await runCode(`
       let base = cad.box(10, 10, 20)
-      let up = cad.drill(base, { at: [5, 5], radius: 2, upTo: cad.faceRef(base, 6) })
+      let up = cad.drill(base, { at: [5, 5], radius: 2, upTo: cad.face(base, 'top') })
     `)
-    // faceRef(base, 6) is the +Z cap at z=20 → through hole.
+    // cad.face(base, 'top') is the +Z cap at z=20 → through hole.
     expect(volumeOf(outputs.get(asPartName('up'))!)).toBeCloseTo(2000 - Math.PI * 4 * 20, 1)
   })
 
