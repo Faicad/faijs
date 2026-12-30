@@ -23,7 +23,7 @@ function cylindricalFace(solid: Solid): Face | undefined {
     const t = getSurfaceType(f);
     // OCCT re-parameterises exact cylinders to 'bspline' through applyMatrix /
     // booleans — both are cylindrical and fitCylinder accepts both.
-    if (t.ok && (t.value === 'cylinder' || t.value === 'bspline')) return f;
+    if (t.ok && (t.value === 'cylinder' || t.value === 'bspline')) return f as Face;
   }
   return undefined;
 }
@@ -84,7 +84,7 @@ describe('fitCylinder — accuracy vs a known primitive', () => {
   it('returns null for a non-cylindrical (spherical) face', async () => {
     const sph = await sphere({ radius: 4, pnt: [0, 0, 0] });
     for (const f of getFaces(sph)) {
-      expect(fitCylinder(f)).toBeNull();
+      expect(fitCylinder(f as Face)).toBeNull();
     }
   });
 });

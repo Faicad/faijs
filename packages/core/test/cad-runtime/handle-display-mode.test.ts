@@ -881,8 +881,8 @@ describe('displayMeshMode none + non-solid handle import (P1)', () => {
     const rt = makeRuntime(port, 'none')
     const res = await rt.execute('const a = cad.box(5, 5, 5)', { topology: 'off' })
     expect(res.failedAt).toBeUndefined()
-    await expect(rt.retessellate()).rejects.toThrow(/arrays/)
-    expect(() => meshHandle(rt.getLiveOutput('a' as PartName)!, 0.1, 0.1)).toThrowError(/displayMeshMode|handle|none/)
+    await expect(rt.retessellate([])).rejects.toThrow(/arrays/)
+    expect(() => meshHandle(rt.getLiveOutput('a' as PartName)!)).toThrowError(/displayMeshMode|handle|none/)
     await expect(rt.ensureDisplayTopology('a')).resolves.toBeTruthy()
   })
 

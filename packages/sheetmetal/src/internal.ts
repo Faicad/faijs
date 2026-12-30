@@ -15,7 +15,7 @@ import type { FlatSide } from './types.js';
 export function normalizeSolid(shape: Solid): Solid {
   if (isSolid(shape)) return shape;
   const solids = getSolids(shape);
-  const only = solids.length === 1 ? solids[0] : undefined;
+  const only = solids.length === 1 ? solids[0] as Solid | undefined : undefined;
   return only ?? shape;
 }
 
