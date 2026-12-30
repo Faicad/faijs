@@ -7,6 +7,8 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { compareStepBuffers } from '../../src/step/step-compare'
 import { createRuntime, createBareRuntime, CadRuntime, type CadRuntime as CadRuntimeType } from '../../src/cad-runtime/runtime'
 import { createHandleShapeShell, materializeHandleTessellation, isHandleTessShape } from '../../src/brep/deferred-tess'
 import { meshHandle, fromHandle } from '../../src/brep/handle-bridge'
@@ -903,5 +905,167 @@ describe('displayMeshMode none + non-solid handle import (P1)', () => {
     port.setImportResult({ unit: 'mm', contentHash: 'empty', parts: [], rootIndices: [] })
     await expect(importModelViaHandlePort(port, stubAssets as never, '/x.step', 'load'))
       .rejects.toMatchObject({ code: 'E_LOAD_BREP_ASSEMBLY_NO_GEOMETRY' })
+  })
+})
+
+describe('displayMeshMode none — P1 acceptance matrix (§3.4)', () => {
+  const boxBossBytes = (() => {
+    const b = readFileSync(new URL('../../../fixtures/data/box_boss.step', import.meta.url))
+    return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer
+  })()
+
+  function makeNoneRuntimeWithAssets(port: FakeHandlePort, mode: 'none' | 'arrays' = 'none'): CadRuntimeType {
+    const assets = {
+      async resolveByKey() { return { bytes: boxBossBytes } },
+      async resolveFile() { return boxBossBytes },
+      async resolveUrl() { return boxBossBytes },
+    }
+    const ports = { events: { emit: () => {} }, hostEnv: 'node', assets, kernelHandles: port } as unknown as HostPorts
+    const rt = createRuntime(ports, {}, { displayMeshMode: mode })
+    runtimes.push(rt)
+    return rt
+  }
+
+  it('clean session A: load + box/fillet/cut/exportStep never materializes meshes', async () => {
+    const port = makePort()
+    const rt = makeNoneRuntimeWithAssets(port, 'none')
+    const res = await rt.execute(
+      "const loaded = cad.load({ file: 'box_boss.step' })\n" +
+      'const b = cad.box(20, 10, 5)\n' +
+      "const f = cad.fillet(b, { edges: 'all', radius: 1 })\n" +
+      'const c = cad.box(4, 4, 20, { pnt: [8, 3, -5] })\n' +
+      'const part = cad.cut(f, c)\n' +
+      'const exported = cad.exportStep(part)',
+      { topology: 'auto' },
+    )
+    expect(res.failedAt, String(res.failedAt?.message ?? '')).toBeUndefined()
+    expect(port.calls.meshShapeHandle).toHaveLength(0)
+    expect(port.calls.layoutBuild).toHaveLength(0)
+    expect(port.calls.releaseMesh).toHaveLength(0)
+    for (const name of ['loaded', 'b', 'f', 'c', 'part']) {
+      const shape = rt.getLiveOutput(asPartName(name)) as Shape
+      expect(shape, name).toBeTruthy()
+      expect(shape.mesh, name).toBeUndefined()
+      expect(shape.positions.length, name).toBe(0)
+      expect(shape.indices.length, name).toBe(0)
+      expect(isHandleTessShape(shape), name).toBe(true)
+      expect(rt.getCachedOutput(asPartName(name)), name).toBe(shape)
+      expect(rt.getDisplayCrosswalk(shape), name).toBeUndefined()
+    }
+    const part = rt.getLiveOutput(asPartName('part')) as Shape
+    const errMesh = catchError(() => meshHandle(brepOf(part) as BrepHandle))
+    expect((errMesh as FaijsError).code).toBe('E_DISPLAY_MESH_MODE')
+    await expect(rt.retessellate([{ partName: asPartName('part') } as never])).rejects.toMatchObject({ code: 'E_DISPLAY_MESH_MODE' })
+    expect(res.topologyStatus?.['part']).toBe('not-built')
+    const text = res.activeValues?.get(asPartName('exported'))
+    expect(typeof text).toBe('string')
+    expect(String(text)).toMatch(/^ISO-10303-21;/)
+    expect(port.calls.meshShapeHandle).toHaveLength(0)
+    rt.dispose()
+    expect(port.calls.meshShapeHandle).toHaveLength(0)
+    expect(port.calls.releaseMesh).toHaveLength(0)
+  })
+
+  it('numeric queries and exported STEP are equivalent to arrays mode', async () => {
+    const script =
+      "const loaded = cad.load({ file: 'box_boss.step' })\n" +
+      'const b = cad.box(20, 10, 5)\n' +
+      "const f = cad.fillet(b, { edges: 'all', radius: 1 })\n" +
+      'const c = cad.box(4, 4, 20, { pnt: [8, 3, -5] })\n' +
+      'const part = cad.cut(f, c)\n' +
+      'let vol = cad.volume(part)\n' +
+      'let area = cad.area(part)\n' +
+      'let bb = cad.bounds3D(part)\n' +
+      'let com = cad.centerOfMass(part)\n' +
+      'let lvol = cad.volume(loaded)\n' +
+      'let lbb = cad.bounds3D(loaded)\n' +
+      'let stepText = cad.exportStep(part)'
+    const arraysRt = makeNoneRuntimeWithAssets(makePort(), 'arrays')
+    const arraysRes = await arraysRt.execute(script, { topology: 'off' })
+    expect(arraysRes.failedAt, String(arraysRes.failedAt?.message ?? '')).toBeUndefined()
+    const nonePort = makePort()
+    const noneRt = makeNoneRuntimeWithAssets(nonePort, 'none')
+    const noneRes = await noneRt.execute(script, { topology: 'off' })
+    expect(noneRes.failedAt, String(noneRes.failedAt?.message ?? '')).toBeUndefined()
+    expect(nonePort.calls.meshShapeHandle).toHaveLength(0)
+    const num = (r: typeof arraysRes, key: string): number => Number(r.activeValues?.get(asPartName(key)))
+    for (const key of ['vol', 'area', 'lvol']) {
+      expect(Math.abs(num(noneRes, key) - num(arraysRes, key)), key).toBeLessThanOrEqual(1e-5)
+    }
+    const vec = (r: typeof arraysRes, key: string): number[] => {
+      const v = r.activeValues?.get(asPartName(key)) as { min?: number[]; max?: number[]; x?: number; y?: number; z?: number } | number[] | undefined
+      if (Array.isArray(v)) return v
+      if (v && Array.isArray(v.min) && Array.isArray(v.max)) return [...v.min, ...v.max]
+      if (v && typeof v.x === 'number') return [v.x, v.y as number, v.z as number]
+      return []
+    }
+    for (const key of ['bb', 'com', 'lbb']) {
+      const a = vec(arraysRes, key), b = vec(noneRes, key)
+      expect(b, key).toHaveLength(a.length)
+      for (let i = 0; i < a.length; i++) expect(Math.abs(b[i]! - a[i]!), `${key}[${i}]`).toBeLessThanOrEqual(1e-5)
+    }
+    const textA = String(arraysRes.activeValues?.get(asPartName('stepText')))
+    const textB = String(noneRes.activeValues?.get(asPartName('stepText')))
+    expect(textA).toMatch(/^ISO-10303-21;/)
+    expect(textB).toMatch(/^ISO-10303-21;/)
+    const cmp = await compareStepBuffers(
+      { data: new TextEncoder().encode(textA), label: 'arrays.step' },
+      { data: new TextEncoder().encode(textB), label: 'none.step' },
+    )
+    expect(cmp.equivalent, JSON.stringify({ labelA: cmp.labelA, labelB: cmp.labelB, equivalent: cmp.equivalent })).toBe(true)
+  })
+
+  it('explicit materialization session B: ensureDisplayMesh/Crosswalk/Topology, retessellateHandles swap + dispose release', async () => {
+    const port = makePort({ withLayout: true })
+    const rt = makeNoneRuntimeWithAssets(port, 'none')
+    const res = await rt.execute('const part = cad.box(10, 20, 30)', { topology: 'auto' })
+    expect(res.failedAt).toBeUndefined()
+    expect(port.calls.meshShapeHandle).toHaveLength(0)
+    const part = rt.getCachedOutput(asPartName('part')) as Shape
+    expect(part.mesh).toBeUndefined()
+    expect(isHandleTessShape(part)).toBe(true)
+    expect(rt.getDisplayCrosswalk(part)).toBeUndefined()
+
+    const out = await rt.ensureDisplayMesh(asPartName('part')) as Shape
+    expect(out).toBe(part)
+    expect(part.mesh?.kind).toBe('mesh')
+    expect(isHandleTessShape(part)).toBe(false)
+    expect(port.calls.meshShapeHandle).toHaveLength(1)
+    expect(port.meshInfo(part.mesh!).triangleCount).toBeGreaterThan(0)
+    expect(rt.getDisplayCrosswalk(part)).toBeDefined()
+    const topo = await rt.ensureDisplayTopology('part')
+    expect(topo.topologyLayoutStatus).toBe('ready')
+    expect(port.calls.layoutBuild).toHaveLength(1)
+
+    const oldMeshId = part.mesh!.id
+    const rr = await rt.retessellateHandles([{ partName: asPartName('part'), density: { angularDeflection: 0.2, linearMode: 'absolute', linearDeflection: 0.05 } }])
+    expect(rr['part']!.mesh?.id).not.toBe(oldMeshId)
+    expect(port.calls.releaseMesh).toContain(oldMeshId)
+    const newMeshId = part.mesh!.id
+    expect(rt.getCachedOutput(asPartName('part'))).toBe(part)
+    rt.dispose()
+    expect(port.calls.releaseMesh).toContain(newMeshId)
+    expect(port.calls.layoutRelease).toContain(topo.topology.id)
+  })
+
+  it('static gate: none requires kernelHandles / compatible engine / valid transport; mode helpers round-trip', () => {
+    const portsNoPort = { events: { emit: () => {} } } as unknown as HostPorts
+    const eNoPort = catchError(() => createRuntime(portsNoPort, {}, { displayMeshMode: 'none' }))
+    expect((eNoPort as FaijsError).code).toBe('E_HANDLE_DISPLAY_UNAVAILABLE')
+    expect((eNoPort as FaijsError).message).toContain('displayMeshMode "none"')
+    const badEngine = makePort({ supportsEngine: false })
+    const portsBadEngine = { events: { emit: () => {} }, kernelHandles: badEngine } as unknown as HostPorts
+    const eBadEngine = catchError(() => createRuntime(portsBadEngine, {}, { displayMeshMode: 'none' }))
+    expect((eBadEngine as FaijsError).code).toBe('E_HANDLE_DISPLAY_UNAVAILABLE')
+    expect((eBadEngine as FaijsError).message).toContain('displayMeshMode "none"')
+    const badTransport = makePort({ meshTransport: 'websocket' })
+    const portsBadTransport = { events: { emit: () => {} }, kernelHandles: badTransport } as unknown as HostPorts
+    const eBadTransport = catchError(() => createRuntime(portsBadTransport, {}, { displayMeshMode: 'none' }))
+    expect((eBadTransport as FaijsError).code).toBe('E_HANDLE_DISPLAY_UNAVAILABLE')
+    expect((eBadTransport as FaijsError).message).toContain('displayMeshMode "none"')
+    configureDisplayMeshMode('none')
+    expect(getDisplayMeshMode()).toBe('none')
+    configureDisplayMeshMode('arrays')
+    expect(getDisplayMeshMode()).toBe('arrays')
   })
 })

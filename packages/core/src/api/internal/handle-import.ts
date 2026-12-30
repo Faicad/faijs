@@ -292,7 +292,18 @@ export async function importModelViaHandlePort(
       `[api/${opName}] handle-mode import accepts only ${opts.allowedFormats.join('/')} sources, got ${JSON.stringify(fmt)}`,
       { hint: '该入口的源格式与解析后的源格式不一致：核对宿主 resolveModelSource 返回的 format。' })
   }
-  const imported = await port.importModel(resolved)
+  let imported: PortImportResult
+  try {
+    imported = await port.importModel(resolved)
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    if (/STEP produced no geometry leaves|no geometry leaves/i.test(msg)) {
+      throw new OpError(opName, 'E_LOAD_BREP_ASSEMBLY_NO_GEOMETRY',
+        `[api/${opName}] imported model contains no geometry leaf parts: ${msg}`,
+        { cause: err, hint: '导入的装配文件不含任何几何叶子：确认 STEP/BREP 包含实体或线框/面几何。' })
+    }
+    throw err
+  }
   if (!imported.parts || imported.parts.length === 0) {
     throw new OpError(opName, 'E_LOAD_BREP_ASSEMBLY_NO_GEOMETRY',
       `[api/${opName}] imported model contains no geometry leaf parts`,

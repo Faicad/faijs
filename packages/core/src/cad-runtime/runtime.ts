@@ -1421,27 +1421,28 @@ export class CadRuntime {
    * @param kernel - resolved active BREP engine API (peeked from the registry when omitted).
    */
   private assertHandleDisplayModeAvailable(kernel?: BrepEngineApi | null): void {
+    const mode = this.displayMeshMode
     const port = this.ports.kernelHandles
     if (!port) {
       throw new FaijsError('E_HANDLE_DISPLAY_UNAVAILABLE',
-        '[faijs] displayMeshMode "handle" requires HostPorts.kernelHandles (a kernel mesh handle port)',
-        { hint: '宿主未注入 HostPorts.kernelHandles：句柄显示模式必须由内核端口提供显示网格句柄；未升级宿主保持 displayMeshMode:"arrays"。' })
+        `[faijs] displayMeshMode "${mode}" requires HostPorts.kernelHandles (a kernel mesh handle port)`,
+        { hint: `宿主未注入 HostPorts.kernelHandles：displayMeshMode "${mode}" 必须由内核端口提供句柄能力；未升级宿主保持 displayMeshMode:"arrays"。` })
     }
     const transport = (port.capabilities as { meshTransport?: unknown } | undefined)?.meshTransport
     if (transport !== 'native-buffer' && transport !== 'wasm-memory-view' && transport !== 'chunk') {
       throw new FaijsError('E_HANDLE_DISPLAY_UNAVAILABLE',
-        `[faijs] displayMeshMode "handle": kernelHandles.capabilities.meshTransport ${JSON.stringify(transport)} is not a supported display transport`,
+        `[faijs] displayMeshMode "${mode}": kernelHandles.capabilities.meshTransport ${JSON.stringify(transport)} is not a supported display transport`,
         { hint: 'meshTransport 必须是 "native-buffer" / "wasm-memory-view" / "chunk" 之一，且与 adapter 实现一致。' })
     }
     const active = kernel === undefined ? (peekActiveBrepEngine()?.primitives ?? null) : kernel
     if (active === null) {
       throw new FaijsError('E_HANDLE_DISPLAY_UNAVAILABLE',
-        '[faijs] displayMeshMode "handle": no active BREP engine is resolved yet (register the engine before createRuntime)',
-        { hint: '先在宿主装配阶段注册并解析当前 BREP 引擎（registerOcctBrepEngine 等），再以 displayMeshMode:"handle" 创建 runtime。' })
+        `[faijs] displayMeshMode "${mode}": no active BREP engine is resolved yet (register the engine before createRuntime)`,
+        { hint: `先在宿主装配阶段注册并解析当前 BREP 引擎（registerOcctBrepEngine 等），再以 displayMeshMode:"${mode}" 创建 runtime。` })
     }
     if (typeof port.supportsBrepEngine !== 'function' || !port.supportsBrepEngine(active)) {
       throw new FaijsError('E_HANDLE_DISPLAY_UNAVAILABLE',
-        '[faijs] displayMeshMode "handle": HostPorts.kernelHandles does not wrap the active BREP engine (supportsBrepEngine returned false)',
+        `[faijs] displayMeshMode "${mode}": HostPorts.kernelHandles does not wrap the active BREP engine (supportsBrepEngine returned false)`,
         { hint: 'kernelHandles 端口必须包装为当前 faijs BREP 引擎供算的同一个内核实例（shape 句柄域一致）。' })
     }
   }
