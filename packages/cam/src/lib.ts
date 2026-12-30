@@ -7,7 +7,7 @@
  *
  *   import * as cam from '@faicad/cam'
  *   cam.machine({ name: 'My Mill', workBounds: {...}, maxSpindleRPM: 24000, safeParkZ: 15 })
- *   cam.stock({ type: 'box', size: [60*MM, 40*MM, 20*MM], center: [0, 0, 10*MM] })
+ *   cam.stock({ type: 'box', size: [MM(60), MM(40), MM(20)], center: [0, 0, MM(10)] })
  *   let rough = cam.roughing({ name: 'Rough', target: 'part1',
  *     tool: { type: 'flat', diameter: 3.175, cuttingLength: 25 },
  *     stepDown: 1, stepover: 0.8, stockAllowance: 0, feedRate: 800, plungeRate: 200, spindleRPM: 12000 })

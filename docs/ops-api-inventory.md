@@ -84,10 +84,10 @@ faijs 对外 API 全面采用 `Result` / `BrepError` 体系（`ok` / `err` / `is
 要居中或贴面，用 `alignTo` 一次算完三个轴（`{轴: [锚点, 目标]}`，锚点取 `min` / `center` / `max`，未出现的轴不动）：
 
 ```js
-let plate = cad.box(100 * MM, 80 * MM, 10 * MM)          // 角点在原点：0..100 / 0..80 / 0..10
+let plate = cad.box(MM(100), MM(80), MM(10))          // 角点在原点：0..100 / 0..80 / 0..10
 let seated = cad.alignTo(plate, { x: ['center', 0], y: ['center', 0], z: ['min', 0] })  // XY 居中、底面贴 z=0
-let shaft = cad.cylinder(5 * MM, 40 * MM)                // 底面轴心在原点，+Z 向上
-let raised = cad.alignTo(shaft, { z: ['min', 10 * MM] }) // 底面抬到 z=10mm
+let shaft = cad.cylinder(MM(5), MM(40))                // 底面轴心在原点，+Z 向上
+let raised = cad.alignTo(shaft, { z: ['min', MM(10)] }) // 底面抬到 z=10mm
 ```
 
 `align` / `centered` 已删除（传入抛 `E_ARGS_REMOVED`）；`AlignMode` / `AlignSpec` / `E_ANCHOR_CONFLICT` / `E_INVALID_ALIGN` 一并删除。

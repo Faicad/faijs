@@ -387,6 +387,8 @@
         "SCREW_HEAD_DIMS",
         "SCRIPT_ANGLE_CONVERSIONS",
         "SCRIPT_ANGLE_UNITS",
+        "SCRIPT_LENGTH_UNITS",
+        "SCRIPT_UNIT_CTORS",
         "SCRIPT_UNIT_NAMES",
         "STEP_AXES",
         "SYNTAX_FEATURES",
@@ -809,6 +811,7 @@
         "scanAst",
         "scanSource",
         "screw",
+        "scriptUnitCtorOf",
         "sectionByPlane",
         "selectFromSelection",
         "selectionFromOwner",
@@ -1275,6 +1278,9 @@
         "ScrewSpec",
         "ScrewSystem",
         "ScriptAngleUnit",
+        "ScriptLengthUnit",
+        "ScriptLengthUnitName",
+        "ScriptUnitCtorDescriptor",
         "SdfBackend",
         "SectionByPlaneParams",
         "SectionPlaneSpec",
@@ -3016,6 +3022,14 @@
           "kind": "value",
           "sig": "val: { readonly DEGREE: ScriptAngleUnit; readonly RADIAN: ScriptAngleUnit; }"
         },
+        "SCRIPT_LENGTH_UNITS": {
+          "kind": "value",
+          "sig": "val: { readonly MM: ScriptLengthUnit; readonly CM: ScriptLengthUnit; readonly METER: ScriptLengthUnit; readonly MICRON: ScriptLengthUnit; readonly INCH: ScriptLengthUnit; readonly FOOT: ScriptLengthUnit; readonly YARD: ScriptLengthUnit; }"
+        },
+        "SCRIPT_UNIT_CTORS": {
+          "kind": "value",
+          "sig": "val: { readonly [x: string]: ScriptUnitCtorDescriptor; }"
+        },
         "SCRIPT_UNIT_NAMES": {
           "kind": "value",
           "sig": "val: ReadonlySet<string>"
@@ -3047,6 +3061,18 @@
         "ScriptAngleUnit": {
           "kind": "type",
           "sig": "interface {(value: number) => number; valueOf() => number}"
+        },
+        "ScriptLengthUnit": {
+          "kind": "type",
+          "sig": "interface {(value: number) => number; valueOf() => number}"
+        },
+        "ScriptLengthUnitName": {
+          "kind": "type",
+          "sig": "type = \"CM\" | \"FOOT\" | \"INCH\" | \"METER\" | \"MICRON\" | \"MM\" | \"YARD\""
+        },
+        "ScriptUnitCtorDescriptor": {
+          "kind": "type",
+          "sig": "interface {dim: \"angle\" | \"current\" | \"length\" | \"mass\" | \"temperature\" | \"time\"; scale: number; unitName: \"cm\" | \"degree\" | \"foot\" | \"gram\" | \"inch\" | \"kilogram\" | \"m\" | \"micron\" | \"mm\" | \"radian\" | \"second\" | \"yard\"}"
         },
         "SdfBackend": {
           "kind": "type",
@@ -5247,6 +5273,10 @@
         "screw": {
           "kind": "value",
           "sig": "val: ((params: Record<string, unknown>) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
+        },
+        "scriptUnitCtorOf": {
+          "kind": "value",
+          "sig": "fn: (name: string) => ScriptUnitCtorDescriptor | null"
         },
         "sectionByPlane": {
           "kind": "value",
@@ -21977,6 +22007,7 @@
         "S4_SAFE_GLOBALS",
         "SCREW_HEAD_DIMS",
         "SCRIPT_ANGLE_UNITS",
+        "SCRIPT_LENGTH_UNITS",
         "STEP_AXES",
         "SYNTAX_FEATURES",
         "Selection",
@@ -22792,6 +22823,7 @@
         "ScrewSpec",
         "ScrewSystem",
         "ScriptAngleUnit",
+        "ScriptLengthUnit",
         "SdfBackend",
         "SdfParams",
         "SectionByPlaneParams",
@@ -24338,6 +24370,10 @@
           "kind": "value",
           "sig": "val: { readonly DEGREE: ScriptAngleUnit; readonly RADIAN: ScriptAngleUnit; }"
         },
+        "SCRIPT_LENGTH_UNITS": {
+          "kind": "value",
+          "sig": "val: { readonly MM: ScriptLengthUnit; readonly CM: ScriptLengthUnit; readonly METER: ScriptLengthUnit; readonly MICRON: ScriptLengthUnit; readonly INCH: ScriptLengthUnit; readonly FOOT: ScriptLengthUnit; readonly YARD: ScriptLengthUnit; }"
+        },
         "STEP_AXES": {
           "kind": "value",
           "sig": "val: { x: { ai: number; iu: number; iv: number; }; y: { ai: number; iu: number; iv: number; }; z: { ai: number; iu: number; iv: number; }; }"
@@ -24363,6 +24399,10 @@
           "sig": "type = \"imperial\" | \"metric\""
         },
         "ScriptAngleUnit": {
+          "kind": "type",
+          "sig": "interface {(value: number) => number; valueOf() => number}"
+        },
+        "ScriptLengthUnit": {
           "kind": "type",
           "sig": "interface {(value: number) => number; valueOf() => number}"
         },
@@ -27370,6 +27410,7 @@
         "RADIAN",
         "S4_SAFE_GLOBALS",
         "SCRIPT_ANGLE_UNITS",
+        "SCRIPT_LENGTH_UNITS",
         "STEP_AXES",
         "StepParseError",
         "analyzeStepGeometry",
@@ -27527,6 +27568,7 @@
         "ReferenceId",
         "ScopedId",
         "ScriptAngleUnit",
+        "ScriptLengthUnit",
         "SecurityPolicy",
         "SecurityRuleId",
         "SecurityScanOptions",
@@ -27873,6 +27915,10 @@
           "kind": "value",
           "sig": "val: { readonly DEGREE: ScriptAngleUnit; readonly RADIAN: ScriptAngleUnit; }"
         },
+        "SCRIPT_LENGTH_UNITS": {
+          "kind": "value",
+          "sig": "val: { readonly MM: ScriptLengthUnit; readonly CM: ScriptLengthUnit; readonly METER: ScriptLengthUnit; readonly MICRON: ScriptLengthUnit; readonly INCH: ScriptLengthUnit; readonly FOOT: ScriptLengthUnit; readonly YARD: ScriptLengthUnit; }"
+        },
         "STEP_AXES": {
           "kind": "value",
           "sig": "val: { x: { ai: number; iu: number; iv: number; }; y: { ai: number; iu: number; iv: number; }; z: { ai: number; iu: number; iv: number; }; }"
@@ -27882,6 +27928,10 @@
           "sig": "type = string & { readonly [__scopedId]: true; }"
         },
         "ScriptAngleUnit": {
+          "kind": "type",
+          "sig": "interface {(value: number) => number; valueOf() => number}"
+        },
+        "ScriptLengthUnit": {
           "kind": "type",
           "sig": "interface {(value: number) => number; valueOf() => number}"
         },
@@ -30261,6 +30311,8 @@
         "SCREW_HEAD_DIMS",
         "SCRIPT_ANGLE_CONVERSIONS",
         "SCRIPT_ANGLE_UNITS",
+        "SCRIPT_LENGTH_UNITS",
+        "SCRIPT_UNIT_CTORS",
         "SCRIPT_UNIT_NAMES",
         "STEP_AXES",
         "SYNTAX_FEATURES",
@@ -30701,6 +30753,7 @@
         "scanAst",
         "scanSource",
         "screw",
+        "scriptUnitCtorOf",
         "sectionByPlane",
         "selectFromSelection",
         "selectionFromOwner",
@@ -31178,6 +31231,9 @@
         "ScrewSpec",
         "ScrewSystem",
         "ScriptAngleUnit",
+        "ScriptLengthUnit",
+        "ScriptLengthUnitName",
+        "ScriptUnitCtorDescriptor",
         "SdfBackend",
         "SectionByPlaneParams",
         "SectionPlaneSpec",
@@ -32978,6 +33034,14 @@
           "kind": "value",
           "sig": "val: { readonly DEGREE: ScriptAngleUnit; readonly RADIAN: ScriptAngleUnit; }"
         },
+        "SCRIPT_LENGTH_UNITS": {
+          "kind": "value",
+          "sig": "val: { readonly MM: ScriptLengthUnit; readonly CM: ScriptLengthUnit; readonly METER: ScriptLengthUnit; readonly MICRON: ScriptLengthUnit; readonly INCH: ScriptLengthUnit; readonly FOOT: ScriptLengthUnit; readonly YARD: ScriptLengthUnit; }"
+        },
+        "SCRIPT_UNIT_CTORS": {
+          "kind": "value",
+          "sig": "val: { readonly [x: string]: ScriptUnitCtorDescriptor; }"
+        },
         "SCRIPT_UNIT_NAMES": {
           "kind": "value",
           "sig": "val: ReadonlySet<string>"
@@ -33009,6 +33073,18 @@
         "ScriptAngleUnit": {
           "kind": "type",
           "sig": "interface {(value: number) => number; valueOf() => number}"
+        },
+        "ScriptLengthUnit": {
+          "kind": "type",
+          "sig": "interface {(value: number) => number; valueOf() => number}"
+        },
+        "ScriptLengthUnitName": {
+          "kind": "type",
+          "sig": "type = \"CM\" | \"FOOT\" | \"INCH\" | \"METER\" | \"MICRON\" | \"MM\" | \"YARD\""
+        },
+        "ScriptUnitCtorDescriptor": {
+          "kind": "type",
+          "sig": "interface {dim: \"angle\" | \"current\" | \"length\" | \"mass\" | \"temperature\" | \"time\"; scale: number; unitName: \"cm\" | \"degree\" | \"foot\" | \"gram\" | \"inch\" | \"kilogram\" | \"m\" | \"micron\" | \"mm\" | \"radian\" | \"second\" | \"yard\"}"
         },
         "SdfBackend": {
           "kind": "type",
@@ -35294,6 +35370,10 @@
           "kind": "value",
           "sig": "val: ((params: Record<string, unknown>) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
+        "scriptUnitCtorOf": {
+          "kind": "value",
+          "sig": "fn: (name: string) => ScriptUnitCtorDescriptor | null"
+        },
         "sectionByPlane": {
           "kind": "value",
           "sig": "val: ((input: Shape, params: SectionByPlaneParams) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
@@ -36924,6 +37004,7 @@
         "DUAL_OP_META",
         "RADIAN",
         "SCRIPT_ANGLE_UNITS",
+        "SCRIPT_LENGTH_UNITS",
         "assertContractVersion",
         "assertLibConforms",
         "brepOf",
@@ -36968,6 +37049,7 @@
         "MeshHandleOptions",
         "OcctBrepEngineApi",
         "ScriptAngleUnit",
+        "ScriptLengthUnit",
         "Shape",
         "ShapeKind",
         "ShapeSlot",
@@ -37068,7 +37150,15 @@
           "kind": "value",
           "sig": "val: { readonly DEGREE: ScriptAngleUnit; readonly RADIAN: ScriptAngleUnit; }"
         },
+        "SCRIPT_LENGTH_UNITS": {
+          "kind": "value",
+          "sig": "val: { readonly MM: ScriptLengthUnit; readonly CM: ScriptLengthUnit; readonly METER: ScriptLengthUnit; readonly MICRON: ScriptLengthUnit; readonly INCH: ScriptLengthUnit; readonly FOOT: ScriptLengthUnit; readonly YARD: ScriptLengthUnit; }"
+        },
         "ScriptAngleUnit": {
+          "kind": "type",
+          "sig": "interface {(value: number) => number; valueOf() => number}"
+        },
+        "ScriptLengthUnit": {
           "kind": "type",
           "sig": "interface {(value: number) => number; valueOf() => number}"
         },
@@ -40374,7 +40464,9 @@
         "RAD_TO_DEG",
         "SCRIPT_ANGLE_CONVERSIONS",
         "SCRIPT_ANGLE_UNITS",
+        "SCRIPT_LENGTH_UNITS",
         "SCRIPT_UNIT_CONSTANTS",
+        "SCRIPT_UNIT_CTORS",
         "SCRIPT_UNIT_GLOBALS",
         "SCRIPT_UNIT_NAMES",
         "SCRIPT_UNIT_TO_NAME",
@@ -40401,6 +40493,7 @@
         "mm",
         "radian",
         "resolveAnglePair",
+        "scriptUnitCtorOf",
         "second",
         "specOfDim",
         "toBase",
@@ -40421,6 +40514,9 @@
         "DimSpec",
         "ResolveAnglePairOptions",
         "ScriptAngleUnit",
+        "ScriptLengthUnit",
+        "ScriptLengthUnitName",
+        "ScriptUnitCtorDescriptor",
         "UnitContext",
         "UnitName",
         "UnitSpec"
@@ -40530,13 +40626,21 @@
           "kind": "value",
           "sig": "val: { readonly DEGREE: ScriptAngleUnit; readonly RADIAN: ScriptAngleUnit; }"
         },
+        "SCRIPT_LENGTH_UNITS": {
+          "kind": "value",
+          "sig": "val: { readonly MM: ScriptLengthUnit; readonly CM: ScriptLengthUnit; readonly METER: ScriptLengthUnit; readonly MICRON: ScriptLengthUnit; readonly INCH: ScriptLengthUnit; readonly FOOT: ScriptLengthUnit; readonly YARD: ScriptLengthUnit; }"
+        },
         "SCRIPT_UNIT_CONSTANTS": {
           "kind": "value",
           "sig": "val: { readonly [x: string]: number; }"
         },
+        "SCRIPT_UNIT_CTORS": {
+          "kind": "value",
+          "sig": "val: { readonly [x: string]: ScriptUnitCtorDescriptor; }"
+        },
         "SCRIPT_UNIT_GLOBALS": {
           "kind": "value",
-          "sig": "val: { readonly [x: string]: number | ScriptAngleUnit; }"
+          "sig": "val: { readonly [x: string]: number | ScriptAngleUnit | ScriptLengthUnit; }"
         },
         "SCRIPT_UNIT_NAMES": {
           "kind": "value",
@@ -40549,6 +40653,18 @@
         "ScriptAngleUnit": {
           "kind": "type",
           "sig": "interface {(value: number) => number; valueOf() => number}"
+        },
+        "ScriptLengthUnit": {
+          "kind": "type",
+          "sig": "interface {(value: number) => number; valueOf() => number}"
+        },
+        "ScriptLengthUnitName": {
+          "kind": "type",
+          "sig": "type = \"CM\" | \"FOOT\" | \"INCH\" | \"METER\" | \"MICRON\" | \"MM\" | \"YARD\""
+        },
+        "ScriptUnitCtorDescriptor": {
+          "kind": "type",
+          "sig": "interface {dim: \"angle\" | \"current\" | \"length\" | \"mass\" | \"temperature\" | \"time\"; scale: number; unitName: \"cm\" | \"degree\" | \"foot\" | \"gram\" | \"inch\" | \"kilogram\" | \"m\" | \"micron\" | \"mm\" | \"radian\" | \"second\" | \"yard\"}"
         },
         "TEMPERATURE": {
           "kind": "value",
@@ -40654,6 +40770,10 @@
           "kind": "value",
           "sig": "fn: (source: object | null | undefined, base: string, options?: ResolveAnglePairOptions) => number | undefined"
         },
+        "scriptUnitCtorOf": {
+          "kind": "value",
+          "sig": "fn: (name: string) => ScriptUnitCtorDescriptor | null"
+        },
         "second": {
           "kind": "value",
           "sig": "val: ValueWithUnits"
@@ -40701,6 +40821,7 @@
         "RADIAN",
         "S4_SAFE_GLOBALS",
         "SCRIPT_ANGLE_UNITS",
+        "SCRIPT_LENGTH_UNITS",
         "SMLIB_BREP_ENGINE_ID",
         "STEP_AXES",
         "StepParseError",
@@ -40885,6 +41006,7 @@
         "ReferenceId",
         "ScopedId",
         "ScriptAngleUnit",
+        "ScriptLengthUnit",
         "SecurityPolicy",
         "SecurityRuleId",
         "SecurityScanOptions",
@@ -41256,6 +41378,10 @@
           "kind": "value",
           "sig": "val: { readonly DEGREE: ScriptAngleUnit; readonly RADIAN: ScriptAngleUnit; }"
         },
+        "SCRIPT_LENGTH_UNITS": {
+          "kind": "value",
+          "sig": "val: { readonly MM: ScriptLengthUnit; readonly CM: ScriptLengthUnit; readonly METER: ScriptLengthUnit; readonly MICRON: ScriptLengthUnit; readonly INCH: ScriptLengthUnit; readonly FOOT: ScriptLengthUnit; readonly YARD: ScriptLengthUnit; }"
+        },
         "SMLIB_BREP_ENGINE_ID": {
           "kind": "value",
           "sig": "val: \"smlib\""
@@ -41269,6 +41395,10 @@
           "sig": "type = string & { readonly [__scopedId]: true; }"
         },
         "ScriptAngleUnit": {
+          "kind": "type",
+          "sig": "interface {(value: number) => number; valueOf() => number}"
+        },
+        "ScriptLengthUnit": {
           "kind": "type",
           "sig": "interface {(value: number) => number; valueOf() => number}"
         },
