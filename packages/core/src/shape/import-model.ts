@@ -14,6 +14,7 @@
 
 import type { UnitName } from '@faicad/faijs/units'
 import type { FileMeta, ShapeMeta } from '@faicad/faijs/api/meta'
+import type { ShapeKind } from '../shape-kind'
 
 /** 一次导入中的一个零件（身份数据；几何在 Shape/CompoundShape.children 对应下标）。 */
 export interface ImportPart {
@@ -33,6 +34,10 @@ export interface ImportPart {
   extruder?: number
   /** 零件级说明性元数据（复用 ShapeMeta）。 */
   meta?: ShapeMeta
+  /** 拓扑形状类别（solid/compsolid/compound/shell/face/wire/edge/vertex）；非实体叶为线框等。 */
+  kind?: ShapeKind
+  /** 零件内 solid 数（非实体叶为 0）。 */
+  solidCount?: number
   /** 是否可导出（R5）：默认 true；仅显示几何（草图等）由草图方案置 false。 */
   exportable?: boolean
 }

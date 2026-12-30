@@ -145,6 +145,8 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
         index: p.index,
         name: p.name,
         ...(p.color ? { color: p.color } : {}),
+        ...(p.kind ? { kind: p.kind } : {}),
+        ...(p.solidCount !== undefined ? { solidCount: p.solidCount } : {}),
       })),
       ...(result.assembly ? { assembly: result.assembly } : {}),
     }
