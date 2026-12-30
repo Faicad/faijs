@@ -9,6 +9,7 @@ import {
   setPendingImportModel, takePendingImportModels,
   setMeasureMode, getMeasureMode, getMeasureSpecs,
   clearMeasurementBuffer, pushMeasurement, takeMeasurements,
+  isHandleLikeDisplayMode,
   type ShapeMeasurement,
   type Backends, type ExecutionAnchor,
 } from '../src/runtime-state'
@@ -200,5 +201,13 @@ describe('测量通道（measure mode + 缓冲区，P3 数据源）', () => {
     expect(taken[0].values.volume).toBe(1000)
     // take 之后缓冲区已清空
     expect(takeMeasurements()).toHaveLength(0)
+  })
+})
+
+describe('isHandleLikeDisplayMode', () => {
+  it('handle 与 none 为 true，其余为 false', () => {
+    expect(isHandleLikeDisplayMode('handle')).toBe(true)
+    expect(isHandleLikeDisplayMode('none')).toBe(true)
+    expect(isHandleLikeDisplayMode('arrays')).toBe(false)
   })
 })

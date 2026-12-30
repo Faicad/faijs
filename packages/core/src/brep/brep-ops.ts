@@ -1258,7 +1258,7 @@ export function loadBrepAssemblyNative(
 function leafHasGeometry(kernel: BrepEngineApi, h: ShapeHandle): boolean {
   const bh = h as unknown as BrepHandle
   if (kernel.isSolid(bh)) return true
-  let has = false
+  let has: boolean
   try {
     const vertices = kernel.getSubShapes(bh, 'vertex')
     has = vertices.length > 0

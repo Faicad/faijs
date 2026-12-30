@@ -825,7 +825,7 @@ const p = cad.load({ file: 'model.step' })
 >
 > 后缀白名单未命中 → 报错（不猜格式）。
 >
-> 本 op 要求导入物含实体（历史契约）。非实体（wire/face/shell）的导入是平台 `cad.import_brep` 的一等能力，不由本 op 承担。
+> 本 op 支持实体和非实体几何叶（wire/face/shell/edge/vertex 等）；OCCT 下 nativeFile 与字节 XCAF 两条路径均保留非实体叶，仅完全不含任何几何叶的文件报 `E_LOAD_BREP_ASSEMBLY_NO_GEOMETRY`。
 >
 > **保留（不废弃）**：`../3d_editor` 的「文件导入 Feature」，按宿主资产库文件名解析（用户上传名，不含路径），多零件返回 compound 并注册 `ExecutionResult.importModels` 供宿主批量建 part，语句位置/命名属画布语义。平台几何导入用 `cad.import_step({ path })` / `cad.import_brep({ asset })`（不注册 `importModels`）。**变更其 API 形态必须同步更新 `../3d_editor`**。
 

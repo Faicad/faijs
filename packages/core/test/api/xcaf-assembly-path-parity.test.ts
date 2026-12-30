@@ -185,6 +185,7 @@ describe('XCAF multi-level assembly path', () => {
       if (typeof node.path === 'string') out.path = node.path
       if (Array.isArray(node.color)) out.color = node.color as [number, number, number]
       if (Array.isArray(node.location)) out.location = node.location as number[]
+      if (typeof node.kind === 'string') out.kind = node.kind as HandleImportAssemblyNode['kind']
       if (kids && kids.length > 0) {
         out.children = kids.map(toRich)
       } else {
