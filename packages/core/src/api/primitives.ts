@@ -67,7 +67,7 @@ export function assertBoxParams(params: Record<string, unknown>): void {
       '[faijs/args] box: the `box({ size })` object form is removed. ' +
       'box now uses `box(width, depth, height, { pnt?, segments? })`.',
       {
-        hint: '标准写法：cad.box(10 * MM, 20 * MM, 30 * MM, { pnt: [0 * MM, 0 * MM, 0 * MM] })。' +
+        hint: '标准写法：cad.box(MM(10), MM(20), MM(30), { pnt: [MM(0), MM(0), MM(0)] })。' +
           '选项对象只作**尾参**，不替代前三个尺寸。',
         docsRef: '#box',
       },
@@ -89,8 +89,8 @@ function boundsVec3(value: unknown, op: 'box' | 'cylinder', label: string): [num
       `[faijs/args] ${op}: ${label} must be a finite [x, y, z] triple, got ${JSON.stringify(value)}`,
       {
         hint: op === 'box'
-          ? 'cad.box({ from: [x0 * MM, y0 * MM, z0 * MM], to: [x1 * MM, y1 * MM, z1 * MM] })'
-          : 'cad.cylinder(radius, { from: [x0 * MM, y0 * MM, z0 * MM], to: [x1 * MM, y1 * MM, z1 * MM] })',
+          ? 'cad.box({ from: [MM(x0), MM(y0), MM(z0)], to: [MM(x1), MM(y1), MM(z1)] })'
+          : 'cad.cylinder(radius, { from: [MM(x0), MM(y0), MM(z0)], to: [MM(x1), MM(y1), MM(z1)] })',
         op,
       },
     )
@@ -457,15 +457,15 @@ function brepPrimitiveMesh(
  * @param options.to - 边界区间最大值角点 `[x1, y1, z1]`（mm），与 `from` 配对使用；`from[i] > to[i]` 报 E_BOX_INVERTED_BOUNDS。type:[x,y,z] 可选
  * @param options.segments - 预览/显示网格的角向细分度（只影响交互显示三角化，不影响 STEP 导出或 BREP 精确几何；STL 导出网格密度由 --linear-deflection / --angular-deflection 或全局 tessellation 决定）。type:number 默认 64（= brepjs standard 等效）
  * @example
- * const part0 = cad.box(10 * MM, 20 * MM, 30 * MM)
- * const part1 = cad.box(30 * MM, 20 * MM, 10 * MM, { pnt: [15 * MM, 10 * MM, 0], segments: 64 })
- * const slotTool = cad.box({ from: [0 * MM, -0.1 * MM, -10 * MM], to: [10 * MM, 0.76 * MM, 10 * MM] })
+ * const part0 = cad.box(MM(10), MM(20), MM(30))
+ * const part1 = cad.box(MM(30), MM(20), MM(10), { pnt: [MM(15), MM(10), 0], segments: 64 })
+ * const slotTool = cad.box({ from: [MM(0), MM(-0.1), MM(-10)], to: [MM(10), MM(0.76), MM(10)] })
  *
  * 标准签名：`box(width: number, depth: number, height: number, options?: { pnt?: [number, number, number]; segments?: number }): Shape` 或 `box({ from: [x0,y0,z0], to: [x1,y1,z1], segments?: number }): Shape`。
  * 落位：`pnt` 是**最小角点**（非中心），与 FreeCAD `Part.makeBox` 一致；brep 与 mesh 两条链路的顶点坐标逐点相同。`{ from, to }` 直接写边界区间，无需心算 pnt + size。
- * 裸数字只警告并按基本单位（mm）读；建议长度写 `* MM` 单位字面量。
+ * 裸数字按基本单位（mm）读：未声明 `cad.setUnits` 时给警告，声明后静默合法；建议长度写 `MM(10)` 单位调用。
  * 要居中或把底面贴到某个高度，用 cad.alignTo（一条表达式，不必手算 pnt）：
- *   cad.alignTo(cad.box(10 * MM, 20 * MM, 30 * MM), { x: ['center', 0], y: ['center', 0], z: ['min', 0] })
+ *   cad.alignTo(cad.box(MM(10), MM(20), MM(30)), { x: ['center', 0], y: ['center', 0], z: ['min', 0] })
  */
 export const box = defineOp({
   name: 'box',
@@ -559,7 +559,7 @@ function centerParams(params: Record<string, unknown>): Record<string, unknown> 
  * @example
  * const c0 = cad.cylinder(5, 40)
  * const c1 = cad.cylinder(5, 40, { pnt: [0, 0, 20], segments: 64 })
- * const holeTool = cad.cylinder(2 * MM, { from: [5 * MM, -32.4 * MM, 0], to: [5 * MM, -27.4 * MM, 0] })
+ * const holeTool = cad.cylinder(MM(2), { from: [MM(5), MM(-32.4), 0], to: [MM(5), MM(-27.4), 0] })
  *
  * 标准签名：`cylinder(radius: number, height: number, options?: { pnt?: [number, number, number]; dir?: [number, number, number]; segments?: number }): Shape`（位置/轴向构造）或 `cylinder(radius: number, { from: [x0,y0,z0], to: [x1,y1,z1], segments?: number }): Shape`（轴线两端点构造，替代 cylinder → rotate → alignTo 三步链）。
  * 落位：`pnt` 是底面轴心，`dir` 是轴向（缺省 +Z）。

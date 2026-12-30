@@ -191,9 +191,12 @@ export {
   // 显式角度换算（脚本面全局）：角度基准是弧度，`DEGREE(x)` 返回弧度，
   // `toDegrees(x)` 产物仅用于显示/输出。
   toDegrees, toRadians, SCRIPT_ANGLE_CONVERSIONS, SCRIPT_ANGLE_UNITS,
+  SCRIPT_LENGTH_UNITS,
+  SCRIPT_UNIT_CTORS, scriptUnitCtorOf,
 } from './units'
 export type {
   DimName, DimDecl, DimSpec, BaseDimension, UnitName, ScriptAngleUnit,
+  ScriptLengthUnit, ScriptLengthUnitName, ScriptUnitCtorDescriptor,
   AnglePair, AnglePairs, AnglePairStyle,
 } from './units'
 

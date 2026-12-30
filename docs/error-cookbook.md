@@ -77,7 +77,7 @@ Root cause: a bare numeric dimension works but emits a notice because units are 
 Correct form: attach units explicitly:
 
 ```js
-let b = cad.box(10 * MM, 10 * MM, 10 * MM)
+let b = cad.box(MM(10), MM(10), MM(10))
 ```
 
 ## E_DIM_MISMATCH
@@ -85,7 +85,7 @@ let b = cad.box(10 * MM, 10 * MM, 10 * MM)
 Minimal repro:
 
 ```js
-let b = cad.box(10 * MM, 0.5 * INCH, 10)
+let b = cad.box(MM(10), INCH(0.5), 10)
 ```
 
 Root cause: a dimension mixes incompatible unit expressions or yields an invalid length.
@@ -93,7 +93,7 @@ Root cause: a dimension mixes incompatible unit expressions or yields an invalid
 Correct form: keep every coordinate in one consistent unit scale (mm is the internal unit):
 
 ```js
-let b = cad.box(10 * MM, 12 * MM, 10 * MM)
+let b = cad.box(MM(10), MM(12), MM(10))
 ```
 
 ## E_FILLET_NO_EDGES
@@ -242,7 +242,7 @@ Correct form: use the documented option name, such as `length`, `both: true`, or
 
 ```js
 let sk = cad.profile({ contours: [{ segments: [{ kind: 'line', x1: 0, y1: 0, x2: 10, y2: 0 }, { kind: 'line', x1: 10, y1: 0, x2: 10, y2: 10 }, { kind: 'line', x1: 10, y1: 10, x2: 0, y2: 10 }, { kind: 'line', x1: 0, y1: 10, x2: 0, y2: 0 }] }] })
-let s = cad.extrude(sk, { length: 5 * MM })
+let s = cad.extrude(sk, { length: MM(5) })
 ```
 
 ## E_DIM_DIVIDE_BY_UNIT
@@ -250,7 +250,7 @@ let s = cad.extrude(sk, { length: 5 * MM })
 Minimal repro:
 
 ```js
-let ratio = (10 + 2) / (4 * MM)
+let ratio = (10 + 2) / (MM(4))
 ```
 
 Root cause: the rule rejects a confirmed bare number divided by a dimensioned value. If the dividend's dimension is unknown (for example a chain containing `Math.sin`), division is allowed; `length / length` ratios are legal and pass.
@@ -258,7 +258,7 @@ Root cause: the rule rejects a confirmed bare number divided by a dimensioned va
 Correct form: give both operands the same dimension and use the ratio as a dimensionless number, or keep units explicit on the dividend:
 
 ```js
-const a = 10 * MM
+const a = MM(10)
 const b = a * Math.sin(0.5)
 const ratio = (b + a) / a
 ```

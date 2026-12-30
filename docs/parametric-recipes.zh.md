@@ -37,11 +37,11 @@ const profile = cad.profile({ contours: [loop] })
 适用场景：由两端半圆圆心与半径定义的腰形/胶囊孔。`slotSegments` 返回逆时针闭合的四段环（两条切线 + 两个 `threePointArc` 半圆）；两圆心距必须大于 `2 * r`。段是普通数据、不消耗句柄；`segLine(x1, y1, x2, y2)` 以同样风格构造单条直线段。
 
 ```js
-const capDist = 20 * MM
-const r = 5 * MM
+const capDist = MM(20)
+const r = MM(5)
 const slot = cad.profile({ contours: [{ segments: cad.slotSegments(0, 0, capDist, 0, r) }] })
-const plate = cad.extrude(slot, { length: 4 * MM })
-let lineSeg = cad.segLine(0, 0, 10 * MM, 0)
+const plate = cad.extrude(slot, { length: MM(4) })
+let lineSeg = cad.segLine(0, 0, MM(10), 0)
 ```
 
 边界：两圆心重合（整圆）或端圆相交会抛 `E_VALUE`；圆孔请用同一圆心周围的两段 `threePointArc`。产出的轮廓是 2D 终端，可被多次 `extrude` 复用。
@@ -51,8 +51,8 @@ let lineSeg = cad.segLine(0, 0, 10 * MM, 0)
 适用场景：按图纸区间（`[z0, z1]`、`[x0, x1]`）或孔进/出刀点写刀具，免去 `pnt + size` 心算和 `cylinder → rotate → alignTo` 三步链。盒体的 `from`/`to` 是两对角点（分量倒置报 `E_BOX_INVERTED_BOUNDS`），圆柱的 `from`/`to` 是轴线两端点（重合报 `E_CYLINDER_ZERO_AXIS`）。
 
 ```js
-const slotTool = cad.box({ from: [0, -0.1 * MM, -10 * MM], to: [10 * MM, 0.76 * MM, 10 * MM] })
-const holeTool = cad.cylinder(2 * MM, { from: [5 * MM, -32.4 * MM, 0], to: [5 * MM, -27.4 * MM, 0] })
+const slotTool = cad.box({ from: [0, MM(-0.1), MM(-10)], to: [MM(10), MM(0.76), MM(10)] })
+const holeTool = cad.cylinder(MM(2), { from: [MM(5), MM(-32.4), 0], to: [MM(5), MM(-27.4), 0] })
 ```
 
 边界：`{ from, to }` 不可与位置形态的 `width/depth/height` 或 `height/dir/pnt` 选项混用（`E_ARGS_FORM`）。`segments` 只影响预览网格；导出的 STL 密度需要在 CLI `run` 传 `--linear-deflection` / `--angular-deflection`。

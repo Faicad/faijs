@@ -15,6 +15,8 @@ import {
   DEGREE,
   RADIAN,
   SCRIPT_ANGLE_UNITS,
+  SCRIPT_LENGTH_UNITS,
+  MM,
   toDegrees,
   toRadians,
   FaijsError,
@@ -79,11 +81,18 @@ expectTypeOf(RADIAN).toBeNumber()
 expectTypeOf(SCRIPT_ANGLE_UNITS.DEGREE).toBeFunction()
 expectTypeOf(SCRIPT_ANGLE_UNITS.DEGREE(90)).toBeNumber()
 expectTypeOf(SCRIPT_ANGLE_UNITS.RADIAN(1)).toBeNumber()
+// 长度单位：模块命名导出 MM 仍是数值常量；脚本运行时全局 MM 是可调用构造器。
+expectTypeOf(MM).toBeNumber()
+expectTypeOf(SCRIPT_LENGTH_UNITS.MM).toBeFunction()
+expectTypeOf(SCRIPT_LENGTH_UNITS.MM(10)).toBeNumber()
+expectTypeOf(SCRIPT_LENGTH_UNITS.INCH(2)).toBeNumber()
 expectTypeOf(toRadians(90)).toBeNumber()
 expectTypeOf(toDegrees(Math.PI)).toBeNumber()
 
 // @ts-expect-error DEGREE(x) 入参必须是 number，不接受字符串
 SCRIPT_ANGLE_UNITS.DEGREE('90')
+// @ts-expect-error MM(x) 入参必须是 number，不接受字符串
+SCRIPT_LENGTH_UNITS.MM('10')
 // @ts-expect-error toRadians 入参必须是 number，不接受字符串
 toRadians('90deg')
 

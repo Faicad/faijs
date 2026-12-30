@@ -77,7 +77,7 @@ let b = cad.box(10, 10, 10)
 正确写法：显式携带单位：
 
 ```js
-let b = cad.box(10 * MM, 10 * MM, 10 * MM)
+let b = cad.box(MM(10), MM(10), MM(10))
 ```
 
 ## E_DIM_MISMATCH
@@ -85,7 +85,7 @@ let b = cad.box(10 * MM, 10 * MM, 10 * MM)
 最小复现：
 
 ```js
-let b = cad.box(10 * MM, 0.5 * INCH, 10)
+let b = cad.box(MM(10), INCH(0.5), 10)
 ```
 
 根因：维度混入不兼容的单位表达式或产生非法长度。
@@ -93,7 +93,7 @@ let b = cad.box(10 * MM, 0.5 * INCH, 10)
 正确写法：所有坐标统一到同一单位尺度（内部单位是 mm）：
 
 ```js
-let b = cad.box(10 * MM, 12 * MM, 10 * MM)
+let b = cad.box(MM(10), MM(12), MM(10))
 ```
 
 ## E_FILLET_NO_EDGES
@@ -242,7 +242,7 @@ let s = cad.extrude(sk, { amount: 5 })
 
 ```js
 let sk = cad.profile({ contours: [{ segments: [{ kind: 'line', x1: 0, y1: 0, x2: 10, y2: 0 }, { kind: 'line', x1: 10, y1: 0, x2: 10, y2: 10 }, { kind: 'line', x1: 10, y1: 10, x2: 0, y2: 10 }, { kind: 'line', x1: 0, y1: 10, x2: 0, y2: 0 }] }] })
-let s = cad.extrude(sk, { length: 5 * MM })
+let s = cad.extrude(sk, { length: MM(5) })
 ```
 
 ## E_DIM_DIVIDE_BY_UNIT
@@ -250,7 +250,7 @@ let s = cad.extrude(sk, { length: 5 * MM })
 最小复现：
 
 ```js
-let ratio = (10 + 2) / (4 * MM)
+let ratio = (10 + 2) / (MM(4))
 ```
 
 根因：规则只拒绝确证为裸数除以带量纲值。被除数量纲未知（如含 `Math.sin` 的推导链）时放行；`length / length` 比值合法通过。
@@ -258,7 +258,7 @@ let ratio = (10 + 2) / (4 * MM)
 正确写法：让两侧同为带量纲值并把比值当作无量纲数，或给被除数保留单位：
 
 ```js
-const a = 10 * MM
+const a = MM(10)
 const b = a * Math.sin(0.5)
 const ratio = (b + a) / a
 ```

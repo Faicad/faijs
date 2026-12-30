@@ -13,7 +13,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   AREA, ANGLE, BASE_UNITS, CM, FOOT, INCH, M, MASS, MICRON, MM,
-  DEGREE, RADIAN, SCRIPT_ANGLE_CONVERSIONS, SCRIPT_ANGLE_UNITS, TIME, UNIT_DIM, UNIT_DIMS, UNIT_SCALE, VOLUME,
+  DEGREE, RADIAN, SCRIPT_ANGLE_CONVERSIONS, SCRIPT_ANGLE_UNITS, SCRIPT_LENGTH_UNITS,
+  SCRIPT_UNIT_CTORS, scriptUnitCtorOf, TIME, UNIT_DIM, UNIT_DIMS, UNIT_SCALE, VOLUME,
   centimeter, degree, fromBase, gram, inch, isAngle, isLength, kilogram,
   meter, micron, mm, radian, second, specOfDim, toBase, toDegrees, toRadians, unitEquals, unitFor,
   unitScale,
@@ -180,5 +181,42 @@ describe('DEGREE(x) / RADIAN(x) and explicit conversions', () => {
     expect(SCRIPT_ANGLE_CONVERSIONS.toRadians?.(180)).toBeCloseTo(Math.PI, 12)
     expect(SCRIPT_ANGLE_CONVERSIONS.toDegrees?.(Math.PI)).toBeCloseTo(180, 12)
     expect(Object.isFrozen(SCRIPT_ANGLE_CONVERSIONS)).toBe(true)
+  })
+})
+
+describe('MM(x) / INCH(x) length unit constructors', () => {
+  it('returns mm-base values for every supported length unit', () => {
+    expect(SCRIPT_LENGTH_UNITS.MM(10)).toBe(10)
+    expect(SCRIPT_LENGTH_UNITS.CM(3 + 2)).toBe(50)
+    expect(SCRIPT_LENGTH_UNITS.METER(1)).toBe(1000)
+    expect(SCRIPT_LENGTH_UNITS.MICRON(2500)).toBe(2.5)
+    expect(SCRIPT_LENGTH_UNITS.INCH(2)).toBeCloseTo(50.8, 12)
+    expect(SCRIPT_LENGTH_UNITS.FOOT(1)).toBeCloseTo(304.8, 12)
+    expect(SCRIPT_LENGTH_UNITS.YARD(1)).toBeCloseTo(914.4, 12)
+  })
+
+  it('legacy `x * MM` / `x * INCH` keeps the same value via valueOf', () => {
+    expect(5 * (SCRIPT_LENGTH_UNITS.MM as unknown as number)).toBe(5)
+    expect(2 * (SCRIPT_LENGTH_UNITS.INCH as unknown as number)).toBeCloseTo(50.8, 12)
+  })
+
+  it('rejects non-finite arguments with E_LENGTH_ARG (and function objects are frozen)', () => {
+    expect(() => SCRIPT_LENGTH_UNITS.MM(Number.NaN)).toThrow(/finite number/)
+    try {
+      SCRIPT_LENGTH_UNITS.INCH('2' as unknown as number)
+      throw new Error('expected throw')
+    } catch (err) {
+      expect((err as { code?: string }).code).toBe('E_LENGTH_ARG')
+    }
+    expect(Object.isFrozen(SCRIPT_LENGTH_UNITS.MM)).toBe(true)
+  })
+
+  it('SCRIPT_UNIT_CTORS / scriptUnitCtorOf share one descriptor table for length and angle', () => {
+    expect(Object.keys(SCRIPT_UNIT_CTORS).sort()).toEqual([
+      'CM', 'DEGREE', 'FOOT', 'INCH', 'METER', 'MICRON', 'MM', 'RADIAN', 'YARD',
+    ])
+    expect(scriptUnitCtorOf('INCH')).toEqual({ unitName: 'inch', dim: 'length', scale: 25.4 })
+    expect(scriptUnitCtorOf('DEGREE')?.dim).toBe('angle')
+    expect(scriptUnitCtorOf('GRAM')).toBeNull()
   })
 })

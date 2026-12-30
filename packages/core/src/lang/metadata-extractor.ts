@@ -31,7 +31,7 @@ import { scanSource, isSafeGlobalIdent, type SecurityPolicy, type SecurityViolat
 import { checkProfileSegmentShape, checkLineLoopSelfIntersection } from './profile-seg-schema'
 import type { OpArgKeySpec, OpTaggedArgKeySpec } from './arg-key-spec'
 import type { DimName, DimDecl, DimSpec, UnitName } from '../units'
-import { SCRIPT_UNIT_NAMES, UNIT_DIM, UNIT_SCALE, SCRIPT_UNIT_TO_NAME } from '../units'
+import { SCRIPT_UNIT_NAMES, UNIT_DIM, UNIT_SCALE, SCRIPT_UNIT_TO_NAME, scriptUnitCtorOf, type ScriptUnitCtorDescriptor } from '../units'
 import { PATTERN_MODE_KEYS, PATTERN_MODES, PATTERN_TAG_KEYS } from '../sketch/pattern-spec'
 import {
   validateScriptUnitsObject,
@@ -945,12 +945,10 @@ function inferDim(node: ASTNode, env?: DimEnv): DimName | 'bare' | null {
     }
 
     case 'CallExpression': {
-      // 2026-12-18: 角度槽基准是弧度。
-      // - `DEGREE(x)` / `RADIAN(x)` 返回弧度数值（angle 量纲）；
-      // - `toRadians(x)` 返回弧度数值，可直接入角度槽；
-      // - `Math.atan2/asin/acos/atan` 返回弧度，可直接入角度槽；
-      // - `toDegrees(x)` 返回**度数值**，标成哨兵交给 checkDim 拒绝（仅用于显示/输出）。
-      if (angleUnitCtorOf(node) !== null) return 'angle'
+      // 2026-12-30: 脚本单位构造器（长度 MM(x)/INCH(x)/…，角度 DEGREE(x)/RADIAN(x)）
+      // 统一返回其量纲；其余角度相关调用保持原有规则。
+      const unitCtor = unitCtorOf(node)
+      if (unitCtor) return unitCtor.desc.dim
       const fn = angleConversionOf(node)
       if (fn === 'toRadians') return 'angle'
       if (fn === 'toDegrees') return DEGREE_VALUE as unknown as DimName
@@ -1013,16 +1011,17 @@ function sliceSource(node: ASTNode, ctx: ValueParseCtx): string {
 }
 
 /**
- * `DEGREE(x)` / `RADIAN(x)` 调用识别（2026-12-18 新语法）。
- * 二者返回弧度数值（angle 量纲），可直接填角度槽、喂 Math.*。
+ * 脚本单位构造器识别（长度 MM(x)/INCH(x)/… + 角度 DEGREE(x)/RADIAN(x)）。
+ * 描述表单一事实源在 `units.ts#SCRIPT_UNIT_CTORS`。
  */
-const ANGLE_UNIT_CTORS: ReadonlySet<string> = new Set(['DEGREE', 'RADIAN'])
-function angleUnitCtorOf(node: ASTNode): string | null {
+function unitCtorOf(node: ASTNode): { name: string; desc: ScriptUnitCtorDescriptor } | null {
   if (!node || node.type !== 'CallExpression') return null
   const callee = node.callee
   if (!callee || callee.type !== 'Identifier') return null
-  return ANGLE_UNIT_CTORS.has(callee.name) ? callee.name : null
+  const desc = scriptUnitCtorOf(callee.name)
+  return desc ? { name: callee.name, desc } : null
 }
+
 
 /**
  * `toDegrees(...)` 返回值的内部哨兵（2026-12-18）。
@@ -1448,41 +1447,82 @@ function checkOperatorDimSemantics(
   },
 ): void {
   /**
-   * `angle ± bare`: the bare side is read in the default angle unit (radians
-   * unless cad.setUnits({ angle: 'degree' }) was declared). No Math.PI or
-   * identifier special case for the value: every bare expression takes the
-   * same path. Reading a bare value as radians is silent; only a bare Math.PI
-   * expression read in the default degree unit is warned.
+   * `dim ± bare`: the bare side is read in the declared default unit of that
+   * dimension (length mm unless declared; angle radian unless declared).
+   *
+   * - angle: reading as radian is silent; only a bare Math.PI expression read
+   *   in the declared non-radian default angle unit warns (PI is almost always
+   *   meant in radians — likely a mistake);
+   * - length (and any other dimension with a declared default unit): bare side
+   *   is legal and silent, wrapped with the declared unit when non-base; there
+   *   is no Math.PI special case for length.
    */
-  const acceptBareInAngleArithmetic = (bareNode: ASTNode): void => {
-    const decl = ctx.scriptUnits?.angle
+  const acceptBareInDimArithmetic = (bareNode: ASTNode, dim: 'length' | 'angle'): void => {
+    const decl = ctx.scriptUnits?.[dim]
     const unitConst = decl !== undefined ? unitWrapConstant(decl) : null
-    // Default radian (no decl) or explicit 'radian': the bare value is already
-    // radians — exact, silent, never wrapped.
-    if (unitConst === null) return
-    // Declared non-base default angle unit (degree): wrap like any bare number.
-    if (ctx.unitWraps && ctx.codeOffset !== undefined) {
+    if (dim === 'angle') {
+      // Default radian (no decl) or explicit 'radian': the bare value is already
+      // radians — exact, silent, never wrapped.
+      if (unitConst === null) return
+      // Declared non-base default angle unit (degree): wrap like any bare number.
+      if (ctx.unitWraps && ctx.codeOffset !== undefined) {
+        ctx.unitWraps.push({
+          start: bareNode.start - ctx.codeOffset,
+          end: bareNode.end - ctx.codeOffset,
+          unit: unitConst,
+        })
+      }
+      // Only a bare Math.PI expression being read in the default degree unit
+      // warns (PI is almost always radians — likely a mistake).
+      if (containsMathPi(bareNode)) {
+        ctx.bareNumberSites?.push({
+          line: userLineOf(bareNode, ctx.lineOffset),
+          dim: 'angle',
+          src: ctx.sourceText.slice(bareNode.start, bareNode.end),
+          kind: 'operator',
+          unit: decl ?? 'degree',
+        })
+      }
+      return
+    }
+    // length: only called when the dimension has a declared default unit.
+    if (decl === undefined) return
+    if (unitConst !== null && ctx.unitWraps && ctx.codeOffset !== undefined) {
       ctx.unitWraps.push({
         start: bareNode.start - ctx.codeOffset,
         end: bareNode.end - ctx.codeOffset,
         unit: unitConst,
       })
     }
-    // Only a bare Math.PI expression being read in the default degree unit
-    // warns (PI is almost always radians — likely a mistake).
-    if (containsMathPi(bareNode)) {
-      ctx.bareNumberSites?.push({
-        line: userLineOf(bareNode, ctx.lineOffset),
-        dim: 'angle',
-        src: ctx.sourceText.slice(bareNode.start, bareNode.end),
-        kind: 'operator',
-        unit: decl ?? 'degree',
-      })
-    }
+    // No Math.PI special case for length: declared-length bare numbers are silent.
   }
 
   /** 判单个节点；违规时压错误并返回 true。 */
   const checkNode = (node: ASTNode): boolean => {
+    // 单位构造器入参必须是无量纲数值：`MM(10 * MM)` / `DEGREE(DEGREE(30))`
+    // 会二次换算，静态可判定时直接拒绝。
+    if (node.type === 'CallExpression') {
+      const ctor = unitCtorOf(node)
+      if (ctor) {
+        const arg = (node.arguments as ASTNode[] | undefined)?.[0]
+        if (arg) {
+          const argDimRaw = inferDim(arg, ctx.dimEnv)
+          if ((argDimRaw as string) === 'mismatch') return false
+          const argDim = concreteDim(argDimRaw)
+          if (argDim || (argDimRaw as string) === DEGREE_VALUE) {
+            const srcCall = ctx.sourceText.slice(node.start, node.end)
+            ctx.dimErrors.push(new ParseError(
+              `unit constructor ${ctor.name}(x) expects a dimensionless number, got ${argDim ?? 'degree-value'} in "${srcCall}"; ` +
+                `write the numeric magnitude directly (e.g. \`${ctor.name}(10)\`) instead of passing a dimensioned value`,
+              userLineOf(node, ctx.lineOffset),
+              'E_DIM_MISMATCH',
+            ))
+            return true
+          }
+        }
+        return false
+      }
+    }
     // 覆盖范围：`BinaryExpression` 全覆盖；`AssignmentExpression` 只认 `/=`、`%=`
     // （`let a = 98.55; a /= RADIAN` 与 `98.55 / RADIAN` 是同一个错误，此前整条
     // 复合赋值不在本 pass 的判定范围里）。
@@ -1516,7 +1556,7 @@ function checkOperatorDimSemantics(
       return report(
         `${action} a value carrying ${rightDim} is not a unit conversion: "${src}". ` +
         `The left operand was inferred as a bare number while the divisor carries ${rightDim}; ` +
-        `if both operands are ${rightDim} in base units, keep the unit on the dividend (e.g. \`a * MM\`) ` +
+        `if both operands are ${rightDim} in base units, keep the unit on the dividend (e.g. \`MM(a)\`) ` +
         `or compute the ratio from two ${rightDim}-typed variables. This yields 1/${rightDim}, not a scale factor. ` +
         `To express degrees as radians use \`DEGREE(x)\`; a unit ratio divides two dimensioned values (\`INCH / MM\`)`,
         'E_DIM_DIVIDE_BY_UNIT',
@@ -1542,17 +1582,28 @@ function checkOperatorDimSemantics(
     const right = inferDim(node.right, ctx.dimEnv)
     if (left === 'bare' && concreteDim(right)) {
       if (foldsToZero(node.left, ctx.symbols)) return false
+      const rightDim = concreteDim(right)!
       // Angle is dimensionless in its base unit (radian): bare side is read in the default angle unit.
-      if (concreteDim(right) === 'angle') {
-        acceptBareInAngleArithmetic(node.left)
+      if (rightDim === 'angle') {
+        acceptBareInDimArithmetic(node.left, 'angle')
+        return false
+      }
+      // Declared length default unit makes the bare side legal, read in that unit.
+      if (rightDim === 'length' && ctx.scriptUnits?.length !== undefined) {
+        acceptBareInDimArithmetic(node.left, 'length')
         return false
       }
       return report(`"${op}" mixes a bare number with a ${concreteDim(right)}: "${src}"`)
     }
     if (right === 'bare' && concreteDim(left)) {
       if (foldsToZero(node.right, ctx.symbols)) return false
-      if (concreteDim(left) === 'angle') {
-        acceptBareInAngleArithmetic(node.right)
+      const leftDim = concreteDim(left)!
+      if (leftDim === 'angle') {
+        acceptBareInDimArithmetic(node.right, 'angle')
+        return false
+      }
+      if (leftDim === 'length' && ctx.scriptUnits?.length !== undefined) {
+        acceptBareInDimArithmetic(node.right, 'length')
         return false
       }
       return report(`"${op}" mixes a bare number with a ${concreteDim(left)}: "${src}"`)
@@ -3123,7 +3174,7 @@ export function extractMetadata(code: string, options?: ExtractMetadataOptions):
             init &&
             (init.type !== 'CallExpression' ||
               mathRadianFnOf(init) !== null ||
-              angleUnitCtorOf(init) !== null ||
+              unitCtorOf(init) !== null ||
               angleConversionOf(init) !== null)
           ) {
             const declaredDim = inferDim(init, dimEnv)
@@ -3305,7 +3356,7 @@ export function extractMetadata(code: string, options?: ExtractMetadataOptions):
       : ''
     allDimWarnings.push(new ParseError(
       `bare number without a unit: ${count} occurrence${count === 1 ? '' : 's'} (first at line ${firstLine}); ` +
-        `default units: ${dimDesc}; ${siteSummary}. Write units explicitly (e.g. \`20 * MM\`, \`DEGREE(45)\`${radianHint}) ` +
+        `default units: ${dimDesc}; ${siteSummary}. Write units explicitly (e.g. \`MM(20)\`, \`DEGREE(45)\`${radianHint}) ` +
         `or declare script defaults with cad.setUnits({ length: '...', angle: '...' })`,
       firstLine,
       'E_DIM_BARE_NUMBER',
@@ -3318,7 +3369,7 @@ export function extractMetadata(code: string, options?: ExtractMetadataOptions):
         sites: allBareNumberSites.slice(0, 20),
       },
       `在脚本顶部写 cad.setUnits({ length: 'mm', angle: 'degree' }) 可声明默认单位，` +
-        `或给裸数字补显式单位（20 * MM / DEGREE(45)）。`,
+        `或给裸数字补显式单位（MM(20) / DEGREE(45)）。`,
     ))
   }
 

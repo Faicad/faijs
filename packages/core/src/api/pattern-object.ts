@@ -11,8 +11,8 @@
  *
  * ```js
  * cad.pattern(blade, { mode: 'polar', axis: [0, 0, 1], count: 10 })
- * cad.pattern(disc,  { mode: 'grid', x: { dir: [1, 0, 0], count: 2, spacing: 14.298 * MM },
- *                                 y: { dir: [0, 1, 0], count: 2, spacing: 14.298 * MM } })
+ * cad.pattern(disc,  { mode: 'grid', x: { dir: [1, 0, 0], count: 2, spacing: MM(14.298) },
+ *                                 y: { dir: [0, 1, 0], count: 2, spacing: MM(14.298) } })
  * ```
  *
  * 第三参选项对象（2026-12-17 布尔默认鲁棒化与阵列刀体方案）：

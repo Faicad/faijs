@@ -6,15 +6,17 @@ import { describe, expect, it } from 'vitest'
 import * as main from '../src/index'
 import * as sdk from '../src/sdk'
 import * as envAgnostic from '../src/env-agnostic'
-import { DEGREE, RADIAN, SCRIPT_ANGLE_UNITS } from '../src/units'
+import { DEGREE, MM, RADIAN, SCRIPT_ANGLE_UNITS, SCRIPT_LENGTH_UNITS } from '../src/units'
 
-describe('angle unit public entry', () => {
-  it('main / sdk / env-agnostic expose DEGREE, RADIAN and SCRIPT_ANGLE_UNITS', () => {
+describe('angle/length unit public entry', () => {
+  it('main / sdk / env-agnostic expose DEGREE, RADIAN, SCRIPT_ANGLE_UNITS, SCRIPT_LENGTH_UNITS', () => {
     for (const mod of [main, sdk, envAgnostic] as Array<Record<string, unknown>>) {
       expect(mod.DEGREE).toBe(DEGREE)
       expect(mod.RADIAN).toBe(RADIAN)
       expect(mod.SCRIPT_ANGLE_UNITS).toBe(SCRIPT_ANGLE_UNITS)
+      expect(mod.SCRIPT_LENGTH_UNITS).toBe(SCRIPT_LENGTH_UNITS)
     }
+    expect(main.MM).toBe(MM)
   })
 
   it('old strictness exports are gone from public entries', () => {

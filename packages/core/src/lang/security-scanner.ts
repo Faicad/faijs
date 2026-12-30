@@ -218,6 +218,12 @@ const RESERVED_UNIT_LABELS: Readonly<Record<string, string>> = {
   GRAM: 'gram', KILOGRAM: 'kilogram', SECOND: 'second',
 }
 
+/** 可调用单位构造器名（长度 + 角度）；其余保留单位名仍是乘法常量。 */
+const CALLABLE_UNIT_CTORS = new Set([
+  'MM', 'CM', 'METER', 'MICRON', 'INCH', 'FOOT', 'YARD',
+  'DEGREE', 'RADIAN',
+])
+
 /**
  * Diagnostic message for declaring or assigning a reserved unit constant name.
  * @param name - reserved unit constant name.
@@ -226,7 +232,7 @@ const RESERVED_UNIT_LABELS: Readonly<Record<string, string>> = {
  */
 function reservedUnitMessage(name: string, action: 'declare' | 'assign'): string {
   const label = RESERVED_UNIT_LABELS[name] ?? name
-  const usage = name === 'DEGREE' || name === 'RADIAN' ? `Write '${name}(x)' directly` : `Write '... * ${name}' directly`
+  const usage = CALLABLE_UNIT_CTORS.has(name) ? `Write '${name}(x)' directly` : `Write '... * ${name}' directly`
   if (action === 'assign') {
     return `'${name}' is the built-in ${label} unit constant and cannot be assigned; ${usage}.`
   }

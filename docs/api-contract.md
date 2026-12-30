@@ -767,7 +767,7 @@ Every `defineOp` / `compatOp` **must** declare `paramDims` (or `spec` for struct
 - **`'plain'` is not an exemption channel** — it is the same declaration statement with a different value, so every numeric parameter is explicitly accounted for.
 - **`spec`**: alternative to `paramDims` for structured/nested params (e.g. `cad.createSketch`'s `shapes[]`/`constraints[]`), using `DimSpec` (recursive dim specification).
 - Ops with **no numeric parameters** declare `paramDims: {}` (empty object = exhaustive declaration that there are zero numeric params).
-- The declaration is the **single source of truth** for dimension knowledge: `CadRuntime.getOpDims()` aggregates it at runtime, consumed by the dimension check pass (`extractMetadata`) and codegen unit-literal serialization (`n * MM`). No second table is maintained.
+- The declaration is the **single source of truth** for dimension knowledge: `CadRuntime.getOpDims()` aggregates it at runtime, consumed by the dimension check pass (`extractMetadata`) and codegen unit-constructor serialization (`MM(n)`). No second table is maintained.
 - New op without `paramDims` (or `spec`) → `check-op-dims.mjs` fails CI.
 
 **Exhaustiveness (Rule 3, 2026-10-21).** Declaring `paramDims` is not enough — it must cover *every* numeric parameter. `check-op-dims.mjs` parses the JSDoc `@param … type:number` entries of each op and fails CI when one is missing from `paramDims`; `plain` satisfies the rule (it is the declaration for "dimensionless on purpose"). Rationale: an undeclared slot is *invisible* to the dimension pass, so bare numbers sail through and the value is consumed in whatever unit the internals happen to use — the unit system's guarantee is only as strong as its least-declared slot. A 2026-10-21 sweep found 67 such slots and declared all of them.
@@ -962,7 +962,7 @@ The IR→Host direction only recognizes `$`-prefixed marker keys (`$ref`, `$para
 
 ### 15.1 Unit constants
 
-The `CadRuntime` constructor registers `SCRIPT_UNIT_CONSTANTS` (`packages/core/src/units.ts`) on `globalThis`, idempotently — an existing binding is never overwritten. They are **plain numbers**: `10 * MM` is an ordinary JS multiply that evaluates to `10`.
+The `CadRuntime` constructor registers `SCRIPT_UNIT_CONSTANTS` (`packages/core/src/units.ts`) on `globalThis`, idempotently — an existing binding is never overwritten. They are **plain numbers**: `MM(10)` is an ordinary JS multiply that evaluates to `10`.
 
 | Constant | Value | Dimension |
 |---|---|---|
@@ -983,11 +983,11 @@ Base units are **mm** for length and **radians** for angle. The names are upperc
 
 ### 15.2 Literals carry their unit
 
-A dimensioned parameter may be written with its unit literal — `{ size: 20 * MM }`. A bare number on a `length`, `mass` or `time` slot is read in that dimension's base unit (mm / g / s), so `{ size: 20 }` means 20 mm; `angle` slots work the same way with **radians** as the base unit and report `E_DIM_BARE_NUMBER` (§15.3). The dimension pass in `extractMetadata` infers a dimension for each argument expression and reports `E_DIM_MISMATCH` for a wrong dimension; a value that statically folds to `0` passes on any slot, and an expression whose dimension cannot be inferred passes unchecked.
+A dimensioned parameter may be written with its unit literal — `{ size: MM(20) }`. A bare number on a `length`, `mass` or `time` slot is read in that dimension's base unit (mm / g / s), so `{ size: 20 }` means 20 mm; `angle` slots work the same way with **radians** as the base unit and report `E_DIM_BARE_NUMBER` (§15.3). The dimension pass in `extractMetadata` infers a dimension for each argument expression and reports `E_DIM_MISMATCH` for a wrong dimension; a value that statically folds to `0` passes on any slot, and an expression whose dimension cannot be inferred passes unchecked.
 
-Inference follows declared variables: `const a = 10 * MM` gives `a` the `length` dimension for the rest of the script, so passing `a` to an `angle` slot is `E_DIM_MISMATCH`, and `const tilt = 30` makes `angles: [tilt, 0, 0]` a bare number (`E_DIM_BARE_NUMBER`). What stays unchecked is what has no static dimension at all: the result of a function call, a local function parameter, or a compound product such as `MM * MM`.
+Inference follows declared variables: `const a = MM(10)` gives `a` the `length` dimension for the rest of the script, so passing `a` to an `angle` slot is `E_DIM_MISMATCH`, and `const tilt = 30` makes `angles: [tilt, 0, 0]` a bare number (`E_DIM_BARE_NUMBER`). What stays unchecked is what has no static dimension at all: the result of a function call, a local function parameter, or a compound product such as `MM * MM`.
 
-A host that emits `.faijs` text may rely on "bare number = base unit", but must write the unit whenever the quantity is not in the base unit (`1 * INCH`, `DEGREE(90)`). The constants are plain numbers only at runtime — the dimension pass, and every reader that expects the script to name its own dimensions, sees the unit only where it is written.
+A host that emits `.faijs` text may rely on "bare number = base unit", but must write the unit whenever the quantity is not in the base unit (`INCH(1)`, `DEGREE(90)`). The constants are plain numbers only at runtime — the dimension pass, and every reader that expects the script to name its own dimensions, sees the unit only where it is written.
 
 ### 15.3 Angles
 
@@ -1009,9 +1009,9 @@ The division rule (updated 2026-12-18) targets a reversed conversion: script-fac
 
 **Slot declarations** (`paramDims` / `spec`) need the op declarations, which the runtime hands in as `opDims` (`buildOpDims()`, cached per runtime and invalidated whenever a library is registered). Every path that parses script text passes them — `check()`, `execute()`, `append()` and `update()` — so a bare number on a declared slot is reported identically (as a warning) by dry-run validation and by execution.
 
-When a script declares a default unit through `cad.setUnits`, a slot value whose inferred dimension is `bare` **or** unknown (`null`) is wrapped with that default unit (for example `Math.sqrt(4)` under `setUnits({ length: 'inch' })` reads as 2 inches); the bare side of `angle ± bare` is wrapped as `* UNIT` the same way. Values that already carry a concrete dimension (`* MM`, `* INCH`) are never wrapped twice; under `angle: 'degree'` a `Math.PI`-containing expression is wrapped with `* DEGREE` like any other bare value (no PI special-casing in the value) and reported by `E_DIM_BARE_NUMBER` (site recorded as read in `degree`), while an explicit `RADIAN(Math.PI)` is neither wrapped nor warned. Rule D only rejects a confirmed bare dividend over a dimensioned divisor; an unknown-dimension dividend is allowed and normal `length / length` ratios pass. `inferDim` treats `Math.PI` / `Math.E` as bare numbers, `Math.sin/cos/tan` results as bare, `Math.abs/min/max/floor/ceil/round` preserve a common dimension across their arguments, and `Math.sqrt` returns bare for a bare input but stays unknown for a dimensioned input.
+When a script declares a default unit through `cad.setUnits`, a slot value whose inferred dimension is `bare` **or** unknown (`null`) is wrapped with that default unit (for example `Math.sqrt(4)` under `setUnits({ length: 'inch' })` reads as 2 inches); a bare side of `±` with a value of a declared dimension is likewise read in that default unit and wrapped with the unit constructor (for example `INCH(5)`), and is legal without warnings. Values that already carry a concrete dimension (`MM(10)`, `INCH(2)`, including the deprecated `10 * MM` compatibility spelling) are never wrapped twice; under `angle: 'degree'` a `Math.PI`-containing expression is wrapped with `DEGREE(...)` like any other bare value (no PI special-casing in the value) and reported by `E_DIM_BARE_NUMBER` (site recorded as read in `degree`), while an explicit `RADIAN(Math.PI)` is neither wrapped nor warned. Length has no `Math.PI` special case: after declaring a length default unit, bare length values (including expressions containing `Math.PI`) are silent. Rule D only rejects a confirmed bare dividend over a dimensioned divisor; an unknown-dimension dividend is allowed and normal `length / length` ratios pass. `inferDim` treats `Math.PI` / `Math.E` as bare numbers, `Math.sin/cos/tan` results as bare, `Math.abs/min/max/floor/ceil/round` preserve a common dimension across their arguments, and `Math.sqrt` returns bare for a bare input but stays unknown for a dimensioned input.
 
-Reserved identifiers: redeclaring `MM` is rejected with a message explaining it is the built-in millimeter unit constant (use `... * MM` instead). Browser-global names such as `top`, `self`, `parent` and `frames` are allowed when a local `const`/`let` declares them; free references to them remain rejected.
+Reserved identifiers: redeclaring `MM` is rejected with a message explaining it is the built-in millimeter unit constant (use `MM(x)` instead). Browser-global names such as `top`, `self`, `parent` and `frames` are allowed when a local `const`/`let` declares them; free references to them remain rejected.
 
 ### 15.5 Old angle strictness mode removed
 
@@ -1240,12 +1240,12 @@ Optional edge-level data is derived from journal edge identity layers: `edges` g
 Standard script and export-boundary usage:
 
 ```js
-let part0 = cad.box(30 * MM, 40 * MM, 50 * MM)
+let part0 = cad.box(MM(30), MM(40), MM(50))
 let e = cad.topo('edge', part0, {
   type: 'adjacent',
   faces: [{ type: 'named', name: 'front' }, { type: 'named', name: 'left' }],
 })
-let part1 = cad.fillet(part0, { edges: [e], radius: 2 * MM })
+let part1 = cad.fillet(part0, { edges: [e], radius: MM(2) })
 let exported = cad.exportTopoKey(e)
 // exported = { kind: 'edge', origin: 'part0', role: '{"type":"adjacent","faces":[...]}' }
 let restored = cad.importTopoKey(exported) // restored.origin === part0

@@ -768,7 +768,7 @@ export const myOp = defineOp({
 - **`'plain'` 不是豁免通道**——它是同一条声明语句取不同值，每个数字参数都被显式穷举。
 - **`spec`**：`paramDims` 的替代方案，用于结构化/嵌套参数（如 `cad.createSketch` 的 `shapes[]`/`constraints[]`），使用 `DimSpec`（递归量纲规范）。
 - **无数字参数的 op** 声明 `paramDims: {}`（空对象 = 穷举声明零数字参数）。
-- 该声明是量纲知识的**唯一来源**：`CadRuntime.getOpDims()` 运行时汇总，供维度校验 pass（`extractMetadata`）和 codegen 单位字面量序列化（`n * MM`）消费。不维护第二张表。
+- 该声明是量纲知识的**唯一来源**：`CadRuntime.getOpDims()` 运行时汇总，供维度校验 pass（`extractMetadata`）和 codegen 单位构造器序列化（`MM(n)`）消费。不维护第二张表。
 - 新 op 未声明 `paramDims`（或 `spec`）→ `check-op-dims.mjs` CI 失败。
 
 **穷尽性（规则 3，2026-10-21）。** 光声明 `paramDims` 不够 —— 它必须覆盖**每一个**数值参数。`check-op-dims.mjs` 解析每个 op 的 JSDoc `@param … type:number` 条目，任一条不在 `paramDims` 里就 CI 失败；`plain` 视为满足（它就是"刻意无量纲"的声明）。理由：未声明的槽位对量纲通道是**不可见的**，裸数字会直接通过，值按内部碰巧使用的单位被消费 —— 量纲系统的保证强度等于它声明得最少的那个槽位。2026-10-21 的清扫查出 67 个这样的槽位，已全部声明。
@@ -963,7 +963,7 @@ IR→Host 方向只识别 `$` 前缀的标记键（`$ref`、`$param`、`$call`�
 
 ### 15.1 单位常量
 
-`CadRuntime` 构造函数把 `SCRIPT_UNIT_CONSTANTS`（`packages/core/src/units.ts`）注册到 `globalThis`，且是幂等的——已存在的绑定不会被覆盖。它们是**普通数字**：`10 * MM` 就是一次普通 JS 乘法，求值得到 `10`。
+`CadRuntime` 构造函数把 `SCRIPT_UNIT_CONSTANTS`（`packages/core/src/units.ts`）注册到 `globalThis`，且是幂等的——已存在的绑定不会被覆盖。它们是**普通数字**：`MM(10)` 就是一次普通 JS 乘法，求值得到 `10`。
 
 | 常量 | 值 | 量纲 |
 |---|---|---|
@@ -984,11 +984,11 @@ IR→Host 方向只识别 `$` 前缀的标记键（`$ref`、`$param`、`$call`�
 
 ### 15.2 字面量带单位
 
-带量纲的参数可以写成带单位字面量——`{ size: 20 * MM }`。`length`、`mass`、`time` 槽位上的裸数字按该量纲的基本单位读（mm / g / s），即 `{ size: 20 }` 就是 20 mm；`angle` 槽位同理，裸数字按 **弧度** 读并报 `E_DIM_BARE_NUMBER` 警告（§15.3）。`extractMetadata` 里的量纲校验通道对每个实参表达式推定量纲，量纲不符报 `E_DIM_MISMATCH`；静态折叠后是 `0` 的值在任何槽位都放行；推不出量纲的表达式不检查。
+带量纲的参数可以写成带单位字面量——`{ size: MM(20) }`。`length`、`mass`、`time` 槽位上的裸数字按该量纲的基本单位读（mm / g / s），即 `{ size: 20 }` 就是 20 mm；`angle` 槽位同理，裸数字按 **弧度** 读并报 `E_DIM_BARE_NUMBER` 警告（§15.3）。`extractMetadata` 里的量纲校验通道对每个实参表达式推定量纲，量纲不符报 `E_DIM_MISMATCH`；静态折叠后是 `0` 的值在任何槽位都放行；推不出量纲的表达式不检查。
 
-推断会跟着已声明的变量走：`const a = 10 * MM` 之后，`a` 在余下脚本里都是 `length`，把它传给角度槽位即 `E_DIM_MISMATCH`；`const tilt = 30` 之后再写 `angles: [tilt, 0, 0]` 就是裸数字（`E_DIM_BARE_NUMBER`）。仍然不检查的是本来就没有静态量纲的东西：函数调用的返回值、本机函数的形参、以及 `MM * MM` 这类复合乘积。
+推断会跟着已声明的变量走：`const a = MM(10)` 之后，`a` 在余下脚本里都是 `length`，把它传给角度槽位即 `E_DIM_MISMATCH`；`const tilt = 30` 之后再写 `angles: [tilt, 0, 0]` 就是裸数字（`E_DIM_BARE_NUMBER`）。仍然不检查的是本来就没有静态量纲的东西：函数调用的返回值、本机函数的形参、以及 `MM * MM` 这类复合乘积。
 
-发射 `.faijs` 文本的宿主可以依赖"裸数字 = 基本单位"，但一旦要表达非基本单位的量（`1 * INCH`、`DEGREE(90)`）就必须写出单位。常量只在运行期是普通数字——量纲校验通道、以及每一个期待脚本自己写明量纲的读取方，只在单位被写出来时才看得见它。
+发射 `.faijs` 文本的宿主可以依赖"裸数字 = 基本单位"，但一旦要表达非基本单位的量（`INCH(1)`、`DEGREE(90)`）就必须写出单位。常量只在运行期是普通数字——量纲校验通道、以及每一个期待脚本自己写明量纲的读取方，只在单位被写出来时才看得见它。
 
 ### 15.3 角度
 
@@ -1012,9 +1012,9 @@ IR→Host 方向只识别 `$` 前缀的标记键（`$ref`、`$param`、`$call`�
 
 **槽位声明**（`paramDims` / `spec`）需要 op 的量纲声明，由运行时以 `opDims`（`buildOpDims()` 的结果按 runtime 缓存，注册新库时失效）传入。**每一条解析脚本文本的路径都传**——`check()`、`execute()`、`append()`、`update()`——因此声明槽位上的裸数字在 dry-run 校验与真实执行下被同样**警告**。
 
-当脚本通过 `cad.setUnits` 声明默认单位后，槽位里的表达式的量纲推断为 `bare` **或** 未知（`null`）时都会包上该默认单位（例如 `setUnits({ length: 'inch' })` 下的 `Math.sqrt(4)` 按 2 英寸读取）；算子 `angle ± bare` 的裸侧与槽位同口径包 `* UNIT`。已经带具体量纲的值（`* MM`、`* INCH`）不会被二次包裹；在 `angle: 'degree'` 下含 `Math.PI` 的表达式同样按默认角度（度）包 `* DEGREE`（取值上不做 PI 特判），并进入 `E_DIM_BARE_NUMBER` 聚合警告（site 记录读作 `degree`），显式 `RADIAN(Math.PI)` 则既不包裹也不告警。规则 D 只拒绝确证为裸数除以带量纲除数；左侧量纲未知时放行，正常的 `length / length` 比值合法通过。`inferDim` 把 `Math.PI` / `Math.E` 视为裸数、`Math.sin/cos/tan` 结果视为裸数、`Math.abs/min/max/floor/ceil/round` 在参数量纲一致时保持该量纲，`Math.sqrt` 对裸数返回裸数、对带量纲参数保持未知。
+当脚本通过 `cad.setUnits` 声明默认单位后，槽位里的表达式的量纲推断为 `bare` **或** 未知（`null`）时都会包上该默认单位（例如 `setUnits({ length: 'inch' })` 下的 `Math.sqrt(4)` 按 2 英寸读取）；已声明维度与裸数字做 `±` 时，裸侧同样按默认单位读取并包单位构造器（如 `INCH(5)`），合法且不告警。已经带具体量纲的值（`MM(10)`、`INCH(2)`，含已废弃的兼容写法 `10 * MM`）不会被二次包裹；在 `angle: 'degree'` 下含 `Math.PI` 的表达式同样按默认角度（度）包 `DEGREE(...)`（取值上不做 PI 特判），并进入 `E_DIM_BARE_NUMBER` 聚合警告（site 记录读作 `degree`），显式 `RADIAN(Math.PI)` 则既不包裹也不告警。长度没有 `Math.PI` 特例：声明长度默认单位后，长度裸数字（含 `Math.PI` 参与的表达式）静默合法。规则 D 只拒绝确证为裸数除以带量纲除数；左侧量纲未知时放行，正常的 `length / length` 比值合法通过。`inferDim` 把 `Math.PI` / `Math.E` 视为裸数、`Math.sin/cos/tan` 结果视为裸数、`Math.abs/min/max/floor/ceil/round` 在参数量纲一致时保持该量纲，`Math.sqrt` 对裸数返回裸数、对带量纲参数保持未知。
 
-保留名：重声明 `MM` 会被拒绝，消息说明它是内建毫米单位常量（应直接写 `... * MM`）。`top`、`self`、`parent`、`frames` 等浏览器全局名在用局部 `const`/`let` 声明时允许使用；自由引用仍被拦截。
+保留名：重声明 `MM` 会被拒绝，消息说明它是内建毫米单位常量（应直接写 `MM(x)`）。`top`、`self`、`parent`、`frames` 等浏览器全局名在用局部 `const`/`let` 声明时允许使用；自由引用仍被拦截。
 
 ### 15.5 旧角度严格模式已删除
 
@@ -1243,12 +1243,12 @@ cad.exportStep(shape: Shape | CompoundShape, options?: {
 脚本与导出边界的标准写法：
 
 ```js
-let part0 = cad.box(30 * MM, 40 * MM, 50 * MM)
+let part0 = cad.box(MM(30), MM(40), MM(50))
 let e = cad.topo('edge', part0, {
   type: 'adjacent',
   faces: [{ type: 'named', name: 'front' }, { type: 'named', name: 'left' }],
 })
-let part1 = cad.fillet(part0, { edges: [e], radius: 2 * MM })
+let part1 = cad.fillet(part0, { edges: [e], radius: MM(2) })
 let exported = cad.exportTopoKey(e)
 // exported = { kind: 'edge', origin: 'part0', role: '{"type":"adjacent","faces":[...]}' }
 let restored = cad.importTopoKey(exported) // restored.origin === part0

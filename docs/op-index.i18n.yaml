@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   npm run verify-translation-pairing --write docs/op-index.md
-op-index.md: 69344b4c805110e792f32bd5003b686f65ba3c67
-op-index.zh.md: ddda6be5eadffaffe3957dedfe32bbf219ad4567
+op-index.md: 6feff43a8583eb0a19b5a4442ce1e81694b6f2fa
+op-index.zh.md: 29ecc9078b4d5f4f38d6766841e4ee990e366117

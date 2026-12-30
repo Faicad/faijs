@@ -568,13 +568,98 @@ export const SCRIPT_ANGLE_UNITS: Readonly<Record<'DEGREE' | 'RADIAN', ScriptAngl
   RADIAN: makeAngleUnit('RADIAN', 1),
 })
 
+// ── 脚本面长度构造器（MM(x) / INCH(x) / …，2026-12-30）────────────────────
+//
+// 与角度 `DEGREE(x)` 同构：调用形式是标准写法，返回基准 mm 数值；函数对象
+// 的 `valueOf()` 返回相对 mm 的缩放因子，兼容旧写法 `10 * MM`（@deprecated）。
+
+/** 可在表达式中当旧数值常量使用的脚本长度单位构造器。 */
+export interface ScriptLengthUnit {
+  /** 按指定长度单位构造 mm 基准数值。 */
+  (value: number): number
+  /**
+   * 兼容旧写法 `x * MM` / `x * INCH` 的数值因子（mm / 单位）。
+   * @deprecated 请改用 `MM(x)` / `INCH(x)` 调用形式。
+   */
+  valueOf(): number
+}
+
+/** 长度单位构造器名称。 */
+export type ScriptLengthUnitName = 'MM' | 'CM' | 'METER' | 'MICRON' | 'INCH' | 'FOOT' | 'YARD'
+
+/** 校验长度构造器入参：必须是有限 number。 */
+function requireFiniteLengthArg(value: unknown, name: ScriptLengthUnitName): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    const err = new Error(
+      `[faijs] ${name}(x) requires a finite number, got ${String(value)}`,
+    ) as Error & { code?: string }
+    err.code = 'E_LENGTH_ARG'
+    throw err
+  }
+  return value
+}
+
+/** 构造一个可调用且带旧数值语义的长度单位函数。 */
+function makeLengthUnit(name: ScriptLengthUnitName, scale: number): ScriptLengthUnit {
+  const fn = ((value: unknown): number => requireFiniteLengthArg(value, name) * scale) as ScriptLengthUnit
+  Object.defineProperty(fn, 'valueOf', { value: () => scale })
+  return Object.freeze(fn)
+}
+
+/** 脚本面长度构造器：`MM(x)` / `CM(x)` / `METER(x)` / `MICRON(x)` / `INCH(x)` / `FOOT(x)` / `YARD(x)`。 */
+export const SCRIPT_LENGTH_UNITS: Readonly<Record<ScriptLengthUnitName, ScriptLengthUnit>> = Object.freeze({
+  MM: makeLengthUnit('MM', UNIT_SCALE.mm),
+  CM: makeLengthUnit('CM', UNIT_SCALE.cm),
+  METER: makeLengthUnit('METER', UNIT_SCALE.m),
+  MICRON: makeLengthUnit('MICRON', UNIT_SCALE.micron),
+  INCH: makeLengthUnit('INCH', UNIT_SCALE.inch),
+  FOOT: makeLengthUnit('FOOT', UNIT_SCALE.foot),
+  YARD: makeLengthUnit('YARD', UNIT_SCALE.yard),
+})
+
+/** 脚本单位构造器描述（长度 + 角度；静态层共用单表）。 */
+export interface ScriptUnitCtorDescriptor {
+  /** 内部单位名（UNIT_SCALE / UNIT_DIM 的键）。 */
+  unitName: UnitName
+  /** 所属量纲。 */
+  dim: DimName
+  /** 相对基准单位的缩放因子。 */
+  scale: number
+}
+
+/** 可调用脚本单位构造器名 → 描述。 */
+export const SCRIPT_UNIT_CTORS: Readonly<Record<string, ScriptUnitCtorDescriptor>> = Object.freeze({
+  MM: { unitName: 'mm', dim: 'length', scale: UNIT_SCALE.mm },
+  CM: { unitName: 'cm', dim: 'length', scale: UNIT_SCALE.cm },
+  METER: { unitName: 'm', dim: 'length', scale: UNIT_SCALE.m },
+  MICRON: { unitName: 'micron', dim: 'length', scale: UNIT_SCALE.micron },
+  INCH: { unitName: 'inch', dim: 'length', scale: UNIT_SCALE.inch },
+  FOOT: { unitName: 'foot', dim: 'length', scale: UNIT_SCALE.foot },
+  YARD: { unitName: 'yard', dim: 'length', scale: UNIT_SCALE.yard },
+  DEGREE: { unitName: 'degree', dim: 'angle', scale: UNIT_SCALE.degree },
+  RADIAN: { unitName: 'radian', dim: 'angle', scale: UNIT_SCALE.radian },
+})
+
+/**
+ * 查询脚本全局名是否为可调用单位构造器，返回其单位描述。
+ * @param name - 脚本里的全局标识符名。
+ * @returns 描述；不是可调用单位构造器时为 `null`。
+ */
+export function scriptUnitCtorOf(name: string): ScriptUnitCtorDescriptor | null {
+  return Object.prototype.hasOwnProperty.call(SCRIPT_UNIT_CTORS, name)
+    ? SCRIPT_UNIT_CTORS[name]!
+    : null
+}
+
 /**
  * 实际注册到 `globalThis` 的脚本单位全局表：
- * 标量单位常量仍为 number，DEGREE/RADIAN 为可调用函数对象。
+ * 长度与角度单位是带 `valueOf()` 的可调用构造器（`MM(10)` / `DEGREE(30)`），
+ * 其余量纲的脚本常量仍为 number。
  */
-export const SCRIPT_UNIT_GLOBALS: Readonly<Record<string, number | ScriptAngleUnit>> = Object.freeze({
+export const SCRIPT_UNIT_GLOBALS: Readonly<Record<string, number | ScriptAngleUnit | ScriptLengthUnit>> = Object.freeze({
   ...SCRIPT_UNIT_CONSTANTS,
   ...SCRIPT_ANGLE_UNITS,
+  ...SCRIPT_LENGTH_UNITS,
 })
 
 /**

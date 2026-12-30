@@ -54,8 +54,8 @@ export {
   BrepUnsupportedError,
 } from './runtime-state'
 // 2026-12-18: 角度基准统一为弧度，旧 UnitStrictness / 裸数字猜弧度机制已删除。
-export { DEGREE, RADIAN, SCRIPT_ANGLE_UNITS } from './units'
-export type { ScriptAngleUnit } from './units'
+export { DEGREE, RADIAN, SCRIPT_ANGLE_UNITS, SCRIPT_LENGTH_UNITS } from './units'
+export type { ScriptAngleUnit, ScriptLengthUnit } from './units'
 export type {
   Backends,
   LibFn,

@@ -341,7 +341,7 @@ describe('SecurityScanner: WP3 messages and window-alias local shadowing', () =>
     const v = r.violations[0]
     expect(v.ruleId).toBe('SEC_RESERVED_ASSIGN')
     expect(v.message).toContain('built-in millimeter unit constant')
-    expect(v.message).toContain("* MM")
+    expect(v.message).toContain("Write 'MM(x)' directly")
     expect(v.message).not.toContain('[security]')
     expect(v.message).not.toContain('line 1')
   })

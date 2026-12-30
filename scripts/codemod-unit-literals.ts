@@ -1,16 +1,17 @@
 /**
  * codemod-unit-literals.ts — P5: wrap dimensioned args in existing .faijs files
- * with unit literals `expr * MM`.
+ * with unit constructors `MM(expr)` (2026-12-30; legacy `expr * MM` is still
+ * accepted as a deprecated compatibility spelling).
  *
  * Design:
  * - Parse each .faijs with acorn (same parser as metadata-extractor).
  * - Find `cad.<opName>(...)` CallExpressions.
  * - For each argument that maps to a parameter with a declared `paramDims` entry,
- *   wrap the expression text as `expr * MM` via AST start/end offsets.
- *   Simple expressions (literals, identifiers): `10 * MM`, `size * MM`.
- *   Complex expressions (with internal operations): `( 10 + 5 ) * MM`.
- * - Idempotent: if the expression is already `X * <unitConst>`, skip.
- * - Semantic safety: `x ≡ x * MM` (MM = 1), so wrapping changes no geometry.
+ *   wrap the expression text as `MM(expr)` via AST start/end offsets.
+ *   Simple expressions (literals, identifiers): `MM(10)`, `MM(size)`.
+ *   Complex expressions (with internal operations): `MM(10 + 5)`.
+ * - Idempotent: existing `X * <unitConst>` and `<UNIT>(...)` calls are skipped.
+ * - Semantic safety: `x ≡ MM(x)`, so wrapping changes no geometry.
  *
  * Usage:
  *   npx tsx scripts/codemod-unit-literals.ts           # apply to all .faijs
@@ -153,6 +154,11 @@ function isLiteral(node: { type?: string }): node is AcornLiteral {
  * Identifier whose name is in UNIT_NAMES.
  */
 function isAlreadyUnitLiteral(node: AcornNode): boolean {
+  // 新标准写法：MM(expr) / INCH(expr) 等单位构造器调用
+  if (node.type === 'CallExpression') {
+    const callee = node.callee as AcornNode | undefined
+    if (callee && isIdentifier(callee) && UNIT_NAMES.has(callee.name)) return true
+  }
   if (!isBinaryExpression(node)) return false
   if (node.operator !== '*') return false
   if (isIdentifier(node.right) && UNIT_NAMES.has(node.right.name)) return true
@@ -225,17 +231,10 @@ function makeUnitEdit(exprNode: AcornNode, source: string): TextEdit | null {
   }
 
   const text = source.slice(exprNode.start, exprNode.end)
-  if (isSimpleExpr(exprNode)) {
-    return {
-      start: exprNode.start,
-      end: exprNode.end,
-      replacement: `${text} * MM`,
-    }
-  }
   return {
     start: exprNode.start,
     end: exprNode.end,
-    replacement: `( ${text} ) * MM`,
+    replacement: `MM(${text})`,
   }
 }
 

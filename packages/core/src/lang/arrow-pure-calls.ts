@@ -8,11 +8,13 @@
 
 type ASTNode = any
 
-/** 箭头体内可调用的裸名同步纯全局函数。DEGREE/RADIAN 是 ScriptAngleUnit 可调用对象（units.ts）。 */
+/** 箭头体内可调用的裸名同步纯全局函数。DEGREE/RADIAN/长度构造器是 units.ts 可调用单位对象。 */
 export const PURE_SYNC_GLOBAL_FNS: ReadonlySet<string> = new Set([
   'parseInt', 'parseFloat', 'isNaN', 'isFinite',
   'toRadians', // 度 → 弧度（角度基准弧度，语义安全）
   'DEGREE', 'RADIAN',
+  // 2026-12-30: 长度单位调用语法 MM(x)/CM(x)/METER(x)/MICRON(x)/INCH(x)/FOOT(x)/YARD(x)。
+  'MM', 'CM', 'METER', 'MICRON', 'INCH', 'FOOT', 'YARD',
   // 有意不含 toDegrees：返回「度数值」，静态 inferDim 用哨兵防它入角度槽。
 ])
 

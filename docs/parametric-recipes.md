@@ -37,11 +37,11 @@ Boundary: if both sides are parametric arcs, `snapTolerance` (up to `1e-6 mm`) c
 Applicability: a stadium / capsule slot defined by two cap centres and a radius. `slotSegments` returns the closed CCW four-segment ring (two tangent lines and two `threePointArc` half-circles); the centres must be more than `2 * r` apart. Segments are plain data and never consume handles; `segLine(x1, y1, x2, y2)` builds a single line segment in the same style.
 
 ```js
-const capDist = 20 * MM
-const r = 5 * MM
+const capDist = MM(20)
+const r = MM(5)
 const slot = cad.profile({ contours: [{ segments: cad.slotSegments(0, 0, capDist, 0, r) }] })
-const plate = cad.extrude(slot, { length: 4 * MM })
-let lineSeg = cad.segLine(0, 0, 10 * MM, 0)
+const plate = cad.extrude(slot, { length: MM(4) })
+let lineSeg = cad.segLine(0, 0, MM(10), 0)
 ```
 
 Boundary: equal centres (a full circle) or overlapping caps raise `E_VALUE`; use `threePointArc` pairs around one centre for a round hole. The resulting profile is a 2D terminal reusable by multiple `extrude` calls.
@@ -51,8 +51,8 @@ Boundary: equal centres (a full circle) or overlapping caps raise `E_VALUE`; use
 Applicability: cutters written from drawing intervals (`[z0, z1]`, `[x0, x1]`) or hole entrance/exit points, avoiding manual `pnt + size` arithmetic and `cylinder → rotate → alignTo` chains. `from`/`to` are diagonal corners for a box (reversed components raise `E_BOX_INVERTED_BOUNDS`) and axis endpoints for a cylinder (coincident endpoints raise `E_CYLINDER_ZERO_AXIS`).
 
 ```js
-const slotTool = cad.box({ from: [0, -0.1 * MM, -10 * MM], to: [10 * MM, 0.76 * MM, 10 * MM] })
-const holeTool = cad.cylinder(2 * MM, { from: [5 * MM, -32.4 * MM, 0], to: [5 * MM, -27.4 * MM, 0] })
+const slotTool = cad.box({ from: [0, MM(-0.1), MM(-10)], to: [MM(10), MM(0.76), MM(10)] })
+const holeTool = cad.cylinder(MM(2), { from: [MM(5), MM(-32.4), 0], to: [MM(5), MM(-27.4), 0] })
 ```
 
 Boundary: do not mix `{ from, to }` with positional `width/depth/height` or `height/dir/pnt` options (`E_ARGS_FORM`). `segments` only affects the preview mesh; pass `--linear-deflection` / `--angular-deflection` to CLI `run` when exported STL density matters.

@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   npm run verify-translation-pairing --write docs/error-cookbook.md
-error-cookbook.md: c87afd9ef0a256f49c0076863b60a3b6510911f8
-error-cookbook.zh.md: 3eabd009d2cd3a5261121001387d496e62128059
+error-cookbook.md: d7e86e270da37f368aebf1d687d4052e0ec8c3e3
+error-cookbook.zh.md: 690af2998c221e951001b53b7f3e7c10ec787ce2

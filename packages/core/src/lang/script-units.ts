@@ -4,9 +4,9 @@
  * `cad.setUnits({ length: 'inch', angle: 'degree' })` declares the script's
  * default units. Bare numbers and expressions of statically unknown dimension
  * in dimension slots are interpreted in these units; metadata extraction wraps
- * the source range with `* UNIT_CONST` when the default unit differs from the
+ * the source range with `<UNIT>(<source>)` when the default unit differs from the
  * internal base (mm / radian, since 2026-12-18). Expressions carrying an
- * explicit dimension (`2 * MM`, `DEGREE(30)`) are never re-wrapped.
+ * explicit dimension (`MM(2)`, `DEGREE(30)`) are never re-wrapped.
  */
 
 import { UNIT_DIM, UNIT_SCALE, type DimName, type UnitName } from '../units'

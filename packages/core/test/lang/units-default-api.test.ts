@@ -2,7 +2,7 @@
  * P1-5 cad.setUnits + aggregated E_DIM_BARE_NUMBER + quiet-warnings.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
-import { CadRuntime } from '../../src/cad-runtime/runtime'
+import { CadRuntime, createRuntime } from '../../src/cad-runtime/runtime'
 import type { HostPorts } from '../../src/cad-runtime/ports'
 import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
@@ -31,6 +31,50 @@ describe('cad.setUnits and dimension defaults', () => {
     const r = rt().check(`cad.setUnits({ length: 'mm', angle: 'degree' })\nlet b = cad.box(10, 20, 30)`)
     expect(r.errors).toEqual([])
     expect(r.warnings).toEqual([])
+  })
+
+  it('declared length default makes dimension + bare arithmetic legal and silent (2026-12-30)', async () => {
+    const script = `
+      cad.setUnits({ length: 'inch' })
+      const a = INCH(1)
+      const b = a + 1
+      let boxB = cad.box(b, 1, 1)
+    `
+    for (const backend of ['vm', 'interpreter'] as const) {
+      const runtimeB = createRuntime(ports(), undefined, { execBackend: backend })
+      const cr = runtimeB.check(script)
+      expect(cr.errors, backend).toEqual([])
+      expect(cr.warnings, backend).toEqual([])
+      const r = await runtimeB.execute(script)
+      expect(r.failedAt, backend).toBeUndefined()
+      const boxB = r.outputs.get(asPartName('boxB')) as Shape
+      expect(getBrepApi().getBoundingBox(brepOf(boxB) as never).xmax - 0).toBeCloseTo(50.8, 4)
+    }
+  })
+
+  it('MM(x)/INCH(x) length constructors evaluate in both backends and match legacy x * UNIT', async () => {
+    for (const backend of ['vm', 'interpreter'] as const) {
+      const r = await createRuntime(ports(), undefined, { execBackend: backend }).execute(`
+        let a = cad.box(MM(10), INCH(1), CM(2))
+        const L = MM(10)
+        let b = cad.box(L, L, L)
+        let c = cad.box(10 * MM, 1 * INCH, 2 * CM)
+      `)
+      expect(r.failedAt, backend).toBeUndefined()
+      const a = r.outputs.get(asPartName('a')) as Shape
+      const b = r.outputs.get(asPartName('b')) as Shape
+      const c = r.outputs.get(asPartName('c')) as Shape
+      const bba = getBrepApi().getBoundingBox(brepOf(a) as never)
+      expect(bba.xmax - bba.xmin).toBeCloseTo(10, 4)
+      expect(bba.ymax - bba.ymin).toBeCloseTo(25.4, 4)
+      expect(bba.zmax - bba.zmin).toBeCloseTo(20, 4)
+      const bbb = getBrepApi().getBoundingBox(brepOf(b) as never)
+      expect(bbb.xmax - bbb.xmin).toBeCloseTo(10, 4)
+      const bbc = getBrepApi().getBoundingBox(brepOf(c) as never)
+      expect(bbc.xmax - bbc.xmin).toBeCloseTo(10, 4)
+      expect(bbc.ymax - bbc.ymin).toBeCloseTo(25.4, 4)
+      expect(bbc.zmax - bbc.zmin).toBeCloseTo(20, 4)
+    }
   })
 
   it("length:'inch' wraps bare numbers to 25.4 mm while explicit MM is unaffected", async () => {

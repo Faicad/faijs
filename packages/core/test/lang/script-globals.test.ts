@@ -208,9 +208,9 @@ describe('script-globals: 端到端求值（mesh；两种执行后端）', () =>
         expect(await runSpanX('let p = cad.box(parseFloat("2.5"), 1, 1)', backend)).toBeCloseTo(2.5, 4)
       })
 
-      it('裸单位常量：MM=1 / INCH=25.4', async () => {
-        expect(await runSpanX('let p = cad.box(MM, 1, 1)', backend)).toBeCloseTo(1, 4)
-        expect(await runSpanX('let p = cad.box(INCH, 1, 1)', backend)).toBeCloseTo(25.4, 4)
+      it('长度单位调用：MM(1) / INCH(1)（2026-12-30 起标准写法）', async () => {
+        expect(await runSpanX('let p = cad.box(MM(1), 1, 1)', backend)).toBeCloseTo(1, 4)
+        expect(await runSpanX('let p = cad.box(INCH(1), 1, 1)', backend)).toBeCloseTo(25.4, 4)
       })
 
       it('单位常量参与算术（10 * MM）仍走静态折叠', async () => {

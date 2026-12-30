@@ -40,10 +40,11 @@ export type {
   TessellationDensity,
 } from './runtime-state'
 
-// ── units：脚本角度构造器（env-agnostic 零依赖叶子）──────────────────────────
+// ── units：脚本角度/长度构造器（env-agnostic 零依赖叶子）──────────────────────
 // 2026-12-18: 角度默认弧度，提供 DEGREE(x) / RADIAN(x) 调用语法。
-export { DEGREE, RADIAN, SCRIPT_ANGLE_UNITS } from './units'
-export type { ScriptAngleUnit } from './units'
+// 2026-12-30: 长度提供 MM(x) / INCH(x) 等调用语法（旧 x * MM 兼容保留）。
+export { DEGREE, RADIAN, SCRIPT_ANGLE_UNITS, SCRIPT_LENGTH_UNITS } from './units'
+export type { ScriptAngleUnit, ScriptLengthUnit } from './units'
 
 // ── L0 lang/ 文本面（IR 是引擎内部实现细节，不导出；公开面只有代码文本工具与结果类型）──
 export type {
