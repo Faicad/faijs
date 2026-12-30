@@ -89,17 +89,30 @@ function spline2DOf(
 }
 
 /**
+ * 复用同一截面边已取的曲线信息（曲线快照、参数域、两端点），避免
+ * `extractLoopsAtLevel` 与 `loopSegments` 之间重复的跨桥调用。
+ */
+export interface LoopCurveInfo {
+  snap: BrepCurveSnapshot | undefined
+  range: { first: number; last: number }
+  pFirst: BrepVec3
+  pLast: BrepVec3
+}
+
+/**
  * 把一条穿好的环变成精确段数组（与环走向同循环序）。
  *
  * @param kernel - 引擎 API（需有 `curveData`）。
  * @param loop - `chainLoops` 产出的环（需带 `edgeRuns`）。
  * @param ctx - 平面上下文（2D 基 + 原点 + 法向）。
+ * @param curveCache - 可选的边曲线信息缓存（同一句柄只取一次 curveData/端点）。
  * @returns 段数组；环缺 `edgeRuns` 时返回 undefined。
  */
 export function loopSegments(
   kernel: BrepEngineApi,
   loop: Loop,
   ctx: SegmentPlaneContext,
+  curveCache?: Map<BrepHandle, LoopCurveInfo>,
 ): SectionSegment[] | undefined {
   const runs = loop.edgeRuns
   if (!runs || runs.length === 0) return undefined
@@ -107,31 +120,43 @@ export function loopSegments(
   const segments: SectionSegment[] = []
   for (const run of runs) {
     const handle: BrepHandle = run.handle
-    const range = kernel.curveParameters(handle)
     let snap: BrepCurveSnapshot | undefined
-    try {
-      snap = kernel.curveData?.(handle)
-    } catch {
-      snap = undefined
+    let range: { first: number; last: number }
+    let pFirst: BrepVec3
+    let pLast: BrepVec3
+    const cached = curveCache?.get(handle)
+    if (cached !== undefined) {
+      snap = cached.snap
+      range = cached.range
+      pFirst = cached.pFirst
+      pLast = cached.pLast
+    } else {
+      try {
+        snap = kernel.curveData?.(handle)
+      } catch {
+        snap = undefined
+      }
+      range =
+        snap !== undefined && Number.isFinite(snap.first) && Number.isFinite(snap.last)
+          ? { first: snap.first, last: snap.last }
+          : kernel.curveParameters(handle)
+      // Traversal direction on the basis curve: `run.start` is where the loop starts
+      // walking this edge. If curvePointAtParam(first) sits there, the walk follows
+      // increasing parameter; otherwise it follows decreasing parameter. Closed
+      // curves map first and last to the same point, so fall back to `run.reversed`
+      // (sampleEdge walks first→last on every engine).
+      pFirst = kernel.curvePointAtParam(handle, range.first)
+      pLast = kernel.curvePointAtParam(handle, range.last)
     }
-    // Traversal direction on the basis curve: `run.start` is where the loop starts
-    // walking this edge. If curvePointAtParam(first) sits there, the walk follows
-    // increasing parameter; otherwise it follows decreasing parameter. Closed
-    // curves map first and last to the same point, so fall back to `run.reversed`
-    // (sampleEdge walks first→last on every engine).
     let traversalSign: number
-    const pFirst = kernel.curvePointAtParam(handle, range.first)
-    const pLast = kernel.curvePointAtParam(handle, range.last)
     if (dist3(pFirst, pLast) > 1e-9) {
       const start = { x: run.start[0], y: run.start[1], z: run.start[2] }
       traversalSign = dist3(pFirst, start) <= dist3(pLast, start) ? 1 : -1
     } else {
       traversalSign = run.reversed ? -1 : 1
     }
-    const tStart = traversalSign > 0 ? range.first : range.last
-    const tEnd = traversalSign > 0 ? range.last : range.first
-    const start3 = kernel.curvePointAtParam(handle, tStart)
-    const end3 = kernel.curvePointAtParam(handle, tEnd)
+    const start3 = traversalSign > 0 ? pFirst : pLast
+    const end3 = traversalSign > 0 ? pLast : pFirst
     const s2 = project2D([start3.x, start3.y, start3.z], basis, ctx.point)
     const e2 = project2D([end3.x, end3.y, end3.z], basis, ctx.point)
 

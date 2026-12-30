@@ -857,6 +857,17 @@ export const extrude = defineOp({
       // 未接线分支（upTo/both/through/backward/combine:'cut'）保持原路径与几何不变。
       if (
         engineId === 'occt' &&
+        (globalThis as any).__FAIJS_SKIP_BOOL_JOURNAL &&
+        profileHandle !== undefined &&
+        (o.combine === undefined || o.combine === 'union')
+      ) {
+        // 转换快路径：只建几何，不需要 extrudeWithHistory / 面角色日志。
+        const solid = kernel.extrude(profileHandle, v[0]!, v[1]!, v[2]!)
+        assertNonZeroSolidCount(kernel, 'extrude', solid, { stage: 'extrude-result' })
+        result = fromBrep(solidToShape(kernel, solid), { solid })
+        setUntrackedJournal(result)
+      } else if (
+        engineId === 'occt' &&
         hasNativeHistory('extrudeWithHistory') &&
         profileHandle !== undefined &&
         (o.combine === undefined || o.combine === 'union')

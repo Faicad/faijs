@@ -701,17 +701,21 @@ function fmtSolids(solids: BooleanSolidInfo[]): string {
  * @param options - optional expectSolids option.
  * @param op - op name for errors/diagnostics.
  * @param requireValid - true 时对 isValid=false 抛 E_BOOLEAN_INVALID_SHAPE。
+ * @param precomputed - 可选的预计算结果报告，复用以避免重复检查。
  */
 export function finalizeBooleanHealth(
   result: Shape,
   options?: { expectSolids?: number | 'any' },
   op = 'boolean',
   requireValid = false,
+  precomputed?: BooleanGuardReport,
 ): void {
   const handle = brepOf(result) as BrepHandle | undefined
   if (handle === undefined) return
   const kernel = getBrepApi()
-  const info = inspectBooleanResult(kernel, handle)
+  const info = precomputed !== undefined
+    ? { valid: precomputed.valid, solidCount: precomputed.solidCount, solids: precomputed.solids }
+    : inspectBooleanResult(kernel, handle)
 
   if (requireValid && info.valid === false) {
     throw new OpError(

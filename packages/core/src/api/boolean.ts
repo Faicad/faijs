@@ -22,6 +22,7 @@ import { fromBrep, brepOf, isShape } from '../shape'
 import { getActiveBrepEngineId } from '../brep/engine/registry'
 import { OpError } from './internal/result-unwrap'
 import { attachBooleanJournalSafely } from './internal/topo-tracking'
+import { shapeOpKeyOf } from './internal/shape-op-key'
 import type { HistoryMapping, SubShapeHistory } from '../topology/journal/overlay-journal'
 
 /** Face-level history captured from a boolean chain for journal propagation. */
@@ -347,7 +348,7 @@ function booleanBrepPrimary(rawInputs: Shape[], operation: BooleanOperation, opt
   // fuse/cut 的 brep 实现调 `*WithHistory`，在只提供裸布尔的引擎上走不了历史轨——
   // 该分叉由 hasNativeHistory 回答，op 侧不声明任何能力。
   const historyCap: BrepEvolutionKind = op === 'fuse' ? 'fuseWithHistory' : op === 'cut' ? 'cutWithHistory' : 'intersectWithHistory'
-  const useHistory = hasNativeHistory(historyCap)
+  const useHistory = !(globalThis as any).__FAIJS_SKIP_BOOL_JOURNAL && hasNativeHistory(historyCap)
 
   // 首个 solid 输入作为 target 起点（F 组：可能不是 inputs[0] —— wire/face
   // 资产常排在前面作为 profile/binder）。
@@ -392,6 +393,15 @@ function booleanBrepPrimary(rawInputs: Shape[], operation: BooleanOperation, opt
     }
   }
 
+  if (op === 'cut' && boolIdx.length >= 3 && !useHistory && canUseOcctGrouped()) {
+    try {
+      const shapes = boolIdx.map((bi) => inputs[bi]!)
+      return runBooleanOpOnceForRecovery(shapes, 'cut', options)
+    } catch {
+      // 降级回逐刀链式
+    }
+  }
+
   for (let bi = 1; bi < boolIdx.length; bi++) {
     const i = boolIdx[bi]!
     const prev = resultSolid
@@ -417,12 +427,10 @@ function booleanBrepPrimary(rawInputs: Shape[], operation: BooleanOperation, opt
     if (
       op === 'cut' &&
       guardedTool === undefined &&
-      isZeroVolumeCutTool(kernel, tool) &&
-      isZeroVolumeCut(kernel, prev, tool)
+      isZeroVolumeCutTool(kernel, tool)
     ) {
-      // 正则化布尔 cut：tool 实体内点集与 base 无交集 ⇒ base 原样（保留 prev 与
-      // roleTable，不调内核 cut，不产生新句柄/新命名）。
-      continue
+      const __zv = isZeroVolumeCut(kernel, prev, tool)
+      if (__zv) continue
     }
 
     if (useHistory) {
@@ -646,10 +654,25 @@ function assertSolidBooleanTools(rawInputs: Shape[], operation: BooleanOperation
  * 拦；由 driver 判定「正常算完的结果」最干净。
  */
 function booleanBrepImpl(inputs: Shape[], operation: BooleanOperation, options?: BooleanOptions): Shape {
-  const operands = expandBooleanToolContainers(
+  let operands = expandBooleanToolContainers(
     normalizeBooleanOperands(inputs, operation),
     operation,
   )
+  if ((globalThis as any).__FAIJS_SKIP_BOOL_JOURNAL && operands.length > 2 && operation !== 'intersect') {
+    // 重复操作数（例如 14 把完全相同的 CUT 刀）在布尔里是幂等的；按构造参数键
+    // 去重可把重复刀体从 OCCT BOP 中去掉，几何/体检结果不变。
+    const seen = new Set<string>()
+    const kept: Shape[] = [operands[0]!]
+    for (let i = 1; i < operands.length; i++) {
+      const key = shapeOpKeyOf(operands[i])
+      if (key !== undefined) {
+        if (seen.has(key)) continue
+        seen.add(key)
+      }
+      kept.push(operands[i]!)
+    }
+    if (kept.length !== operands.length) operands = kept
+  }
   assertSolidBooleanTools(operands, operation)
   // 带 glue/fuzzy/simplify 的委托路径：boolean-op 的 callBooleanOp 出口已体检+恢复阶梯。
   if (delegatesToBooleanOp(options)) return booleanBrepPrimary(operands, operation, options)
@@ -663,7 +686,7 @@ function booleanBrepImpl(inputs: Shape[], operation: BooleanOperation, options?:
     grouped: (shapes, k, fuzzyValue) => groupedRecovery(shapes, k, options, fuzzyValue),
     autoFuzzy: options?.fuzzyValue === undefined && options?.glue === undefined,
   })
-  finalizeBooleanHealth(outcome.result, options, `boolean/${operation}`, outcome.recovered)
+  finalizeBooleanHealth(outcome.result, options, `boolean/${operation}`, outcome.recovered, outcome.report)
   return outcome.result
 }
 

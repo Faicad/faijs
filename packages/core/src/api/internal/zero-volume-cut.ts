@@ -81,6 +81,17 @@ export function isZeroVolumeCut(kernel: BrepEngineApi, base: BrepHandle, tool: B
     const overlapZ = Math.min(baseBox.zmax, toolBox.zmax) - Math.max(baseBox.zmin, toolBox.zmin)
     if (overlapX <= CONFUSION || overlapY <= CONFUSION || overlapZ <= CONFUSION) return true
 
+    // 快速正向证据：只要有采样点同时落在双方内部（或一方内部含另一方边界点），
+    // 就存在真实内部交叠，无需再做昂贵的 common+volume 探测（后者几乎等于一次
+    // 完整布尔，常成为 cut 的翻倍开销）。
+    if (typeof kernel.classifyPoint === 'function') {
+      let smallEnough = true
+      try {
+        if (kernel.getSubShapes(base, 'face').length > 64) smallEnough = false
+      } catch { /* ignore */ }
+      if (smallEnough && hasInteriorOverlapByClassification(kernel, base, tool)) return false
+    }
+
     // 正公共体积是真实交叠的充分证据；但公共体积≈0 不能直接判零体积：
     // OCCT BOPCommon 在共面端面等退化场景可能返回空/近零（如 016
     // Part__Feature009 的刀体完全在基体内、端面与基体端面共面）。
@@ -150,50 +161,73 @@ function samplePoints(kernel: BrepEngineApi, shape: BrepHandle): BrepVec3[] {
   const push = (p: BrepVec3 | undefined): void => {
     if (isFinitePoint(p)) pts.push(p)
   }
+  let n = 0
+  const cap = 32
+  try { push(kernel.getCenterOfMass(shape)) } catch { /* ignore */ }
+  try { push(boxCenter(kernel.getBoundingBox(shape))) } catch { /* ignore */ }
   try {
-    push(kernel.getCenterOfMass(shape))
-  } catch {
-    /* 并非所有形状都可量质心 */
-  }
-  try {
-    push(boxCenter(kernel.getBoundingBox(shape)))
-  } catch {
-    /* ignore */
-  }
-  try {
-    for (const solid of kernel.getSubShapes(shape, 'solid')) {
-      push(kernel.getCenterOfMass(solid))
-    }
-  } catch {
-    /* ignore */
-  }
-  try {
-    for (const vertex of kernel.getSubShapes(shape, 'vertex')) {
+    const vertices = kernel.getSubShapes(shape, 'vertex')
+    for (const vertex of vertices) {
+      if (n++ >= cap) break
       push(kernel.vertexPosition(vertex))
     }
-  } catch {
-    /* ignore */
-  }
+  } catch { /* ignore */ }
   try {
-    for (const edge of kernel.getSubShapes(shape, 'edge')) {
+    const faces = kernel.getSubShapes(shape, 'face')
+    let fc = 0
+    for (const face of faces) {
+      if (n++ >= cap || fc >= 8) break
+      fc++
+      try { push(kernel.surfaceCenterOfMass(face)) } catch { /* skip */ }
+    }
+  } catch { /* ignore */ }
+  try {
+    const edges = kernel.getSubShapes(shape, 'edge')
+    let ec = 0
+    for (const edge of edges) {
+      if (n++ >= cap || ec >= 6) break
+      ec++
       try {
         const range = kernel.curveParameters(edge)
         push(kernel.curvePointAtParam(edge, (range.first + range.last) / 2))
-      } catch {
-        /* skip this edge */
-      }
+      } catch { /* skip */ }
     }
-  } catch {
-    /* ignore */
-  }
-  try {
-    for (const face of kernel.getSubShapes(shape, 'face')) {
-      push(kernel.surfaceCenterOfMass(face))
-    }
-  } catch {
-    /* ignore */
-  }
+  } catch { /* ignore */ }
   return pts
+}
+
+function hasInteriorOverlapByClassification(
+  kernel: BrepEngineApi,
+  base: BrepHandle,
+  tool: BrepHandle,
+): boolean {
+  // 先用每形状两个最便宜的代表点（质心 / bbox 中心）做一次快速证明：
+  // 实体内部贯通的常见 cut（孔/槽/斜切）通常第一个点即可证明内部交叠，
+  // 免去采样边面中心的昂贵桥接（多刀链式 cut 上尤其明显）。
+  const quick = (from: BrepHandle, other: BrepHandle): boolean => {
+    const pts: BrepVec3[] = []
+    try { const p = kernel.getCenterOfMass(from); if (isFinitePoint(p)) pts.push(p) } catch { /* ignore */ }
+    try { const p = boxCenter(kernel.getBoundingBox(from)); if (isFinitePoint(p)) pts.push(p) } catch { /* ignore */ }
+    for (const p of pts) {
+      const a = classifyAt(kernel, from, p)
+      if (a === 'unknown' || a === 'out') continue
+      const b = classifyAt(kernel, other, p)
+      if (statesProveInteriorOverlap(a, b)) return true
+    }
+    return false
+  }
+  if (quick(tool, base) || quick(base, tool)) return true
+  const check = (from: BrepHandle, other: BrepHandle): boolean => {
+    for (const p of samplePoints(kernel, from)) {
+      const a = classifyAt(kernel, from, p)
+      if (a === 'unknown' || a === 'out') continue
+      const b = classifyAt(kernel, other, p)
+      if (statesProveInteriorOverlap(a, b)) return true
+    }
+    return false
+  }
+  // 先查刀具：刀具通常面数很少，且其表面/顶点落在 base 内部是最常见证据。
+  return check(tool, base) || check(base, tool)
 }
 
 function classifyAt(
@@ -218,19 +252,4 @@ function statesProveInteriorOverlap(
     (a === 'in' && (b === 'in' || b === 'on')) ||
     (b === 'in' && (a === 'in' || a === 'on'))
   )
-}
-
-function hasInteriorOverlapByClassification(
-  kernel: BrepEngineApi,
-  base: BrepHandle,
-  tool: BrepHandle,
-): boolean {
-  const candidates = [...samplePoints(kernel, base), ...samplePoints(kernel, tool)]
-  for (const p of candidates) {
-    const a = classifyAt(kernel, base, p)
-    if (a === 'unknown' || a === 'out') continue
-    const b = classifyAt(kernel, tool, p)
-    if (statesProveInteriorOverlap(a, b)) return true
-  }
-  return false
 }

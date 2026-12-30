@@ -36,6 +36,7 @@ import {
   consumeCurrentRootOriginFrame,
   type RootOriginFrame,
 } from './runtime-state'
+import { computeOpArgsKey, setShapeOpKey } from './api/internal/shape-op-key'
 import {
   popRootBindingSite,
   popRootOriginBindings,
@@ -851,6 +852,10 @@ export function defineOp<A extends unknown[]>(
     const finalize = (out: Shape | Record<string, Shape>): Shape | Record<string, Shape> => {
       const outShapes = outputShapesOf(out)
       const outShape = outShapes[0]
+      const opKey = computeOpArgsKey(meta.name ?? opPublicNameOf(wrapped) ?? '', callArgs)
+      if (opKey !== undefined) {
+        for (const s of outShapes) setShapeOpKey(s, opKey)
+      }
       // Journal invariant: every Shape produced by an op carries a TopoJournal
       // (semantic birth journal for construct primitives, explicit noTracking
       // otherwise). Never leave journalOfShape === undefined.

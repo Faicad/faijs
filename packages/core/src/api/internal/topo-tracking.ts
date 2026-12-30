@@ -959,6 +959,7 @@ export function attachBooleanJournalSafely(
   operation: string,
   history?: import('../../topology/journal/overlay-journal').SubShapeHistory,
 ): void {
+  if ((globalThis as any).__FAIJS_SKIP_BOOL_JOURNAL) { setUntrackedJournal(result); return }
   try {
     attachBooleanJournal(kernel, inputs, result, operation, history)
   } catch (err) {

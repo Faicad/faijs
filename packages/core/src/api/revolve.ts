@@ -209,6 +209,10 @@ export const revolve = defineOp({
     // 所以只能按体积/厚度判。实测哪条对：截面在 XZ、绕 Z 转 182° → 7466.74。
     assertNotZeroThickness(kernel, 'revolve', revolved)
     const s = fromBrep(solidToShape(kernel, revolved), { solid: revolved }) as Shape
+    if ((globalThis as any).__FAIJS_SKIP_BOOL_JOURNAL) {
+      setUntrackedJournal(s)
+      return s
+    }
     if (!getBrepApi()) return s
     const topoOrigin = resolveOpBirthOrigin(s)
     if (topoOrigin !== undefined) {

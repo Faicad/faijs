@@ -1506,6 +1506,10 @@ function tryCommonEquivalence(
 ): CommonEquivalence | null {
   if (!(volA > 0 && volB > 0) || typeof kernel.booleanOp !== 'function') return null
   const cap = Math.min(volA, volB)
+  // 布尔积分的数值噪声可略高于绝对容差（相对体积 ~1e-7 级），但远小于
+  // volumeRelativeTolerance（1e-4）。给等价门加一个极紧的相对噪声带宽，
+  // 避免把数值噪声误判为不等价而退回昂贵的双向 cut。
+  const noiseTolerance = Math.max(tolerance, cap * 1e-6)
   // 已取得有效公共体但残余显著超过容差/体积门限时，可直接作为「不等价」证据，
   // 不必回退到昂贵的双向 cut；阈值留足布尔算法误差余量，只拦明显差异。
   const mismatchThreshold = Math.max(tolerance * 10, cap * 1e-4)
@@ -1520,7 +1524,7 @@ function tryCommonEquivalence(
       if (!Number.isFinite(vc) || vc < -tolerance || vc > cap + tolerance) continue
       const volAB = Math.max(0, volA - vc)
       const volBA = Math.max(0, volB - vc)
-      if (volAB <= tolerance && volBA <= tolerance) {
+      if (volAB <= noiseTolerance && volBA <= noiseTolerance) {
         return { equivalent: true, volAB, volBA, glue: label }
       }
       const residual = Math.max(volAB, volBA)
@@ -1963,6 +1967,7 @@ async function runCompare(
   let booleanStatus: 'measured' | 'unavailable' | undefined
   let booleanMethod: 'perturbed' | undefined
   let commonFastUsed = false
+  let booleanGateTolerance = opts.booleanVolumeTolerance
   let booleanPerturbation: StepCompareResult['booleanDiff']['perturbation']
   let booleanDegenerateReason: StepCompareResult['booleanDiff']['degenerateReason']
   let booleanDegenerateSuspect = false
@@ -2348,7 +2353,8 @@ async function runCompare(
       // I-6 fix: boolMatch gate must be set from measured volumes, not left at default true.
       // Only 'unavailable' keeps boolMatch=true (evidence absent ≠ evidence of difference).
       if (booleanStatus !== 'unavailable') {
-        boolMatch = volAB <= opts.booleanVolumeTolerance && volBA <= opts.booleanVolumeTolerance
+        if (commonFastUsed) booleanGateTolerance = Math.max(booleanGateTolerance, Math.min(volA, volB) * 1e-6)
+        boolMatch = volAB <= booleanGateTolerance && volBA <= booleanGateTolerance
       }
     }
   } else {
@@ -2383,10 +2389,14 @@ async function runCompare(
     try { solidsA = countSubShapes(kernel, shapeA, 'solid') } catch { /* keep 0 */ }
     try { solidsB = countSubShapes(kernel, shapeB, 'solid') } catch { /* keep 0 */ }
     const dirValid = dirStatus === 'unavailable' ? null : true
-    const sourceTolerance = {
-      a: inspectTolerances(kernel, shapeA),
-      b: inspectTolerances(kernel, shapeB),
-    }
+    // `inspectTolerances` serializes both shapes to BREP text and walks every
+    // vertex/edge. That diagnostic is only actionable for suspect/divergent
+    // boolean residuals; for an OK grade it cannot change the verdict and is
+    // one of the largest costs in compare.
+    const emptyTolerance = { max_vertex: null, max_edge: null, outlier_vertices: 0, outlier_edges: 0 }
+    const sourceTolerance = grade === 'OK'
+      ? { a: emptyTolerance, b: emptyTolerance }
+      : { a: inspectTolerances(kernel, shapeA), b: inspectTolerances(kernel, shapeB) }
     const capRatioA = capA > 0 ? volAB / capA : 0
     const capRatioB = capB > 0 ? volBA / capB : 0
     const roaA = areaA > 0 ? volAB / areaA : 0
@@ -2395,11 +2405,11 @@ async function runCompare(
     // 再做两次完整 cut，在齿轮等复杂 B-spline 实体上额外耗时数十秒且不改变判定。
     // 该诊断字段保持可选，此路径不重复计算（需精确 residualBbox 请用 diagnoseBooleanDirections）。
     const skipResidualBbox = commonFastUsed && !boolMatch
-    const residualBboxA = !skipResidualBbox && booleanStatus !== 'unavailable' && volAB > opts.booleanVolumeTolerance
-      ? residualBboxOf(kernel, shapeA, shapeB, opts.booleanVolumeTolerance)
+    const residualBboxA = !skipResidualBbox && booleanStatus !== 'unavailable' && volAB > booleanGateTolerance
+      ? residualBboxOf(kernel, shapeA, shapeB, booleanGateTolerance)
       : null
-    const residualBboxB = !skipResidualBbox && booleanStatus !== 'unavailable' && volBA > opts.booleanVolumeTolerance
-      ? residualBboxOf(kernel, shapeB, shapeA, opts.booleanVolumeTolerance)
+    const residualBboxB = !skipResidualBbox && booleanStatus !== 'unavailable' && volBA > booleanGateTolerance
+      ? residualBboxOf(kernel, shapeB, shapeA, booleanGateTolerance)
       : null
     const causeA = classifySuspectCause({
       status: dirStatus, volume: volAB, capRatio: capRatioA, residualOverArea: roaA,

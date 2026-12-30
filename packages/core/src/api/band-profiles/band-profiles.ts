@@ -11,17 +11,17 @@
  */
 
 import type { Shape } from '../../shape/types'
-import type { BrepHandle, BrepVec3, BrepSurfaceSnapshot, BrepSubShapeType } from '../../brep/engine/types'
+import type { BrepCurveSnapshot, BrepHandle, BrepVec3, BrepSurfaceSnapshot, BrepSubShapeType } from '../../brep/engine/types'
 import type { BrepEngineApi } from '../../brep/engine/primitives'
 import { brepOf } from '../../shape'
 import { getBrepApi } from '../../brep/handle-bridge'
-import { buildSectionFace, chainLoops, collectSectionEdges, sampleEdge } from '../section-face'
+import { buildSectionFace, collectSectionEdges, sampleEdge, type SectionEdge, type Loop } from '../section-face'
 import { faijsError } from '../faijs-error'
 import { toRadians } from '../../units'
 import type { Point2, Vec3 } from '../sections/plane-geometry'
 import { pointInPolygon2D, signedArea2D } from '../sections/plane-geometry'
 import type { SectionSegment } from '../sections/contract'
-import { loopSegments } from '../sections/segments'
+import { loopSegments, type LoopCurveInfo } from '../sections/segments'
 import type {
   BandArcSegment,
   BandAxis,
@@ -151,9 +151,40 @@ interface AxisInfo {
  */
 function readAxisInfo(kernel: BrepEngineApi, solid: BrepHandle, axis: BandAxis, origin: Vec3): AxisInfo {
   const { ai } = BAND_AXES[axis]
-  const faces = kernel.getSubShapes(solid, 'face' as BrepSubShapeType)
   const radii = new Set<number>()
   const levels = new Set<number>()
+  // 宿主（如 step2faijs 原生 pack）已缓存了同一实体的面无采样摘要时，直接读取，
+  // 避免逐面 surfaceData/release 的跨桥往返；摘要字段与内核 surfaceData 同源。
+  const summaryHook = (globalThis as any).__FAIJS_BAND_FACE_SUMMARY__
+  const cachedFaces = typeof summaryHook === 'function' ? summaryHook(solid) : undefined
+  if (Array.isArray(cachedFaces)) {
+    for (const f of cachedFaces) {
+      const p = f?.params
+      if (!p || typeof p !== 'object') continue
+      if (p.kind === 'cylinder') {
+        const ax = p.axis
+        if (!Array.isArray(ax)) continue
+        const dir = ax[ai]
+        if (typeof dir === 'number' && Math.abs(Math.abs(dir) - 1) < 1e-6 && typeof p.radius === 'number') {
+          radii.add(round4(p.radius))
+        }
+      } else if (p.kind === 'plane') {
+        const n = p.normal
+        const loc = p.location
+        if (!Array.isArray(n) || !Array.isArray(loc)) continue
+        const dir = n[ai]
+        if (typeof dir !== 'number' || Math.abs(dir) < 0.999999) continue
+        const coord = loc[ai]
+        if (typeof coord !== 'number') continue
+        levels.add(round4(coord + origin[ai]!))
+      }
+    }
+    const sortedLevels = [...levels].sort((a, b) => a - b)
+    const bands: Array<[number, number]> = []
+    for (let i = 0; i + 1 < sortedLevels.length; i++) bands.push([sortedLevels[i]!, sortedLevels[i + 1]!])
+    return { radii: [...radii].sort((a, b) => a - b), bands }
+  }
+  const faces = kernel.getSubShapes(solid, 'face' as BrepSubShapeType)
   try {
     for (const f of faces) {
       let snap: BrepSurfaceSnapshot | undefined
@@ -428,6 +459,240 @@ interface RawLoop {
   exactArea: number
 }
 
+/** 原生宿主批量取截面边的 curveData（line/circle），一次跨桥拿回整层曲线参数。 */
+function nativeCurveSnapshots(handles: BrepHandle[]): Map<BrepHandle, BrepCurveSnapshot> | undefined {
+  if (handles.length === 0) return undefined
+  const bridge = (globalThis as any).__nativeOcctBridge
+  if (!bridge || typeof bridge.fastCurveDataManyBase64 !== 'function') return undefined
+  try {
+    const b64 = bridge.fastCurveDataManyBase64(handles.join(','))
+    if (typeof b64 !== 'string' || b64.length === 0) return undefined
+    const decode = (globalThis as any).__faijsBase64ToBytes
+    const bytes: Uint8Array =
+      typeof decode === 'function'
+        ? decode(b64)
+        : Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
+    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+    let pos = 0
+    const readU8 = () => bytes[pos++]!
+    const readU32 = () => {
+      const v = dv.getUint32(pos, true)
+      pos += 4
+      return v
+    }
+    const readF64 = () => {
+      const v = dv.getFloat64(pos, true)
+      pos += 8
+      return v
+    }
+    if (readU32() !== 0x56435042) return undefined
+    const count = readU32()
+    if (count !== handles.length) return undefined
+    const dec = new TextDecoder()
+    const out = new Map<BrepHandle, BrepCurveSnapshot>()
+    for (let i = 0; i < count; i++) {
+      const status = readU8()
+      if (status !== 1) continue
+      const klen = readU32()
+      const kind = dec.decode(bytes.subarray(pos, pos + klen))
+      pos += klen
+      const first = readF64()
+      const last = readF64()
+      const np = readU32()
+      const p = new Array<number>(np)
+      for (let k = 0; k < np; k++) p[k] = readF64()
+      let snap: BrepCurveSnapshot | undefined
+      if (kind === 'line' && np >= 6) {
+        snap = {
+          kind: 'line',
+          point: { x: p[0]!, y: p[1]!, z: p[2]! },
+          direction: { x: p[3]!, y: p[4]!, z: p[5]! },
+          first,
+          last,
+        }
+      } else if (kind === 'circle' && np >= 10) {
+        snap = {
+          kind: 'circle',
+          center: { x: p[0]!, y: p[1]!, z: p[2]! },
+          axis: { x: p[3]!, y: p[4]!, z: p[5]! },
+          xDirection: { x: p[6]!, y: p[7]!, z: p[8]! },
+          radius: p[9]!,
+          first,
+          last,
+        }
+      }
+      if (snap !== undefined) out.set(handles[i]!, snap)
+    }
+    return out
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * 采样截面边：line / circle 直接由 `curveData` 解析参数构造折线端点（圆弧按弦高容差
+ * 解析采样），并缓存曲线信息供 `loopSegments` 复用；其它曲线回退内核 wireframe。
+ */
+function sampleEdgeFast(
+  kernel: BrepEngineApi,
+  handle: BrepHandle,
+  deflection: number,
+  cache: Map<BrepHandle, LoopCurveInfo>,
+  preSnap?: BrepCurveSnapshot,
+): SectionEdge {
+  let snap: BrepCurveSnapshot | undefined = preSnap
+  if (snap === undefined) {
+    try {
+      snap = kernel.curveData?.(handle)
+    } catch {
+      snap = undefined
+    }
+  }
+  if (
+    snap !== undefined &&
+    (snap.kind === 'line' || snap.kind === 'circle') &&
+    Number.isFinite(snap.first) &&
+    Number.isFinite(snap.last)
+  ) {
+    const range = { first: snap.first, last: snap.last }
+    if (snap.kind === 'line') {
+      const p = snap.point
+      const d = snap.direction
+      const pFirst: BrepVec3 = {
+        x: p.x + d.x * range.first,
+        y: p.y + d.y * range.first,
+        z: p.z + d.z * range.first,
+      }
+      const pLast: BrepVec3 = {
+        x: p.x + d.x * range.last,
+        y: p.y + d.y * range.last,
+        z: p.z + d.z * range.last,
+      }
+      if (
+        Number.isFinite(pFirst.x) && Number.isFinite(pFirst.y) && Number.isFinite(pFirst.z) &&
+        Number.isFinite(pLast.x) && Number.isFinite(pLast.y) && Number.isFinite(pLast.z)
+      ) {
+        cache.set(handle, { snap, range, pFirst, pLast })
+        const start: [number, number, number] = [pFirst.x, pFirst.y, pFirst.z]
+        const end: [number, number, number] = [pLast.x, pLast.y, pLast.z]
+        return { handle, points: [...start, ...end], start, end }
+      }
+    } else {
+      const c = snap.center
+      const ax = snap.axis
+      const xd = snap.xDirection
+      const r = snap.radius
+      const al = Math.hypot(ax.x, ax.y, ax.z)
+      const xl = Math.hypot(xd.x, xd.y, xd.z)
+      const delta = snap.last - snap.first
+      if (al > 0 && xl > 0 && Number.isFinite(r) && r > 0 && delta !== 0 && Math.abs(delta) <= TAU + 1e-6) {
+        const a: [number, number, number] = [ax.x / al, ax.y / al, ax.z / al]
+        let x: [number, number, number] = [xd.x / xl, xd.y / xl, xd.z / xl]
+        const axDot = x[0] * a[0] + x[1] * a[1] + x[2] * a[2]
+        x = [x[0] - axDot * a[0], x[1] - axDot * a[1], x[2] - axDot * a[2]]
+        const xn = Math.hypot(x[0], x[1], x[2])
+        if (xn > 1e-12) {
+          x = [x[0] / xn, x[1] / xn, x[2] / xn]
+          const y: [number, number, number] = [
+            a[1] * x[2] - a[2] * x[1],
+            a[2] * x[0] - a[0] * x[2],
+            a[0] * x[1] - a[1] * x[0],
+          ]
+          const pointAt = (t: number): [number, number, number] => {
+            const ct = Math.cos(t)
+            const st = Math.sin(t)
+            return [
+              c.x + r * (ct * x[0] + st * y[0]),
+              c.y + r * (ct * x[1] + st * y[1]),
+              c.z + r * (ct * x[2] + st * y[2]),
+            ]
+          }
+          const pFirst = pointAt(snap.first)
+          const pLast = pointAt(snap.last)
+          if (
+            pFirst.every(Number.isFinite) && pLast.every(Number.isFinite)
+          ) {
+            const start: [number, number, number] = pFirst
+            const end: [number, number, number] = pLast
+            cache.set(handle, {
+              snap,
+              range,
+              pFirst: { x: pFirst[0], y: pFirst[1], z: pFirst[2] },
+              pLast: { x: pLast[0], y: pLast[1], z: pLast[2] },
+            })
+            const step = r > deflection ? 2 * Math.acos(Math.max(-1, Math.min(1, 1 - deflection / r))) : Math.PI / 2
+            const n = Math.max(1, Math.min(1440, Math.ceil(Math.abs(delta) / Math.max(step, 1e-4))))
+            const points: number[] = [...start]
+            for (let i = 1; i < n; i++) points.push(...pointAt(snap.first + (delta * i) / n))
+            points.push(...end)
+            return { handle, points, start, end }
+          }
+        }
+      }
+    }
+  }
+  return sampleEdge(kernel, handle, deflection)
+}
+
+/** bandProfiles 专用穿环：与 chainLoops 同贪心顺序，但不为反向边调用内核 reverseShape（下游只用 edgeRuns）。 */
+function chainLoopsBand(edges: SectionEdge[]): Loop[] {
+  const used = edges.map(() => false)
+  const loops: Loop[] = []
+  let openEnd: [number, number, number] | undefined
+  for (let seed = 0; seed < edges.length; seed++) {
+    if (used[seed]) continue
+    used[seed] = true
+    const first = edges[seed]!
+    const runs = [{ handle: first.handle, reversed: false, start: first.start }]
+    const points: [number, number, number][] = []
+    for (let i = 0; i + 2 < first.points.length; i += 3) {
+      points.push([first.points[i] ?? 0, first.points[i + 1] ?? 0, first.points[i + 2] ?? 0])
+    }
+    const loopStart = first.start
+    let cursor = first.end
+    let guard = 0
+    while (Math.hypot(cursor[0] - loopStart[0], cursor[1] - loopStart[1], cursor[2] - loopStart[2]) > 1e-6) {
+      if (++guard > edges.length + 1) break
+      const next = edges.findIndex(
+        (e, i) =>
+          !used[i] &&
+          (Math.hypot(e.start[0] - cursor[0], e.start[1] - cursor[1], e.start[2] - cursor[2]) <= 1e-6 ||
+            Math.hypot(e.end[0] - cursor[0], e.end[1] - cursor[1], e.end[2] - cursor[2]) <= 1e-6),
+      )
+      if (next < 0) break
+      const seg = edges[next]!
+      used[next] = true
+      const reversed =
+        Math.hypot(seg.end[0] - cursor[0], seg.end[1] - cursor[1], seg.end[2] - cursor[2]) <= 1e-6
+      runs.push({ handle: seg.handle, reversed, start: reversed ? seg.end : seg.start })
+      const seq: [number, number, number][] = []
+      for (let i = 0; i + 2 < seg.points.length; i += 3) {
+        seq.push([seg.points[i] ?? 0, seg.points[i + 1] ?? 0, seg.points[i + 2] ?? 0])
+      }
+      if (reversed) seq.reverse()
+      points.push(...seq.slice(1))
+      cursor = reversed ? seg.start : seg.end
+    }
+    if (Math.hypot(cursor[0] - loopStart[0], cursor[1] - loopStart[1], cursor[2] - loopStart[2]) > 1e-6) {
+      openEnd ??= cursor
+      continue
+    }
+    loops.push({
+      edges: runs.map((r) => r.handle),
+      points,
+      signedArea: 0,
+      edgeRuns: runs,
+    })
+  }
+  if (openEnd !== undefined) {
+    throw new Error(
+      `section edge chain is open: ${edges.length} edge(s) could not be closed into a loop ` +
+        `(stuck at [${openEnd.map((v) => v.toFixed(3)).join(', ')}])`,
+    )
+  }
+  return loops
+}
+
 /**
  * 抽一层截面的原始环（2D 局部坐标 + 精确段）。无交线返回空数组。
  * @throws E_BAND_PROFILES_OPEN_CHAIN 交线无法穿成闭合环
@@ -449,10 +714,12 @@ function extractLoopsAtLevel(
   ]
   const ctx = { point: [-origin[0], -origin[1], -origin[2]] as Vec3, normal: ctxNormal, u: basis.u, v: basis.v }
   const { edgeHandles } = collectSectionEdges(kernel, curves)
-  const edges = edgeHandles.map((e) => sampleEdge(kernel, e, SECTION_SAMPLE_TOL))
+  const curveCache = new Map<BrepHandle, LoopCurveInfo>()
+  const batchSnaps = nativeCurveSnapshots(edgeHandles)
+  const edges = edgeHandles.map((e) => sampleEdgeFast(kernel, e, SECTION_SAMPLE_TOL, curveCache, batchSnaps?.get(e)))
   let loops
   try {
-    loops = chainLoops(kernel, edges)
+    loops = chainLoopsBand(edges)
   } catch (e) {
     throw faijsError('E_BAND_PROFILES_OPEN_CHAIN', `bandProfiles: section edge chain is open (${(e as Error).message})`, {
       hint: '截面交线不闭合（平面与体相切或半开），请检查轴与模型是否为闭合实体。',
@@ -463,7 +730,7 @@ function extractLoopsAtLevel(
     const pts3 = trimClosingDuplicate(loop.points)
     const pts2: Point2[] = pts3.map((p) => [p[iu] + origin[iu]!, p[iv] + origin[iv]!] as Point2)
     if (pts2.length < 3) continue
-    const segsRaw = loopSegments(kernel, loop, ctx)
+    const segsRaw = loopSegments(kernel, loop, ctx, curveCache)
     if (!segsRaw || segsRaw.length === 0) {
       warn?.('segment extraction returned no segments for a loop')
       continue
@@ -519,7 +786,16 @@ function measureSectionArea(
 ): SectionMeasurement {
   if (curves.length === 0) return { area: 0, areaExact: true }
   try {
-    const face = buildSectionFace(kernel, curves, worldPt, nrm)
+    let preEdges: SectionEdge[] | undefined
+    try {
+      const { edgeHandles } = collectSectionEdges(kernel, curves)
+      const cache = new Map<BrepHandle, LoopCurveInfo>()
+      const batch = nativeCurveSnapshots(edgeHandles)
+      preEdges = edgeHandles.map((e) => sampleEdgeFast(kernel, e, SECTION_SAMPLE_TOL, cache, batch?.get(e)))
+    } catch {
+      preEdges = undefined
+    }
+    const face = buildSectionFace(kernel, curves, worldPt, nrm, preEdges)
     try {
       return { area: kernel.getSurfaceArea(face), areaExact: true }
     } finally {
@@ -653,6 +929,8 @@ function pyNum(v: number | null | undefined): string {
  * console.log(bp.bands, bp.islands['0'][0].area, bp.band_checks[0].constantCrossSection)
  */
 export function bandProfiles(shape: Shape, opts: BandProfilesOptions): BandProfileSet {
+  const __t0 = Date.now()
+  const __prof: Record<string, number> = { axisInfo: 0, loopsSection: 0, loopsExtract: 0, loopsBuild: 0, loopsMeasure: 0, checksSection: 0, checksMeasure: 0, bands: 0, levels: 0 }
   if (!opts || typeof opts !== 'object') {
     throw faijsError('E_BAND_PROFILES_BAD_INPUT', 'bandProfiles requires an options object with `axis`', { hint: 'bandProfiles 的 checkLevels 必须是 [0,1] 内的非空有限数字数组。' })
   }
@@ -672,6 +950,8 @@ export function bandProfiles(shape: Shape, opts: BandProfilesOptions): BandProfi
   requireKernelCapabilities(kernel)
 
   const { radii, bands } = readAxisInfo(kernel, solid, axis, origin)
+  __prof.axisInfo = Date.now() - __t0
+  __prof.bands = bands.length
   const plane = BAND_BASIS[axis]
 
   const bb = kernel.getBoundingBox(solid)
@@ -693,16 +973,26 @@ export function bandProfiles(shape: Shape, opts: BandProfilesOptions): BandProfi
   }
 
   // ── band 岛：每个 band 中截面 ──
+  const midMeasure = new Map<number, SectionMeasurement>()
   for (let bi = 0; bi < bands.length; bi++) {
     const [y0, y1] = bands[bi]!
     const ym = 0.5 * (y0 + y1)
+    const __ta = Date.now()
     const extracted = curvesAtLevel(kernel, solid, axis, origin, ym, center, normalize)
+    __prof.loopsSection += Date.now() - __ta
     try {
+      const __tb = Date.now()
       const loops = extractLoopsAtLevel(kernel, axis, origin, extracted.curves, (msg) => report.warnings.push(`band ${bi}: ${msg}`))
+      __prof.loopsExtract += Date.now() - __tb
+      const __tc = Date.now()
       const islands = buildIslands(loops, bi, report.warnings)
+      __prof.loopsBuild += Date.now() - __tc
       const analytic = islands.reduce((s, isl) => s + isl.area, 0)
       // 解析面积与内核缝面面积校核（仅作告警，不改写解析面积）。
+      const __td = Date.now()
       const meas = measureSectionArea(kernel, axis, origin, extracted.curves, extracted.worldPt, extracted.nrm)
+      midMeasure.set(round12(ym), meas)
+      __prof.loopsMeasure += Date.now() - __td
       if (meas.areaExact && meas.area > 1e-6) {
         const rel = Math.abs(analytic - meas.area) / Math.max(Math.abs(meas.area), 1e-12)
         if (rel > Math.max(areaTol, 1e-6)) {
@@ -724,9 +1014,19 @@ export function bandProfiles(shape: Shape, opts: BandProfilesOptions): BandProfi
     const areaByKey = new Map<number, SectionMeasurement>()
     for (const level of uniq) {
       const key = round12(level)
+      const cachedMid = midMeasure.get(key)
+      if (cachedMid !== undefined) {
+        areaByKey.set(key, cachedMid)
+        continue
+      }
+      __prof.levels++
+      const __ta = Date.now()
       const extracted = curvesAtLevel(kernel, solid, axis, origin, key, center, normalize)
+      __prof.checksSection += Date.now() - __ta
       try {
+        const __tb = Date.now()
         areaByKey.set(key, measureSectionArea(kernel, axis, origin, extracted.curves, extracted.worldPt, extracted.nrm))
+        __prof.checksMeasure += Date.now() - __tb
       } finally {
         extracted.release()
       }
@@ -777,5 +1077,6 @@ export function bandProfiles(shape: Shape, opts: BandProfilesOptions): BandProfi
     }
   }
 
+  __prof.total = Date.now() - __t0
   return report
 }

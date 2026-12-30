@@ -327,6 +327,7 @@ export function collectSectionEdges(
  * @param curves `sectionByPlane` 的原始产物（edge / wire / face 混合皆可）。
  * @param planePoint 平面上一点（共面判定用）。
  * @param normal 平面法向（共面判定 + 投影基底）。
+ * @param preEdges 可选的预采样截面边，复用以避免重复采样。
  * @returns face 句柄（多区域时为 compound）。
  */
 export function buildSectionFace(
@@ -334,12 +335,13 @@ export function buildSectionFace(
   curves: BrepHandle[],
   planePoint: BrepVec3,
   normal: BrepVec3,
+  preEdges?: SectionEdge[],
 ): BrepHandle {
   const { direct, edgeHandles } = collectSectionEdges(kernel, curves)
   // 引擎已经给面（brepkit）→ 直接用，不重复缝。
   if (direct.length > 0) return direct.length === 1 ? direct[0]! : kernel.makeCompound(direct)
 
-  const edges = edgeHandles.map((e) => sampleEdge(kernel, e))
+  const edges = preEdges ?? edgeHandles.map((e) => sampleEdge(kernel, e))
   for (const e of edges) assertSectionPointsOnPlane(e.points, planePoint, normal)
 
   const basis = planeBasis(normal)

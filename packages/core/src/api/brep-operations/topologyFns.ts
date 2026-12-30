@@ -329,7 +329,7 @@ export function rotateBrep(...args: unknown[]): Result<{ solid: BrepHandle; face
   const hint = inHint ? rotateHintAxis(inHint, [nx, ny, nz], theta) : undefined
   const hintField = hint ? { planeNormal: hint } : {}
   try {
-    if (hasNativeHistory('rotateWithHistory')) {
+    if (hasNativeHistory('rotateWithHistory') && !(globalThis as any).__FAIJS_SKIP_BOOL_JOURNAL) {
       const r = rotateWithHashEvolution(kernel, s, at, [nx, ny, nz], theta)
       return ok({ solid: r.result, faceEvolution: r.faceEvolution, ...hintField })
     }

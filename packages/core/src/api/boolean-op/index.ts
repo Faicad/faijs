@@ -481,7 +481,7 @@ function callBooleanOp(shapes: Shape[], kind: BooleanKind, options?: BooleanOpti
       ),
     autoFuzzy: options?.fuzzyValue === undefined && options?.glue === undefined,
   })
-  finalizeBooleanHealth(outcome.result, options, `boolean/${kind}`, outcome.recovered)
+  finalizeBooleanHealth(outcome.result, options, `boolean/${kind}`, outcome.recovered, outcome.report)
   return outcome.result
 }
 
