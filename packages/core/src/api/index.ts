@@ -165,8 +165,6 @@ export { faceBySelector } from './face-by-selector'
 export { explainSelector, type SelectorExplanation, type SelectedEntitySummary } from './explain-selector'
 export {
   Selection,
-  SelectorMeshUnsupportedError,
-  SelectionEmptyError,
   isSelection,
   selectionHandles,
   selectionFromOwner,
@@ -176,6 +174,17 @@ export {
   type SelectionStepExplanation,
 } from './selection'
 export { faces, edges, vertices, explainSelection } from './selection-shape'
+export {
+  face as selectFace,
+  edge as selectEdgeEntity,
+  vertex as selectVertex,
+  select as selectEntities,
+  sharedEdge,
+  sharedEdges as sharedEntityEdges,
+} from './entity'
+export { entityRefOf, isEntityRef, sameEntityRef } from '../topology/entity/ref'
+export { resolveEntity } from '../topology/entity'
+export type { EntityRef, EntityLocatorDTO, SelectorSpec } from '../topology/entity/types'
 export { faceFrame, planeFrame } from './plane-frame'
 // P2：band 精确截面轮廓（section_profiles.py 的 faijs 版本）。
 export { bandProfiles, formatBandProfilesSummary, sliceBandProfiles } from './band-profiles'

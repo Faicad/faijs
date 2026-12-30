@@ -24,7 +24,7 @@ import { primitiveToBrepSolid } from '../../../src/primitives/brep-primitives'
 import type { BrepEngineApi } from '../../../src/brep/engine/primitives'
 import { parseSelector } from '../../../src/api/cadquery-selectors/grammar'
 import { faceGeom, edgeGeom, vertexGeom, subShapeHandles } from '../../../src/api/cadquery-selectors/entity'
-import { resolveSelection, resolveStepHandles, explainStepSelection, EmptyNthError } from '../../../src/api/cadquery-selectors/resolve'
+import { resolveSelection, resolveStepHandles, explainStepSelection } from '../../../src/api/cadquery-selectors/resolve'
 import type { EntityGeom } from '../../../src/api/cadquery-selectors/entity'
 import type { SelStep } from '../../../src/api/cadquery-selectors/types'
 
@@ -160,9 +160,14 @@ describe('cadquery-selector parity: unit cube (box(1,1,1))', () => {
     it('or: X or Z = the +X face + the +Z face', () => {
       expect(centerSet(resolve(solid, 'face', 'X or Z'))).toEqual(['0.5,0.5,1', '1,0.5,0.5'].sort())
     })
-    it('named views: front=maxZ, bottom=minY', () => {
-      expect(centerSet(resolve(solid, 'face', 'top'))).toEqual(['0.5,1,0.5'])
-      expect(centerSet(resolve(solid, 'face', 'bottom'))).toEqual(['0.5,0,0.5'])
+    // 与上游 CadQuery 的有意差异：命名视图采用 faijs Z-up 当前世界坐标（top=+Z、front=-Y），不是 CadQuery 的 top=+Y、front=+Z。
+    it('named views (faijs Z-up): top=maxZ face, bottom=minZ face, front=-Y face', () => {
+      expect(centerSet(resolve(solid, 'face', 'top'))).toEqual(['0.5,0.5,1'])
+      expect(centerSet(resolve(solid, 'face', 'bottom'))).toEqual(['0.5,0.5,0'])
+      expect(centerSet(resolve(solid, 'face', 'front'))).toEqual(['0.5,0,0.5'])
+      expect(centerSet(resolve(solid, 'face', 'back'))).toEqual(['0.5,1,0.5'])
+      expect(centerSet(resolve(solid, 'face', 'right'))).toEqual(['1,0.5,0.5'])
+      expect(centerSet(resolve(solid, 'face', 'left'))).toEqual(['0,0.5,0.5'])
     })
   })
 
@@ -224,8 +229,9 @@ describe('cadquery-selector parity: unit cube (box(1,1,1))', () => {
     it('>(1,0,0) picks the 4 x=1 vertices', () => {
       expect(resolve(solid, 'vertex', '>(1,0,0)').length).toBe(4)
     })
-    it('>Z[1] raises an error (direction pre-filter is empty for vertices)', () => {
-      expect(() => resolve(solid, 'vertex', '>Z[1]')).toThrow(EmptyNthError)
+    it('>Z[1] yields [] for vertices (parallel pre-filter empty, no throw); >>Z[1] picks next cluster (4 vertices)', () => {
+      expect(resolve(solid, 'vertex', '>Z[1]')).toEqual([])
+      expect(resolve(solid, 'vertex', '>>Z[1]')).toHaveLength(4)
     })
     it('%VERTEX is a grammar/syntax error (VERTEX is not a valid type name)', () => {
       expect(() => parseSelector('%VERTEX')).toThrow()

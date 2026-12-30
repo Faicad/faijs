@@ -11,7 +11,7 @@
  *
  * Atom forms (upstream `_makeGrammar`):
  *   * bare direction        `X`|`Y`|`Z`|`XY`|`XZ`|`YZ`|`(x,y,z)`  → DirectionSelector
- *   * named view            `front`|`back`|`left`|`right`|`top`|`bottom` → DirectionMinMax
+ *   * named view            `front`|`back`|`left`|`right`|`top`|`bottom` → namedView (faijs Z-up)
  *   * `%TYPE`               type_op + caseless LUT member (upcased)  → TypeSelector
  *   * `>A` / `>A[k]`        direction_op + dir + optional index  → DirectionNth
  *   * `>>A` / `<<A[k]`      center_nth_op + dir + optional index  → CenterNth
@@ -21,7 +21,7 @@
  * pyparsing odd-indexed reduce in the upstream callbacks.
  */
 
-import type { AtomDesc, SelectorExpr, Vec3 } from './types'
+import type { AtomDesc, NamedViewName, SelectorExpr, Vec3 } from './types'
 
 /**
  * The complete set of syntax features this grammar supports, in one place.
@@ -61,14 +61,14 @@ export const SYNTAX_FEATURES: { group: string; name: string; token: string }[] =
   { group: 'index', name: '[k]', token: '[k]' },
 ]
 
-/** Named views → (direction, max) — upstream `_SimpleStringSyntaxSelector.namedViews`. */
-export const NAMED_VIEW: Record<string, { vec: Vec3; max: boolean }> = {
-  front: { vec: { x: 0, y: 0, z: 1 }, max: true },
-  back: { vec: { x: 0, y: 0, z: 1 }, max: false },
-  left: { vec: { x: 1, y: 0, z: 0 }, max: false },
-  right: { vec: { x: 1, y: 0, z: 0 }, max: true },
-  top: { vec: { x: 0, y: 1, z: 0 }, max: true },
-  bottom: { vec: { x: 0, y: 1, z: 0 }, max: false },
+/** Named views → faijs Z-up world axis vectors (`top=+Z`, `front=-Y` — overrides upstream +Y top). */
+export const NAMED_VIEW: Record<NamedViewName, Vec3> = {
+  top: { x: 0, y: 0, z: 1 },
+  bottom: { x: 0, y: 0, z: -1 },
+  right: { x: 1, y: 0, z: 0 },
+  left: { x: -1, y: 0, z: 0 },
+  back: { x: 0, y: 1, z: 0 },
+  front: { x: 0, y: -1, z: 0 },
 }
 
 /** Axes table — upstream `_SimpleStringSyntaxSelector.axes` (kept NON-unit). */
@@ -284,11 +284,12 @@ class Parser {
     return sign * v
   }
 
-  /** Consume an optional index `[k]` where k is a signed integer; null if absent. */
+  /** Consume an optional index `[k]` where k is a signed integer; non-integers rejected. */
   private parseIndex(): { n: number } | null {
     if (!this.atOp('[')) return null
     this.pos++
-    const n = Math.trunc(this.parseNumber())
+    const n = this.parseNumber()
+    if (!Number.isInteger(n)) throw this.error(`index [k] must be an integer (got ${n})`)
     this.eatOp(']')
     return { n }
   }
@@ -346,11 +347,13 @@ class Parser {
       return { kind: 'signed', vec, sign: t.v === '+' ? 1 : -1 }
     }
 
-    // 6. named view
-    if (t.t === 'word' && t.v.toLowerCase() in NAMED_VIEW) {
-      this.pos++
-      const nv = NAMED_VIEW[t.v.toLowerCase()]!
-      return { kind: 'minmax', vec: nv.vec, max: nv.max }
+    // 6. named view — bare direction word in faijs Z-up current coordinates
+    if (t.t === 'word') {
+      const key = t.v.toLowerCase()
+      if (Object.prototype.hasOwnProperty.call(NAMED_VIEW, key)) {
+        this.pos++
+        return { kind: 'namedView', view: key as NamedViewName }
+      }
     }
 
     throw this.error(`unsupported selector atom near "${JSON.stringify(t)}"`)

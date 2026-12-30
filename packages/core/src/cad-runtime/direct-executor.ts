@@ -46,7 +46,7 @@ import { BANNED_CONTROL_FLOW } from '../lang/metadata-extractor'
 import { HOF_WITH_CALLBACK } from '../lang/syntax-capabilities'
 import { isSimplePattern, collectPatternBindings } from '../lang/arrow-patterns'
 import { PURE_SYNC_GLOBAL_FNS } from '../lang/arrow-pure-calls'
-import { getSlot, ensureSlot, brepOf, isShape, isCompoundLike } from '../shape'
+import { getSlot, ensureSlot, brepOf, isShape, isCompoundLike, fromBrep, solid as wrapSolidShape } from '../shape'
 import { captureFaceHint } from '../topology/naming/geom-hint'
 import { volumetricOfValue } from '../shape-kind'
 import { isMeshShape, BREP_TESS, type Shape } from '../shape/types'
@@ -1094,39 +1094,44 @@ export class DirectExecutor {
         // （约束 DSL 引用用），不能当缓存键用——否则更新写空、变量名键仍指向
         // 已 release 的悬空句柄（导出阶段 buildBrepTopology → INVALID_SHAPE_ID）。
         const varName = nameOf(member) as string | undefined
-        // mesh 原地变换（保留同一对象引用，ctx 与 compound.children 同步看到变更）
-        Object.assign(member, applyTransform(member, t.quaternion, t.pivot, t.translation, t.rotationMatrix))
-        // BREP 刚体变换（可选）：新 solid 写身份槽 + solidCache（T3）
+        // I2 快照不可变：不原地改写 member 的 mesh/BREP 槽，而是产新 Shape 并替换
+        // compound.children 与 ctx 中的引用。已绑定旧 member 的 EntityRef 继续指向未变的旧快照。
+        const transformedMesh = applyTransform(member, t.quaternion, t.pivot, t.translation, t.rotationMatrix)
         const solid = brepOf(member) as BrepHandle | undefined
-        if (kernel && solid) {
+        if (kernel && solid !== undefined) {
           const transformed = applyTransformBrep(kernel, solid, t.quaternion, t.pivot, t.translation)
-          const slot = ensureSlot(member)
-          slot.solid = transformed
-          // 刚体变换后旧 BREP_TESS 槽里的 faceGroups/三角化仍对应变换前句柄：
-          // 保留会让 buildBrepTopology 用「新 solid + 旧 mesh」错配出零面积面表，
-          // 进而把零质心行快照写回 slot.faceHints、毒化 EntityRef 解析。丢弃旧槽，
-          // 让拓扑走 transformed solid 的完整构建（显示仍用已变换的 positions）。
-          Reflect.deleteProperty(member, BREP_TESS)
-          // 装配位姿改变了成员几何：slot.faceHints 是 resolveFaceGeometry 的行快照优先源，
-          // 若不刷新，EntityRef 会读到变换前的质心/法向（静默错面）。按新句柄重采一次。
+          const nextMember = fromBrep(transformedMesh, { solid: transformed }) as Shape
+          if (Array.isArray(children) && t.index >= 0 && t.index < children.length) {
+            children[t.index] = nextMember
+          }
+          if (varName) setName(nextMember, asPartName(varName))
+          // 刚体变换后新对象不带旧 BREP_TESS 槽；faceHints 按新句柄重采到新 slot。
+          Reflect.deleteProperty(nextMember, BREP_TESS)
           try {
             const faceHandles = kernel.getSubShapes(transformed, 'face')
-            slot.faceHints = faceHandles.map((h) => captureFaceHint(kernel, h))
+            ensureSlot(nextMember).faceHints = faceHandles.map((h) => captureFaceHint(kernel, h))
           } catch { /* 采样失败不阻断装配求解 */ }
           // 同一 Shape 对象可能通过别名被多个 ctx 键引用（`let alias = b`）；
-          // 变换必须把**所有**引用该成员的缓存键一起改写到新句柄，否则未更新的
-          // 别名仍指向已释放旧句柄（后续拓扑/导出报 INVALID_SHAPE_ID）。
+          // 把所有引用旧成员的 ctx 键切到新 Shape 对象，并同步身份槽到 solidCache。
           const cacheKeys: string[] = []
           for (const key of Object.keys(this.ctx)) {
-            if (this.ctx[key] === member) cacheKeys.push(key)
+            if (this.ctx[key] === member) {
+              cacheKeys.push(key)
+              this.ctx[key] = nextMember
+            }
           }
           const cacheKey = varName ?? name
           if (cacheKeys.length === 0 && cacheKey) cacheKeys.push(cacheKey)
           for (const key of cacheKeys) {
-            this.setSolidHook?.(asPartName(key), transformed, member as Shape)
+            this.setSolidHook?.(asPartName(key), transformed, nextMember as Shape)
           }
-          if (cacheKeys.length === 0 || !this.setSolidHook) {
-            try { kernel.release(solid) } catch { /* 已释放 */ }
+          // 旧 solid 句柄仍由旧 member 快照持有，不在此释放，保证旧 EntityRef/旧快照仍可枚举。
+        } else if (Array.isArray(children) && t.index >= 0 && t.index < children.length) {
+          const nextMeshMember = wrapSolidShape(transformedMesh)
+          children[t.index] = nextMeshMember
+          if (varName) setName(nextMeshMember, asPartName(varName))
+          for (const key of Object.keys(this.ctx)) {
+            if (this.ctx[key] === member) this.ctx[key] = nextMeshMember
           }
         }
         // changed 以变量名键登记（宿主按变量名刷新 statementCache/场景）；成员名

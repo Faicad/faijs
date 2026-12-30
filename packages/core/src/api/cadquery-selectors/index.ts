@@ -11,7 +11,7 @@ export { asBrepShape } from './borrow-bridge'
 export { resolveFaceSelector } from './face'
 export { resolveEdgeSelection, resolveFaceEdgeSelection, resolveVertexSelection } from './edge'
 export { parseSelector, SYNTAX_FEATURES, NAMED_VIEW, AXES, TYPE_NAMES } from './grammar'
-export type { SelectorExpr, AtomDesc, EntityKind, SelStep, Vec3 } from './types'
+export type { SelectorExpr, AtomDesc, EntityKind, NamedViewName, SelStep, Vec3 } from './types'
 export {
   faceGeom,
   edgeGeom,
@@ -42,9 +42,10 @@ export {
   explainStepSelection,
   gatherSubShapes,
   evaluateHandlesTrace,
+  nthCluster,
   EmptyNthError,
   type ChainResult,
-  type Selection,
+  type SelectorCandidateSet,
   type StepTrace,
   type ExprTrace,
   type AtomTrace,

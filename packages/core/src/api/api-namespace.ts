@@ -78,7 +78,7 @@ import { toSVG, toMultiviewSVG, toPNG, toMultiviewPNG } from './view-export'
 // approximatePoints/interpolatePointsWithTangents/curveDegreeElevate/curveKnotInsert/
 // curveKnotRemove/curveIsPeriodic（不在 L1 契约）；curveIsPeriodic 布尔返回，普通函数。
 import {
-  edge, circleArc, ellipseEdge, ellipseArc, tangentArc,
+  circleArc, ellipseEdge, ellipseArc, tangentArc,
   approximateCurve, interpolateCurve,
   nurbsCurve,
   curveDegreeElevate, curveKnotInsert, curveKnotRemove, curveIsPeriodic,
@@ -186,6 +186,7 @@ import { formatGeneralNote } from './pmi/general-note'
 import { faceBySelector } from './face-by-selector'
 import { explainSelector } from './explain-selector'
 import { faces, edges, vertices, explainSelection } from './selection-shape'
+import { face as selectFaceEntity, edgeEntityOrCurve, vertex as selectVertexEntity, select as selectEntities, sharedEdge, sharedEdges } from './entity'
 import { checkProfile } from './profile-check'
 import { checkSymmetry } from './symmetry-check'
 import { booleanDiagnose } from './boolean-diagnose'
@@ -263,7 +264,7 @@ export function createApiNamespace(): LibNamespace {
     // S4（occt-wasm op 接入）：视图与导出族（平台 op kernel: 'occt'，字符串/Uint8Array 返回）。
     toSVG, toMultiviewSVG, toPNG, toMultiviewPNG,
     // S4（occt-wasm op 接入）：曲线与草图构造族（平台 op kernel:'occt'，方案 §3.4.1）。
-    edge, circleArc, ellipseEdge, ellipseArc, tangentArc,
+    circleArc, ellipseEdge, ellipseArc, tangentArc,
     approximateCurve, interpolateCurve,
     nurbsCurve,
     curveDegreeElevate, curveKnotInsert, curveKnotRemove, curveIsPeriodic,
@@ -372,6 +373,13 @@ export function createApiNamespace(): LibNamespace {
     edges,
     vertices,
     explainSelection,
+    // 当前态实体引用与拓扑关系（普通查询函数，非 op）；edge 键替代原曲线 edge 槽位并由分派器兼容曲线调用。
+    face: selectFaceEntity,
+    edge: edgeEntityOrCurve,
+    vertex: selectVertexEntity,
+    select: selectEntities,
+    sharedEdge,
+    sharedEdges,
     // WP-06/08 只读诊断查询。
     checkProfile,
     checkSymmetry,

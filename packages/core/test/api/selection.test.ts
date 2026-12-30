@@ -11,7 +11,7 @@ import { getBrepApi } from '../../src/brep/handle-bridge'
 import { primitiveToBrepSolid } from '../../src/primitives/brep-primitives'
 import { solidToShape } from '../../src/brep/brep-ops'
 import { fromBrep, solid, type SolidShape } from '../../src/shape'
-import { Selection, SelectorMeshUnsupportedError } from '../../src/api/selection'
+import { Selection } from '../../src/api/selection'
 import { explainSelection, faces as cadFaces, edges as cadEdges } from '../../src/api/selection-shape'
 import { assertFilletParams } from '../../src/api/fillet'
 
@@ -73,15 +73,17 @@ describe('shape.faces/edges/vertices chain', () => {
     expect(next.explain().steps.length).toBe(2)
   })
 
-  it('mesh shape call throws E_SELECTOR_MESH_UNSUPPORTED', () => {
+  it('mesh shape call throws E_TOPO_MESH_UNSUPPORTED', () => {
     const mesh = solid({ positions: new Float32Array(9), indices: new Uint32Array(3) } as never)
-    expect(() => (mesh as unknown as SolidShape).faces('>Z')).toThrow(SelectorMeshUnsupportedError)
-    try {
-      (mesh as unknown as SolidShape).faces('>Z')
-    } catch (e) {
-      expect((e as { code?: string }).code).toBe('E_SELECTOR_MESH_UNSUPPORTED')
+    for (const run of [() => (mesh as unknown as SolidShape).faces('>Z'), () => cadFaces(mesh as never, '>Z')]) {
+      let code: string | undefined
+      try {
+        run()
+      } catch (e) {
+        code = (e as { code?: string }).code
+      }
+      expect(code).toBe('E_TOPO_MESH_UNSUPPORTED')
     }
-    expect(() => cadFaces(mesh as never, '>Z')).toThrow(SelectorMeshUnsupportedError)
   })
 
   it('fillet parameter validation accepts edge Selection and rejects face Selection', () => {

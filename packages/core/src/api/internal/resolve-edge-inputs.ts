@@ -14,7 +14,7 @@ import { resolveTopoKey } from '../../topology/journal/resolve-topo-key'
 import { journalOfShape } from '../../topology/journal/shape-journal'
 import { brepOf, isShape } from '../../shape'
 import { resolveEdgeSelection } from '../cadquery-selectors/edge'
-import { isSelection, selectionHandles, SelectionEmptyError } from '../selection'
+import { isSelection, selectionHandles } from '../selection'
 import { faijsError } from '../faijs-error'
 
 /** ResolveEdgeInputsOptions declaration. */
@@ -160,7 +160,7 @@ export function resolveEdgeInputsToHandles(
       const hs = resolveEdgeSelection(input, item) as BrepHandle[]
       if (hs.length === 0) {
         const total = targetHandle !== undefined ? kernel.subShapeCount(targetHandle, 'edge') : 0
-        throw new SelectionEmptyError(`${op} selector "${item}": 0 of ${total} edges matched (examples: >Z, <Z, |Z)`)
+        throw faijsError('E_SELECTION_EMPTY', `${op} selector "${item}": 0 of ${total} edges matched (examples: >Z, <Z, |Z)`)
       }
       for (const h of hs) push(h)
       continue
@@ -171,7 +171,7 @@ export function resolveEdgeInputsToHandles(
           hint: `${op} 的边选择器必须来自 cad.edges(shape) 得到的 EdgeRef、选择器字符串或 "all"。`,
         })
       }
-      if (item.count === 0) throw new SelectionEmptyError(op)
+      if (item.count === 0) throw faijsError('E_SELECTION_EMPTY', `${op}: selection is empty`)
       for (const h of selectionHandles(item)) push(h)
       continue
     }
@@ -193,7 +193,7 @@ export function resolveEdgeInputsToHandles(
       const h = subEdges[item - 1]
       for (const se of subEdges) { if (se !== h) { try { kernel.release(se) } catch { /* ignore */ } } }
       if (h === undefined) {
-        throw new SelectionEmptyError(`${op} edge ordinal ${item}`)
+        throw faijsError('E_SELECTION_EMPTY', `${op} edge ordinal ${item} is out of range`)
       }
       push(h)
       continue
@@ -219,7 +219,7 @@ export function resolveEdgeInputsToHandles(
     })
   }
   if (out.length === 0) {
-    throw new SelectionEmptyError(op)
+    throw faijsError('E_SELECTION_EMPTY', `${op}: selection is empty`)
   }
   return dedupe(out, kernel)
 }

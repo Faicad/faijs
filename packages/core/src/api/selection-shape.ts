@@ -1,47 +1,36 @@
 /**
  * api/selection-shape — Shape 级选择入口（cad.faces/edges/vertices、cad.explainSelection）
  *
- * low-level 句柄求值在 `api/selection.ts`（不依赖 shape.ts，避免运行时环）。
- * Shape 实例方法由 shape.ts 直接调用 `selectionFromOwner`；本文件补函数式入口
- * 与 Shape/Selection 目标分派。
+ * low-level 求值在 `api/selection.ts`（不静态 import 到 `shape.ts`，避免运行时环）。
+ * Shape 实例方法由 `selector-attach` 槽位驱动；本文件补函数式入口与 Shape/Selection 分派。
  */
 import type { Shape } from '../shape/types'
-import type { BrepHandle } from '../brep/engine/types'
-import { brepOf, hasBrep } from '../shape'
+import type { EntityKind } from '../topology/entity/types'
 import { faijsError } from './faijs-error'
 import {
   Selection,
-  SelectorMeshUnsupportedError,
   explainSelectionObject,
   isSelection,
   selectFromSelection,
   selectionFromOwner,
-  type EntityKind,
   type SelectorExplanation,
 } from './selection'
 
-function ownerOf(shape: Shape, what: string): BrepHandle {
-  if (!hasBrep(shape)) throw new SelectorMeshUnsupportedError(what)
-  const owner = brepOf(shape) as BrepHandle | undefined
-  if (owner === undefined) throw new SelectorMeshUnsupportedError(what)
-  return owner
-}
-
 function select(target: Shape | Selection, kind: EntityKind, selector: string | undefined, what: string): Selection {
-  const sel = selector ?? ''
+  const sel: unknown = selector === undefined ? '' : selector
   if (typeof sel !== 'string') {
     throw faijsError('E_SELECTOR_BAD_INPUT', `${what}: selector must be a string`, {
-      hint: 'pass a selector string such as ">X", "face(0)", or an empty string for all',
+      hint: 'pass a selector string such as ">X" or "top", or an empty string for all',
     })
   }
   if (isSelection(target)) return selectFromSelection(target, kind, sel)
-  return selectionFromOwner(ownerOf(target as Shape, what), kind, sel)
+  return selectionFromOwner(target, kind, sel)
 }
 
 /**
- * Shape 或 Selection 上的全部面（可选 CadQuery 选择器）。
+ * Shape 或 Selection 上的全部面（可选选择器）。
  * @param target - Shape or parent Selection.
- * @param selector - optional CadQuery selector.
+ * @param selector - optional selector (Z-up named views such as "top" supported).
  * @returns face Selection.
  */
 export function faces(target: Shape | Selection, selector?: string): Selection {
@@ -49,9 +38,9 @@ export function faces(target: Shape | Selection, selector?: string): Selection {
 }
 
 /**
- * Shape 或 Selection 上的全部边（可选 CadQuery 选择器）。
+ * Shape 或 Selection 上的全部边（可选选择器；保留接缝边）。
  * @param target - Shape or parent Selection.
- * @param selector - optional CadQuery selector.
+ * @param selector - optional selector.
  * @returns edge Selection.
  */
 export function edges(target: Shape | Selection, selector?: string): Selection {
@@ -59,9 +48,9 @@ export function edges(target: Shape | Selection, selector?: string): Selection {
 }
 
 /**
- * Shape 或 Selection 上的全部顶点（可选 CadQuery 选择器）。
+ * Shape 或 Selection 上的全部顶点（可选选择器）。
  * @param target - Shape or parent Selection.
- * @param selector - optional CadQuery selector.
+ * @param selector - optional selector.
  * @returns vertex Selection.
  */
 export function vertices(target: Shape | Selection, selector?: string): Selection {

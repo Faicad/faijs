@@ -15,7 +15,8 @@ import { attachAppearanceMethods, type ShapeAppearanceMethods, type PbrAppearanc
 import { attachMetaMethods, type ShapeMetaMethods, type ShapeMeta } from './api/meta'
 import { attachPmiMethods, type ShapePmiMethods } from './api/pmi/methods'
 import type { Selection } from './api/selection'
-import { applySelectionFromOwner, SelectorMeshUnsupportedError } from './api/internal/selector-attach'
+import { applySelectionFromOwner } from './api/internal/selector-attach'
+import { faijsError } from './api/faijs-error'
 // 几何方法经注册槽间接挂载（shape → ops → define-op → shape 初始化环，
 // 见 api/modeling-attach.ts 文件头）；类型面直接声明。
 import { applyModelingAttach } from './api/modeling-attach'
@@ -44,7 +45,7 @@ export type { ShapeKind }
  * `cad.box(...).fillet({...})` 等 8 个高频建模 verb（async op 委托、返回新
  * Shape）；面 / 1D 产物不带（建模 verb 只属于实体）。
  */
-/** 运行期挂载的选择器实例方法（CadQuery 风格；mesh 调用主动报 E_SELECTOR_MESH_UNSUPPORTED）。 */
+/** 运行期挂载的选择器实例方法（CadQuery 风格；mesh 调用主动报 E_TOPO_MESH_UNSUPPORTED）。 */
 export interface ShapeSelectorMethods {
   faces(selector?: string): Selection
   edges(selector?: string): Selection
@@ -53,18 +54,22 @@ export interface ShapeSelectorMethods {
 
 /**
  * 挂载 `shape.faces/edges/vertices`（运行期实例方法，不序列化）。
- * 与 attachMetaMethods 同模式；BREP 句柄缺失时调用会主动抛错而不是返回空。
+ * 与 attachMetaMethods 同模式；非 BREP 调用时主动抛 E_TOPO_MESH_UNSUPPORTED。
  */
 function attachSelectorMethods<T extends object>(shape: T): T & ShapeSelectorMethods {
   const s = shape as T & ShapeSelectorMethods
-  const owner = (what: string) => {
-    const solid = brepOf(shape as unknown as Shape) as unknown
-    if (solid === undefined) throw new SelectorMeshUnsupportedError(what)
-    return solid as Parameters<typeof applySelectionFromOwner>[0]
+  const ownerShape = (what: string): Shape => {
+    const target = shape as unknown as Shape
+    if (!hasBrep(target) || brepOf(target) === undefined) {
+      throw faijsError('E_TOPO_MESH_UNSUPPORTED', `${what}: selector queries are BREP-only; mesh shapes do not carry selector topology`, {
+        hint: 'pass a cad (BREP) Shape',
+      })
+    }
+    return target
   }
-  s.faces = (selector = '') => applySelectionFromOwner(owner('faces'), 'face', selector)
-  s.edges = (selector = '') => applySelectionFromOwner(owner('edges'), 'edge', selector)
-  s.vertices = (selector = '') => applySelectionFromOwner(owner('vertices'), 'vertex', selector)
+  s.faces = (selector = '') => applySelectionFromOwner(ownerShape('faces'), 'face', selector)
+  s.edges = (selector = '') => applySelectionFromOwner(ownerShape('edges'), 'edge', selector)
+  s.vertices = (selector = '') => applySelectionFromOwner(ownerShape('vertices'), 'vertex', selector)
   return s
 }
 

@@ -39,6 +39,9 @@ const INVALID_EXPRESSIONS = [
   '|', // operator with no direction
   '(X', // unterminated vector
   '>Z[]', // empty index
+  '>Z[1.5]', // non-integer index must not be Math.trunc'd
+  '>>Z[-0.25]', // negative non-integer index
+  '>Z[1.2.3]', // malformed number in index
   'not', // dangling operator
   '%NOTATYPE', // not in the LUT union
   '',

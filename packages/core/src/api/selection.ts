@@ -1,25 +1,28 @@
 /**
  * api/selection — 通用几何选择对象（CadQuery 风格 `shape.faces(sel).edges(sel)`）
  *
- * `Selection` 是选择器子系统的运行期值：保存当前 owner、候选实体类型的句柄集合
- * 以及每一步的 trace。它不是 Shape，不能参与几何导出或持久化；每次链式调用从
- * 当前选中集合收集子实体，再交给与 `resolveStepHandles` 相同的求值器过滤。
+ * `Selection` 是绑定在 owner Shape 快照上的实体引用集合（0 基 ordinal 升序去重）+
+ * 选择器步骤 trace。它不是 Shape，不能参与几何导出或持久化；链式调用从当前选中集合
+ * 收集目标 kind 的子实体、映射回 owner 快照的 ordinal 后求值。
  *
- * 仅支持 BREP 精度链；mesh 产物在入口主动抛 E_SELECTOR_MESH_UNSUPPORTED。
+ * 仅支持 BREP 精度链；mesh 产物在入口主动抛 E_TOPO_MESH_UNSUPPORTED。
  */
+import type { Shape } from '../shape/types'
 import type { BrepHandle } from '../brep/engine/types'
+import type { EntityKind, EntityRef } from '../topology/entity/types'
+import { handlesToOwnerOrdinals, subHandlesOf } from '../topology/entity/ref'
+import { topoError } from '../topology/entity/errors'
+import { evaluateSelectorOrdinals, requireBrepOwner, requireEntityKind, requireSelectorString } from '../topology/selection'
 import { setSelectionFromOwner } from './internal/selector-attach'
 import {
   edgeGeom,
   faceGeom,
   vertexGeom,
   type EntityGeom,
-  type EntityKind,
   type ExprTrace,
   type P3,
   type StepTrace,
   gatherSubShapes,
-  evaluateHandlesTrace,
 } from './cadquery-selectors/index'
 
 /** 选中实体的几何摘要（与选择器谓词同源投影）。 */
@@ -49,19 +52,6 @@ export interface SelectorExplanation extends SelectionStepExplanation {
   selected: SelectedEntitySummary[]
 }
 
-/** Re-export the mesh-unsupported error from the leaf slot (P1-5 cycle break). */
-export { SelectorMeshUnsupportedError } from './internal/selector-attach'
-
-/** 空选择被几何 op 消费时的错误。 */
-export class SelectionEmptyError extends Error {
-  /** Error code. */
-  readonly code = 'E_SELECTOR_EMPTY'
-  constructor(what = 'selection') {
-    super(`${what}: selection is empty`)
-    this.name = 'SelectionEmptyError'
-  }
-}
-
 function toStep(s: StepTrace): SelectionStepExplanation {
   return {
     kind: s.kind,
@@ -87,47 +77,103 @@ function summarizeEntity(kind: EntityKind, handle: BrepHandle, owner: BrepHandle
 }
 
 /**
- * A chainable selection over sub-entities of one BREP owner.
+ * A chainable selection over sub-entities of one BREP owner Shape snapshot.
  *
  * Instances are ephemeral script-run values (not Shape, not serializable).
  */
 export class Selection {
-  /** Owner BREP handle. */
-  readonly _owner: BrepHandle
-  /** Current entity kind. */
-  readonly _kind: EntityKind
-  /** Selected handles. */
-  readonly _handles: BrepHandle[]
-  /** Recorded narrowing steps. */
+  /** Owner Shape snapshot (object identity = snapshot identity). */
+  readonly shape: Shape
+  /** Currently selected entity kind. */
+  readonly kind: EntityKind
+
+  private readonly _ordinals: number[]
+  /** Recorded narrowing steps (internal helper access for trace/explain). */
   readonly _steps: SelectionStepExplanation[]
 
-  constructor(owner: BrepHandle, kind: EntityKind, handles: BrepHandle[], steps: SelectionStepExplanation[]) {
-    this._owner = owner
-    this._kind = kind
-    this._handles = handles
-    this._steps = steps
+  constructor(shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) {
+    if (shape === null || typeof shape !== 'object') {
+      throw topoError('E_SELECTION_BAD_INPUT', 'Selection: shape must be a Shape object')
+    }
+    const validKind = requireEntityKind(kind)
+    for (const o of ordinals) {
+      if (!Number.isInteger(o) || o < 0) {
+        throw topoError('E_ENTITY_STALE', `Selection: ordinal must be a non-negative integer (got ${o})`)
+      }
+    }
+    this.shape = shape
+    this.kind = validKind
+    this._ordinals = [...new Set(ordinals)].sort((a, b) => a - b)
+    this._steps = steps.map((s) => ({ ...s }))
   }
 
-  /** Currently selected entity kind. */
-  get kind(): EntityKind { return this._kind }
+  private _itemAt(index: number): EntityRef {
+    return Object.freeze({ shape: this.shape, kind: this.kind, ordinal: this._ordinals[index]! })
+  }
+
   /** Number of selected entities. */
-  get count(): number { return this._handles.length }
+  get count(): number { return this._ordinals.length }
+
+  /**
+   * 选中实体的 EntityRef 数组（owner 0 基 ordinal 升序、去重、新数组）。
+   * @returns 新的只读 EntityRef 数组。
+   */
+  items(): readonly EntityRef[] {
+    return this._ordinals.map((o) => Object.freeze({ shape: this.shape, kind: this.kind, ordinal: o }))
+  }
+
+  /**
+   * 最小 ordinal 的实体引用；空选择抛 E_SELECTION_EMPTY。
+   * @returns 第一个 EntityRef。
+   */
+  first(): EntityRef {
+    if (this._ordinals.length === 0) {
+      throw topoError('E_SELECTION_EMPTY', 'first(): selection is empty')
+    }
+    return this._itemAt(0)
+  }
+
+  /**
+   * 0 基下标取单个实体引用；非整数、负数或越界抛 E_SELECTION_OUT_OF_RANGE。
+   * @param index - 0 基整数下标。
+   * @returns 对应位置的 EntityRef。
+   */
+  nth(index: number): EntityRef {
+    if (!Number.isInteger(index) || index < 0 || index >= this._ordinals.length) {
+      throw topoError('E_SELECTION_OUT_OF_RANGE', `nth(${index}): index out of range for selection of size ${this._ordinals.length}`)
+    }
+    return this._itemAt(index)
+  }
+
+  /**
+   * 要求唯一命中并返回该实体引用；0 条抛 E_SELECTION_EMPTY，>1 条抛 E_SELECTION_NOT_UNIQUE。
+   * @returns 唯一命中的 EntityRef。
+   */
+  unique(): EntityRef {
+    if (this._ordinals.length === 0) {
+      throw topoError('E_SELECTION_EMPTY', 'unique(): selection is empty')
+    }
+    if (this._ordinals.length > 1) {
+      throw topoError('E_SELECTION_NOT_UNIQUE', `unique(): selection has ${this._ordinals.length} matches (ordinals ${this._ordinals.slice(0, 20).join(', ')})`)
+    }
+    return this._itemAt(0)
+  }
 
   /**
    * Narrow to faces.
-   * @param selector - optional CadQuery selector.
+   * @param selector - optional selector.
    * @returns face Selection.
    */
   faces(selector?: string): Selection { return selectFromSelection(this, 'face', selector) }
   /**
    * Narrow to edges.
-   * @param selector - optional CadQuery selector.
+   * @param selector - optional selector.
    * @returns edge Selection.
    */
   edges(selector?: string): Selection { return selectFromSelection(this, 'edge', selector) }
   /**
    * Narrow to vertices.
-   * @param selector - optional CadQuery selector.
+   * @param selector - optional selector.
    * @returns vertex Selection.
    */
   vertices(selector?: string): Selection { return selectFromSelection(this, 'vertex', selector) }
@@ -149,29 +195,33 @@ export function isSelection(v: unknown): v is Selection {
 }
 
 /**
- * Internal handles of a Selection (for op consumption after WP-04A).
+ * Handles of a Selection's current ordinals on `sel.shape` (helper for legacy op consumption; not an identity carrier).
  * @param sel - selection value.
- * @returns selected BREP handles.
+ * @returns selected BREP handles in ordinal ascending order.
  */
 export function selectionHandles(sel: Selection): readonly BrepHandle[] {
-  return sel._handles
+  const all = subHandlesOf(sel.shape, sel.kind, 'selectionHandles')
+  return sel.items().map((r) => {
+    const h = all[r.ordinal]
+    if (h === undefined) throw topoError('E_ENTITY_STALE', `Selection ordinal ${r.ordinal} is out of range`)
+    return h
+  })
 }
 
 /**
- * Collect sub-entities of `kind` from a Shape's owner handle and apply `selector`.
- * @param owner - owner BREP handle.
+ * Collect sub-entities of `kind` from a Shape snapshot and apply `selector`.
+ * @param shape - owner Shape snapshot.
  * @param kind - entity kind.
- * @param selector - CadQuery selector.
+ * @param selector - selector string (empty = all).
  * @returns new Selection.
  */
 export function selectionFromOwner(
-  owner: BrepHandle,
+  shape: Shape,
   kind: EntityKind,
   selector = '',
 ): Selection {
-  const gathered = gatherSubShapes([owner], kind)
-  const step = evaluateHandlesTrace(owner, kind, gathered, selector)
-  return new Selection(owner, kind, step.handles, [toStep(step)])
+  const { ordinals, step } = evaluateSelectorOrdinals(shape, kind, selector)
+  return new Selection(shape, kind, ordinals, [toStep(step)])
 }
 
 // Register the Shape-level selector implementation at module evaluation (same timing
@@ -179,10 +229,10 @@ export function selectionFromOwner(
 setSelectionFromOwner(selectionFromOwner)
 
 /**
- * Continue a chain from an existing Selection.
+ * Continue a chain from an existing Selection; resulting items remain bound to `parent.shape`.
  * @param parent - parent Selection.
  * @param kind - entity kind.
- * @param selector - CadQuery selector.
+ * @param selector - selector string.
  * @returns new Selection.
  */
 export function selectFromSelection(
@@ -190,11 +240,18 @@ export function selectFromSelection(
   kind: EntityKind,
   selector = '',
 ): Selection {
-  const gathered = gatherSubShapes(parent._handles, kind)
-  const step = gathered.length === 0
-    ? { kind, selector, candidateCount: 0, handles: [] as BrepHandle[], trace: null }
-    : evaluateHandlesTrace(parent._owner, kind, gathered, selector)
-  return new Selection(parent._owner, kind, step.handles, [...parent._steps, toStep(step)])
+  requireEntityKind(kind)
+  requireSelectorString(selector)
+  const parentOwnerHandles = subHandlesOf(parent.shape, parent.kind, 'Selection chain')
+  const pickedHandles = parent.items().map((r) => {
+    const h = parentOwnerHandles[r.ordinal]
+    if (h === undefined) throw topoError('E_ENTITY_STALE', `Selection ordinal ${r.ordinal} is out of range`)
+    return h
+  })
+  const gathered = gatherSubShapes(pickedHandles, kind)
+  const candidateOrdinals = handlesToOwnerOrdinals(parent.shape, kind, gathered)
+  const { ordinals, step } = evaluateSelectorOrdinals(parent.shape, kind, selector, candidateOrdinals)
+  return new Selection(parent.shape, kind, ordinals, [...parent._steps, toStep(step)])
 }
 
 /**
@@ -205,13 +262,20 @@ export function selectFromSelection(
 export function explainSelectionObject(sel: Selection): SelectorExplanation {
   const steps = sel._steps.map((s) => ({ ...s }))
   const last = steps[steps.length - 1]
-  const kind = last?.kind ?? sel._kind
-  const selected = sel._handles.map((h) => summarizeEntity(kind, h, sel._owner))
+  const kind = last?.kind ?? sel.kind
+  const ownerHandle = requireBrepOwner(sel.shape, 'explain')
+  const ownerKindHandles = subHandlesOf(sel.shape, kind, 'explain')
+  const handles = sel.items().map((r) => {
+    const h = ownerKindHandles[r.ordinal]
+    if (h === undefined) throw topoError('E_ENTITY_STALE', `Selection ordinal ${r.ordinal} is out of range`)
+    return h
+  })
+  const selected = handles.map((h) => summarizeEntity(kind, h, ownerHandle))
   return {
     kind,
     selector: last?.selector ?? '',
-    candidateCount: last?.candidateCount ?? sel._handles.length,
-    selectedCount: sel._handles.length,
+    candidateCount: last?.candidateCount ?? sel.count,
+    selectedCount: sel.count,
     trace: last?.trace ?? null,
     steps,
     selected,
@@ -219,18 +283,18 @@ export function explainSelectionObject(sel: Selection): SelectorExplanation {
 }
 
 /**
- * Single-step explanation over an owner handle (shared by explainSelector).
- * @param owner - owner BREP handle.
+ * Single-step explanation over an owner Shape snapshot (shared by explainSelector).
+ * @param shape - owner Shape snapshot.
  * @param kind - entity kind.
- * @param selector - CadQuery selector.
+ * @param selector - selector string.
  * @returns selector explanation.
  */
 export function explainOwnerSelection(
-  owner: BrepHandle,
+  shape: Shape,
   kind: EntityKind,
   selector: string,
 ): SelectorExplanation {
-  return explainSelectionObject(selectionFromOwner(owner, kind, selector))
+  return explainSelectionObject(selectionFromOwner(shape, kind, selector))
 }
 
 /** Re-export selector types for Shape-level wrapper modules. */

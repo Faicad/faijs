@@ -95,9 +95,8 @@ describe('cadquery-selectors brepkit 等价（box 20×10×5，与 selectors.test
     expect(centerSet('face', resolveStepHandles(solid, 'face', '>Z'))).toEqual(['0,0,2.5'])
     // 法向平行 Z 的面 2 张（顶+底）
     expect(centerSet('face', resolveStepHandles(solid, 'face', '|Z'))).toEqual(['0,0,-2.5', '0,0,2.5'])
-    // 命名视图 top = CadQuery (0,1,0) 极值 = Y 正方向面（selectors.py:687-694），
-    // 与 selectors.test.ts 的 occt 断言（top → y=1 面）同一语义
-    expect(centerSet('face', resolveStepHandles(solid, 'face', 'top'))).toEqual(['0,5,0'])
+    // faijs Z-up 命名视图 top = 外法向 +Z 的顶面（z=2.5），区别于上游 CadQuery 的 +Y（0,5,0）
+    expect(centerSet('face', resolveStepHandles(solid, 'face', 'top'))).toEqual(['0,0,2.5'])
   })
 
   it('边选择器："|Z" / ">Z" / "%LINE" 与 occt 语义一致', () => {

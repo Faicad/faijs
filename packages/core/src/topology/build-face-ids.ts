@@ -1,4 +1,5 @@
 import type { SelectorRuntime } from './types'
+import { faijsError } from '../api/faijs-error'
 
 /** Sentinel face id meaning "no face" for a triangle. */
 export const TOPOLOGY_FACE_ID_NONE = 0xffffffff
@@ -104,11 +105,13 @@ export function buildFaceIdsForPart(
     // 这里**禁止静默 clamp**（旧实现 `Math.min(..., triangleCount)` 会把"面行区间
     // 越界 = 拓扑面表与显示 mesh 不同源"这一严重不一致伪装成正常结果）。
     if (triangleStart + runTriangleCount > triangleCount) {
-      throw new Error(
-        `E_TOPO_FACE_MESH_MISMATCH: face run row ${faceRow} covers triangles ` +
+      throw faijsError(
+        'E_TOPO_FACE_MESH_MISMATCH',
+        `face run row ${faceRow} covers triangles ` +
         `[${triangleStart}, ${triangleStart + runTriangleCount}) but part ${occurrenceId} ` +
         `(primitiveIndex ${primitiveIndex}) has only ${triangleCount} triangles — ` +
         `topology face table is not aligned with the display mesh`,
+        { hint: 'rebuild display mesh and topology from the same BREP tessellation' },
       )
     }
 

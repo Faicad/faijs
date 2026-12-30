@@ -66,7 +66,9 @@ export function createPreviewExec(ports?: Partial<HostPorts>): PreviewExec {
     },
     getSolid: (shape: Shape): BrepHandle | undefined => getSlot(shape)?.solid as BrepHandle | undefined,
     setSolid: (shape: Shape, solid: BrepHandle): void => {
-      ensureSlot(shape).solid = solid
+      // I2 快照不可变：只在空槽首次写入 BREP 句柄，绝不覆盖已绑定到 Shape 的快照句柄。
+      const slot = ensureSlot(shape)
+      if (slot.solid === undefined) slot.solid = solid
     },
     dependentsOf: () => [],
     touch: () => {},

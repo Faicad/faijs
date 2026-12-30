@@ -18,6 +18,7 @@
  */
 
 import type { Shape } from '../shape/types'
+import { faijsError } from './faijs-error'
 import { getBrepApi } from '../brep/handle-bridge'
 import { brepOf, hasBrep } from '../shape'
 import type { BrepEngineApi } from '../brep/engine/primitives'
@@ -196,13 +197,13 @@ export function resolveSelectorToEdgeRefs(shape: Shape, sel: string): EdgeTopoRe
     .map((h) => edgeHandleToRef(kernel, shape, ctx, h))
     .filter((r): r is EdgeTopoRef => r !== undefined)
   if (refs.length === 0 && handles.length > 0) {
-    throw new TopoRefError(
-      'E_SELECTOR_EMPTY',
-      'edge',
+    throw faijsError(
+      'E_SELECTION_EMPTY',
       `selector ${JSON.stringify(sel)} matched ${handles.length} edge(s), but all of them are seam or ` +
         'degenerate edges (a seam edge of a parametric surface has one adjacent face, so it cannot be ' +
         'filleted or chamfered). Narrow the selector with another geometric clause ' +
-        '(e.g. "|Z and %CIRCLE"), or pass explicit edge refs (edgeRef(ordinal)).',
+        '(e.g. "|Z and %CIRCLE"), or pass explicit edge refs.',
+      { hint: 'narrow the selector to non-seam edges, or pass explicit edge EntityRefs' },
     )
   }
   return refs

@@ -31,13 +31,13 @@ describe('WP-1 fillet all-edges selector', () => {
     expect(vols[0]).toBeCloseTo(vols[2]!, 6)
   }, 90_000)
 
-  it('zero-hit selector reports E_SELECTOR_EMPTY with edge count and examples', async () => {
+  it('zero-hit selector reports E_SELECTION_EMPTY with edge count and examples', async () => {
     const r = await executeScript(
       `let b = cad.box(10, 10, 10)
        let f = cad.fillet(b, { edges: '>Z and <Z', radius: 1 })`,
       {},
     )
-    expect(r.failedAt?.code).toBe('E_SELECTOR_EMPTY')
+    expect(r.failedAt?.code).toBe('E_SELECTION_EMPTY')
     expect(r.failedAt?.message).toMatch(/0 of \d+ edges/)
     expect(r.failedAt?.message).toMatch(/>Z/)
   }, 60_000)

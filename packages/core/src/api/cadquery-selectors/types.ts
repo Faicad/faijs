@@ -8,8 +8,12 @@
  * against the reference implementation rather than approximated.
  */
 
-/** A topological entity kind that selectors can target. */
-export type EntityKind = 'face' | 'edge' | 'vertex'
+import type { EntityKind } from '../../topology/entity/types'
+
+export type { EntityKind }
+
+/** Named direction words in faijs Z-up current world coordinates. */
+export type NamedViewName = 'top' | 'bottom' | 'front' | 'back' | 'left' | 'right'
 
 /** A single narrowing step: pick `kind` sub-entities, then filter by `sel`. */
 export interface SelStep {
@@ -38,6 +42,7 @@ export type AtomDesc =
   | { kind: 'minmaxNth'; vec: Vec3; max: boolean; n: number } // `>A[k]` — DirectionNthSelector
   | { kind: 'centerNth'; vec: Vec3; max: boolean; n: number | null } // `>>A` / `<<A[k]` — CenterNthSelector
   | { kind: 'type'; name: string } // `%TYPE` — TypeSelector (name already upper-cased)
+  | { kind: 'namedView'; view: NamedViewName } // bare named view — faijs Z-up plane-normal + max cluster
 
 /**
  * Abstract syntax tree produced by the string grammar. Mirrors the pyparsing

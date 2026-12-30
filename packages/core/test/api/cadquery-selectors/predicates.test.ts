@@ -254,9 +254,10 @@ describe('parseSelector(expr) supplementary boundaries', () => {
     expect(() => parseSelector(undefined as unknown as string)).toThrow(SyntaxError)
     expect(() => parseSelector('   ')).toThrow(SyntaxError)
   })
-  it('parses named views into minmax atoms', () => {
-    expect(parseSelector('front')).toEqual({ op: 'atom', desc: { kind: 'minmax', vec: { x: 0, y: 0, z: 1 }, max: true } })
-    expect(parseSelector('bottom')).toEqual({ op: 'atom', desc: { kind: 'minmax', vec: { x: 0, y: 1, z: 0 }, max: false } })
+  it('parses named views into namedView atoms (faijs Z-up)', () => {
+    expect(parseSelector('front')).toEqual({ op: 'atom', desc: { kind: 'namedView', view: 'front' } })
+    expect(parseSelector('bottom')).toEqual({ op: 'atom', desc: { kind: 'namedView', view: 'bottom' } })
+    expect(parseSelector('TOP')).toEqual({ op: 'atom', desc: { kind: 'namedView', view: 'top' } })
   })
   it('supports and/or/exc/not logical composition', () => {
     const e = parseSelector('>Z and |X or X except %PLANE')
@@ -277,10 +278,15 @@ describe('grammar constant tables (pure data)', () => {
     expect(AXES.YZ).toEqual({ x: 0, y: 1, z: 1 })
     expect(AXES.XZ).toEqual({ x: 1, y: 0, z: 1 })
   })
-  it('NAMED_VIEW maps all six named views', () => {
-    for (const key of ['front', 'back', 'left', 'right', 'top', 'bottom']) {
-      expect(NAMED_VIEW[key]).toBeDefined()
-    }
+  it('NAMED_VIEW maps all six named views to faijs Z-up axis vectors', () => {
+    expect(NAMED_VIEW).toEqual({
+      top: { x: 0, y: 0, z: 1 },
+      bottom: { x: 0, y: 0, z: -1 },
+      right: { x: 1, y: 0, z: 0 },
+      left: { x: -1, y: 0, z: 0 },
+      back: { x: 0, y: 1, z: 0 },
+      front: { x: 0, y: -1, z: 0 },
+    })
   })
   it('TYPE_NAMES is the union LUT set', () => {
     expect(TYPE_NAMES.has('PLANE')).toBe(true)

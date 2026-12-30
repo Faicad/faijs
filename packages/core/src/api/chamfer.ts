@@ -38,7 +38,7 @@ import { resolveTopoRef, TopoRefError } from '../topology/naming'
 import type { Provenance } from '../topology/naming/part-lineage'
 import { buildEdgeResolutionContext, buildEdgeContextFromSolid } from './topo-resolve'
 import { expandEdgeSelectorRefs } from './selectors-to-refs'
-import { isSelection, selectionHandles, SelectionEmptyError } from './selection'
+import { isSelection, selectionHandles } from './selection'
 import { resolveEdgeSelection } from './cadquery-selectors/edge'
 import { } from './internal/result-unwrap'
 import { angleBetweenNormals, materialDihedralFromNormalAngle, chamferAngleFromDistances } from './chamfer-math'
@@ -69,7 +69,7 @@ export function assertChamferParams(
   const edges = params.edges
   if (isSelection(edges)) {
     if (edges.kind !== 'edge') throw faijsError('E_CHAMFER_BAD_EDGE_REF', `chamfer requires an edge Selection (got ${edges.kind})`, { hint: 'chamfer 的边选择器必须来自 cad.edges(shape) 的 EdgeRef、选择器字符串或 "all"；检查边 ordinal 从 1 开始。' })
-    if (edges.count === 0) throw new SelectionEmptyError('chamfer')
+    if (edges.count === 0) throw faijsError('E_SELECTION_EMPTY', 'chamfer: selection is empty')
   }
   const list = typeof edges === 'string' || isSelection(edges) || isShape(edges) ? [edges] : (edges as unknown[])
   if (typeof edges !== 'string' && !isSelection(edges) && !isShape(edges) && (!Array.isArray(edges) || list.length === 0)) {
@@ -588,12 +588,12 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
       } else if (typeof item === 'string') {
         if (item.trim() === '') throw faijsError('E_CHAMFER_BAD_EDGE_REF', 'an edge selector string must not be empty', { hint: '边选择器字符串不能为空。' })
         const hs = resolveEdgeSelection(input, item) as BrepHandle[]
-        if (!hs || hs.length === 0) throw new SelectionEmptyError('chamfer')
+        if (!hs || hs.length === 0) throw faijsError('E_SELECTION_EMPTY', 'chamfer: selection is empty')
         for (const h of hs) items.push({ kind: 'handle', handle: h })
       } else if (isSelection(item)) {
         if (item.kind !== 'edge') throw faijsError('E_CHAMFER_BAD_EDGE_REF', `chamfer requires an edge Selection (got ${item.kind})`, { hint: 'chamfer 需要边选择结果（通过 cad.edges(shape) 或选择器产生）。' })
         const hs = selectionHandles(item) as BrepHandle[]
-        if (!hs || hs.length === 0) throw new SelectionEmptyError('chamfer')
+        if (!hs || hs.length === 0) throw faijsError('E_SELECTION_EMPTY', 'chamfer: selection is empty')
         for (const h of hs) items.push({ kind: 'handle', handle: h })
       } else {
         items.push({ kind: 'ref', ref: item as EdgeTopoRef })
@@ -608,7 +608,7 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
       }
       dedup.push(it)
     }
-    if (dedup.length === 0) throw new SelectionEmptyError('chamfer')
+    if (dedup.length === 0) throw faijsError('E_SELECTION_EMPTY', 'chamfer: selection is empty')
     if (dedup.some((it) => it.kind === 'ref') && !ctx) {
       throw new TopoRefError('E_TOPO_NO_ROLE_TABLE', 'edge', 'chamfer input has no edge naming context')
     }
@@ -631,12 +631,12 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
       const hs: BrepHandle[] = typeof item === 'string'
         ? (resolveEdgeSelection(input, item) as BrepHandle[])
         : (selectionHandles(item) as BrepHandle[])
-      if (!hs || hs.length === 0) throw new SelectionEmptyError('chamfer')
+      if (!hs || hs.length === 0) throw faijsError('E_SELECTION_EMPTY', 'chamfer: selection is empty')
       for (const h of hs) {
         if (!directHandles.some((x) => kernel.isSame(x, h))) directHandles!.push(h)
       }
     }
-    if (directHandles.length === 0) throw new SelectionEmptyError('chamfer')
+    if (directHandles.length === 0) throw faijsError('E_SELECTION_EMPTY', 'chamfer: selection is empty')
   }
 
   const edgeRefs = hasShape || directMode || newHandles ? [] : expandEdgeSelectorRefs(input, (edges ?? []) as EdgeTopoRef[] | string)

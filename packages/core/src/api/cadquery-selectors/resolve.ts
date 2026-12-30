@@ -25,7 +25,7 @@ import type { AtomDesc, EntityKind, SelectorExpr, SelStep, Vec3 } from './types'
 import type { EntityGeom, P3 } from './entity'
 import type { BrepHandle } from '../../brep/engine/types'
 import { faceGeom, edgeGeom, vertexGeom, subShapeHandles } from './entity'
-import { parseSelector } from './grammar'
+import { NAMED_VIEW, parseSelector } from './grammar'
 import {
   NTH_TOLERANCE,
   isAligned,
@@ -37,7 +37,7 @@ import {
 } from './predicates'
 
 /** A set of candidate entities with their owning shape (for normal orientation). */
-export interface Selection {
+export interface SelectorCandidateSet {
   owner: BrepHandle | null
   items: EntityGeom[]
 }
@@ -184,8 +184,15 @@ function projKey(g: EntityGeom, axis: Vec3): number {
  * within `NTH_TOLERANCE`, then return the cluster at index `n` of the list
  * reversed when `max` is false. An empty input raises (upstream
  * `_NthSelector.filter` ValueError); an out-of-range `n` raises IndexError.
+ *
+ * @param items - candidate geometry list to cluster and index into.
+ * @param axis - direction vector used to compute the projection key.
+ * @param max - when true, order clusters from largest projection to smallest.
+ * @param n - 0-based cluster index in that ordering.
+ * @param detailOut - optional callback receiving clustering trace details.
+ * @returns the geometry items belonging to the selected cluster.
  */
-function nthCluster(
+export function nthCluster(
   items: EntityGeom[],
   axis: Vec3,
   max: boolean,
@@ -255,30 +262,50 @@ export class EmptyNthError extends Error {}
 
 // ── set operations (BinarySelector) ────────────────────────────────────────
 
+// Set algebra compares by kernel `isSame` topological identity (hash buckets only as
+// an accelerator, never hash equality alone).
+
+function hashBuckets(list: EntityGeom[]): Map<number, EntityGeom[]> {
+  const m = new Map<number, EntityGeom[]>()
+  for (const g of list) {
+    const h = g.hash()
+    const bucket = m.get(h)
+    if (bucket) bucket.push(g)
+    else m.set(h, [g])
+  }
+  return m
+}
+
+function containsSame(buckets: Map<number, EntityGeom[]>, target: EntityGeom): boolean {
+  const bucket = buckets.get(target.hash())
+  return bucket !== undefined && bucket.some((other) => other.same(target))
+}
+
 /** `AndSelector`: intersection by kernel identity. */
 function intersect(a: EntityGeom[], b: EntityGeom[]): EntityGeom[] {
-  const bs = new Set(b.map((g) => g.hash()))
-  return a.filter((g) => bs.has(g.hash()))
+  const buckets = hashBuckets(b)
+  return a.filter((g) => containsSame(buckets, g))
 }
 
 /** `SumSelector`: union (no duplicates) by kernel identity. */
 function union(a: EntityGeom[], b: EntityGeom[]): EntityGeom[] {
-  const seen = new Set<number>()
+  const seen = hashBuckets([])
   const out: EntityGeom[] = []
   for (const g of a.concat(b)) {
+    if (containsSame(seen, g)) continue
     const h = g.hash()
-    if (!seen.has(h)) {
-      seen.add(h)
-      out.push(g)
-    }
+    const bucket = seen.get(h)
+    if (bucket) bucket.push(g)
+    else seen.set(h, [g])
+    out.push(g)
   }
   return out
 }
 
 /** `SubtractSelector`: set difference by kernel identity. */
 function subtract(a: EntityGeom[], b: EntityGeom[]): EntityGeom[] {
-  const bs = new Set(b.map((g) => g.hash()))
-  return a.filter((g) => !bs.has(g.hash()))
+  const buckets = hashBuckets(b)
+  return a.filter((g) => !containsSame(buckets, g))
 }
 
 // ── atom application ──────────────────────────────────────────────────────
@@ -316,6 +343,7 @@ function describeAtom(desc: AtomDesc): string {
     case 'minmaxNth': return `${gt(desc.max)}${axis(desc.vec)}[${desc.n}]`
     case 'centerNth': return `${gt(desc.max)}${gt(desc.max)}${axis(desc.vec)}${desc.n === null ? '' : `[${desc.n}]`}`
     case 'type': return `%${desc.name}`
+    case 'namedView': return desc.view
   }
 }
 
@@ -349,19 +377,34 @@ function applyAtom(
       break
     case 'minmax':
       // `DirectionMinMaxSelector` = CenterNthSelector(n=-1, max) — no pre-filter.
-      result = nthCluster(items, desc.vec, desc.max, -1, (d) => { detail = d })
+      // Empty candidate input yields [] so `>Z or <Z` / `not >Z` do not abort on EmptyNthError.
+      result = items.length === 0 ? [] : nthCluster(items, desc.vec, desc.max, -1, (d) => { detail = d })
       break
     case 'minmaxNth': {
-      // `DirectionNthSelector`: parallel pre-filter, then Nth cluster.
+      // `DirectionNthSelector`: parallel pre-filter, then Nth cluster (empty parallel → []).
       const parallel = filterByTest(items, owner, (d) => isParallel(d, desc.vec))
       afterPrefilter = parallel.length
-      result = nthCluster(parallel, desc.vec, desc.max, desc.n, (d) => { detail = d })
+      result = parallel.length === 0 ? [] : nthCluster(parallel, desc.vec, desc.max, desc.n, (d) => { detail = d })
       break
     }
     case 'centerNth': {
-      // `CenterNthSelector`: no pre-filter, arbitrary index (n=-1 when absent).
+      // `CenterNthSelector`: no pre-filter, arbitrary index (n=-1 when absent); empty → [].
       const n = desc.n ?? -1
-      result = nthCluster(items, desc.vec, desc.max, n, (d) => { detail = d })
+      result = items.length === 0 ? [] : nthCluster(items, desc.vec, desc.max, n, (d) => { detail = d })
+      break
+    }
+    case 'namedView': {
+      // faijs Z-up current-state named view: planar outward-normal-aligned pre-filter
+      // for faces, max projection cluster for all kinds; edges/vertices take full set.
+      const axis = NAMED_VIEW[desc.view]
+      const prefiltered =
+        items.length === 0
+          ? []
+          : items[0]!.kind === 'face'
+            ? filterByTest(items, owner, (d) => isAligned(d, axis, 1))
+            : items
+      afterPrefilter = prefiltered.length
+      result = prefiltered.length === 0 ? [] : nthCluster(prefiltered, axis, true, -1, (d) => { detail = d })
       break
     }
   }
@@ -381,7 +424,7 @@ function applyAtom(
 
 /** Evaluate an expression over the candidate list, collecting a trace tree. */
 function evalExprTraced(
-  sel: Selection,
+  sel: SelectorCandidateSet,
   expr: SelectorExpr,
   emit?: (t: ExprTrace) => void,
 ): EntityGeom[] {
@@ -429,7 +472,7 @@ function evalExprTraced(
 }
 
 /** Evaluate an expression over the candidate list (upstream `Selector.filter`). */
-function evalExpr(sel: Selection, expr: SelectorExpr): EntityGeom[] {
+function evalExpr(sel: SelectorCandidateSet, expr: SelectorExpr): EntityGeom[] {
   return evalExprTraced(sel, expr)
 }
 
