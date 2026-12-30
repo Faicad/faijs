@@ -228,7 +228,7 @@ export interface FaijsRuntimeState {
    * Display mesh ownership mode of the owning runtime (set once by CadRuntime at
    * construction; read by solidToShape / primitiveBrep through the execution context).
    */
-  displayMeshMode?: 'arrays' | 'handle'
+  displayMeshMode?: 'arrays' | 'handle' | 'none'
   /**
    * 运行时提示收集（api 层经 `reportRuntimeNotice` 上报，如布尔减共面自动规避；
    * 引擎在 execute/append 成功路径收尾经 `takeRuntimeNotices` 并入 ExecutionResult.infos，
@@ -1268,14 +1268,24 @@ export function configureTessellationTiming(timing: TessellationTiming): void {
 // ── 显示网格所有权模式（kernel-handle display） ──
 
 /** Display-mesh ownership mode; mirrors cad-runtime/kernel-mesh-handles#DisplayMeshMode. */
-export type DisplayMeshModeState = 'arrays' | 'handle'
+export type DisplayMeshModeState = 'arrays' | 'handle' | 'none'
 
 /**
  * Read the active runtime's display mesh mode (default `'arrays'`).
- * @returns `'handle'` when the owning runtime runs in kernel-handle display mode.
+ * @returns `'handle'` or `'none'` when the owning runtime runs in kernel-handle display mode.
  */
 export function getDisplayMeshMode(): DisplayMeshModeState {
   return getRuntimeState().displayMeshMode ?? 'arrays'
+}
+
+/**
+ * True for mask-less handle display modes (`'handle'` and `'none'`) where display
+ * meshes are kernel handles and JS must never triangulate eagerly.
+ * @param mode current display mesh mode value.
+ * @returns `true` when the mode is `'handle'` or `'none'`.
+ */
+export function isHandleLikeDisplayMode(mode: DisplayMeshModeState): boolean {
+  return mode === 'handle' || mode === 'none'
 }
 
 /**
@@ -1284,8 +1294,8 @@ export function getDisplayMeshMode(): DisplayMeshModeState {
  * @param mode - target display mesh mode.
  */
 export function configureDisplayMeshMode(mode: DisplayMeshModeState): void {
-  if (mode !== 'arrays' && mode !== 'handle') {
-    throw new Error('[faijs] displayMeshMode must be "arrays" or "handle"')
+  if (mode !== 'arrays' && mode !== 'handle' && mode !== 'none') {
+    throw new Error('[faijs] displayMeshMode must be "arrays", "handle" or "none"')
   }
   getRuntimeState().displayMeshMode = mode
 }

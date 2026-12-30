@@ -36,7 +36,6 @@ import { getBrepApi } from '../../../src/brep/handle-bridge'
 import type { BrepEngineApi } from '../../../src/brep/engine/primitives'
 import type { BrepHandle } from '../../../src/brep/engine/types'
 import { fromBrep, brepOf } from '../../../src/shape'
-import type { SolidShape } from '../../../src/shape'
 import type { Shape } from '../../../src/shape/types'
 import { solidToShape } from '../../../src/brep/brep-ops'
 import { getSolidBoundingBox } from '../../../src/brep/brep-utils'
@@ -67,7 +66,7 @@ beforeAll(async () => {
 }, 120000)
 
 /** 构造 box（10×20×30，原点对齐）的 Shape。 */
-function boxShape(): SolidShape {
+function boxShape(): Shape {
   const handle = kernel.makeBox(10, 20, 30)
   return fromBrep(solidToShape(kernel, handle), { solid: handle })
 }

@@ -13,7 +13,7 @@
 
 import { BREP_HANDLE_TESS, type Shape } from '../shape/types'
 import type { BrepHandle } from './engine/primitives'
-import { getBackends, getDisplayMeshMode } from '../runtime-state'
+import { getBackends, getDisplayMeshMode, isHandleLikeDisplayMode } from '../runtime-state'
 import { fromBrep } from '../shape'
 import { FaijsError } from '../api/faijs-error'
 
@@ -160,10 +160,10 @@ function requireHandle(handle: unknown, caller: string): void {
  * @returns the tessellated Shape.
  */
 export function meshHandle(handle: unknown, opts?: MeshHandleOptions): Shape {
-  if (getDisplayMeshMode() === 'handle') {
+  if (isHandleLikeDisplayMode(getDisplayMeshMode())) {
     throw new FaijsError('E_DISPLAY_MESH_MODE',
-      '[faijs/bridge] meshHandle() is not available in displayMeshMode "handle": display tessellation is owned by the kernel mesh handle port, not by JS arrays',
-    { hint: 'handle 显示模式下三角化由 runtime 收尾（ensureDisplayMesh / retessellateHandles）经 kernelHandles 端口完成，不再调用 meshHandle。' })
+      `[faijs/bridge] meshHandle() is not available in displayMeshMode "${getDisplayMeshMode()}": display tessellation is owned by the kernel mesh handle port, not by JS arrays`,
+    { hint: 'handle/none 显示模式下三角化由 runtime 收尾（ensureDisplayMesh / retessellateHandles）经 kernelHandles 端口完成，不再调用 meshHandle。' })
   }
   requireHandle(handle, 'meshHandle')
   const kernel = requireRawKernel() as MeshableKernel
@@ -190,7 +190,7 @@ export function fromHandle(handle: unknown, opts?: MeshHandleOptions): ReturnTyp
   requireHandle(handle, 'fromHandle')
   // handle display mode: no tessellation at op time — attach a handle descriptor shell;
   // the runtime materializes visible terminals in-lock (or on demand).
-  if (getDisplayMeshMode() === 'handle') {
+  if (isHandleLikeDisplayMode(getDisplayMeshMode())) {
     const shell: Shape = { positions: EMPTY_POSITIONS, indices: EMPTY_INDICES }
     shell[BREP_HANDLE_TESS] = {
       solid: handle as BrepHandle,

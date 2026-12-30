@@ -92,6 +92,7 @@ function makePort(opts: { withLayout?: boolean; meshTransport?: string; supports
       meshTransport: (opts.meshTransport ?? 'native-buffer') as never,
       supportsModelSourceImport: true,
       xcafAssemblyImport: true,
+      nonSolidImport: true,
       importModelSourceKinds: ['nativeFile'] as const,
       limits: {},
     },
@@ -173,7 +174,7 @@ const stubAssets = {
   },
 }
 
-function makeRuntime(port: FakeHandlePort | undefined, displayMeshMode: 'arrays' | 'handle' = 'handle'): CadRuntimeType {
+function makeRuntime(port: FakeHandlePort | undefined, displayMeshMode: 'arrays' | 'handle' | 'none' = 'handle'): CadRuntimeType {
   const ports: HostPorts = { events: { emit: () => {} }, assets: stubAssets as never }
   if (port) Object.assign(ports, { kernelHandles: port })
   const rt = createRuntime(ports, {}, { displayMeshMode })
@@ -708,7 +709,7 @@ describe('handle display mode coverage extensions', () => {
     await expect(importModelViaHandlePort(port, stubAssets as never, 'a.step', 'import_step', { allowedFormats: ['brep'] }))
       .rejects.toMatchObject({ code: 'E_IMPORT_FORMAT_UNSUPPORTED' })
     port.setImportResult({ unit: '', contentHash: 'h', rootIndices: [], parts: [] })
-    await expect(importModelViaHandlePort(port, stubAssets as never, 'a.step', 'import_step')).rejects.toMatchObject({ code: 'E_LOAD_BREP_ASSEMBLY_NO_SOLID' })
+    await expect(importModelViaHandlePort(port, stubAssets as never, 'a.step', 'import_step')).rejects.toMatchObject({ code: 'E_LOAD_BREP_ASSEMBLY_NO_GEOMETRY' })
     const solid = kernel.makeBox(1, 1, 1)
     const data = handleImportResultToData(kernel, {
       unit: '', contentHash: 'h', rootIndices: [0],
@@ -855,4 +856,52 @@ describe('R6.2 production pickup alignment + face-hit path', () => {
       rt.dispose()
     }
   }, 180_000)
+})
+
+describe('displayMeshMode none + non-solid handle import (P1)', () => {
+  it('none mode accepts shell outputs without materializing display meshes, and ensureDisplayMesh works on demand', async () => {
+    const port = makePort({ withLayout: true })
+    const rt = makeRuntime(port, 'none')
+    expect(rt.getDisplayMeshMode()).toBe('none')
+    const res = await rt.execute('const a = cad.box(10, 20, 30)', { topology: 'off' })
+    expect(res.failedAt).toBeUndefined()
+    expect(port.calls.meshShapeHandle.length).toBe(0)
+    const shape = rt.getLiveOutput('a' as PartName) as Shape
+    expect(shape).toBeTruthy()
+    expect(shape.mesh).toBeUndefined()
+    expect(rt.getCachedOutput('a' as PartName)).toBe(shape)
+    await rt.ensureDisplayMesh('a')
+    expect(port.calls.meshShapeHandle.length).toBeGreaterThan(0)
+    const updated = rt.getLiveOutput('a' as PartName) as Shape
+    expect(updated.mesh).toBeDefined()
+  })
+
+  it('none mode rejects retessellate and meshHandle entry points', async () => {
+    const port = makePort({ withLayout: true })
+    const rt = makeRuntime(port, 'none')
+    const res = await rt.execute('const a = cad.box(5, 5, 5)', { topology: 'off' })
+    expect(res.failedAt).toBeUndefined()
+    await expect(rt.retessellate()).rejects.toThrow(/arrays/)
+    expect(() => meshHandle(rt.getLiveOutput('a' as PartName)!, 0.1, 0.1)).toThrowError(/displayMeshMode|handle|none/)
+    await expect(rt.ensureDisplayTopology('a')).resolves.toBeTruthy()
+  })
+
+  it('handle import keeps non-solid leaf parts only when nonSolidImport capability is true', async () => {
+    const port = makePort()
+    port.setImportResult({
+      unit: 'mm',
+      contentHash: 'wire',
+      parts: [{ index: 0, name: 'wire0', color: null, kind: 'wire', solidCount: 0 } as never],
+      rootIndices: [0],
+    })
+    await expect(importModelViaHandlePort(port, stubAssets as never, '/x.step', 'load'))
+      .resolves.toBeTruthy()
+    ;(port.capabilities as { nonSolidImport?: boolean }).nonSolidImport = false
+    await expect(importModelViaHandlePort(port, stubAssets as never, '/x.step', 'load'))
+      .rejects.toMatchObject({ code: 'E_LOAD_NON_SOLID_UNSUPPORTED' })
+    ;(port.capabilities as { nonSolidImport?: boolean }).nonSolidImport = true
+    port.setImportResult({ unit: 'mm', contentHash: 'empty', parts: [], rootIndices: [] })
+    await expect(importModelViaHandlePort(port, stubAssets as never, '/x.step', 'load'))
+      .rejects.toMatchObject({ code: 'E_LOAD_BREP_ASSEMBLY_NO_GEOMETRY' })
+  })
 })

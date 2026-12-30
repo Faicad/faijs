@@ -22,7 +22,7 @@ import type { Shape } from '../shape/types'
 import { solidToShape } from '../brep/brep-ops'
 import { filletWithHistory } from '../brep/face-evolution'
 import { getBrepApi } from '../brep/handle-bridge'
-import { getCurrentStmt, getDisplayMeshMode, nameOf, setName } from '../runtime-state'
+import { getCurrentStmt, getDisplayMeshMode, isHandleLikeDisplayMode, nameOf, setName } from '../runtime-state'
 import { fromBrep, brepOf, isShape, resolveCompoundMember, replaceCompoundMember } from '../shape'
 import { defineOp } from '../sdk'
 import type { BrepHandle, BrepEvolutionData } from '../brep/engine/types'
@@ -193,7 +193,7 @@ function filletBrep(input: Shape, params: Record<string, unknown>): Shape {
   // 绝不静默放行；失败时场景保持操作前状态（物体不消失）。
   // Handle display mode never tessellates in JS: degeneracy is observed on the native
   // display mesh (port mesh handle), so the JS meshShape probe is skipped here.
-  if (getDisplayMeshMode() !== 'handle') {
+  if (!isHandleLikeDisplayMode(getDisplayMeshMode())) {
     assertNonDegenerateFilletMesh(kernel, resultSolid, radius, edgeHandles.length)
   }
 

@@ -13,7 +13,7 @@
 import { getBrepApi } from '../brep/handle-bridge'
 import type { BrepHandle, BrepSubShapeType } from '../brep/engine/types'
 import type { Shape } from '../shape/types'
-import type { CurveShape, SolidShape } from '../shape'
+import type { CurveShape } from '../shape'
 import { brepOf, fromBrep, fromBrepCurve } from '../shape'
 import { faijsError } from './faijs-error'
 
@@ -83,7 +83,7 @@ export function edgeN(shape: Shape, n: number): CurveShape {
  * @qual ok
  * @name faceN
  */
-export function faceN(shape: Shape, n: number): SolidShape {
+export function faceN(shape: Shape, n: number): Shape {
   const sub = nthSubShape(shape, n, 'face', 'faceN')
   return fromBrep(EMPTY_MESH, { solid: sub })
 }

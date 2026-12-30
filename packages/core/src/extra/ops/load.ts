@@ -19,15 +19,15 @@ import type { ImportModel, ImportAssemblyNode } from '../../shape/import-model'
 import { detectStepUnit } from '../../brep/step/step-unit'
 import { } from '../../brep/brep-chain'
 import {
-  loadBrepAssemblyNative, solidToShape, type LoadBrepAssemblyPart,
+  loadBrepAssemblyNative, solidToShapeWithMode, type LoadBrepAssemblyPart,
 } from '../../brep/brep-ops'
-import { importBrepToMesh } from '../../occt-kernel/occtKernel'
+import { getOcctKernelForEngine } from '../../occt-kernel/occtKernel'
 import { OCCT_BREP_ENGINE_ID } from '../../brep/engine/adapters/occt'
 import { getActiveBrepEngineId } from '../../brep/engine/registry'
 import type { BrepHandle } from '../../brep/engine/types'
 import { OpError } from '../../api/internal/result-unwrap'
 import {
-  getActiveExecutionContext, getBackends, getDisplayMeshMode, BrepUnsupportedError, getCurrentStmt,
+  getActiveExecutionContext, getBackends, getDisplayMeshMode, isHandleLikeDisplayMode, BrepUnsupportedError, getCurrentStmt,
   setPendingDetectedUnit, setPendingImportModel, withExecutionContext,
 } from '../../runtime-state'
 import { UNIT_DIM, type UnitName } from '../../units'
@@ -64,7 +64,7 @@ import { handleImportResultToData, importModelViaHandlePort } from '../../api/in
  *   （读取时折算）；提供 unit 直接报错。网格源的单位折算属 `cad_mesh.load`。type:string
  * @note 格式由 `file` 后缀白名单自判：step/stp/stpz/brep/svg/dxf。宿主不再传 `format`。
  * @note 后缀白名单未命中 → 报错（不猜格式）。
- * @note 本 op 要求导入物含实体（历史契约）。非实体（wire/face/shell）的导入是平台 `cad.import_brep` 的一等能力，不由本 op 承担。
+ * @note 本 op 支持实体和非实体几何叶（wire/face/shell/edge/vertex 等）；OCCT 下 nativeFile 与字节 XCAF 两条路径均保留非实体叶，仅完全不含任何几何叶的文件报 `E_LOAD_BREP_ASSEMBLY_NO_GEOMETRY`。
  * @note **保留（不废弃）**：`../3d_editor` 的「文件导入 Feature」，按宿主资产库文件名解析（用户上传名，不含路径），多零件返回 compound 并注册 `ExecutionResult.importModels` 供宿主批量建 part，语句位置/命名属画布语义。平台几何导入用 `cad.import_step({ path })` / `cad.import_brep({ asset })`（不注册 `importModels`）。**变更其 API 形态必须同步更新 `../3d_editor`**。
  * @example
  * const p = cad.load({ file: 'box.step' })
@@ -215,7 +215,7 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
   // Non-STEP (BREP): handle port only when the runtime really runs in handle mode and the
   // port wraps the active kernel + declares the format; otherwise the byte path below.
   if (
-    fmt === 'brep' && mode === 'handle' && kernelHandles &&
+    fmt === 'brep' && isHandleLikeDisplayMode(mode) && kernelHandles &&
     kernelHandles.capabilities.supportsModelSourceImport === true &&
     kernelHandles.supportedModelFormats.includes('brep') &&
     kernelHandles.supportsBrepEngine(kernel)
@@ -230,14 +230,26 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
   const text = new TextDecoder().decode(new Uint8Array(buffer))
   const declared = detectStepUnit(text) ?? 'mm'
   if (fmt === 'brep' && hasXcafChannel) {
-    // CASCADE BREP 文本（单 solid，无装配树）：XCAF（STEPCAFControl_Reader）
-    // 读不了 BREP 语法——occt 下唯一读取实现是 kernel.fromBREP（importBrepToMesh）。
-    // 非 occt 引擎走下方 `loadBrepAssemblyNative`（同一 kernel.fromBREP，走契约面）。
-    // 产物与 STEP 单零件同构（fromBrep + solid 句柄，句柄归 brepChain 管理）。
-    const imported = await (importBrepToMesh(text))
-    const handle = imported.shapeHandle as unknown as BrepHandle
+    // CASCADE BREP 文本：直接走底层 fromBREP 拿 BREP 句柄，再按当前显示模式
+    // 建壳（'none'/'handle' 不触发任何 JS 三角化）。禁止 importBrepToMesh
+    // （其内部无条件 meshShape，会破坏零网格承诺）。
+    const rawKernel = getOcctKernelForEngine(kernel!)
+    if (!rawKernel) {
+      throw new BrepUnsupportedError(
+        'E_BREP_UNSUPPORTED: active OCCT BrepEngineApi is not bound to its raw kernel instance',
+        undefined,
+        'BREP 字节导入需要与当前 OCCT 引擎绑定的原始内核实例（fromBREP）。',
+      )
+    }
+    const h = rawKernel.fromBREP(text) as unknown as BrepHandle
     return inEntryCtx(() => finishLoad({
-      parts: [{ index: 0, name: file, color: null, solid: handle, mesh: solidToShape(kernel!, handle) }],
+      parts: [{
+        index: 0,
+        name: file,
+        color: null,
+        solid: h,
+        mesh: solidToShapeWithMode(kernel!, h, undefined, undefined, mode),
+      }],
       unit: declared,
     }))
   }

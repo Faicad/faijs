@@ -19,7 +19,7 @@ import { getOcctKernel } from '../occt-kernel/occtKernel'
 import type { Shape } from '../shape/types'
 import type { Vec3 } from './geom-types/types'
 import { fromBrep, fromBrepCurve } from '../shape'
-import type { CurveShape, SolidShape } from '../shape'
+import type { CurveShape } from '../shape'
 import { brepHandleOf } from './brep-operations/brepHelpers'
 import { ok, err, type Result } from '../result/result'
 import { kernelError, validationError } from '../result/errors'
@@ -31,7 +31,7 @@ const EMPTY_MESH: Shape = { positions: new Float32Array(0), indices: new Uint32A
 const wrapCurve = (h: BrepHandle): CurveShape => fromBrepCurve(EMPTY_MESH, { solid: h })
 
 /** Wrap an engine handle as a faijs solid shape (face etc., no mesh payload). */
-const wrapSolid = (h: BrepHandle): SolidShape => fromBrep(EMPTY_MESH, { solid: h })
+const wrapSolid = (h: BrepHandle): Shape => fromBrep(EMPTY_MESH, { solid: h })
 
 /** Convert an array Vec3 to the engine's object Vec3. */
 const v3 = (v: Vec3): { x: number; y: number; z: number } => ({ x: v[0], y: v[1], z: v[2] })
@@ -62,7 +62,7 @@ export function getEdges(shape: Shape): CurveShape[] {
  * @param shape - a faijs Shape on the BREP chain.
  * @returns the face shapes of the shape.
  */
-export function getFaces(shape: Shape): SolidShape[] {
+export function getFaces(shape: Shape): Shape[] {
   return getBrepApi().getSubShapes(asHandle(shape), 'face').map(wrapSolid)
 }
 
@@ -75,7 +75,7 @@ export function getFaces(shape: Shape): SolidShape[] {
  * @param shape - a faijs Shape on the BREP chain.
  * @returns the solid shapes of the shape.
  */
-export function getSolids(shape: Shape): SolidShape[] {
+export function getSolids(shape: Shape): Shape[] {
   return getBrepApi().getSubShapes(asHandle(shape), 'solid').map(wrapSolid)
 }
 
@@ -338,7 +338,7 @@ export function isPlanarWire(wire: Shape): boolean {
  * @param holes - optional hole wire Shapes.
  * @returns ok with the face shape, or FACE_BUILD_FAILED / FACE_NOT_PLANAR.
  */
-export function face(w: Shape, holes?: Shape[]): Result<SolidShape> {
+export function face(w: Shape, holes?: Shape[]): Result<Shape> {
   const kernel = getBrepApi()
   if (!kernel.curveIsClosed(asHandle(w))) {
     return err(
@@ -391,7 +391,7 @@ export function face(w: Shape, holes?: Shape[]): Result<SolidShape> {
  * @param points - three or more coplanar points.
  * @returns ok with the face shape, or POLYGON_MIN_POINTS / wire / face errors.
  */
-export function polygon(points: Vec3[]): Result<SolidShape> {
+export function polygon(points: Vec3[]): Result<Shape> {
   if (points.length < 3) {
     return err(validationError('POLYGON_MIN_POINTS', 'You need at least 3 points to make a polygon', undefined, undefined, '构造多边形至少需要 3 个点。'))
   }

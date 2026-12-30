@@ -27,6 +27,7 @@ import {
   getBackends,
   getCurrentStmt,
   getDisplayMeshMode,
+  isHandleLikeDisplayMode,
   getRuntimeState,
   nameOf,
   setName,
@@ -336,7 +337,7 @@ function wrapBrepOne(v: unknown): Shape {
     const res = v as BrepResult
     // handle display mode: never tessellate in JS; attach a handle descriptor shell and
     // let the runtime materialize terminal shapes through the kernel handle port.
-    if (getDisplayMeshMode() === 'handle') {
+    if (isHandleLikeDisplayMode(getDisplayMeshMode())) {
       return fromBrep(createHandleShapeShell({
         solid: res.solid,
         linearDeflection: 0.1,

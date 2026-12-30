@@ -96,7 +96,7 @@ export function solidToShapeWithMode(
   solid: BrepHandle,
   segments?: number,
   defaultDeflection?: TessellationDensity,
-  modeOverride?: 'arrays' | 'handle',
+  modeOverride?: 'arrays' | 'handle' | 'none',
 ): Shape {
   // Deflection precedence: explicit segments > per-call defaultDeflection > global
   // tessellation (host-tunable via createRuntime, proposal 2026-10-07).
@@ -119,7 +119,7 @@ export function solidToShapeWithMode(
   // 句柄显示模式（kernel-handle display）：op 产出不三角化、不碰任何 JS typed array，
   // 只挂 BREP_HANDLE_TESS 描述符；由 runtime 在锁内收尾（或 ensureDisplayMesh 按需）
   // 经宿主 kernelHandles 端口物化为 shape.mesh。tessellationTiming 只服务 'arrays' 模式。
-  if (mode === 'handle') {
+  if (mode === 'handle' || mode === 'none') {
     return createHandleShapeShell({
       solid,
       linearDeflection: density.linearDeflection,
@@ -1150,7 +1150,7 @@ export interface LoadBrepAssemblyPart {
 export async function loadBrepAssembly(
   kernel: BrepEngineApi,
   buffer: ArrayBuffer,
-  opts?: { mode?: 'arrays' | 'handle' },
+  opts?: { mode?: 'arrays' | 'handle' | 'none' },
 ): Promise<{ parts: LoadBrepAssemblyPart[]; assembly?: ImportAssemblyNode; multiSolidCount?: number }> {
   const rawKernel = getOcctKernelForEngine(kernel)
   if (!rawKernel) {
@@ -1161,14 +1161,13 @@ export async function loadBrepAssembly(
   const mode = opts?.mode ?? getDisplayMeshMode()
 
   // DFS 声明序：leaf 序 = parts 序 = ImportModel.parts.index。
-  // 实体校验（与 load op「要求导入物含实体」契约一致）：leaf 必须持有实体
-  // （自身是 solid，或 label 内含 solid）；空 label / wireframe 零件跳过，
-  // 全部跳过则报错（不静默回退）。parts 下标保持连续（0..N-1）。
+  // 非实体几何叶（wire/edge/face/shell/...) 保留为一等零件；仅跳过完全
+  // 没有 vertex 拓扑的空 label（与 C++ walker / scanStepAssembly 口径一致）。
   const leafIndex = new Map<AssemblyPartNode, number>()
   const parts: LoadBrepAssemblyPart[] = []
   for (const leaf of leaves) {
     if (!leaf.shapeHandle) continue
-    if (!leafHasSolid(kernel, leaf.shapeHandle)) {
+    if (!leafHasGeometry(kernel, leaf.shapeHandle)) {
       kernel.release(leaf.shapeHandle as unknown as BrepHandle)
       leaf.shapeHandle = null
       continue
@@ -1185,9 +1184,9 @@ export async function loadBrepAssembly(
     })
   }
 
-  // 无叶零件（空/异常/纯 wireframe 文件）→ 报错暴露（不静默回退）。
+  // 无叶零件（空/异常文件）→ 报错暴露（不静默回退）。
   if (parts.length === 0) {
-    throw new FaijsError('E_LOAD_BREP_ASSEMBLY_NO_SOLID', '[loadBrepAssembly] imported STEP contains no solid leaf parts', { hint: '导入的装配文件不含实体零件：确认 STEP 中包含可用 solid。' })
+    throw new FaijsError('E_LOAD_BREP_ASSEMBLY_NO_GEOMETRY', '[loadBrepAssembly] imported STEP contains no geometry leaf parts', { hint: '导入的装配文件不含任何几何叶子：确认 STEP 中包含实体或线框/面几何。' })
   }
 
   const assembly = toImportAssemblyNode(nodes, leafIndex)
@@ -1224,7 +1223,7 @@ export async function loadBrepAssembly(
 export function loadBrepAssemblyNative(
   kernel: BrepEngineApi,
   buffer: ArrayBuffer,
-  opts?: { mode?: 'arrays' | 'handle' },
+  opts?: { mode?: 'arrays' | 'handle' | 'none' },
 ): { parts: LoadBrepAssemblyPart[]; multiSolidCount?: number } {
   // 与 loadBrep 同一格式判别：CASCADE Topology 文本走 fromBREP，其余（STEP/STP）走 importStep。
   const decoder = new TextDecoder('utf-8')
@@ -1252,17 +1251,20 @@ export function loadBrepAssemblyNative(
 }
 
 /**
- * leaf 是否持有实体（loadBrepAssembly 实体校验）：自身是 solid（syntheticGroup
- * 拆出的单个 solid 句柄），或 label compound 内含 solid。getSubShapes 的引用
- * 句柄须立即 release（walkLabel 只释放了它自己取的副本）。
+ * leaf 是否持有几何（loadBrepAssembly 非空校验）：含至少一个 vertex 拓扑
+ * （单 vertex / wire / edge / face / shell / solid / compound 均 ≥1；纯空
+ * compound 为 0）。getSubShapes 的引用句柄须立即 release。
  */
-function leafHasSolid(kernel: BrepEngineApi, h: ShapeHandle): boolean {
+function leafHasGeometry(kernel: BrepEngineApi, h: ShapeHandle): boolean {
   const bh = h as unknown as BrepHandle
   if (kernel.isSolid(bh)) return true
-  const solids = kernel.getSubShapes(bh, 'solid')
-  const n = solids.length
-  for (const s of solids) kernel.release(s)
-  return n > 0
+  let has = false
+  try {
+    const vertices = kernel.getSubShapes(bh, 'vertex')
+    has = vertices.length > 0
+    for (const v of vertices) kernel.release(v)
+  } catch { has = false }
+  return has
 }
 
 /**

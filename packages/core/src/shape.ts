@@ -188,13 +188,13 @@ export function curve(mesh: Shape): WireShape {
  * @param holder - the BREP holder providing the OCCT handle and optional face evolution.
  * @returns the created shape with the BREP handle attached.
  */
-export function fromBrep(mesh: Shape, holder: BrepHolder): SolidShape {
+export function fromBrep(mesh: Shape, holder: BrepHolder): Shape {
   const kind = kindOfHandle(holder.solid) ?? 'solid'
   const s = kind === 'solid' || kind === 'compsolid' || kind === 'compound'
     ? solid(mesh)
     : baseShape(mesh, kind)
   attachBrep(s, holder)
-  return s as SolidShape
+  return s
 }
 
 /**

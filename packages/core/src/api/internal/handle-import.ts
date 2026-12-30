@@ -14,6 +14,7 @@ import { OpError } from './result-unwrap'
 import { type ModelImportData, type ModelImportPart, type StepAssemblyMemberInfo } from './step-model-import'
 import type { ImportAssemblyNode } from '../../shape/import-model'
 import type { UnitName } from '../../units'
+import type { ShapeKind } from '../../shape-kind'
 
 /** Default linear display deflection for imported handle shapes (aligned with define-op wrapper defaults). */
 export const IMPORTED_HANDLE_LINEAR_DEFLECTION = 0.1
@@ -29,7 +30,7 @@ function transformTo3x4(m: readonly number[] | undefined): number[] | undefined 
 }
 
 function buildAssemblyColumns(
-  parts: ReadonlyArray<{ name: string; color: [number, number, number] | null }>,
+  parts: ReadonlyArray<{ name: string; color: [number, number, number] | null; kind?: ShapeKind }>,
   occurrencePaths: Array<string | undefined>,
   locations: Array<number[] | undefined>,
   assembly: HandleImportAssemblyNode | undefined,
@@ -44,6 +45,7 @@ function buildAssemblyColumns(
     name: p.name,
     path: occurrencePaths[idx] ?? `o${idx}`,
     member: idx,
+    ...(p.kind ? { kind: p.kind } : {}),
     ...(p.color ? { color: p.color } : {}),
     ...(locations[idx] ? { location: locations[idx] } : {}),
   }))
@@ -71,11 +73,13 @@ function buildAssemblyColumns(
       if (!rich) leafCounter++
       const color = (rich ? node.color : parts[idx]!.color) ?? null
       const loc = rich ? node.location : locations[idx]
+      const kind = node.kind ?? parts[idx]!.kind
       leafLocations.set(idx, loc)
       return {
         name: node.name,
         path,
         member: idx,
+        ...(kind ? { kind } : {}),
         ...(color ? { color } : {}),
         ...(loc ? { location: loc } : {}),
       }
@@ -143,19 +147,63 @@ function buildAssemblyColumns(
  * @param opts - explicit display mesh mode captured at entry (defaults to current).
  * @returns unified model import data for `finishModelImport`.
  */
+const REPRESENTABLE_KINDS = new Set(['solid', 'compsolid', 'compound', 'shell', 'face', 'wire', 'edge', 'vertex'])
+function keepImportedPart(p: PortImportResult['parts'][number]): boolean {
+  if (p.solidCount === undefined) return true
+  if (p.solidCount > 0) return true
+  return p.kind !== undefined && REPRESENTABLE_KINDS.has(p.kind)
+}
+function pruneAssemblyByRemap(
+  node: HandleImportAssemblyNode,
+  oldToNew: Map<number, number>,
+): HandleImportAssemblyNode | null {
+  const children = node.children ?? []
+  if (children.length === 0) {
+    if (node.partIndex === undefined) return node
+    const mapped = oldToNew.get(node.partIndex)
+    return mapped === undefined ? null : { ...node, partIndex: mapped }
+  }
+  const converted = children
+    .map((ch) => pruneAssemblyByRemap(ch, oldToNew))
+    .filter((c): c is HandleImportAssemblyNode => c !== null)
+  if (converted.length === 0) return null
+  return { ...node, children: converted }
+}
+
+/**
+ * Convert a kernel handle-port import result into faijs `ModelImportData`,
+ * retaining representable non-solid leaf parts (wire/face/shell/edge/vertex).
+ * @param kernel active BREP engine primitives used to retain imported handles.
+ * @param result raw import result returned by `KernelMeshHandlePort.importModel`.
+ * @param opts conversion options, including the active display mesh mode.
+ * @returns normalized import data (`parts`, assembly tree/columns, colors, unit).
+ */
 export function handleImportResultToData(
   kernel: BrepEngineApi,
   result: PortImportResult,
   opts?: { mode?: DisplayMeshMode },
 ): ModelImportData {
   const mode = opts?.mode ?? getDisplayMeshMode()
-  const occurrencePaths: Array<string | undefined> = []
-  const locations: Array<number[] | undefined> = []
-  const partSummaries: Array<{ name: string; color: [number, number, number] | null }> = []
-  const names: string[] = []
-  const colors: Array<[number, number, number] | null> = []
+  const oldToNew = new Map<number, number>()
+  const keptParts: PortImportResult['parts'] = []
   for (let idx = 0; idx < result.parts.length; idx++) {
     const p = result.parts[idx]!
+    if (!keepImportedPart(p)) continue
+    oldToNew.set(idx, keptParts.length)
+    keptParts.push(p)
+  }
+  const trimmedResult: PortImportResult = {
+    ...result,
+    parts: keptParts,
+    ...(result.assembly ? { assembly: pruneAssemblyByRemap(result.assembly, oldToNew) ?? undefined } : {}),
+  }
+  const occurrencePaths: Array<string | undefined> = []
+  const locations: Array<number[] | undefined> = []
+  const partSummaries: Array<{ name: string; color: [number, number, number] | null; kind?: ShapeKind }> = []
+  const names: string[] = []
+  const colors: Array<[number, number, number] | null> = []
+  for (let idx = 0; idx < trimmedResult.parts.length; idx++) {
+    const p = trimmedResult.parts[idx]!
     const name = p.name || `imported:${idx}`
     const color = p.color ?? null
     const location = transformTo3x4(p.localTransform)
@@ -163,11 +211,11 @@ export function handleImportResultToData(
     locations.push(location)
     names.push(name)
     colors.push(color)
-    partSummaries.push({ name, color })
+    partSummaries.push({ name, color, ...(p.kind ? { kind: p.kind } : {}) })
   }
   const { assemblyTree, rootName, assemblyNode, leafLocations } = buildAssemblyColumns(
-    partSummaries, occurrencePaths, locations, result.assembly)
-  const parts: ModelImportPart[] = result.parts.map((p, idx) => {
+    partSummaries, occurrencePaths, locations, trimmedResult.assembly)
+  const parts: ModelImportPart[] = trimmedResult.parts.map((p, idx) => {
     const solid = p.shape.id as BrepHandle
     const name = names[idx]!
     const color = colors[idx]!
@@ -179,12 +227,16 @@ export function handleImportResultToData(
       color,
       ...(location ? { location } : {}),
       path: p.occurrencePath ?? `o${idx}`,
+      ...(p.kind ? { kind: p.kind } : {}),
+      ...(p.solidCount !== undefined ? { solidCount: p.solidCount } : {}),
     }
     return {
       index: idx,
       name,
       color,
       solid,
+      ...(p.kind ? { kind: p.kind } : {}),
+      ...(p.solidCount !== undefined ? { solidCount: p.solidCount } : {}),
       mesh: solidToShapeWithMode(kernel, solid, undefined, undefined, mode),
       assemblyMember,
     }
@@ -194,7 +246,7 @@ export function handleImportResultToData(
     ...(assemblyNode ? { assembly: assemblyNode } : {}),
     assemblyTree,
     rootName,
-    unit: ((result.unit || 'mm') as UnitName),
+    unit: ((trimmedResult.unit || 'mm') as UnitName),
   }
 }
 
@@ -242,9 +294,18 @@ export async function importModelViaHandlePort(
   }
   const imported = await port.importModel(resolved)
   if (!imported.parts || imported.parts.length === 0) {
-    throw new OpError(opName, 'E_LOAD_BREP_ASSEMBLY_NO_SOLID',
-      `[api/${opName}] imported model contains no solid leaf parts`,
-      { hint: '导入的装配文件不含实体零件：确认 STEP 中包含可用 solid。' })
+    throw new OpError(opName, 'E_LOAD_BREP_ASSEMBLY_NO_GEOMETRY',
+      `[api/${opName}] imported model contains no geometry leaf parts`,
+      { hint: '导入的装配文件不含任何几何叶子：确认 STEP/BREP 包含实体或线框/面几何。' })
+  }
+  const NON_SOLID_SHAPE_KINDS = new Set<string>(['vertex', 'edge', 'wire', 'face', 'shell'])
+  const hasNonSolid = imported.parts.some((p) =>
+    p.solidCount === 0 ||
+    (p.solidCount === undefined && p.kind !== undefined && NON_SOLID_SHAPE_KINDS.has(p.kind)))
+  if (hasNonSolid && port.capabilities.nonSolidImport !== true) {
+    throw new OpError(opName, 'E_LOAD_NON_SOLID_UNSUPPORTED',
+      `[api/${opName}] imported model contains non-solid geometry leaf parts but kernelHandles.capabilities.nonSolidImport is not true`,
+      { hint: '宿主内核端口需声明 nonSolidImport:true 才能保留线框/面/壳等非实体叶；不要静默丢叶。' })
   }
   return imported
 }

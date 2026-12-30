@@ -7,6 +7,7 @@
  */
 
 import type { ImportAssemblyNode } from '../shape/import-model'
+import type { ShapeKind } from '../shape-kind'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import type { BrepHandle } from '../brep/engine/types'
 
@@ -18,8 +19,10 @@ export type MeshBackendKind = 'occt-native' | 'occt-wasm'
  * - `'arrays'`: legacy per-op eager/deferred JS typed arrays.
  * - `'handle'`: display tessellation stays in kernel-owned buffers; JS only holds
  *   `Shape.mesh: KernelHandle` plus lightweight `MeshInfo` metadata.
+ * - `'none'`: handle BREP ownership with no default display-mesh materialization.
+ *   Display meshes are produced only on explicit `ensureDisplayMesh`/`retessellateHandles`.
  */
-export type DisplayMeshMode = 'arrays' | 'handle'
+export type DisplayMeshMode = 'arrays' | 'handle' | 'none'
 
 /** Zero-length placeholder positions array used by handle-mode Shape shells (never grows). */
 export const HANDLE_EMPTY_POSITIONS: Float32Array = new Float32Array(0)
@@ -154,6 +157,10 @@ export interface ModelPartInfo {
   localTransform: number[]
   occurrencePath?: string
   color?: [number, number, number] | null
+  /** Topological shape kind reported by the importer (solid/compsolid/compound/shell/face/wire/edge/vertex). */
+  kind?: ShapeKind
+  /** Number of solids contained in the part shape (0 for non-solid geometry leaves). */
+  solidCount?: number
 }
 
 /**
@@ -171,6 +178,8 @@ export interface HandleImportAssemblyNode extends ImportAssemblyNode {
   /** Local label placement (12-element row-major 3x4); omitted on synthetic leaves. */
   location?: number[]
   syntheticGroup?: boolean
+  kind?: ShapeKind
+  solidCount?: number
   children?: HandleImportAssemblyNode[]
 }
 
@@ -237,6 +246,8 @@ export interface KernelMeshHandlePort {
      * `wasm-handle-kernel` is a flat STEP reader and declares `false`/omits it.
      */
     xcafAssemblyImport?: boolean
+    /** Static capability: XCAF import keeps non-solid geometry leaves (solidCount === 0: wire/face/shell/edge/vertex). */
+    nonSolidImport?: boolean
     /** Static capability: `AssetSource.kind`s this port's `importModel` accepts. */
     importModelSourceKinds?: ReadonlyArray<'nativeFile' | 'assetBytes'>
     limits: {

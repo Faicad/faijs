@@ -89,7 +89,7 @@ describe('getShapeKind（三级解析序）', () => {
     const s = fromBrep(mesh(), { solid: { type: 'face' } })
     expect(getShapeKind(s)).toBe('face')
     // 字段快照也被构造器写成 face（有句柄时构造器直接问内核）
-    expect((s as { kind: string }).kind).toBe('face')
+    expect((s as unknown as { kind: string }).kind).toBe('face')
   })
 
   it('① 内核 compound（union 多实体）仍是 compound，但承载体积', () => {

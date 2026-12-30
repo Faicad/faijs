@@ -44,6 +44,7 @@ import {
   withExecutionContext,
 } from '../../runtime-state'
 import type { UnitName } from '../../units'
+import type { ShapeKind } from '../../shape-kind'
 import { FaijsError } from '../faijs-error'
 
 /** Descriptive XCAF member info kept in the assembly metadata JSON (`faijs:assemblyMembers`). */
@@ -52,6 +53,8 @@ export interface StepAssemblyMemberInfo {
   color: [number, number, number] | null
   location?: number[]
   path: string
+  kind?: ShapeKind
+  solidCount?: number
 }
 
 /** One part of the shared model-import contract (XCAF, native, or host handle transport). */
@@ -63,6 +66,8 @@ export interface ModelImportPart {
   solid: BrepHandle
   /** Display tessellation (handle transport passes handle shells). */
   mesh: Shape
+  kind?: ShapeKind
+  solidCount?: number
   /** XCAF member descriptor (descriptive metadata; absent on non-XCAF transports). */
   assemblyMember?: StepAssemblyMemberInfo
 }
@@ -81,7 +86,7 @@ export interface ModelImportData {
 /** Shared result returned to `cad.load` and `cad.import_step({ assembly: true })`. */
 export interface ModelImportResult {
   shape: Shape | CompoundShape
-  parts: Array<{ index: number; name: string; color: [number, number, number] | null }>
+  parts: Array<{ index: number; name: string; color: [number, number, number] | null; kind?: ShapeKind; solidCount?: number }>
   assembly?: ImportAssemblyNode
   unit: UnitName
 }
@@ -94,6 +99,8 @@ interface CachedPart {
   color: [number, number, number] | null
   /** Master solid owned by the cache; callers always receive a fresh `kernel.copy()`. */
   masterSolid: BrepHandle
+  kind?: ShapeKind
+  solidCount?: number
   assemblyMember: StepAssemblyMemberInfo
 }
 
@@ -203,8 +210,8 @@ async function scanStepAssembly(
   buffer: ArrayBuffer,
 ): Promise<StepAssemblyScan> {
   const nodes = await importAssemblyFromStepWithKernel(rawKernel, buffer)
-  // Flatten DFS leaves; walker returns non-solid leaves too — prune them here
-  // (wire/edge/face/shell labels must not enter parts/assemblyTree or consume colors).
+  // Flatten DFS leaves; non-solid leaves (wire/edge/face/shell/...) are kept as
+  // first-class parts, only genuinely empty labels (no vertex topology) are pruned.
   const flatLeaves: StepAssemblyNode[] = []
   const collect = (n: StepAssemblyNode): void => {
     if (n.children.length === 0) flatLeaves.push(n)
@@ -220,6 +227,13 @@ async function scanStepAssembly(
       if (!leaf.shapeHandle) continue
       const rawHandle = leaf.shapeHandle as never
       let solidCount = 0
+      let kind: ShapeKind | undefined
+      try {
+        const rawKind = String(rawKernel.getShapeType(rawHandle)).toLowerCase()
+        if (rawKind === 'compound' || rawKind === 'compsolid' || rawKind === 'solid' || rawKind === 'shell' || rawKind === 'face' || rawKind === 'wire' || rawKind === 'edge' || rawKind === 'vertex') {
+          kind = rawKind
+        }
+      } catch { /* kind is optional */ }
       try {
         const solids = rawKernel.getSubShapes(rawHandle, 'solid')
         solidCount = solids.length
@@ -228,9 +242,17 @@ async function scanStepAssembly(
         solidCount = 0
       }
       if (solidCount === 0) {
-        rawKernel.release(rawHandle)
-        leaf.shapeHandle = null
-        continue
+        let hasVertex = false
+        try {
+          const vertices = rawKernel.getSubShapes(rawHandle, 'vertex')
+          hasVertex = vertices.length > 0
+          for (const v of vertices) rawKernel.release(v)
+        } catch { hasVertex = false }
+        if (!hasVertex || kind === undefined) {
+          rawKernel.release(rawHandle)
+          leaf.shapeHandle = null
+          continue
+        }
       }
       const idx = parts.length
       leafToPart.set(leaf, idx)
@@ -242,12 +264,16 @@ async function scanStepAssembly(
         index: idx,
         name,
         color,
+        ...(kind ? { kind } : {}),
+        solidCount,
         masterSolid: handle,
         assemblyMember: {
           name,
           color,
           ...(leaf.location ? { location: leaf.location } : {}),
           path: leaf.labelPath,
+          ...(kind ? { kind } : {}),
+          solidCount,
         },
       })
     }
@@ -264,11 +290,13 @@ async function scanStepAssembly(
   }
 
   if (parts.length === 0) {
-    throw new FaijsError('E_LOAD_BREP_ASSEMBLY_NO_SOLID', '[step-model-import] imported STEP contains no solid leaf parts', { hint: '导入的装配文件不含实体零件：确认 STEP 中包含可用 solid。' })
+    throw new FaijsError('E_LOAD_BREP_ASSEMBLY_NO_GEOMETRY', '[step-model-import] imported STEP contains no geometry leaf parts', { hint: '导入的 STEP 不含任何几何叶子：确认文件包含实体或线框/面几何。' })
   }
 
   // Build assembly metadata from the pruned tree with O(1) leaf→part mapping.
-  const { assembly, assemblyTree } = buildFromPrunedNodes(nodes, leafToPart)
+  const partKinds = new Map<number, ShapeKind>()
+  for (const p of parts) if (p.kind) partKinds.set(p.index, p.kind)
+  const { assembly, assemblyTree } = buildFromPrunedNodes(nodes, leafToPart, partKinds)
   const rootName = nodes.length === 1 ? nodes[0]!.name : 'imported'
   return {
     parts,
@@ -283,15 +311,18 @@ async function scanStepAssembly(
 function buildFromPrunedNodes(
   nodes: ReadonlyArray<StepAssemblyNode>,
   leafToPart: Map<StepAssemblyNode, number>,
+  partKinds?: ReadonlyMap<number, ShapeKind>,
 ): { assembly?: ImportAssemblyNode; assemblyTree: unknown[] } {
   const convertJson = (node: StepAssemblyNode): Record<string, unknown> | null => {
     if (node.children.length === 0) {
       const idx = leafToPart.get(node)
       if (idx === undefined) return null
+      const kind = partKinds?.get(idx)
       return {
         name: node.name,
         path: node.labelPath,
         member: idx,
+        ...(kind ? { kind } : {}),
         ...(node.color ? { color: node.color } : {}),
         ...(node.location ? { location: node.location } : {}),
       }
@@ -356,7 +387,13 @@ async function scanStepAssemblyCached(
 // ── shared shell builder ──
 
 function summarizeParts(parts: ModelImportPart[]): ModelImportResult['parts'] {
-  return parts.map((p) => ({ index: p.index, name: p.name, color: p.color }))
+  return parts.map((p) => ({
+    index: p.index,
+    name: p.name,
+    color: p.color,
+    ...(p.kind ? { kind: p.kind } : {}),
+    ...(p.solidCount !== undefined ? { solidCount: p.solidCount } : {}),
+  }))
 }
 
 function xcafMetadata(data: ModelImportData): Record<string, string> | undefined {
@@ -405,8 +442,12 @@ function attachLeafIdentity(
       path: part.assemblyMember.path,
       ...(part.color ? { color: part.color } : {}),
       ...(part.assemblyMember.location ? { location: part.assemblyMember.location } : {}),
+      ...(part.kind ? { kind: part.kind } : {}),
+      ...(part.solidCount !== undefined ? { solidCount: part.solidCount } : {}),
     })
   }
+  if (part.kind) metadata['faijs:shapeKind'] = part.kind
+  if (part.solidCount !== undefined) metadata['faijs:solidCount'] = String(part.solidCount)
   const xcaf = xcafMetadata(data)
   if (data.parts.length === 1 && xcaf) Object.assign(metadata, xcaf)
   if (Object.keys(metadata).length > 0) meta.metadata = metadata
@@ -519,6 +560,8 @@ export async function importStepAssemblyModel(
           index: p.index,
           name: p.name,
           color: p.color,
+          ...(p.kind ? { kind: p.kind } : {}),
+          ...(p.solidCount !== undefined ? { solidCount: p.solidCount } : {}),
           solid,
           mesh: solidToShapeWithMode(kernel, solid, undefined, undefined, mode),
           assemblyMember: p.assemblyMember,

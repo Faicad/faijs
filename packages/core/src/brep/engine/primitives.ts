@@ -65,6 +65,11 @@ export interface BrepEngineApi {
   releaseAllExcept?(keep: ReadonlySet<number>): void
   /** 释放内核/句柄（引擎级释放语义；brepkit GC 型 no-op）。 */
   dispose(shape?: BrepHandle): void
+  /** Optional static capability flags for model import and geometry authoring. */
+  readonly capabilities?: {
+    /** XCAF/model import keeps representable non-solid leaves (solidCount === 0). */
+    nonSolidImport?: boolean
+  }
 
   // ── per-statement 作用域（仅 GC-less 引擎 smlib 实现；GC 型不实现 → runtime 跳过）──
   /** 进入一条 faijs 语句：压一个空作用帧。op 内 owned 句柄自动 track 进本帧。 */

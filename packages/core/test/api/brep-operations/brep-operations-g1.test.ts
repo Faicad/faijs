@@ -93,7 +93,7 @@ beforeAll(async () => {
 }, 120000)
 
 /** Origin-centered box 10×20×30 as a faijs SolidShape (Brep-backed). */
-function boxSolidShape(): SolidShape {
+function boxSolidShape(): Shape {
   const h = kernel.makeBox(10, 20, 30)
   return fromBrep(solidToShape(kernel, h), { solid: h })
 }

@@ -61,7 +61,7 @@ function makePort(): FakePort {
   const nextTopo = { value: 900 }
   const port: FakePort = {
     backend: 'occt-native',
-    capabilities: { meshTransport: 'native-buffer', supportsModelSourceImport: true, limits: {} },
+    capabilities: { meshTransport: 'native-buffer', supportsModelSourceImport: true, nonSolidImport: true, limits: {} },
     supportedModelFormats: ['step', 'stp', 'brep'],
     supportsBrepEngine(k: BrepEngineApi) { return k === kernel },
     shapeHandleOf(h: BrepHandle): KernelHandle {

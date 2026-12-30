@@ -12,7 +12,7 @@ import { clampNRad, BREP_TESS, BREP_LAZY_TESS } from '../shape/types'
 import { primitiveToBrepSolid } from '../primitives/brep-primitives'
 import { resolveTessellationFor } from '../brep/effective-deflection'
 import {
-  getDisplayMeshMode, getTessellation, getTessellationTiming,
+  getDisplayMeshMode, getTessellation, getTessellationTiming, isHandleLikeDisplayMode,
   reportRuntimeNoticeOnce,
   type TessellationDensity,
 } from '../runtime-state'
@@ -333,7 +333,7 @@ function primitiveBrep(op: string, params: Record<string, unknown>): Shape {  co
   const supported = op === 'box' || op === 'cylinder' || op === 'cone' || op === 'sphere' || op === 'wedge'
   // 句柄显示模式：基本体同样不三角化，只挂 BREP_HANDLE_TESS 描述符（带 primitiveOp，
   // handle 模式物化后按白名单补挂 faceRanges）。精度解析路径与下方 eager/defer 完全一致。
-  if (getDisplayMeshMode() === 'handle') {
+  if (isHandleLikeDisplayMode(getDisplayMeshMode())) {
     const angularDeflection = (2 * Math.PI) / Math.max(3, segments)
     const density = resolveTessellationFor(kernel, result.solid, fallback)
     const shape = createHandleShapeShell({

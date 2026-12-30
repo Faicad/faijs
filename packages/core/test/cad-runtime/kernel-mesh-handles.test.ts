@@ -51,6 +51,7 @@ function makeFakePort(initialImport?: ModelImportResult): FakePort {
       meshTransport: 'native-buffer',
       supportsModelSourceImport: true,
       xcafAssemblyImport: true,
+      nonSolidImport: true,
       importModelSourceKinds: ['nativeFile'],
       limits: {},
     },

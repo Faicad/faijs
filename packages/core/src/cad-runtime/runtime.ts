@@ -73,6 +73,7 @@ import {
   type RuntimeNoticeEntry,
   getMeasureMode, getMeasureSpecs, clearMeasurementBuffer, takeMeasurements, pushMeasurement, clearMeasuredNames, recordMeasuredNames,
   type ShapeMeasurement,
+  isHandleLikeDisplayMode,
 } from '../runtime-state'
 import { coarseLinearDeflectionFor } from '../brep/effective-deflection'
 import { NativeLifetime, releaseKernelHandle, type NativeLifetimeMode } from '../brep/native-lifetime'
@@ -1366,15 +1367,15 @@ export class CadRuntime {
     this.nativeLifetime = new NativeLifetime(options.nativeLifetime ?? 'eager')
     this.execCtx = createExecutionContext()
     const displayMeshMode = options.displayMeshMode ?? 'arrays'
-    if (displayMeshMode !== 'arrays' && displayMeshMode !== 'handle') {
+    if (displayMeshMode !== 'arrays' && displayMeshMode !== 'handle' && displayMeshMode !== 'none') {
       throw new FaijsError('E_HANDLE_DISPLAY_UNAVAILABLE',
-        `[faijs] displayMeshMode must be "arrays" or "handle", got ${JSON.stringify(options.displayMeshMode)}`,
-        { hint: 'displayMeshMode 只接受 "arrays"（默认，legacy JS 数组）或 "handle"（内核句柄显示模式）。' })
+        `[faijs] displayMeshMode must be "arrays", "handle" or "none", got ${JSON.stringify(options.displayMeshMode)}`,
+        { hint: 'displayMeshMode 只接受 "arrays"（默认，legacy JS 数组）、"handle"（内核句柄显示模式）或 "none"（句柄 BREP 所有权且默认不物化显示网格）。' })
     }
     this.displayMeshMode = displayMeshMode
     // Mirrored into this runtime's isolated execution context only (no global setter).
     this.execCtx.state.displayMeshMode = displayMeshMode
-    if (displayMeshMode === 'handle') this.assertHandleDisplayModeAvailable()
+    if (isHandleLikeDisplayMode(displayMeshMode)) this.assertHandleDisplayModeAvailable()
     this.execCtx.state.scriptGlobals = { ...SCRIPT_UNIT_GLOBALS, ...SCRIPT_ANGLE_CONVERSIONS }
     if (options.tessellation) {
       this.runInCtx(() => configureTessellation(options.tessellation!))
@@ -1518,7 +1519,7 @@ export class CadRuntime {
     this.kernel = kernel
     // Static handle-display gate recheck once the active engine is resolved (engine switch or
     // first resolution). Never a runtime fallback to arrays.
-    if (this.displayMeshMode === 'handle') this.assertHandleDisplayModeAvailable(kernel)
+    if (isHandleLikeDisplayMode(this.displayMeshMode)) this.assertHandleDisplayModeAvailable(kernel)
     // 'gc' mode: once a handle has been collected by the GC, withdraw the solidCache name
     // entries registered under that bare handle.
     this.nativeLifetime.bind((handle) => this.onNativeCollected(handle))
@@ -2456,6 +2457,8 @@ export class CadRuntime {
     // 不建拓扑）时跳过，按需经 getCachedOutput 物化。中间产物（非终端）永不物化。
     const topoMode = opts?.topology ?? 'auto'
     const isHandleMode = this.displayMeshMode === 'handle'
+    const isNoneMode = this.displayMeshMode === 'none'
+    const isHandleLikeMode = isHandleMode || isNoneMode
     if (isHandleMode) {
       // Handle display mode: materialize ONLY visible terminals (incl. compound visible
       // leaves) in-lock via the private unlocked helper (never a public locked method —
@@ -2483,6 +2486,15 @@ export class CadRuntime {
           })
           continue
         }
+        if (isNoneMode) {
+          this.statementCache.set(name, {
+            statementKey: `direct:${String(name)}`,
+            outputContentKey: this.unresolvedDisplayKey(name, shape),
+            output: shape,
+            displayResolved: false,
+          })
+          continue
+        }
         // 非实体导入（C6 线框/面/壳）不携带显示网格——positions/indices 为
         // undefined 是已知限制（load-nonsolid.test.ts），content key 退化为
         // 占位值而不是崩溃。
@@ -2495,6 +2507,15 @@ export class CadRuntime {
           output: shape,
         })
       } else if (isCompoundLike(v)) {
+        if (isNoneMode) {
+          this.statementCache.set(name, {
+            statementKey: `direct:${String(name)}`,
+            outputContentKey: `direct:none-compound:${String(name)}`,
+            output: v as CompoundShape,
+            displayResolved: false,
+          })
+          continue
+        }
         // P2（2026-10-06-step-3mf-multipart-import-plan.md §7）：多零件 load 的
         // 输出是 compound（无 positions/indices）——必须整体缓存，否则宿主经
         // `getCachedOutput` 指令取不到多零件几何（探针实测：返回 undefined →
@@ -2537,7 +2558,7 @@ export class CadRuntime {
     // 时直接复用（同几何指纹命中，无需重建）。`topology: 'brep'` 与 handle 显示模式
     // 的既有语义（覆盖全部 shape 变量 / 宿主注入条目）保持不变。
     const terminalNames = new Set<PartName>(terminals.map((t) => asPartName(String(t.id))))
-    const carryOnlyTerminals = topoMode === 'auto' && !isHandleMode
+    const carryOnlyTerminals = topoMode === 'auto' && !isHandleLikeMode
     const topology = new Map<PartName, PartTopology>()
     for (const [name, entry] of this.topologyCache) {
       if (!shapeVarNames.has(name)) {
@@ -2549,8 +2570,8 @@ export class CadRuntime {
     }
     let topologyBuildError: unknown
     let topologyStatus: Record<string, TopologyStatusValue> | undefined
-    if (isHandleMode) {
-      // Handle display mode: never build legacy PartTopology from JS mesh arrays,
+    if (isHandleLikeMode) {
+      // Handle display modes: never build legacy PartTopology from JS mesh arrays,
       // regardless of topoMode ('auto' / 'brep' / 'off'). Only explicit host-injected
       // entries (setTopology) remain; every part gets an explicit status.
       const layoutPort = handlePort?.meshTopology
@@ -3162,6 +3183,7 @@ export class CadRuntime {
     const v = de.getCtxVar(String(partName))
     if (!isShapeLike(v)) return undefined
     const shape = v as Shape
+    if (this.displayMeshMode === 'none') return shape
     if (this.displayMeshMode === 'handle') {
       if (isHandleTessShape(shape)) {
         throw new FaijsError('E_DISPLAY_MESH_NOT_RESOLVED',
@@ -3198,10 +3220,10 @@ export class CadRuntime {
    * @deprecated Handle-mode hosts (native-buffer) should use `retessellateHandles` instead so meshes stay as kernel handles without array materialization. Retained for legacy hosts and mesh-mode execution.
    */
   async retessellate(entries: RetessellateEntry[]): Promise<Record<string, RetessellatePartResult>> {
-    if (this.displayMeshMode === 'handle') {
+    if (this.displayMeshMode !== 'arrays') {
       throw new FaijsError('E_DISPLAY_MESH_MODE',
-        '[faijs] retessellate() is arrays-mode only: this runtime runs in displayMeshMode "handle"',
-        { hint: 'handle 模式请使用 retessellateHandles()（换精度）或 ensureDisplayMesh()（按需物化），不要回退到 JS 数组三角化。' })
+        `[faijs] retessellate() is arrays-mode only: this runtime runs in displayMeshMode "${this.displayMeshMode}"`,
+        { hint: 'handle/none 模式请使用 retessellateHandles()（换精度）或 ensureDisplayMesh()（按需物化），不要回退到 JS 数组三角化。' })
     }
     // 整批先行校验：非法密度是宿主 bug，必须在动任何状态之前炸——
     // 否则会留下「前 3 个已精化、第 4 个报错」的半截场景。
@@ -3817,6 +3839,10 @@ export class CadRuntime {
       }
       return out
     }
+    if (this.displayMeshMode === 'none') {
+      // None mode: synchronous read returns the handle shell as-is; never materializes.
+      return out
+    }
     // 'defer' 模式：宿主迟取的懒 shape（隐藏终端 / 导入件）在此物化（幂等）。
     // 物化后同步 meshShapeCache，使后续 buildBrepTopology 命中同一份 mesh。
     if (out && typeof out === 'object' && 'positions' in out && isShapeLike(out)) {
@@ -3856,7 +3882,7 @@ export class CadRuntime {
       const fromCtx = de.getCtxVar(String(key))
       const out = (entry?.output ?? fromCtx) as Shape | CompoundShape | undefined
       if (!out) return undefined
-      if (this.displayMeshMode !== 'handle') return out
+      if (!isHandleLikeDisplayMode(this.displayMeshMode)) return out
       if (isShapeLike(out)) {
         const shape = out as Shape
         if (isHandleTessShape(shape)) {
@@ -3935,9 +3961,9 @@ export class CadRuntime {
           `[faijs] ensureDisplayTopology("${key}"): the kernel handle port has no native display topology layout capability (meshTopology)`,
           { hint: '当前后端未提供 meshTopology 端口组（wasm 尚无 native topology registry）：按不支持处理，不复制 mesh 数组到 JS。' })
       }
-      if (this.displayMeshMode !== 'handle') {
+      if (!isHandleLikeDisplayMode(this.displayMeshMode)) {
         throw new FaijsError('E_DISPLAY_TOPOLOGY_UNSUPPORTED',
-          '[faijs] ensureDisplayTopology requires displayMeshMode "handle"',
+          '[faijs] ensureDisplayTopology requires a handle display mode ("handle" or "none")',
           { hint: '仅句柄显示模式提供原生显示拓扑布局。' })
       }
       const shape = this.lookupDisplayShape(key)
@@ -4045,7 +4071,7 @@ export class CadRuntime {
    * @returns crosswalk, or undefined outside handle mode / without a resolved mesh+solid.
    */
   getDisplayCrosswalk(shape: Shape): DisplayCrosswalk | undefined {
-    if (this.displayMeshMode !== 'handle') return undefined
+    if (!isHandleLikeDisplayMode(this.displayMeshMode)) return undefined
     const mesh = shape.mesh
     const solid = brepOf(shape) as BrepHandle | undefined
     const port = this.ports.kernelHandles

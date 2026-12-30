@@ -862,6 +862,9 @@ export async function createOcctPrimitives(): Promise<OcctBrepEngineApi> {
       // Native takes no tolerance parameter (kernel-fixed tolerance).
       asHandle(k.removeDegenerateEdges(asShape(shape))),
 
+    // ── capabilities ──
+    capabilities: { nonSolidImport: true },
+
     // ── IO ──
     importStep: (data) => asHandle(k.importStep(data)),
     exportStep: (shape) => k.exportStep(asShape(shape)),
