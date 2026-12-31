@@ -38,6 +38,7 @@ import type { BrepHandle } from '../brep/engine/types'
 import type { UnitName } from '../units'
 import { brepOf } from '../shape'
 import { exportModelSync, type ExportEntry } from '../brep/export/export-model'
+import { getBrepApi } from '../brep/handle-bridge'
 import { exportMembersOf, pmiOfShape, type ExportMember } from './internal/export-members'
 import { hostGate } from './internal/l3-bridge'
 import { reportRuntimeNotice } from '../runtime-state'
@@ -175,6 +176,36 @@ function exportStepInternal(
   const warnings: string[] = []
   if (entries.length === 0) {
     throw faijsError('E_EXPORT_STEP_EMPTY', 'exportStep input has no exportable member (empty assembly or payload-less members)', { hint: 'exportStep 输入没有可导出的实体：确认装配非空且成员含有效 BREP 实体。' })
+  }
+  // 空壳守卫：句柄存在但内部没有任何 solid/shell/face（例如 `cad.cut(a, a)` 的空结果）
+  // 时，OCCT 会写出一个 0 面合法外壳 STEP 而不报错——下游导入才会炸。这里显式拒绝。
+  let topologyCount = 0
+  const solidEntryCounts: Array<{ solid: number; shell: number; face: number }> = []
+  for (const entry of entries) {
+    if (entry.solid === undefined) continue // mesh 重建条目（非空载荷由 stepEntryOf 保证）
+    const api = getBrepApi()
+    const count = {
+      solid: api.subShapeCount(entry.solid, 'solid'),
+      shell: api.subShapeCount(entry.solid, 'shell'),
+      face: api.subShapeCount(entry.solid, 'face'),
+    }
+    solidEntryCounts.push(count)
+    topologyCount += count.solid + count.shell + count.face
+  }
+  const hasMeshEntry = entries.some((e) => e.solid === undefined)
+  if (topologyCount === 0 && !hasMeshEntry) {
+    const total = solidEntryCounts.reduce(
+      (acc, c) => ({ solid: acc.solid + c.solid, shell: acc.shell + c.shell, face: acc.face + c.face }),
+      { solid: 0, shell: 0, face: 0 },
+    )
+    throw faijsError(
+      'E_EXPORT_STEP_NO_SOLID',
+      `exportStep input has no exportable topology (solidCount=${total.solid}, shellCount=${total.shell}, faceCount=${total.face})`,
+      {
+        hint: 'exportStep 输入是空几何（没有 solid/shell/face，例如 cad.cut(a, a) 的空结果）。检查上游布尔/选择结果，确认至少含一个实体或面再导出。',
+        details: { solidCount: total.solid, shellCount: total.shell, faceCount: total.face, shapeType: 'compound/empty', members },
+      },
+    )
   }
   const buffer = exportModelSync(entries, 'step', {
     ...(options?.unit === undefined ? {} : { unit: options.unit }),

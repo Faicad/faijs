@@ -176,7 +176,7 @@ describe('FAI-7: 报错文案、空实体导出保护与比较报告字段', () 
     expect(measured(good, 'b')?.volume).toBeCloseTo(125, 4)
   })
 
-  it.fails('修复目标：exportStep 对空实体结果抛 E_EXPORT_STEP_NO_SOLID，而非写出 0 面空壳 STEP', async () => {
+  it('修复目标：exportStep 对空实体结果抛 E_EXPORT_STEP_NO_SOLID，而非写出 0 面空壳 STEP', async () => {
     const res = await runFai('let a = cad.box(10, 10, 10)\nlet empty = cad.cut(a, a)\nlet step = cad.exportStep(empty)\n')
     // 期望：空 cut 结果在导出时被明确拒绝
     expect(res.failedAt?.code ?? strictFailures(res).join(',')).toContain('E_EXPORT_STEP_NO_SOLID')
@@ -184,7 +184,7 @@ describe('FAI-7: 报错文案、空实体导出保护与比较报告字段', () 
     expect(text).not.toMatch(/ISO-10303-21/)
   })
 
-  it.fails('修复目标：compareStepFiles 报告含 summary 与 topology.exactCountsMatch', async () => {
+  it('修复目标：compareStepFiles 报告含 summary 与 topology.exactCountsMatch', async () => {
     const box = await runFai('let p = cad.box(10, 10, 10)\nlet step = cad.exportStep(p)\n')
     assertNoFail(box, 'FAI-7 compare fixture')
     const tmp = writeTempStep(activeText(box, 'step'), 'fai7')

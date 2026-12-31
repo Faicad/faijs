@@ -329,7 +329,12 @@ export interface StepCompareResult {
   bbox: MetricResult<BrepBoundingBox> & { maxDiff: number }
   volume: MetricResult<number> & { diff: number; diffPct: number }
   centerOfMass: MetricResult<BrepVec3> & { maxDiff: number }
-  topology: MetricResult<TopologyStats>
+  /** `match` follows `strictTopology`; `exactCountsMatch` is true only when every count (faces/edges/vertices/solids) is identical. */
+  topology: MetricResult<TopologyStats> & { exactCountsMatch: boolean }
+  /** Human-readable one-line verdict summary for logs / AI handoff. */
+  summary: string
+  /** Names of the top-level gates that did not match (empty array = all gates passed). */
+  failedChecks?: string[]
   booleanDiff: {
     aMinusB: { volume: number; nonEmpty: boolean }
     bMinusA: { volume: number; nonEmpty: boolean }
@@ -2593,6 +2598,33 @@ async function runCompare(
   scope.release(shapeB)
 
   const equivalent = bboxMatch && volMatch && comMatch && topoMatch && boolMatch
+  const exactCountsMatch =
+    topoA.faces === topoB.faces &&
+    topoA.edges === topoB.edges &&
+    topoA.vertices === topoB.vertices &&
+    topoA.solids === topoB.solids
+  const failedChecks: string[] = []
+  if (!bboxMatch) failedChecks.push('bbox')
+  if (!volMatch) failedChecks.push('volume')
+  if (!comMatch) failedChecks.push('centerOfMass')
+  if (!topoMatch) failedChecks.push('topology')
+  if (!boolMatch) failedChecks.push('booleanDiff')
+  const summaryParts: string[] = [
+    `equivalent=${equivalent}`,
+    `volume rel diff=${volPct.toExponential(3)}%`,
+    bboxMatch ? 'bbox ok' : `bbox diff=${bboxDiff.toExponential(3)}mm (tol ${opts.linearTolerance})`,
+    comMatch ? 'com ok' : `com diff=${comDiff.toExponential(3)}mm (tol ${opts.linearTolerance})`,
+    topoMatch ? 'topology ok' : 'topology mismatch',
+    boolMatch ? 'boolean ok' : `boolean diff A-B=${volAB.toExponential(3)} B-A=${volBA.toExponential(3)}`,
+  ]
+  if (!exactCountsMatch) {
+    summaryParts.push(
+      `note: topology counts differ f=${topoA.faces}/${topoB.faces} e=${topoA.edges}/${topoB.edges} v=${topoA.vertices}/${topoB.vertices} s=${topoA.solids}/${topoB.solids}` +
+      (opts.strictTopology ? ' (strictTopology=true)' : ' (strictTopology=false)'),
+    )
+  }
+  if (failedChecks.length > 0) summaryParts.push(`failedChecks=[${failedChecks.join(', ')}]`)
+  const summary = summaryParts.join('; ')
 
   // 审计通道：布尔门退化时如实登记，供调用方日志/门禁输出透传（不静默）。
   const auditChannels: string[] = []
@@ -2619,7 +2651,9 @@ async function runCompare(
     bbox: { a: bboxA, b: bboxB, match: bboxMatch, maxDiff: bboxDiff },
     volume: { a: volA, b: volB, match: volMatch, diff: volDiff, diffPct: volPct },
     centerOfMass: { a: comA, b: comB, match: comMatch, maxDiff: comDiff },
-    topology: { a: topoA, b: topoB, match: topoMatch },
+    topology: { a: topoA, b: topoB, match: topoMatch, exactCountsMatch },
+    summary,
+    failedChecks,
     booleanDiff: {
       aMinusB: { volume: volAB, nonEmpty: volAB > opts.booleanVolumeTolerance },
       bMinusA: { volume: volBA, nonEmpty: volBA > opts.booleanVolumeTolerance },
