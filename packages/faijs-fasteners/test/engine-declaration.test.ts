@@ -9,7 +9,7 @@
  *   2. 函数级 `fn.kernel = 'occt'` 只落在 5 个螺纹构形函数上，其余零件保持中立
  *      （否则「库级中立 + 少数例外」就退化成「整库 occt」）；
  *   3. smlib 会话下：中立零件照常构建；那 5 个函数在**执行前**被拒
- *      （`E_BREP_UNSUPPORTED`，含内核名）。legacy smlib 仍按兼容例外放行。
+ *      （`E_BREP_UNSUPPORTED`，含内核名）。
  *
  * `recessCutter` 单列一例（见下）：它的 `'occt'` 声明是**实现事实**（taper 支路走
  * `draftPrism`，PH 十字槽走 `makeFaceOnSurface` 解析锥壳），但它没有从
@@ -103,13 +103,6 @@ describe('库级声明：中立 + 逐函数例外', () => {
       .map((r) => r.name)
       .sort()
     expect(rejected).toEqual([...OCCT_ONLY].sort())
-  })
-
-  it('legacy smlib：kernel occt 走兼容例外，5 个函数不被静态拒绝', () => {
-    const rejected = runtime
-      .libsUnder('smlib')
-      .rejected.filter((r) => r.binding === 'flib')
-    expect(rejected).toEqual([])
   })
 
   it('recessCutter：声明存在，但不在公共命名空间里，所以门管不到它（已核实偏差）', () => {

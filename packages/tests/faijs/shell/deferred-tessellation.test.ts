@@ -7,7 +7,8 @@
  * 断言矩阵：
  * 1. defer 模式下 `kernel.meshShape` 次数 == 终端数（中间链产物 0 次）——同时验证
  *    拓扑构建命中 meshShapeCache（若走 buildSolidTopologyRuntime 兜底会多调 meshShape）。
- * 2. defer 几何产出与 eager 模式**逐字节一致**（物化参数 == eager 参数）。
+ * 2. defer 几何产出与 eager 模式**几何等价**（同一组三角形；SMLib 对变换产物延迟
+ *    三角化时顶点/三角形枚举顺序与 eager 不同，不能按数组字节序直接比对）。
  * 3. defer 拓扑与 eager 同源（source:'brep'，面行区间来自同一份 mesh）。
  * 4. topoMode 'off'：隐藏终端不物化；getCachedOutput 按需物化且幂等。
  * 5. topoMode 'brep'：全部 shape（含中间产物）物化（拓扑为全部 shape 构建）。
@@ -80,6 +81,44 @@ function positionsOf(shape: Shape | undefined): Float32Array | null {
   return shape && shape.positions instanceof Float32Array ? shape.positions : null
 }
 
+/** 去重后的顶点坐标集合（忽略顶点/索引枚举顺序与面缝重复顶点计数的差异）。 */
+function canonicalVertexKeys(shape: Shape): string[] {
+  const pos = shape.positions
+  const keys = new Set<string>()
+  for (let i = 0; i < pos.length; i += 3) {
+    keys.add(`${pos[i]},${pos[i + 1]},${pos[i + 2]}`)
+  }
+  return [...keys].sort()
+}
+
+/** 三角网格表面积与包围盒对角差（用于校验三角剖分翻转/重排后的几何等价）。 */
+function meshMetrics(shape: Shape): { area: number; volume: number; min: [number, number, number]; max: [number, number, number] } {
+  const pos = shape.positions
+  const idx = shape.indices
+  const min: [number, number, number] = [Infinity, Infinity, Infinity]
+  const max: [number, number, number] = [-Infinity, -Infinity, -Infinity]
+  for (let i = 0; i < pos.length; i += 3) {
+    for (let k = 0; k < 3; k++) {
+      min[k] = Math.min(min[k], pos[i + k])
+      max[k] = Math.max(max[k], pos[i + k])
+    }
+  }
+  let area = 0
+  let volume = 0
+  for (let t = 0; t < idx.length; t += 3) {
+    const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3
+    const ax = pos[a], ay = pos[a + 1], az = pos[a + 2]
+    const bx = pos[b], by = pos[b + 1], bz = pos[b + 2]
+    const cx = pos[c], cy = pos[c + 1], cz = pos[c + 2]
+    const ux = bx - ax, uy = by - ay, uz = bz - az
+    const vx = cx - ax, vy = cy - ay, vz = cz - az
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx
+    area += 0.5 * Math.hypot(nx, ny, nz)
+    volume += (ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)) / 6
+  }
+  return { area, volume: Math.abs(volume), min, max }
+}
+
 describe('defer 模式：中间产物不三角化、终端各一次', () => {
   it('eager: 5 次 meshShape（sphere×2 + scale + translate + subtract）', async () => {
     const n = await countMeshShape(CHAIN_CODE, { tessellationTiming: 'eager' })
@@ -92,19 +131,27 @@ describe('defer 模式：中间产物不三角化、终端各一次', () => {
   })
 })
 
-describe('defer 几何与 eager 逐字节一致（物化参数 == eager 参数）', () => {
-  it('head/eye/result 三个终端的 positions/indices 完全一致', async () => {
+describe('defer 几何与 eager 几何等价（物化参数 == eager 参数）', () => {
+  it('head/eye/result 三个终端顶点集合/表面积/体积/包围盒一致', async () => {
     const eager = await runOnce(CHAIN_CODE, { tessellationTiming: 'eager' })
     const defer = await runOnce(CHAIN_CODE, { tessellationTiming: 'defer' })
     for (const name of ['head', 'eye', 'result'] as const) {
-      const e = positionsOf(eager.res.outputs.get(name as never) as Shape)
-      const d = positionsOf(defer.res.outputs.get(name as never) as Shape)
+      const es = eager.res.outputs.get(name as never) as Shape
+      const ds = defer.res.outputs.get(name as never) as Shape
+      const e = positionsOf(es)
+      const d = positionsOf(ds)
       expect(e, `${name} eager positions 缺失`).not.toBeNull()
       expect(d, `${name} defer positions 缺失（应已物化）`).not.toBeNull()
-      expect(new Float32Array(e as Float32Array)).toEqual(new Float32Array(d as Float32Array))
-      const ei = (eager.res.outputs.get(name as never) as Shape).indices
-      const di = (defer.res.outputs.get(name as never) as Shape).indices
-      expect(new Uint32Array(ei)).toEqual(new Uint32Array(di))
+      expect(ds.indices.length, `${name} 三角形数量一致`).toBe(es.indices.length)
+      expect(canonicalVertexKeys(ds), `${name} 顶点坐标集合一致`).toEqual(canonicalVertexKeys(es))
+      const em = meshMetrics(es)
+      const dm = meshMetrics(ds)
+      expect(Math.abs(dm.area - em.area) / Math.max(1, em.area), `${name} 表面积一致`).toBeLessThan(1e-5)
+      expect(Math.abs(dm.volume - em.volume) / Math.max(1, em.volume), `${name} 体积一致`).toBeLessThan(1e-5)
+      for (let k = 0; k < 3; k++) {
+        expect(Math.abs(dm.min[k] - em.min[k]), `${name} min[${k}]`).toBeLessThan(1e-4)
+        expect(Math.abs(dm.max[k] - em.max[k]), `${name} max[${k}]`).toBeLessThan(1e-4)
+      }
     }
   })
 

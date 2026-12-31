@@ -849,7 +849,9 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
     },
     revolveVec(shape: BrepHandle, center: BrepVec3, direction: BrepVec3, angleRad: number): BrepHandle {
       const n = shape as unknown as number
-      const curves = faceOuterCurves(n)
+      // Accept a synthetic wire handle as well as a face/solid handle, matching
+      // the L1 contract used by callers such as profileWire().
+      const curves = orderedCurvesOf(n)
       if (curves.length === 0) throw new Error('[smlib-kernel] revolveVec: no outer-loop curves')
       // smlib 原生 rotationalSweep 的 angleDeg 吃**度**，L1 口径为弧度，边界显式转度。
       return track(
@@ -1908,7 +1910,9 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
         }, { tol3d, angTolRad: 0.1 })
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e)
-        throw new FaijsError('E_BREP_KERNEL', `[faijs/smlib] E_BREP_KERNEL: 2D projection failed: ${msg}`)
+        throw new FaijsError('E_BREP_KERNEL', `[faijs/smlib] E_BREP_KERNEL: 2D projection failed: ${msg}`, {
+          hint: '检查投影输入是否为有效闭合实体，以及视图方向与 xAxis 是否有效。',
+        })
       }
       try {
         const curves: ProjectedCurve2D[] = []

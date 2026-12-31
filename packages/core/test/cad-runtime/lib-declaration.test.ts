@@ -96,7 +96,7 @@ function ports(loader?: LibLoader): HostPorts {
  * `ensureOcctDefaultEngine` 在任何引擎已注册时是 no-op，所以只注册 smlib 时活动引擎
  * 就是 smlib——不需要伪造 `config.brepEngineId`。
  */
-async function withEngine(id: 'occt' | 'smlib' | 'smlib'): Promise<void> {
+async function withEngine(id: 'occt' | 'smlib'): Promise<void> {
   __resetEngineRegistriesForTests()
   if (id === 'occt') await registerOcctBrepEngine()
   else if (id === 'smlib') await registerSmlibBrepEngine()
@@ -170,8 +170,8 @@ describe('assertLibDecl — 声明形态与单向 peer 约束', () => {
     expect(resolveFunctionKernel(undefined, ['occt', 'smlib'])).toBe('common')
     expect(resolveFunctionKernel(undefined, [])).toBe('common')
     expect(resolveFunctionKernel(undefined, undefined)).toBe('common')
-    // 不支持的组合（仅 smlib）无法推导 → 报错提示显式声明 fn.kernel。
-    expect(() => resolveFunctionKernel(undefined, ['smlib'])).toThrow(/cannot be mapped/)
+    // 既无 occt 也无 smlib 的组合无法推导 → 报错提示显式声明 fn.kernel。
+    expect(() => resolveFunctionKernel(undefined, ['brep_mock'])).toThrow(/cannot be mapped/)
   })
 })
 
@@ -183,7 +183,7 @@ describe('函数级 fn.kernel：提升通路透传后在非声明引擎下执行
   const SCRIPT = "import * as lib from 'decl-lib'\nlet p1 = lib.occtOnly()\n"
   const NEUTRAL_SCRIPT = "import * as lib from 'decl-lib'\nlet p1 = lib.neutral()\n"
 
-  function runOn(engine: 'occt' | 'smlib' | 'smlib', ns: LibNamespace, code: string): Promise<ExecutionResult> {
+  function runOn(engine: 'occt' | 'smlib', ns: LibNamespace, code: string): Promise<ExecutionResult> {
     return withEngine(engine).then(async () => {
       const rt: CadRuntime = createRuntime(ports())
       try {
@@ -204,12 +204,6 @@ describe('函数级 fn.kernel：提升通路透传后在非声明引擎下执行
     // 反面证据：能力门文案已随声明轴删除，不可能出现。
     expect(msg).not.toMatch(/lacks capability/)
     expect(implRuns).toBe(0)
-  })
-
-  it('legacy smlib：kernel occt 仍放行，实现体被调用', async () => {
-    const result = await runOn('smlib', { occtOnly } as unknown as LibNamespace, SCRIPT)
-    expect(result.failedAt).toBeUndefined()
-    expect(implRuns).toBe(1)
   })
 
   it('occt：门放行，实现体被调用（正面证据，证明上一条是门拦的而非别的错）', async () => {
@@ -236,7 +230,7 @@ describe('库级 platform：裸函数自动继承，fn.kernel 覆盖它', () => 
   const OCCT_LIB = { neutral } as unknown as LibNamespace
 
   function runOn(
-    engine: 'occt' | 'smlib' | 'smlib',
+    engine: 'occt' | 'smlib',
     ns: LibNamespace,
     lib: unknown,
     peers: Readonly<Record<string, string>> | undefined,
@@ -507,23 +501,16 @@ describe('查询面 describeLib / libsUnder', () => {
       expect(reason).toMatch(/kernel occt/)
       expect(reason).toMatch(/requested=smlib/)
 
-      // legacy smlib：kernel occt 走既有兼容例外，与 occt 同样放行。
-      for (const engineId of ['occt', 'smlib'] as const) {
-        const mine = mineUnder(engineId)
-        expect(mine.rejected).toEqual([])
-        expect(mine.callable.sort()).toEqual(['neutral', 'occtOnly'])
-      }
-
-      // 同源判据：拒绝 ⟺ 声明 smlib 且请求非 smlib，或声明 occt 且请求既非 occt 也非
-      // legacy smlib（brep_mock 恒豁免）。
-      for (const engineId of ['occt', 'smlib', 'smlib', 'brep_mock'] as const) {
+      // 同源判据：拒绝 ⟺ 声明 smlib 且请求非 smlib，或声明 occt 且请求非 occt
+      // （brep_mock 恒豁免）。
+      for (const engineId of ['occt', 'smlib', 'brep_mock'] as const) {
         const rejectedNames = new Set(mineUnder(engineId).rejected)
         for (const [name, kernel] of declared) {
           const shouldReject =
             kernel === 'smlib'
               ? engineId !== 'smlib' && engineId !== 'brep_mock'
               : kernel === 'occt'
-                ? engineId !== 'occt' && engineId !== 'smlib' && engineId !== 'brep_mock'
+                ? engineId !== 'occt' && engineId !== 'brep_mock'
                 : false
           expect(rejectedNames.has(name), `${name} under ${engineId}`).toBe(shouldReject)
         }

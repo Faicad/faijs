@@ -6,7 +6,7 @@
  * 现行为：`defineOp` 只有**一条**收窄轴 —— `kernel`（`'common' | 'occt' | 'smlib'`）。
  * 判定次序（`cad-runtime/backend-dispatch.ts` 的 `decidePath`）：
  *   mode='mesh' 先行（D11-6）→ 内核身份（D11-2）→ chain（BREP/mesh）。
- * `brep_mock` 受 D11-3 豁免（由 engine-switch-p5 钉住）；legacy smlib 对
+ * `brep_mock` 受 D11-3 豁免（由 engine-switch-p5 钉住）。
  * `kernel: 'occt'` 保持放行。
  *
  * GOTCHA-1（实测，报错文案）：引擎门文案是
@@ -120,18 +120,6 @@ describe('引擎门（D11-2/D11-4）：非目标内核 smlib 被拒', () => {
     // 反面证据：能力门文案已随声明轴删除，不可能出现；实现体未被执行。
     expect(msg).not.toMatch(/lacks capability/)
     expect(implRuns).toBe(0)
-  })
-})
-
-describe('legacy smlib 兼容：kernel occt 仍放行', () => {
-  it('brep 模式：放行，实现体被调用', async () => {
-    __resetEngineRegistriesForTests()
-    await registerSmlibBrepEngine()
-    implRuns = 0
-
-    const result: ExecutionResult = await makeRuntime('brep').execute(SCRIPT)
-    expect(result.failedAt).toBeUndefined()
-    expect(implRuns).toBe(1)
   })
 })
 

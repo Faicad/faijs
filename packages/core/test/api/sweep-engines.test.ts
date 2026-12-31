@@ -1,5 +1,5 @@
 /**
- * sweep-engines — `cad.sweep` 在 occt / smlib / smlib 上的能力矩阵（**实测**）
+ * sweep-engines — `cad.sweep` 在 occt / smlib 上的能力矩阵（**实测**）
  *
  * `STRATEGIES_BY_ENGINE`（sweep.ts）是引擎能力的唯一判定点，表里的每一格都由本文件
  * 的实测数字支撑（2026-11-16 首次跑通，同日 P0 探针后放宽 smlib）。
@@ -8,7 +8,6 @@
  * |---|---|---|---|---|---|
  * | occt    | 400 / 800 / 400 | 320 | ✔ | 1005.31 | ✔ |
  * | smlib   | 400 / 800 / 400 / 3015.93 | 320（仅平面折角） | 411.33 | 1005.31 | ✔ |
- * | smlib | 400 / 800 / 400 | ✘ gated | ✘ gated | ✘ gated | ✘ |
  *
  * 四个只有实测才能发现的硬事实：
  * 1. **smlib 内核自己就把截面搬到路径起点**（`moveProfile=true`），叠加我们的 autoPlace
@@ -36,7 +35,7 @@ function createNodePorts(): HostPorts {
   return { events: { emit: () => undefined } }
 }
 
-type EngineName = 'occt' | 'smlib' | 'smlib'
+type EngineName = 'occt' | 'smlib'
 
 async function runOn(engine: EngineName, script: string): Promise<ExecutionResult> {
   __resetEngineRegistriesForTests()
@@ -202,35 +201,6 @@ describe('occt — miter / segments 的对照（同一批脚本，数字必须�
   // 裁剪曲线**（`curveParameters` 的 first→last 与 wire 走向相反），拼腿时必须按
   // 真实走向接，否则脊柱要么断在 junction、要么在端点上成 180° 折返（两种都实测到了）。
   // occt 的 segments 路径已由 `test/api/sweep-along.test.ts` 的真弧用例覆盖。
-})
-
-describe('smlib — single（旧引擎，未来放弃）', () => {
-  it('S1 直线路径 → 400（脊柱结构判据修好后才成立）', async () => {
-    expect(volumeOfPart2(await runOn('smlib', S1))).toBeCloseTo(400, 3)
-  })
-  it('S2 autoPlace → 800', async () => {
-    expect(volumeOfPart2(await runOn('smlib', S2))).toBeCloseTo(800, 3)
-  })
-  it('S4 两段共线多边 → 400', async () => {
-    expect(volumeOfPart2(await runOn('smlib', S4))).toBeCloseTo(400, 3)
-  })
-  it('S5 折角 → E_SWEEP_ENGINE_CAP（NURBS 拟合成一条曲线，折角被光滑掉）', async () => {
-    const r = await runOn('smlib', S5)
-    expect(r.failedAt).toBeTruthy()
-    expect(JSON.stringify(r.failedAt)).toMatch(/E_SWEEP_ENGINE_CAP/)
-    expect(errorOf(r)).toMatch(/cannot run strategy 'miter'/)
-    expect(errorOf(r)).toMatch(/rmf \+ smooth/)
-  })
-  it('S6 带孔截面 → 钉住旧引擎缺陷：体积对但净面积读数失真，C1 误报', async () => {
-    // 实测（2026-11-16）：扫出的实体体积 = 3015.93（正确），但 C1 的期望值算成
-    // 「16.00 × 20 = 320」——smlib 对带孔 face 的 getSurfaceArea 读不出净面积
-    // （读到 16，真值 150.8）。smlib 是即将放弃的旧内核，不修；用例钉住现状，
-    // 删 smlib 时连同本用例一起删。
-    const r = await runOn('smlib', S6)
-    expect(r.failedAt).toBeTruthy()
-    expect(errorOf(r)).toMatch(/swept volume does not match/i)
-    expect(errorOf(r)).toMatch(/actual 3015\.9/)
-  })
 })
 
 /**

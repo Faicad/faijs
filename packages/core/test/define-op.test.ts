@@ -89,12 +89,6 @@ describe('defineOp: kernel identity gate (D11)', () => {
     expect(impl).not.toHaveBeenCalled()
   })
 
-  it('kernel occt keeps legacy smlib compatibility', async () => {
-    configureBackends(makeBackends('smlib'))
-    const op = defineOp({ brep: () => wrapped(3), kernel: 'occt' })
-    await expect(op()).resolves.toBeTruthy()
-  })
-
   it('kernel smlib runs on smlib and rejects occt', async () => {
     configureBackends(makeBackends('smlib'))
     const okOp = defineOp({ brep: () => wrapped(4), kernel: 'smlib' })
@@ -250,7 +244,7 @@ describe('assertLibConforms: strict assembly validation (③)', () => {
 
   it('invalid kernel declarations throw at assemble time', () => {
     const badKernel = Object.assign(() => cubeMesh(10), {
-      [DUAL_OP_META]: { kind: 'dual-op', brep: () => 1, kernel: 'smlib' },
+      [DUAL_OP_META]: { kind: 'dual-op', brep: () => 1, kernel: 'bogus' },
     })
     expect(() => assertLibConforms({ badKernel, contractVersion: CONTRACT_VERSION })).toThrow(/invalid kernel/)
   })

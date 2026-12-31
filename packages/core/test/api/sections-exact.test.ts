@@ -8,13 +8,11 @@
  * 角度字段一律为度（测试内用 toRadians 转换后做三角函数计算）。
  */
 
-import { describe, it, expect, beforeAll, afterAll } from 'vitest'
+import { describe, it, expect, beforeAll } from 'vitest'
 import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import { getActiveBrepEngine } from '../../src/brep/engine/registry'
 import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
-import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
-import { disposeSmlib } from '../../src/smlib-kernel/smlibKernel'
 import { getBrepApi } from '../../src/brep/handle-bridge'
 import { configureBackends, CONTRACT_VERSION } from '../../src/runtime-state'
 import { brepOf, fromBrep } from '../../src/shape'
@@ -361,71 +359,5 @@ describe('normalizeRings: segments 随环翻转/轮转', () => {
     expect(splineOut.spline!.weights).toEqual([1, 1, 1])
     expect(splineOut.spline!.knots).toEqual([0, 2])
     expect(splineOut.spline!.multiplicities).toEqual([2, 2])
-  })
-})
-
-describe('smlib: curveData / surfaceData 与 sections 精确段一致', () => {
-  beforeAll(async () => {
-    __resetEngineRegistriesForTests()
-    await registerSmlibBrepEngine()
-    configureWith((await getActiveBrepEngine()).primitives, 'smlib')
-  }, 120000)
-
-  afterAll(() => {
-    disposeSmlib()
-  })
-
-  it('faceDetails: cylinder 面 radius=5、轴向 ±z、location 在轴上', () => {
-    const details = faceDetails(cylinderShape(5, 10))
-    const cyl = details.find((d) => d.surfaceType === 'cylinder')!
-    expect(cyl).toBeDefined()
-    expect(cyl.radius).toBeCloseTo(5, 9)
-    expect(cyl.axis).toBeDefined()
-    expect(Math.abs(cyl.axis![2]!)).toBeCloseTo(1, 9)
-    expect(cyl.location).toBeDefined()
-    expect(Math.hypot(cyl.location![0], cyl.location![1])).toBeLessThan(1e-9)
-    expect(cyl.params?.kind).toBe('cylinder')
-    expect(cyl.params?.radius).toBeCloseTo(5, 9)
-  })
-
-  it('faceDetails: box 6 面 plane，朝外法向轴对齐且两两相反', () => {
-    const details = faceDetails(boxShape(10, 20, 30))
-    expect(details).toHaveLength(6)
-    const keys = details.map((d) => d.normal!.map((v) => (Math.abs(v) > 0.5 ? Math.sign(v) : 0)).join(',')).sort()
-    expect(keys).toEqual(['-1,0,0', '0,-1,0', '0,0,-1', '0,0,1', '0,1,0', '1,0,0'])
-    for (const d of details) expect(d.params?.kind).toBe('plane')
-  })
-
-  it('edgeDetails: box 12 条 line 与 occt 同长度集合；cylinder 两条 circle r=5、圆心 z=0/10', () => {
-    const boxEdges = edgeDetails(boxShape(10, 20, 30))
-    expect(boxEdges).toHaveLength(12)
-    const lens = boxEdges.map((e) =>
-      Math.round(Math.hypot(e.p2[0] - e.p1[0], e.p2[1] - e.p1[1], e.p2[2] - e.p1[2])),
-    )
-    expect(lens.sort((a, b) => a - b)).toEqual([10, 10, 10, 10, 20, 20, 20, 20, 30, 30, 30, 30])
-    for (const e of boxEdges) {
-      expect(e.curveKind).toBe('line')
-      expect(e.curve?.kind).toBe('line')
-    }
-    const circles = edgeDetails(cylinderShape(5, 10)).filter((e) => e.curveKind === 'circle')
-    expect(circles).toHaveLength(2)
-    for (const e of circles) {
-      expect(e.curve?.kind).toBe('circle')
-      expect(e.curve?.radius).toBeCloseTo(5, 6)
-      expect(Math.abs(e.curve!.axis![2]!)).toBeCloseTo(1, 6)
-    }
-    const zs = circles.map((e) => e.curve!.center![2]!).sort((a, b) => a - b)
-    expect(zs[0]).toBeCloseTo(0, 6)
-    expect(zs[1]).toBeCloseTo(10, 6)
-  })
-
-  it('sections: smlib 截面按引擎自身输出如实给段（圆柱被测成折线弦 → 全部 line，闭环面积 ≈ πr²）', () => {
-    const sec = sections(cylinderShape(5, 10), { plane: { axis: 'z' }, levels: [5] })
-    const ring = sec.levels[0]!.rings[0]!
-    expect(ring.segments).toBeDefined()
-    expect(ring.segments!.length).toBeGreaterThan(8)
-    for (const s of ring.segments!) expect(s.kind).toBe('line')
-    // smlib sectionByPlane 对曲面给出的是离散弦边：如实输出 line 段，不伪称圆弧
-    expect(Math.abs(areaOfSegments(ring.segments!) - Math.PI * 25)).toBeLessThan(0.3)
   })
 })

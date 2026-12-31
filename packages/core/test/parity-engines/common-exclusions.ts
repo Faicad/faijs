@@ -60,7 +60,7 @@ export const COMMON_EXCLUSIONS: Readonly<Record<CommonExclusionCategory, readonl
   ],
   'io-conversion': [
     'asset', 'export3mf', 'exportStep', 'exportStepInfo', 'exportStl', 'fromMesh',
-    'importStep', 'import_step', 'load', 'projectSheet', 'projectView', 'viewCamera',
+    'importStep', 'import_step', 'load', 'projectSheet', 'projectView', 'projectViewCurves', 'viewCamera',
   ],
   'host-structure': [
     'fai_drill_tapper', 'fixShape', 'group', 'healSolid',

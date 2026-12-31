@@ -93,7 +93,9 @@ function bezierCommands(poles: readonly HomPoint[], startWithMove: boolean, out:
     out.push(`C ${pt(pts[1]!)} ${pt(pts[2]!)} ${pt(pts[3]!)}`)
   } else {
     // SVG has no degree > 3 Bezier: fall back to cubic approximation via points.
-    throw new FaijsError('E_PROJECTION_CURVE_UNSUPPORTED', `bezier degree ${degree} cannot be emitted exactly`)
+    throw new FaijsError('E_PROJECTION_CURVE_UNSUPPORTED', `bezier degree ${degree} cannot be emitted exactly`, {
+      hint: 'Bezier 阶数超过 3 无法精确写入 SVG：改用曲线采样近似或降阶后再导出。',
+    })
   }
 }
 

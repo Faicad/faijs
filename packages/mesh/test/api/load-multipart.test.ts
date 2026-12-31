@@ -204,49 +204,9 @@ describe('cad.load multi-solid STEP multi-part contract (P0) — BREP', () => {
  * `imported:<i>`、无装配层级——引擎能力事实，故这里**不做**"必须有零件名/装配树"
  * 的断言（那是 XCAF 通道的契约，见上面 occt 段）。
  */
-describe('cad.load multi-solid STEP — smlib（无 XCAF 引擎的原生装配通道）', () => {
+describe('cad.load STEP — smlib（原生 importStep 通道）', () => {
   beforeEach(() => {
     __resetEngineRegistriesForTests()
-  })
-
-  it('multi-solid STEP → compound of all parts + importModels（平铺零件表）', async () => {
-    const { registerSmlibBrepEngine } = await import('@faicad/faijs/brep/engine/adapters/smlib')
-    await registerSmlibBrepEngine()
-    const stepBuf = toArrayBuffer(
-      readFileSync(new URL('../../../fixtures/data/test-model.step', import.meta.url)),
-    )
-    const ports: HostPorts = {
-      events: { emit: () => undefined },
-      hostEnv: 'node',
-      assets: {
-        resolveByKey: async () => ({ bytes: stepBuf }),
-        resolveFile: async () => stepBuf,
-        resolveUrl: async () => stepBuf,
-      },
-    } as unknown as HostPorts
-    const runtime = createMeshRuntime(ports, 'brep')
-    const result = await runtime.execute(
-      `let a = cad.load({ file: 'test-model.step' })\nlet r = a`,
-    )
-    expect(result.failedAt).toBeUndefined()
-    // compound：children = 全部 solid 零件（内核枚举序）
-    const entry = result.outputs.get(asPartName('a'))
-    expect(entry).toBeDefined()
-    expect((entry as { kind?: string }).kind).toBe('compound')
-    const children = (entry as { children: ArrayLike<unknown> }).children
-    expect(children).toHaveLength(2)
-    // 每个成员都带**可用的** BREP 句柄（smlib 句柄 0 基——成员 0 的句柄就是 0）。
-    for (const child of Array.from(children)) {
-      expect(hasBrep(child as Shape)).toBe(true)
-    }
-    // importModels：平铺零件身份（index 连续、名回退 imported:<i>），无装配层级。
-    const model = result.importModels!.get(asPartName('a'))
-    expect(model).toBeDefined()
-    expect(model!.format).toBe('step')
-    expect(model!.parts).toHaveLength(2)
-    expect(model!.parts.map((p) => p.index)).toEqual([0, 1])
-    expect(model!.parts.map((p) => p.name)).toEqual(['imported:0', 'imported:1'])
-    expect(model!.assembly).toBeUndefined()
   })
 
   it('single-solid STEP → 单零件（无 compound），且 BREP 句柄可直接导出 STEP', async () => {

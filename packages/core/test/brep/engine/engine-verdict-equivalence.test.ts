@@ -148,11 +148,11 @@ function headCapabilityGateBlocksOnSmlib(name: string): boolean {
   return caps.some((c) => !SMLIB_DECLARED.has(c))
 }
 
-/** 新判决（kernel 单轴）：非目标内核拒绝；brep_mock 豁免，legacy smlib 对 occt 放行。 */
+/** 新判决（kernel 单轴）：非目标内核拒绝；brep_mock 豁免。 */
 function newGateBlocksOn(e: (typeof BREP_OPS)[number], engineId: string): boolean {
   const kernel = e.kernel
   if (engineId === 'brep_mock' || kernel === undefined || kernel === 'common') return false
-  if (engineId === 'smlib') return kernel === 'smlib'
+  if (engineId === 'smlib') return kernel !== 'smlib'
   return engineId !== kernel
 }
 
@@ -184,18 +184,13 @@ describe('基线自洽：常量表覆盖全部 brep-op', () => {
   })
 
   it('快照的引擎 id 合法（与 BREP_ENGINE_IDS 一致）', () => {
-    // dca1013（smlib 第三引擎接入）后引擎表为四值；本断言钉住注册表不发生意外增删。
-    expect([...BREP_ENGINE_IDS]).toEqual(['occt', 'smlib', 'brep_mock', 'smlib'])
+    // 引擎表为三值：occt / brep_mock / smlib；本断言钉住注册表不发生意外增删。
+    expect([...BREP_ENGINE_IDS]).toEqual(['occt', 'brep_mock', 'smlib'])
   })
 })
 
-describe('kernel 判决：smlib legacy 全放行；smlib 收窄是旧判决的子集', () => {
-  it('smlib：kernel occt 走 legacy 兼容例外，无 op 被静态拒绝', () => {
-    const newBlocked = BREP_OPS.filter((e) => newGateBlocksOn(e, 'smlib')).map((e) => e.name)
-    expect(newBlocked).toEqual([])
-  })
-
-  it('smlib：被拒集合 == 声明 kernel occt 的条目，且全部是旧判决已拦过的（无新增过度收窄）', () => {
+describe('kernel 判决：smlib 静态拒绝 kernel occt，且全部是旧判决已拦过的（无新增过度收窄）', () => {
+  it('smlib：被拒集合 == 声明 kernel occt 的条目', () => {
     const newBlocked = BREP_OPS.filter((e) => newGateBlocksOn(e, 'smlib')).map((e) => e.name)
     const occtDeclared = BREP_OPS.filter((e) => e.kernel === 'occt').map((e) => e.name)
     expect(newBlocked).toEqual(occtDeclared)

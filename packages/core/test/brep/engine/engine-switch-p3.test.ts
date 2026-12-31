@@ -6,46 +6,20 @@
  * 1. 编译期守卫：L1 方法清单 ⊆ OcctBrepEngineApi 接口键
  *    （清单里有 → 接口必须登记；缺失 → tsc 报错列出方法名）；
  * 2. occt 适配器：L1 登记方法实例完整 + 平台方法在原生内核上完整；
- * 3. smlib 适配器：primitives 覆盖全部 L1 方法（适配器不得漏面）；原生历史面
- *    恰为 {fuseWithHistory, cutWithHistory, filletWithHistory}
- *    （2026-10-08 能力声明轴删除后，该事实的归属地是 `brep/engine/native-history.ts`）。
+
+
+
  *
- * Run: npx vitest run src/brep/engine/engine-switch-p3.test.ts
+
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { getActiveBrepEngine } from '../../../src/brep/engine/registry'
 import { __resetEngineRegistriesForTests } from '../../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../../src/brep/engine/adapters/occt'
-import { registerSmlibBrepEngine } from '../../../src/brep/engine/adapters/smlib'
 import type { OcctBrepEngineApi } from '../../../src/brep/engine/primitives'
-import type { BrepHandle, BrepEvolutionKind } from '../../../src/brep/engine/types'
-import { hasNativeHistory } from '../../../src/brep/engine/native-history'
-import { configureBackends, CONTRACT_VERSION, type Backends } from '../../../src/runtime-state'
+import type { BrepHandle } from '../../../src/brep/engine/types'
 import * as capabilityMap from '../../../src/api/surface/capability-map.json'
-
-/** 面演化核函数全 12 员（`BrepEvolutionKind` 的值域；`*WithHistory` 真名）。 */
-const BREP_EVOLUTION_KINDS: readonly BrepEvolutionKind[] = [
-  'fuseWithHistory', 'cutWithHistory', 'intersectWithHistory', 'filletWithHistory',
-  'chamferWithHistory', 'translateWithHistory', 'rotateWithHistory', 'mirrorWithHistory',
-  'scaleWithHistory', 'shellWithHistory', 'offsetWithHistory', 'thickenWithHistory',
-]
-
-/**
- * 最小 backends 记录：本文件只用 `hasNativeHistory`（读 config.brepEngineId）与
- * `configureBackends` 的写入口，故 kernel 全空。
- */
-function backendsFor(mode: 'auto' | 'brep' | 'mesh', engineId: string): Backends {
-  return {
-    contractVersion: CONTRACT_VERSION,
-    config: { mode, brepEngineId: engineId },
-    kernel: { brep: null, csg: undefined, sdf: undefined },
-    fonts: undefined,
-    texture: undefined,
-    assets: undefined,
-    events: { emit: () => undefined },
-  } as unknown as Backends
-}
 
 /**
  * 编译期守卫用的 L1 方法全量（== OcctBrepEngineApi 接口键，Phase 4 收窄后 99 个）。
@@ -277,67 +251,6 @@ describe('Phase 3 occt 适配器：L1 + 平台方法实例完整 + 组合代理�
       occtApi.release(box)
       if (v !== undefined) occtApi.release(v)
       if (e !== undefined) occtApi.release(e)
-    }
-  })
-})
-
-describe('Phase 3 smlib 适配器：实例完整 + 原生历史面 = 三员', () => {
-  it('smlib 真实现接线冒烟：5 个新声明方法真可用（不崩、返回有效句柄）', async () => {
-    __resetEngineRegistriesForTests()
-    await registerSmlibBrepEngine()
-    const engine = await getActiveBrepEngine()
-    try {
-      const api = engine.primitives as OcctBrepEngineApi
-      const box = api.makeBox(10, 10, 10)
-      const ell = api.makeEllipsoid(2, 3, 4)
-      const v = api.makeVertex(1, 2, 3)
-      const torus = api.makeTorus(5, 2)
-      const mirrored = api.mirror(box, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 })
-      expect(typeof ell).toBe('number')
-      expect(typeof v).toBe('number')
-      expect(typeof torus).toBe('number')
-      expect(typeof mirrored).toBe('number')
-      const faces = api.getSubShapes(box, 'face')
-      expect(faces.length).toBeGreaterThan(0)
-      const hollow = api.shell(box, [faces[0]], 1, 0.01)
-      expect(typeof hollow).toBe('number')
-      expect(api.getVolume(hollow as never)).toBeGreaterThan(0)
-    } finally {
-      __resetEngineRegistriesForTests()
-      await registerOcctBrepEngine()
-      occtApi = (await getActiveBrepEngine()).primitives as OcctBrepEngineApi
-    }
-  })
-
-  it('smlib primitives 覆盖全部 L1 方法（适配器不得漏面：未原生实现的以显式桩存在）', async () => {
-    __resetEngineRegistriesForTests()
-    await registerSmlibBrepEngine()
-    const engine = await getActiveBrepEngine()
-    try {
-      for (const m of L1_METHODS) {
-        expect(typeof (engine.primitives as unknown as Record<string, unknown>)[m], `smlib primitives 缺 L1 方法: ${m}`).toBe('function')
-      }
-    } finally {
-      __resetEngineRegistriesForTests()
-      await registerOcctBrepEngine()
-      occtApi = (await getActiveBrepEngine()).primitives as OcctBrepEngineApi
-    }
-  })
-
-  it('smlib 原生历史面恰为三员（逐名事实，替代已删除的 capabilities.methods 声明）', () => {
-    // 2026-10-08：`BrepEngine.capabilities` 与 op 侧 `capabilities` 一并删除。
-    // 「smlib 只有三个原生 *WithHistory，其余是 unsupported 桩」这条事实现由
-    // `brep/engine/native-history.ts` 的常量表承载，本用例把它钉死。
-    configureBackends(backendsFor('brep', 'smlib'))
-    try {
-      const native = BREP_EVOLUTION_KINDS.filter((k) => hasNativeHistory(k))
-      expect([...native].sort()).toEqual(['cutWithHistory', 'filletWithHistory', 'fuseWithHistory'])
-      // 反面证据：未原生实现的一律 false（不得多报——多报＝静态放行后死在运行时，红线违规）。
-      for (const k of ['chamferWithHistory', 'mirrorWithHistory', 'shellWithHistory'] as const) {
-        expect(hasNativeHistory(k), `smlib 不应声称原生实现 ${k}`).toBe(false)
-      }
-    } finally {
-      configureBackends(backendsFor('brep', 'occt'))
     }
   })
 })

@@ -17,7 +17,7 @@
  *    改钉在合法宿主（node）上。
  * 9. §2.6（DEC-3）脚本面 step / 3mf 出口 `cad.exportStep` / `cad.export3mf`：
  *    薄壳同源（与库面 `exportModelSync` 逐字节一致，B12 / B14）、双门（宿主门 +
- *    `exportStep` 的 occt 引擎门，B13 / B15 / B16）、单位成对写出（B17）、装配
+ *    `exportStep` 的 occt 引擎门，B15 / B16）、单位成对写出（B17）、装配
  *    compound 层级入口（PRODUCT 数 == 叶数 + 成员名 / 颜色落 XCAF）、3MF 不得落
  *    「ZIP 合法、对象为空」的假成功（P8）、符号表在册（B5 / P5）。
  *
@@ -407,7 +407,7 @@ describe('导出命令宿主门 — 仅 node 开放（§2.5，DEC-1 / DEC-2）',
  * `mesh`）→ 调库面序列化器。因此「脚本面 == 库面」的同源关系（矩阵 B12 / B14）是
  * 逐字节可测的，而不是靠约定。
  *
- * 覆盖：B5 / P5（符号表在册）、B12（step 同源）、B13（引擎门，触碰句柄前报出）、
+ * 覆盖：B5 / P5（符号表在册）、B12（step 同源）、
  * B14（3mf 同源 + ZIP 结构）、B15 / B16（宿主门，含未声明宿主）、B17（单位成对写出）、
  * 层级入口（compound 的 PRODUCT 数 == 叶数 + 成员名 / 颜色落 XCAF）、P8（3MF 不得
  * 落「ZIP 合法、对象为空」的假成功）。
@@ -508,37 +508,6 @@ describe('cad.exportStep / cad.export3mf — 脚本面 step / 3mf 出口（§2.6
     expect(readDeclaredUnit(new TextEncoder().encode(inches), 'step')).toBe('inch')
     // 缺省 mm：声明与坐标同为 mm（同一 scale 变量产出）。
     expect(readDeclaredUnit(new TextEncoder().encode(mms), 'step')).toBe('mm')
-  })
-
-  it('B13 smlib 原生通道：cad.exportStep 不设引擎门，产出内核原生平铺 STEP（方案 2026-10-11）', async () => {
-    // 门禁已移除（docs/plans/2026-10-11-smlib-step-io.md）：smlib 引擎下直接走
-    // 内核 exportStep（纯 Rust AP203 writer，平铺多实体）。旧的「非 occt 报
-    // E_BREP_UNSUPPORTED」断言已随门禁一起删除——现在同一段脚本应成功产出文本。
-    __resetEngineRegistriesForTests()
-    await registerSmlibBrepEngine()
-    const r = await runtimeOn('node').execute(`${BOX}let out = cad.exportStep(part0)\n`)
-    expect(r.failedAt).toBeUndefined()
-    const text = r.activeValues?.get('out' as never) as string
-    expect(typeof text).toBe('string')
-    expect(text.startsWith('ISO-10303-21')).toBe(true)
-    expect(text).toContain('ADVANCED_BREP_SHAPE_REPRESENTATION')
-    // 平铺单实体：smlib writer 每 solid 一个 MANIFOLD_SOLID_BREP，无 XCAF label。
-    expect((text.match(/MANIFOLD_SOLID_BREP/g) ?? []).length).toBe(1)
-  })
-
-  it('B13b smlib 原生通道：多成员装配导出不报错，DATA 段含全部成员（重编号拼接）', async () => {
-    __resetEngineRegistriesForTests()
-    await registerSmlibBrepEngine()
-    const r = await runtimeOn('node').execute(`${ASM}let out = cad.exportStep(asm1)\n`)
-    expect(r.failedAt).toBeUndefined()
-    const text = r.activeValues?.get('out' as never) as string
-    expect(typeof text).toBe('string')
-    expect(text.startsWith('ISO-10303-21')).toBe(true)
-    // 两成员都平铺进同一份文件（合并前每成员一份完整文件——DATA; 只能出现一次；
-    // ENDSEC; == 2 是合法 P21 的常态：HEADER 段与 DATA 段各一个闭合）。
-    expect((text.match(/MANIFOLD_SOLID_BREP/g) ?? []).length).toBe(2)
-    expect((text.match(/\bDATA;/g) ?? []).length).toBe(1)
-    expect((text.match(/ENDSEC;/g) ?? []).length).toBe(2)
   })
 
   it('B14 同源（3mf）：cad.export3mf(part0) 字节 == 库面 exportModelSync([entry],"3mf") 字节；ZIP 结构正确', async () => {

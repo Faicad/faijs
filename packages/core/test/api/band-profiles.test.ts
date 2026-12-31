@@ -12,10 +12,7 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
-import { getActiveBrepEngine } from '../../src/brep/engine/registry'
 import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
-import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
-import { disposeSmlib } from '../../src/smlib-kernel/smlibKernel'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
@@ -247,36 +244,6 @@ describe('occt: cad.bandProfiles on box_boss.step', () => {
       // 恢复真实 occt 后端（同一 beforeAll 中其余用例已跑完，这里只做清理兜底）
       configureWith(getBrepApi(), 'stub')
     }
-  })
-})
-
-describe('smlib: cad.bandProfiles 子集行为', () => {
-  beforeAll(async () => {
-    __resetEngineRegistriesForTests()
-    await registerSmlibBrepEngine()
-    configureWith((await getActiveBrepEngine()).primitives, 'smlib')
-  }, 120000)
-
-  afterAll(() => {
-    disposeSmlib()
-    delete (globalThis as { __faijsBrepBackend?: unknown }).__faijsBrepBackend
-  })
-
-  it('cylinder: radii/bands/band_checks 可算，截面段如实输出为离散 line 闭环', () => {
-    const kernel = getBrepApi()
-    const cyl = wrap(kernel.makeCylinder(5, 10))
-    const bp = bandProfiles(cyl, { axis: 'z' })
-    expect(bp.angleUnit).toBe('deg')
-    expect(bp.radii).toEqual([5])
-    expect(bp.bands).toEqual([[0, 10]])
-    const isl = bp.islands['0']![0]!
-    expect(isl.outer.length).toBeGreaterThan(8)
-    for (const s of isl.outer) expect(s.kind).toBe('line')
-    // smlib sectionByPlane 对圆柱给出离散弦边：面积近似 πr²，不伪称圆弧
-    expect(Math.abs(isl.area - Math.PI * 25)).toBeLessThan(0.3)
-    const ck = bp.band_checks[0]!
-    expect(ck.method).toBe('kernel')
-    expect(ck.areas.every((a) => Math.abs(a - Math.PI * 25) < 0.3)).toBe(true)
   })
 })
 

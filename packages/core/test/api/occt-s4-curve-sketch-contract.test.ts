@@ -104,9 +104,16 @@ describe('S4 曲线草图族 — 平台身份（smlib 下 kernel 判定）', () 
   ]
 
   for (const [op, code] of CALLS) {
-    it(`${op}: kernel common → smlib 不作为引擎门拒绝`, async () => {
+    const occtOnly = ['approximateCurve', 'interpolateCurve', 'curveDegreeElevate', 'curveKnotInsert', 'curveKnotRemove'].includes(op)
+    it(`${op}: ${occtOnly ? 'kernel occt → smlib 下报 E_BREP_UNSUPPORTED' : 'kernel common → smlib 不作为引擎门拒绝'}`, async () => {
       const result = await exec('brep', code)
-      expect(JSON.stringify(result.failedAt ?? {})).not.toMatch(/E_BREP_UNSUPPORTED/)
+      const msg = JSON.stringify(result.failedAt ?? {})
+      if (occtOnly) {
+        expect(msg).toMatch(/E_BREP_UNSUPPORTED/)
+        expect(msg).toMatch(new RegExp(`op '${op}' requires kernel occt`))
+      } else {
+        expect(msg).not.toMatch(/E_BREP_UNSUPPORTED/)
+      }
     })
   }
 

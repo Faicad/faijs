@@ -528,10 +528,10 @@ describe('sweep/loft 双引擎化 GOTCHA（方案 §7.7）', () => {
     `let s0 = ${closedWire(4)}\n` +
     'let s1 = cad.wire([[0,0,10],[5,0,10],[2.5,5,10]], { closed: true })\n'
 
-  it('smlib loft：截面顶点数不一致（方 → 三角）→ 不支持纯平面直纹，显式拒绝', async () => {
+  it('smlib loft：截面曲线数不一致（方 → 三角）→ 显式报 E_LOFT_FAILED 拒绝', async () => {
     await useSmlib()
     await expect(shapeOf('brep', MISMATCHED + 'let part2 = cad.loft([s0, s1])\n', 'part2')).rejects.toThrow(
-      /E_LOFT_PLANAR_RULED_UNSUPPORTED/,
+      /E_LOFT_FAILED: loft failed .*section curve counts differ \(4 vs 3\)/,
     )
   })
 

@@ -70,11 +70,6 @@ describe('smlib 引擎上的演化行为', () => {
     expect(resolveEntity(ref, b)).toEqual(ref)
     expect(resolveEntity(ref, b).shape).toBe(b)
     // 同快照槽位消费也不抛 FOREIGN / UNAVAILABLE
-    const filleted = await rt.execute(
-      `let b = cad.box(20, 20, 20)\nlet f = cad.fillet(b, { edges: '|Z', radius: 2 })`,
-    )
-    expect(filleted.failedAt?.message ?? 'ok').toBe('ok')
-
     const lin = lineageOfShape(b)
     if (lin !== undefined) {
       expect(lin.incoming).toEqual([])
@@ -84,6 +79,11 @@ describe('smlib 引擎上的演化行为', () => {
       expect(created(b, 'face').count).toBe(faceCount)
       expect(created(b, 'vertex').count).toBe(vertCount)
     }
+
+    const filleted = await rt.execute(
+      `let b = cad.box(20, 20, 20)\nlet f = cad.fillet(b, { edges: '|Z', radius: 2 })`,
+    )
+    expect(filleted.failedAt?.message ?? 'ok').toBe('ok')
   })
 
   it('translate 跨 Shape（smlib 裸路径无原生历史）：incoming 边存在但 kindMaps unavailable，解析抛 E_EVOLUTION_UNAVAILABLE', async () => {

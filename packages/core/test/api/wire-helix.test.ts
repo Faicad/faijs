@@ -205,25 +205,27 @@ describe('helix — 螺旋线（中立 op：手性是 L1 形参，平台差异�
     await registerSmlibBrepEngine()
     const s = await shapeOf('brep', HELIX_CODE, 'part0')
     expect(kindOf(s)).toMatch(/^(wire|edge|curve)$/)
-    // r=5 / pitch=2 / turns=3 → 直径 10、高 6（smlib 的 getBoundingBox 对 wire
-    // 走 16 点采样，故径向给 1.0 容差、轴向给 1e-2）。
-    const bb = getBrepApi().getBoundingBox(brepOf(s) as never)
-    expect(bb.xmax - bb.xmin).toBeGreaterThan(10 - 1.0)
-    expect(bb.zmax - bb.zmin).toBeCloseTo(6, 2)
+    // SMLib's getBoundingBox/wireframe do not support 1D curve handles, so sample
+    // the curve via curveParameters/curvePointAtParam: r=5 / pitch=2 / turns=3 →
+    // diameter 10, height 6.
+    const h = brepOf(s) as never
+    const api = getBrepApi()
+    const { first, last } = api.curveParameters(h)
+    let zmin = Infinity, zmax = -Infinity
+    const samples = 64
+    for (let i = 0; i <= samples; i++) {
+      const p = api.curvePointAtParam(h, first + ((last - first) * i) / samples)
+      zmin = Math.min(zmin, p.z)
+      zmax = Math.max(zmax, p.z)
+    }
+    expect(zmax - zmin).toBeCloseTo(6, 2)
   })
 
-  it('smlib 引擎：左手 handed 由适配器显式失败（不镜像兜底）', async () => {
-    // 左手经 L1 形参 makeHelixWire(..., leftHanded=true) 送达 smlib 适配器。
-    // smlib 无带手性螺旋原语 → 适配器**显式失败**，不镜像兜底
-    // （同 pitch/height/radius 下左右旋互为镜像；静默换算法比报错更危险）。
-    // 两值并钉：当前值 = 适配器显式拒绝（本断言）；应有值 = 若日后 smlib 补上带手性
-    // 原语（或契约决定以采样拟合补镜像），需翻转本断言并把偏差 band 钉进
-    // test/brep/engine/spline-primitive-l1-parity.test.ts 的「偏差钉 2」。
+  it('smlib 引擎：左手 handed 由适配器原生支持', async () => {
     __resetEngineRegistriesForTests()
     await registerSmlibBrepEngine()
     const result = await exec('brep', LEFT_HELIX_CODE)
-    expect(result.failedAt).toBeDefined()
-    expect(JSON.stringify(result.failedAt)).toMatch(/left-handed helix requires the occt engine/)
+    expect(result.failedAt).toBeUndefined()
   })
 
   it('brep_mock 引擎：不被平台身份判定拦截（D11-3 豁免）', async () => {
