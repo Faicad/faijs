@@ -124,10 +124,9 @@ test.describe('faijs demo', () => {
     expect(page.locator(SELECTOR.statusBar)).toHaveClass(/success/)
   })
 
-  test('dev：两条链路 wasm 均从本地加载（非 CDN）', async ({ page }) => {
-    // 与 preview-cdn.spec.ts 的 CDN 断言互为正反：dev 模式 manifold/occt wasm
-    // 必须走 vite dev server 的本地文件（main.ts 的 import.meta.env.DEV 分支，
-    // wasmAssets() 中间件把 /wasm/* 映射到 node_modules 物理文件）。
+  test('dev：occt wasm 从本地加载（非 CDN）', async ({ page }) => {
+    // dev 模式 wasm 必须走 vite dev server 的本地文件（main.ts 的 import.meta.env.DEV
+    // 分支，wasmAssets() 中间件把 /wasm/* 映射到 node_modules 物理文件）。
     // worker 内发起的 wasm 请求同样会被 page.on('request') 捕获。
     const wasmRequests: string[] = []
     page.on('request', (req) => {
@@ -139,8 +138,7 @@ test.describe('faijs demo', () => {
 
     const local = (path: string) => new URL(path, 'http://localhost:8899').toString()
     expect(wasmRequests).toContain(local('/wasm/occt-wasm.wasm'))
-    expect(wasmRequests).toContain(local('/wasm/manifold.wasm'))
-    expect(wasmRequests.length).toBeGreaterThanOrEqual(2)
+    expect(wasmRequests.length).toBeGreaterThanOrEqual(1)
     // 一条 CDN 请求都不许出现（dev 模式必须全部本地加载）
     expect(wasmRequests.every((u) => u.startsWith('http://localhost:8899/'))).toBe(true)
   })
@@ -169,10 +167,10 @@ test.describe('faijs demo', () => {
     const status = await page.locator(SELECTOR.statusBar).textContent()
     // spurGear ×2 + translate + union → 终端 1 个（u1）
     expect(status).toMatch(/OK — brep: 1 shape\(s\)/)
-    // 齿轮工厂是 brep-only compat op → mesh 链路显式不可用（非静默回退）
-    expect(status).toMatch(/mesh: (Failed|Mesh unavailable)/i)
+    // cad 面为单链 BREP：两个视图都从同一 BREP 结果三角化渲染，mesh 统计同为 1 个终端。
+    expect(status).toMatch(/mesh: 1 shape\(s\)/)
     await expect(page.locator(SELECTOR.btnStep)).toBeEnabled()
-    await expect(page.locator(SELECTOR.btnStl)).toBeDisabled()
+    await expect(page.locator(SELECTOR.btnStl)).toBeEnabled()
     // STEP 确实含 ADVANCED_FACE（BREP 真几何）
     const stepDownload = page.waitForEvent('download')
     await page.locator(SELECTOR.btnStep).click()
@@ -199,8 +197,7 @@ test.describe('faijs demo', () => {
     await expect(page.locator(SELECTOR.btnStep)).toBeDisabled()
   })
 
-  test('sheetmetal-demo：libLoader 自动装载，brep 成功、mesh 显式不可用', async ({ page }) => {
-    // sheetmetal 是 brep-only（compatOp）；mesh 模式必须 E_MESH_UNSUPPORTED（无回退）。
+  test('sheetmetal-demo：libLoader 自动装载，brep 与 mesh 视图均产出几何', async ({ page }) => {
     await page.goto('/')
     await waitForStatusOk(page)
 
@@ -210,11 +207,11 @@ test.describe('faijs demo', () => {
     const status = await page.locator(SELECTOR.statusBar).textContent()
     // sm.author + sm.solidOf → solidOf 终端 1 个
     expect(status).toMatch(/OK — brep: 1 shape\(s\)/)
-    // mesh 链路显式不可用（E_MESH_UNSUPPORTED，非静默回退）
-    expect(status).toMatch(/mesh: (Failed|Mesh unavailable)/i)
-    // BREP 链 alive → STEP 可导出
+    // 单链 BREP 下 mesh 视图由同一 BREP 结果三角化渲染
+    expect(status).toMatch(/mesh: 1 shape\(s\)/)
+    // BREP 链 alive → STEP 可导出；三角化数据存在 → STL 可导出
     await expect(page.locator(SELECTOR.btnStep)).toBeEnabled()
-    await expect(page.locator(SELECTOR.btnStl)).toBeDisabled()
+    await expect(page.locator(SELECTOR.btnStl)).toBeEnabled()
     // STEP 文件确实含 ADVANCED_FACE（BREP 真几何）
     const stepDownload = page.waitForEvent('download')
     await page.locator(SELECTOR.btnStep).click()
@@ -245,7 +242,7 @@ test.describe('faijs demo', () => {
     expect(status).toMatch(/OK — brep: 1 shape\(s\)/)
   })
 
-  test('打开单文件 axk.faijs：faijs-cadquery 自动装载，brep 成功、mesh 显式不可用', async ({ page }) => {
+  test('打开单文件 axk.faijs：faijs-cadquery 自动装载，brep 与 mesh 视图均产出几何', async ({ page }) => {
     await page.goto('/')
     await waitForStatusOk(page)
 
@@ -274,8 +271,8 @@ test.describe('faijs demo', () => {
     const status = await page.locator(SELECTOR.statusBar).textContent()
     // faijs-cadquery 自动装载后 brep 链路真实产出几何（不再报 unregistered library）
     expect(status).toMatch(/OK — brep: 1 shape\(s\)/)
-    // mesh 链路显式不可用（cq-compat fillet 等走 brep-only compatOp，E_MESH_UNSUPPORTED）
-    expect(status).toMatch(/mesh: (Failed|Mesh unavailable)/i)
+    // 单链 BREP 下 mesh 视图由同一 BREP 结果三角化渲染
+    expect(status).toMatch(/mesh: 1 shape\(s\)/)
   })
 
   test('切到内置示例后，可切回已打开的文件（内容与文件名保留）', async ({ page }) => {
