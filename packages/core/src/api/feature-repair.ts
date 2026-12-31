@@ -13,15 +13,15 @@
  * （Selection / EntityRef 列表，设计原则 4）。
  *
  * 引擎声明（**逐条判定，不整族一刀切**）：
- * - `reverseShape` 声明 `kernel: 'occt'` —— 实证收窄：brepkit 实测在 **op 级**
+ * - `reverseShape` 声明 `kernel: 'occt'` —— 实证收窄：smlib 实测在 **op 级**
  *   失败（`invalid solid handle: index N is out of bounds`，callee = reverseShape，
  *   非输入构造侧），静态门须在执行前拒绝。
  * - 其余五条保持中立（无 kernel）。
- *   注意 `unifySameDomain` 在 brepkit 上**可用但语义有差**（会把体重新居中），
+ *   注意 `unifySameDomain` 在 smlib 上**可用但语义有差**（会把体重新居中），
  *   未收窄 —— 缺证据表明它不可用，不擅自扩大范围。
  *
  * 未覆盖（诚实留档，本轮未验）：`defeature` / `sew` / `sewAndSolidify` /
- * `removeHolesFromFace` 在 brepkit 上的 op 级行为未取得干净证据（探针的面输入
+ * `removeHolesFromFace` 在 smlib 上的 op 级行为未取得干净证据（探针的面输入
  * 先撞到拓扑引用/输入构造侧限制），故不做引擎声明。
  */
 
@@ -127,7 +127,7 @@ export const defeature = defineOp({
  * @async true
  * @qual ok
  * @name reverseShape
- * @note **occt-only**（`kernel: 'occt'`，实证收窄）：brepkit 实测在 op 级抛
+ * @note **occt-only**（`kernel: 'occt'`，实证收窄）：smlib 实测在 op 级抛
  *       `invalid solid handle: index N is out of bounds`（非输入侧失败），
  *       故由静态门在执行前拒绝而非等到运行时。产物 `getVolume` 返回**有向**体积
  *       （朝向反转 ⇒ 符号翻转）。仅 BREP 可用。
@@ -137,7 +137,7 @@ export const defeature = defineOp({
  * const flipped = cad.reverseShape(sh)
  */
 export const reverseShape = defineOp({
-  // 实证收窄（2026-09-24）：brepkit op 级失败 → 静态门提前拒绝。
+  // 实证收窄（2026-09-24）：smlib op 级失败 → 静态门提前拒绝。
   kernel: 'occt',
   brep(input: Shape) {
     const kernel = getOcctBrepApi()
@@ -348,7 +348,7 @@ function solidifySewn(
       }
     }
     if (kernel.shapeType(current) !== 'solid') {
-      // 非 solid 产物（例如 brepkit 对未闭合面集返回壳/复合体）保持既有薄包装行为；
+      // 非 solid 产物（例如 smlib 对未闭合面集返回壳/复合体）保持既有薄包装行为；
       // OCCT 现场开口壳会返回 invalid solid，进入下面的修复/报错路径。
       return current
     }

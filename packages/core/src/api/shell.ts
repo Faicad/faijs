@@ -2,7 +2,7 @@
  * api shell — 抽壳：按面移除生成等厚薄壁（手写中立 op，Phase 5）
  *
  * 中立 op：L1 `shell(solid, facesToRemove, thickness, tolerance)` 在 occt 与
- * brepkit 两侧均有真实现（engine-method-map 实测 `dialect`）⇒ 走 `getBrepApi()`
+ * occt 与 smlib 均有真实现 ⇒ 走 `getBrepApi()`
  * （D12），不声明 kernel（中立 op：实现只经 L1 契约面）。相对现状是
  * 覆盖面扩大——旧版是 occt 平台 op（arg-spec `kernel: 'occt'`，skip）。
  *
@@ -106,7 +106,7 @@ function shellBrep(input: Shape, params: ShellParams): Shape {
 
   // C5 实现面接入（静态双轨，无运行时 try-catch）：
   // - occt 原生有 `shellWithHistory` → 走权威面演化（血缘更准）；
-  // - brepkit 没有 → 显式回退裸 L1 `shell`（**不报错**），不伪造面演化
+  // - 无 `shellWithHistory` 的引擎（smlib）→ 显式回退裸 L1 `shell`（**不报错**），不伪造面演化
   //   （抽壳是毁面重造，恒等映射不真实）。
   // 向外抽壳：occt-wasm 的 `shellWithHistory` 没有向外兜底（凹边处报错），
   // 开口面走非历史 `shell(..., -thickness)`（负偏置 = 向外）；全封闭走

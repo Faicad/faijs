@@ -9,7 +9,7 @@
  * 2. exportStl 中立性：brep 链路与 mesh 链路同一份实现（不触达任何引擎）；
  * 3. exportStl 边界：空三角载荷（无界体 cad.halfSpace）显式报错，不产空文件；
  * 4. exportBrep（**平台** kernel: 'occt'）：文本 BREP 可达，经 L1 `fromBREP` 回读 → 体积一致；
- * 5. exportBrep 平台身份：brepkit 下执行前报 E_BREP_UNSUPPORTED（D11-4）；
+ * 5. exportBrep 平台身份：smlib 下执行前报 E_BREP_UNSUPPORTED（D11-4）；
  * 6. 脚本面可达 + TS 级直连（L1 覆盖门禁）；
  * 7. 宿主门（§2.5）：导出命令**只在 node 宿主开放**，browser / weapp / 未声明宿主
  *    报 E_HOST_UNSUPPORTED，且门在读取载荷之前、宿主门先于引擎门、与安全档位解耦；
@@ -34,7 +34,7 @@ import type { Shape } from '../../src/shape/types'
 import { getActiveBrepEngine } from '../../src/brep/engine/registry'
 import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
-import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepkit'
+import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
 import { getBrepApi } from '../../src/brep/handle-bridge'
 import {} from '../../src/brep/engine/registry'
 import {
@@ -210,15 +210,15 @@ describe('cad.exportBrep — BREP 文本导出（平台：occt 专属，普通�
     expect(Math.abs(kernel.getVolume(back))).toBeCloseTo(1000, 3)
   })
 
-  it('brepkit 引擎：非目标引擎执行前报 E_BREP_UNSUPPORTED（D11-4）', async () => {
+  it('smlib 引擎：非目标引擎执行前报 E_BREP_UNSUPPORTED（D11-4）', async () => {
     __resetEngineRegistriesForTests()
-    await registerBrepkitBrepEngine()
+    await registerSmlibBrepEngine()
     const result = await exec('brep', `${BOX}let part1 = cad.exportBrep(part0)\n`)
     expect(result.failedAt).toBeDefined()
     const msg = JSON.stringify(result.failedAt)
     expect(msg).toMatch(/E_BREP_UNSUPPORTED/)
     expect(msg).toMatch(/op 'exportBrep' requires kernel occt/)
-    expect(msg).toMatch(/current=brepkit/)
+    expect(msg).toMatch(/current=smlib/)
   })
 
   it('mesh-only 输入 → E_EXPORT_BREP_NO_BREP（不静默产空文本）', async () => {
@@ -321,9 +321,9 @@ describe('导出命令宿主门 — 仅 node 开放（§2.5，DEC-1 / DEC-2）',
     expect(r.failedAt?.message).toContain('current=<none>')
   })
 
-  it('门序：宿主门先于引擎门（browser + 仅 brepkit → 报宿主错误，不是引擎错误）', async () => {
+  it('门序：宿主门先于引擎门（browser + 仅 smlib → 报宿主错误，不是引擎错误）', async () => {
     __resetEngineRegistriesForTests()
-    await registerBrepkitBrepEngine()
+    await registerSmlibBrepEngine()
     const r = await runtimeOn('browser').execute(`${BOX}let part1 = cad.exportBrep(part0)\n`)
     const msg = JSON.stringify(r.failedAt)
     expect(msg).toMatch(/E_HOST_UNSUPPORTED/)
@@ -384,7 +384,7 @@ describe('导出命令宿主门 — 仅 node 开放（§2.5，DEC-1 / DEC-2）',
 
   it("scriptExportPolicy:'noop'：门仍在引擎门之前——exportBrep 短路为 undefined，不触碰引擎", async () => {
     __resetEngineRegistriesForTests()
-    await registerBrepkitBrepEngine()
+    await registerSmlibBrepEngine()
     const r = await runtimeOn('browser', undefined, 'noop').execute(
       `${BOX}let part1 = cad.exportBrep(part0)\n`,
     )
@@ -510,25 +510,25 @@ describe('cad.exportStep / cad.export3mf — 脚本面 step / 3mf 出口（§2.6
     expect(readDeclaredUnit(new TextEncoder().encode(mms), 'step')).toBe('mm')
   })
 
-  it('B13 brepkit 原生通道：cad.exportStep 不设引擎门，产出内核原生平铺 STEP（方案 2026-10-11）', async () => {
-    // 门禁已移除（docs/plans/2026-10-11-brepkit-step-io.md）：brepkit 引擎下直接走
+  it('B13 smlib 原生通道：cad.exportStep 不设引擎门，产出内核原生平铺 STEP（方案 2026-10-11）', async () => {
+    // 门禁已移除（docs/plans/2026-10-11-smlib-step-io.md）：smlib 引擎下直接走
     // 内核 exportStep（纯 Rust AP203 writer，平铺多实体）。旧的「非 occt 报
     // E_BREP_UNSUPPORTED」断言已随门禁一起删除——现在同一段脚本应成功产出文本。
     __resetEngineRegistriesForTests()
-    await registerBrepkitBrepEngine()
+    await registerSmlibBrepEngine()
     const r = await runtimeOn('node').execute(`${BOX}let out = cad.exportStep(part0)\n`)
     expect(r.failedAt).toBeUndefined()
     const text = r.activeValues?.get('out' as never) as string
     expect(typeof text).toBe('string')
     expect(text.startsWith('ISO-10303-21')).toBe(true)
     expect(text).toContain('ADVANCED_BREP_SHAPE_REPRESENTATION')
-    // 平铺单实体：brepkit writer 每 solid 一个 MANIFOLD_SOLID_BREP，无 XCAF label。
+    // 平铺单实体：smlib writer 每 solid 一个 MANIFOLD_SOLID_BREP，无 XCAF label。
     expect((text.match(/MANIFOLD_SOLID_BREP/g) ?? []).length).toBe(1)
   })
 
-  it('B13b brepkit 原生通道：多成员装配导出不报错，DATA 段含全部成员（重编号拼接）', async () => {
+  it('B13b smlib 原生通道：多成员装配导出不报错，DATA 段含全部成员（重编号拼接）', async () => {
     __resetEngineRegistriesForTests()
-    await registerBrepkitBrepEngine()
+    await registerSmlibBrepEngine()
     const r = await runtimeOn('node').execute(`${ASM}let out = cad.exportStep(asm1)\n`)
     expect(r.failedAt).toBeUndefined()
     const text = r.activeValues?.get('out' as never) as string

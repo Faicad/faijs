@@ -96,7 +96,7 @@ export function isZeroVolumeCut(kernel: BrepEngineApi, base: BrepHandle, tool: B
     // OCCT BOPCommon 在共面端面等退化场景可能返回空/近零（如 016
     // Part__Feature009 的刀体完全在基体内、端面与基体端面共面）。
     let commonVolumeIsZero = false
-    // 探测在副本上做：部分内核（brepkit）的布尔会破坏/消耗操作数，绝不能拿调用方的
+    // 探测在副本上做：部分内核（smlib）的布尔会破坏/消耗操作数，绝不能拿调用方的
     // base/tool 直接探测（否则随后的真实 cut 会拿到被破坏的几何）。
     const baseProbe = kernel.copy(base)
     const toolProbe = kernel.copy(tool)

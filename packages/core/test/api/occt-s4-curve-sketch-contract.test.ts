@@ -5,7 +5,7 @@
  *
  * 覆盖：
  *   B. 入参校验（半径/角度/点集/整数）→ 专用错误码；
- *   C. 平台身份：brepkit 下执行前报 E_BREP_UNSUPPORTED（D11-4）；
+ *   C. 平台身份：smlib 下执行前报 E_BREP_UNSUPPORTED（D11-4）；
  *   D. TS 级直连：mesh-only 输入报 NO_BREP / E_MESH_UNSUPPORTED，而非穿透到 occt。
  *
  * 几何正例（A1-A12）见 occt-s4-curve-sketch.test.ts。
@@ -22,7 +22,7 @@ import type { Shape } from '../../src/shape/types'
 import { getActiveBrepEngine } from '../../src/brep/engine/registry'
 import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
-import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepkit'
+import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
 import { configureBackends, CONTRACT_VERSION, type Backends } from '../../src/runtime-state'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
 import { curveDegreeElevate, curveIsPeriodic } from '../../src/api/curve-sketch'
@@ -83,10 +83,10 @@ describe('S4 曲线草图族 — 入参校验', () => {
   })
 })
 
-describe('S4 曲线草图族 — 平台身份（brepkit 下 kernel 判定）', () => {
+describe('S4 曲线草图族 — 平台身份（smlib 下 kernel 判定）', () => {
   beforeAll(async () => {
     __resetEngineRegistriesForTests()
-    await registerBrepkitBrepEngine()
+    await registerSmlibBrepEngine()
   }, 120000)
 
   /** 各 op 的最小调用形态。 */
@@ -104,19 +104,19 @@ describe('S4 曲线草图族 — 平台身份（brepkit 下 kernel 判定）', (
   ]
 
   for (const [op, code] of CALLS) {
-    it(`${op}: kernel common → brepkit 不作为引擎门拒绝`, async () => {
+    it(`${op}: kernel common → smlib 不作为引擎门拒绝`, async () => {
       const result = await exec('brep', code)
       expect(JSON.stringify(result.failedAt ?? {})).not.toMatch(/E_BREP_UNSUPPORTED/)
     })
   }
 
-  it('curveIsPeriodic: occt-only 普通函数 → brepkit 下报 requires kernel occt', async () => {
+  it('curveIsPeriodic: occt-only 普通函数 → smlib 下报 requires kernel occt', async () => {
     const result = await exec('brep', 'let part0 = cad.wire([[0,0,0],[1,0,0]])\nlet part1 = cad.curveIsPeriodic(part0)\n')
     expect(result.failedAt).toBeDefined()
     const msg = JSON.stringify(result.failedAt)
     expect(msg).toMatch(/E_BREP_UNSUPPORTED/)
     expect(msg).toMatch(/op 'curveIsPeriodic' requires kernel occt/)
-    expect(msg).toMatch(/current=brepkit/)
+    expect(msg).toMatch(/current=smlib/)
   })
 })
 

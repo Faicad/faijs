@@ -769,8 +769,8 @@
       "@faicad/faijs/brep/brep-utils": [
         "./packages/core/src/brep/brep-utils.ts"
       ],
-      "@faicad/faijs/brep/engine/adapters/brepkit": [
-        "./packages/core/src/brep/engine/adapters/brepkit.ts"
+      "@faicad/faijs/brep/engine/adapters/smlib": [
+        "./packages/core/src/brep/engine/adapters/smlib.ts"
       ],
       "@faicad/faijs/brep/engine/adapters/occt": [
         "./packages/core/src/brep/engine/adapters/occt.ts"
@@ -814,11 +814,11 @@
       "@faicad/faijs/brep/text/text-to-solid": [
         "./packages/core/src/brep/text/text-to-solid.ts"
       ],
-      "@faicad/faijs/brepkit-kernel/brepkitWasm": [
-        "./packages/core/src/brepkit-kernel/brepkitWasm.ts"
+      "@faicad/faijs/smlib-kernel/smlibWasm": [
+        "./packages/core/src/smlib-kernel/smlibWasm.ts"
       ],
-      "@faicad/faijs/brepkit-kernel/brepkitKernel": [
-        "./packages/core/src/brepkit-kernel/brepkitKernel.ts"
+      "@faicad/faijs/smlib-kernel/smlibKernel": [
+        "./packages/core/src/smlib-kernel/smlibKernel.ts"
       ],
       "@faicad/faijs/primitives/brep-primitives": [
         "./packages/core/src/primitives/brep-primitives.ts"

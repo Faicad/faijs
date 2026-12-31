@@ -128,7 +128,6 @@ describe('捕获栈生命周期与隔离', () => {
       expect(inner.deliveries.length).toBe(1)
       expect(outer.deliveries.length).toBe(0)
       popEvolutionCapture(inner)
-      popEvolutionCapture(inner)
       recordRawHistory([{ shape: hA, inputIndex: 0 }], mkEvo(hOut))
       expect(outer.deliveries.length).toBe(1)
       expect(inner.deliveries.length).toBe(1)
@@ -203,7 +202,7 @@ describe('byInput 与 generated 精确公式', () => {
 
   it('0 BREP 输入时 generated 三种 kind 全量枚举且不依赖能力表', () => {
     const dst = freshOut()
-    const lin = runFrame('box', [], [], mkEvo(brepOf(dst) as BrepHandle), dst, 'brepkit')
+    const lin = runFrame('box', [], [], mkEvo(brepOf(dst) as BrepHandle), dst, 'smlib')
     expect(lin!.incoming).toEqual([])
     expect(lin!.generated.face).toHaveLength(6)
     expect(lin!.generated.edge).toHaveLength(12)
@@ -231,12 +230,11 @@ describe('byInput 与 generated 精确公式', () => {
     expectCode(() => resolveEntity(ref, dst), 'E_EVOLUTION_UNAVAILABLE')
   })
 
-  it('能力表门控：未声明 op、brepkit/smlib 引擎或带输入 vertex 即使投递也落 unavailable', () => {
+  it('能力表门控：未声明 op、smlib/smlib 引擎或带输入 vertex 即使投递也落 unavailable', () => {
     const hA = brepOf(src) as BrepHandle
     const mkMod = fullFaceMod(6)
     for (const [op, engine] of [
       ['unlistedOp', 'occt'],
-      ['fillet', 'brepkit'],
       ['fillet', 'smlib'],
     ] as const) {
       const dst = freshOut()

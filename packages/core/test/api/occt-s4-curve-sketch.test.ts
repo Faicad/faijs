@@ -14,7 +14,7 @@
  *      **角度约定：脚本面收度，内部换算弧度**（occt Geom_TrimmedCurve 吃弧度，
  *      实测见用例 A2/A3——若上游改为收度，此断言需翻转）；
  *   B. 入参校验（半径/角度/点集/整数）；
- *   C. 平台身份：brepkit 下执行前报 E_BREP_UNSUPPORTED（D11-4）；
+ *   C. 平台身份：smlib 下执行前报 E_BREP_UNSUPPORTED（D11-4）；
  *   D. TS 级直连（L1 覆盖门禁）。
  *
  * Run: npx vitest run test/api/occt-s4-curve-sketch.test.ts
@@ -239,7 +239,6 @@ describe('S4 曲线草图族 — NURBS 精修（TS 直连，输入为 B 样条�
     expect(curveIsPeriodic(line)).toBe(false)
   })
 })
-
 
 describe('S4 曲线草图族 — TS 级直连（L1 覆盖门禁 + vertex 入参形态）', () => {
   beforeAll(async () => {

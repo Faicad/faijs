@@ -34,7 +34,7 @@ const PROBED = [
   'getNurbsCurveData', // W5：样条极点提取（PanHead 对表探针用；平台返回结构比 L1 声明更宽）
 ] as const
 
-/** occt 平台面能力清单（brepkit 无对应原语 → 走 getOcctKernel()，不进 L1）。 */
+/** occt 平台面能力清单（smlib 无对应原语 → 走 getOcctKernel()，不进 L1）。 */
 const PROBED_OCCT_PLATFORM = [
   'draftPrism', // W5：draftPrismFace（taper 沉孔；PH 已改走解析锥壳）
   'loft', // 需要 isSolid=false 的单张直纹面（L1 loft 恒建实体，语义不同）

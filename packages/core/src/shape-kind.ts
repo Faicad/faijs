@@ -7,7 +7,7 @@
  *
  * 解析顺序（brepjs `getShapeKind` 同款：形状不可变，结果可缓存）：
  * 1. **BREP 句柄**：`kernel.shapeType(handle)` 是同步的（`brep/engine/primitives.ts`），
- *    它是唯一权威——同一个面在 occt / brepkit 上都回答 `'face'`；
+ *    它是唯一权威——同一个面在 occt / smlib 上都回答 `'face'`；
  * 2. **网格槽**：`meshFace` ⇒ `face`，`meshSolid` ⇒ `solid`（槽语义由构造器写入，
  *    不靠 op 声明）；
  * 3. **字段快照**：`shape.kind`（构造时写一次，用于跨 worker / 存盘后无句柄无槽的
@@ -107,7 +107,7 @@ function brepEngine(): { shapeType(h: BrepHandle): ShapeType; getSubShapes(h: Br
  * 构造器用它写字段快照（`fromBrep` / `fromBrepCurve` / `fromBrepFace`），
  * {@link resolveKind} 用它做第一层解析——两边同一套映射，不会出现两套规则。
  *
- * @param handle - OCCT / brepkit 句柄。
+ * @param handle - OCCT / smlib 句柄。
  * @returns 拓扑档位，或无法判定时 undefined。
  */
 export function kindOfHandle(handle: unknown): ShapeKind | undefined {

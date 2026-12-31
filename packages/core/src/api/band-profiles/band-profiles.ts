@@ -121,7 +121,7 @@ function bandAxisOf(raw: unknown): BandAxis {
   return raw
 }
 
-/** 切换内核引擎（occt / brepkit）后本函数仍从 `getBrepApi()` 取当前引擎。 */
+/** 切换内核引擎（occt / smlib）后本函数仍从 `getBrepApi()` 取当前引擎。 */
 function requireKernelCapabilities(kernel: BrepEngineApi): void {
   if (typeof kernel.curveData !== 'function') {
     throw faijsError(

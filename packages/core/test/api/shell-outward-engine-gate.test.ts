@@ -3,9 +3,9 @@
  *
  * F2 — engine gate: non-default shell options (`joinType !== 'arc'` or
  * `outward: true`) are occt-only and must fail before touching the kernel on
- * brepkit with E_BREP_UNSUPPORTED; the default shell still works on brepkit.
+ * smlib with E_BREP_UNSUPPORTED; the default shell still works on smlib.
  *
- * brepkit-only file (never mix occt in the same process) — mirrors
+ * smlib-only file (never mix occt in the same process) — mirrors
  * test/api/assembly/noncentered-face-toporef.test.ts setup.
  *
  * Run: npx vitest run test/api/shell-outward-engine-gate.test.ts
@@ -16,17 +16,17 @@ import { createRuntime } from '../../src/index'
 import { createNodePorts } from '../../src/node'
 import { getActiveBrepEngine } from '../../src/brep/engine/registry'
 import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
-import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepkit'
+import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
 import { configureBackends, CONTRACT_VERSION } from '../../src/runtime-state'
-import { disposeBrepkit } from '../../src/brepkit-kernel/brepkitKernel'
+import { disposeSmlib } from '../../src/smlib-kernel/smlibKernel'
 
 beforeAll(async () => {
   __resetEngineRegistriesForTests()
-  await registerBrepkitBrepEngine()
+  await registerSmlibBrepEngine()
   const brep = await getActiveBrepEngine()
   configureBackends({
     contractVersion: CONTRACT_VERSION,
-    config: { brepEngineId: 'brepkit' },
+    config: { brepEngineId: 'smlib' },
     kernel: { brep: brep.primitives, csg: undefined, sdf: undefined },
     fonts: undefined,
     texture: undefined,
@@ -36,7 +36,7 @@ beforeAll(async () => {
 }, 120000)
 
 afterAll(() => {
-  disposeBrepkit()
+  disposeSmlib()
 })
 
 async function run(code: string): Promise<{ failedAt?: unknown }> {
@@ -50,8 +50,8 @@ async function run(code: string): Promise<{ failedAt?: unknown }> {
 
 const BOX = 'let p = cad.box(20, 20, 20)\n'
 
-describe('F2 — shell non-default options on brepkit', () => {
-  it('default shell still succeeds on brepkit', async () => {
+describe('F2 — shell non-default options on smlib', () => {
+  it('default shell still succeeds on smlib', async () => {
     const r = await run(`${BOX}let s = cad.shell(p, { openFaces: ">Z", thickness: 2 })\n`)
     expect(r.failedAt).toBeUndefined()
   })
@@ -62,7 +62,7 @@ describe('F2 — shell non-default options on brepkit', () => {
     const msg = JSON.stringify(r.failedAt)
     expect(msg).toMatch(/E_BREP_UNSUPPORTED/)
     expect(msg).toMatch(/shell/)
-    expect(msg).toMatch(/current=brepkit/)
+    expect(msg).toMatch(/current=smlib/)
   })
 
   it('outward: true (open faces and closed) is rejected before execution with E_BREP_UNSUPPORTED', async () => {
@@ -72,7 +72,7 @@ describe('F2 — shell non-default options on brepkit', () => {
       const msg = JSON.stringify(r.failedAt)
       expect(msg).toMatch(/E_BREP_UNSUPPORTED/)
       expect(msg).toMatch(/outward=true/)
-      expect(msg).toMatch(/current=brepkit/)
+      expect(msg).toMatch(/current=smlib/)
     }
   })
 })

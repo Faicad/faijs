@@ -7,7 +7,7 @@
  * plane is a named plane (`'XY'` / `'XZ'` / `'top'` …) or an explicit frame
  * `{ origin, normal, xAxis }`. The plane lift runs on the geometry2d bridge,
  * which builds exact analytic edges on BOTH engines: full circles via
- * `makeCircleEdge`, arcs via `makeArcEdge` (brepkit's circumcircle defect fixed
+ * `makeCircleEdge`, arcs via `makeArcEdge` (smlib's circumcircle defect fixed
  * 2026-09-30). The op therefore carries no engine gate.
  * @module
  */

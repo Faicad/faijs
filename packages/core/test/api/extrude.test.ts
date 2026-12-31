@@ -14,12 +14,12 @@
  * 4. 双向 + 布尔组合端到端：box 顶面草图 → 双向拉升 → subtract / union / intersect。
  *
  * 引擎切换按仓库惯例（R8：默认引擎 = 第一个注册者）：`__resetEngineRegistriesForTests()`
- * 重置注册表后只注册目标引擎，文件内按 describe 隔离（参照 engine-compat/brepkit-selector-runtime.test.ts）。
+ * 重置注册表后只注册目标引擎，文件内按 describe 隔离（参照 engine-compat/smlib-selector-runtime.test.ts）。
  * BREP 内核是 runtime 作用域，断言须在 runtime dispose 前进行（参照 D13 的 brepChain.kernel）。
  */
 import { describe, it, expect, beforeAll } from 'vitest'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
-import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepkit'
+import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
 import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { createRuntime } from '../../src/cad-runtime/runtime'
 import { createNodePorts } from '../../src/node-host'
@@ -180,13 +180,13 @@ function extrudeTwoSidedTests(engine: string): void {
   }, 120000)
 }
 
-describe('backwardLength（双向拉伸）· brepkit', () => {
+describe('backwardLength（双向拉伸）· smlib', () => {
   beforeAll(async () => {
     __resetEngineRegistriesForTests()
-    await registerBrepkitBrepEngine()
+    await registerSmlibBrepEngine()
   }, 120000)
 
-  extrudeTwoSidedTests('brepkit')
+  extrudeTwoSidedTests('smlib')
 })
 
 describe('backwardLength（双向拉伸）· occt', () => {

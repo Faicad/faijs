@@ -21,7 +21,7 @@ export type { SmlibKernel } from '@faicad/smlib-wasm'
 
 type SmlibInitFn = () => Promise<SmlibKernel>
 
-// 跨实例共享（与 brepkitWasm 同款设计）：customInitFn / initPromise 挂在
+// 跨实例共享（与 smlibWasm 同款设计）：customInitFn / initPromise 挂在
 // globalThis 上，CDN 外部化多实例 / 小程序 Worker 副实例共享同一内核状态，
 // 句柄互通。
 

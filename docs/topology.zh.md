@@ -25,7 +25,7 @@ faijs 把三个问题分开回答：如何在当前 Shape 上找到某个实体�
 - **I4 单一枚举顺序。** 选择器、`EntityRef`、演化映射、命名行与显示行共用同一 0 基 owner ordinal；`SelectorRuntime` 行表即以该 ordinal 为键。
 - **I5 无几何回退。** 解析失败一律抛带码错误。演化捕获允许用 `kernel.isSame` 核验原样幸存的实体（hash 分桶只做预筛），但不得只凭 `hashCode` 相等判同一。
 - **I6 历史只服务保留。** 演化数据不参与任何选择器求值；只在较早 Shape 上保留的实体被用到派生 Shape 上时才查询。
-- **I7 只支持 BREP。** 拓扑查询、关系、`created`、`evolution` 与演化解析遇到非 BREP Shape 一律抛 `E_TOPO_MESH_UNSUPPORTED`。`brepkit` 句柄合法值可以是 `0`，因此句柄存在性判断一律用 `!== undefined`。
+- **I7 只支持 BREP。** 拓扑查询、关系、`created`、`evolution` 与演化解析遇到非 BREP Shape 一律抛 `E_TOPO_MESH_UNSUPPORTED`。`smlib` 句柄合法值可以是 `0`，因此句柄存在性判断一律用 `!== undefined`。
 - **I8 面 mesh 一致性。** BREP 面 ordinal 与显示 mesh 面组一一对应；面行区间越界或 crosswalk 数据不一致时抛 `E_TOPO_FACE_MESH_MISMATCH`。
 
 ## 2. 架构总览
@@ -250,7 +250,7 @@ interface SelectorKernelOptions {
   3. 否则用 `decodeIndexedLists` 按目标 kind 与输入/输出上界解码 modified/deleted indexed 列表。`deleted` 优先于 `modified`（`[]`）；命中 `modified` 取其目标位置（去重升序，过滤后为空则为 `[]`）；既不在 modified 也不在 deleted 的输入 ordinal 是未改幸存者，按 `isSame` 在输出子形状句柄中查找（找不到为 `[]`）。原生 `generatedIndexed`/`edgeGeneratedIndexed` 列表绝不并入幸存者的后继列表，以免制造假分裂。
   4. 后检：`byInput` 必须恰好覆盖 `0 .. N_from - 1`，每个值必须是输出范围内整数的升序去重数组；任一项不满足则整个 kind 降级为 `unavailable`。
   5. 捕获或解码阶段任何异常都降级为 `unavailable` 并累加内部诊断计数（`getEvolutionCaptureDiagnostics`），绝不向建模调用方抛错。
-- **能力表：** `topology/evolution/capability.ts` 中的 `EVOLUTION_CAPABILITY`，经 `hasEvolutionSupport(op, engineId, kind)` 查询。OCCT 上 `face` 与 `edge` 启用的 op 为 `fillet`、`chamfer`、`union`、`subtract`、`intersect`、`shell`、`translate`、`rotate`、`scale`、`mirror`。其它组合全部为 `false`：所有带输入的 `vertex`、所有 `brepkit` 与 `smlib` 条目、未列出的 op。即使 op 已启用，某条参数化路径未投递内核历史或缺少通道时仍降级为 `unavailable`（如 `chamfer` 的 `distanceAngle`/`twoDistances`、非等比 `scale`）。
+- **能力表：** `topology/evolution/capability.ts` 中的 `EVOLUTION_CAPABILITY`，经 `hasEvolutionSupport(op, engineId, kind)` 查询。OCCT 上 `face` 与 `edge` 启用的 op 为 `fillet`、`chamfer`、`union`、`subtract`、`intersect`、`shell`、`translate`、`rotate`、`scale`、`mirror`。其它组合全部为 `false`：所有带输入的 `vertex`、所有 `smlib` 条目、未列出的 op。即使 op 已启用，某条参数化路径未投递内核历史或缺少通道时仍降级为 `unavailable`（如 `chamfer` 的 `distanceAngle`/`twoDistances`、非等比 `scale`）。
 - **新生集合（`generated`）：** 有输入时，只要某条入边该 kind 的映射为 `unavailable`，`generated[kind]` 为 `null`；否则为输出该 kind 中不在全部入边映射到的输出 ordinal 并集中的补集。
 
 ### 5.2 resolveEntity
@@ -492,7 +492,7 @@ kernel 门禁与命名空间门禁还会抛出以下不属于 `TopoErrorCode` �
 - mesh 几何没有拓扑身份：`cad_mesh` 形状、STL 与 3MF 导入不携带实体引用、lineage 或拓扑行。
 - ordinal 与显示 `ReferenceId` 是快照地址，不是可移植身份，永不进入跨内核或持久化契约。
 - 带输入顶点演化不可用，因为 OCCT 历史通道只覆盖面与边；0 输入顶点的 `generated` 集合可全量枚举。
-- `brepkit` 与 `smlib` 支持同快照选择与直接 `EntityRef` 解析，但所有带输入演化映射为 `unavailable`；在这些引擎上做跨 Shape 演化抛 `E_EVOLUTION_UNAVAILABLE`。
+- `smlib` 支持同快照选择与直接 `EntityRef` 解析，但所有带输入演化映射为 `unavailable`；在这些引擎上做跨 Shape 演化抛 `E_EVOLUTION_UNAVAILABLE`。
 - 分裂实体一律抛 `E_ENTITY_SPLIT`，没有 `expandSplit` 选项。派生路径歧义一律抛 `E_ENTITY_AMBIGUOUS_PATH`，没有多路径合并启发式。
 - 不存在跨执行保留某个中间特征实体的持久化描述；持久化只保存选择器。
 - lineage、显示映射、`Selection` 与 `EntityRef` 从不序列化；跨存储边界的只有 `.faijs` 脚本与 `SelectorSpec` JSON。

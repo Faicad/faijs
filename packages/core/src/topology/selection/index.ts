@@ -29,7 +29,7 @@ import {
 } from '../../api/cadquery-selectors/resolve'
 
 /**
- * 校验目标为 BREP Shape 并返回其 BREP 句柄（`!== undefined` 判断，brepkit 0 句柄合法）。
+ * 校验目标为 BREP Shape 并返回其 BREP 句柄（`!== undefined` 判断，smlib 0 句柄合法）。
  * @param shape - 待校验的值（须为带 BREP 的 Shape）。
  * @param what - 错误消息上下文名称。
  * @returns Shape 的 BREP 句柄。

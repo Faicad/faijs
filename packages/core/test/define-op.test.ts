@@ -22,7 +22,6 @@ import { OpError } from '../src/api/internal/result-unwrap'
 import type { Shape } from '../src/shape/types'
 import type { BrepHandle } from '../src/brep/engine/types'
 
-
 // ── helpers ──
 
 function cubeMesh(size: number): Shape {
@@ -90,8 +89,8 @@ describe('defineOp: kernel identity gate (D11)', () => {
     expect(impl).not.toHaveBeenCalled()
   })
 
-  it('kernel occt keeps legacy brepkit compatibility', async () => {
-    configureBackends(makeBackends('brepkit'))
+  it('kernel occt keeps legacy smlib compatibility', async () => {
+    configureBackends(makeBackends('smlib'))
     const op = defineOp({ brep: () => wrapped(3), kernel: 'occt' })
     await expect(op()).resolves.toBeTruthy()
   })
@@ -122,7 +121,7 @@ describe('defineOp: kernel identity gate (D11)', () => {
   })
 
   it('no kernel declared means the gate does not participate', async () => {
-    configureBackends(makeBackends('brepkit'))
+    configureBackends(makeBackends('smlib'))
     const op = defineOp({ brep: () => wrapped(3) })
     await expect(op()).resolves.toBeTruthy()
   })
@@ -251,7 +250,7 @@ describe('assertLibConforms: strict assembly validation (③)', () => {
 
   it('invalid kernel declarations throw at assemble time', () => {
     const badKernel = Object.assign(() => cubeMesh(10), {
-      [DUAL_OP_META]: { kind: 'dual-op', brep: () => 1, kernel: 'brepkit' },
+      [DUAL_OP_META]: { kind: 'dual-op', brep: () => 1, kernel: 'smlib' },
     })
     expect(() => assertLibConforms({ badKernel, contractVersion: CONTRACT_VERSION })).toThrow(/invalid kernel/)
   })

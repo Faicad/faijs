@@ -3,7 +3,7 @@
  *
  * 方案：docs/plans/2026-10-28-weapp-tessellation-lod-design.md（3d_editor 仓）
  *
- * 引擎选择：**smlib**（与 weapp 端同一个 BREP 引擎，2026-10-27 brepkit→smlib）。
+ * 引擎选择：**smlib**（与 weapp 端同一个 BREP 引擎，2026-10-27 smlib→smlib）。
  * 三角形数是引擎相关的，把验收钉在 weapp 真机那个引擎上才有意义。
  *
  * 八条验收（方案 §4.2）：

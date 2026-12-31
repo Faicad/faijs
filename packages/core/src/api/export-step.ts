@@ -14,10 +14,8 @@
  * 保持兼容 101 件既有语料；不要尝试互改：导入用 `cad.import_step({ path })`，
  * 导出用 `cad.exportStep(shape, { path })`。
  *
- * **引擎通道（无门禁）**：引擎分派在库面（`export-model.ts` step 分支）按当前引擎
- * 静态选择——brepkit → 内核原生通道（`step-flat.ts`，平铺多实体，unit/fileMeta 不
- * 生效），其余（含 occt）→ XCAF 装配通道。不因 brepkit 缺特性报错
- * （方案 docs/plans/2026-10-11-brepkit-step-io.md）。
+ * **引擎通道**：库面（`export-model.ts` step 分支）统一走 occt XCAF 装配通道
+ * （unit/fileMeta 生效）；其他引擎在执行前静态拒绝。
  *
  * **宿主门**：与其余导出命令同轴（§2.5），仅 `'node'` 宿主开放。理由：`.faijs`
  * 可由 AI 生成任意代码、属不受信输入，导出把「往哪写、写几份、
@@ -81,7 +79,7 @@ function stepEntryOf(member: ExportMember): { entry?: ExportEntry; source: StepE
   const positions = member.shape?.positions
   const indices = member.shape?.indices
   const hasMesh = !!positions && !!indices && positions.length > 0 && indices.length > 0
-  // 句柄存在性 = `!== undefined`：brepkit 的句柄空间是 0 基（0 是合法 solid 句柄），
+  // 句柄存在性 = `!== undefined`：0 是合法 solid 句柄（0 基内核），
   // 真值判断会把 0 误判成「无句柄」而退回 mesh 通道（丢精确拓扑）。
   const payload: ExportEntry | undefined = handle !== undefined
     ? { solid: handle }
@@ -215,7 +213,7 @@ function exportStepInternal(
  *       **宿主门**：仅 `'node'`（browser / weapp / 未声明报 E_HOST_UNSUPPORTED）。
  *       With `scriptExportPolicy: 'noop'` on the host (pure render hosts) this op
  *       short-circuits to a no-op: returns undefined, produces no bytes.
- *       引擎通道无门禁：库面按当前引擎分派——brepkit → 内核原生通道（unit/fileMeta
+ *       引擎通道无门禁：库面按当前引擎分派——smlib → 内核原生通道（unit/fileMeta
  *       不生效），occt → XCAF 装配通道。
  *       **坐标系**：导出坐标系 = 建模坐标系，不自动归一。若导入时用了 `normalize: true`，
  *       导出的几何已平移到原点附近；要还原原始坐标系，用 `shape.meta.metadata['faijs:originalPlacement']`
@@ -230,8 +228,8 @@ function exportStepInternal(
  */
 export function exportStep(shape: Shape | CompoundShape, options?: ExportStepOptions): string | undefined {
   // Fixed gate order: host gate before touching any handle. Engine gate removed
-  // (docs/plans/2026-10-11-brepkit-step-io.md): the channel dispatches per engine
-  // on the lib face — brepkit -> native kernel channel, occt -> XCAF assembly.
+  // (docs/plans/2026-10-11-smlib-step-io.md): the channel dispatches per engine
+  // on the lib face — smlib -> native kernel channel, occt -> XCAF assembly.
   if (hostGate('exportStep', ['node']) === 'skip') return undefined
   const r = exportStepInternal(shape, options)
   emitExportWarnings(r.warnings, r.meshMembers)

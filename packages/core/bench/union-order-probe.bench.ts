@@ -6,7 +6,7 @@
  * 先累积、每步都重交）。union 结合律保证几何结果相同；face 序可能不同（拓扑
  * 红线只要求同一 solid 内显示 mesh == 拓扑 mesh，不跨构造路径）。
  *
- * 对比（同一内核 brepkit、与 face.faijs 相同 8 体）：
+ * 对比（同一内核 smlib、与 face.faijs 相同 8 体）：
  *   A. 原序：head_carved 打头（复杂度累积快）
  *   B. 小体先并：eyeballs/pupils/nose/ears 先 cluster，head_carved 最后
  *
@@ -44,7 +44,7 @@ function buildUnionInputs(api: BrepEngineApi): BrepHandle[] {
   return [carved, ebL, ebR, pL, pR, nose, earL, earR]
 }
 
-describe('union 输入顺序探针（brepkit，perf 专用）', () => {
+describe('union 输入顺序探针（smlib，perf 专用）', () => {
   it('原序（大复杂体打头） vs 小体先并', async () => {
     const api = (await getActiveBrepEngine()).primitives as BrepEngineApi
 

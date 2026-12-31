@@ -82,7 +82,7 @@ export const TEST_PACKAGES = [
     vitestProject: true,
     budgetMs: 600_000,
     apiCoverage: false,
-    // brepkit↔occt legacy 对拍走 SPECIAL_TEST_SUITES 的 nightly 套件（D9），不占 PR 资源。
+    // smlib↔occt legacy 对拍走 SPECIAL_TEST_SUITES 的 nightly 套件（D9），不占 PR 资源。
     legacyExclude: ['faijs/engine-compat/**'],
   },
   { dir: 'demo', name: '@faicad/faijs-demo', vitestProject: true, budgetMs: 300_000, apiCoverage: false },
@@ -178,6 +178,7 @@ export const STATIC_GUARDS = [
   { id: 'mutation-proof-selftest', cmd: 'node', args: ['scripts/check-mutation-proof.mjs', '--self-test'] },
   { id: 'mutation-baseline-selftest', cmd: 'node', args: ['scripts/check-mutation-baseline.mjs', '--self-test'] },
   { id: 'skips-ledger', cmd: 'node', args: ['scripts/check-skips.mjs'], selfTest: ['--self-test'] },
+  { id: 'no-brepkit', cmd: 'node', args: ['scripts/check-no-brepkit.mjs'], selfTest: ['--self-test'] },
   {
     id: 'exports-imports',
     cmd: 'node',

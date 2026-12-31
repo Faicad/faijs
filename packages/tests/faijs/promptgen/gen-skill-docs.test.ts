@@ -11,11 +11,11 @@
  * 不再由本生成器产出，故不再在此断言。
  *
  * 覆盖：
- *   1. 两份参考（brepkit / occt）均含必需章节：cad.createSketch、Editor 扩展 ops、
+ *   1. 两份参考（smlib / occt）均含必需章节：cad.createSketch、Editor 扩展 ops、
  *      Shape 实例方法（含 setColor）、@faicad/sheetmetal 库。
- *   2. bucket 过滤：brepkit 参考不含 `[OCCT only]` op，occt 参考不含 `[brepkit only]` op。
+ *   2. bucket 过滤：smlib 参考不含 `[OCCT only]` op，occt 参考不含 `[smlib only]` op。
  *   3. 内容守卫：无 `{{`；无 `cad.edgeRef(` / `cad.faceRef(` 调用形态。
- *   4. BANNER 标记：含 `the runtime BREP engine is **brepkit**` / `**occt**`
+ *   4. BANNER 标记：含 `the runtime BREP engine is **smlib**` / `**occt**`
  *      （ai-gateway sync 的 KERNEL_BANNER_MARKER 守卫依赖，防拷反）。
  *   5. 确定性：同一次调用输出逐字节稳定。
  */
@@ -27,8 +27,8 @@ import { collectSkillDocData, generateApiReference } from '../../../../scripts/g
 import { createApiNamespace } from '../../../../packages/core/src/api/api-namespace'
 
 describe('generateApiReference', () => {
-  it('brepkit 参考含必需章节（sketch、editor ops、外观 API、sheetmetal 库）', () => {
-    const doc = generateApiReference('brepkit')
+  it('smlib 参考含必需章节（sketch、editor ops、外观 API、sheetmetal 库）', () => {
+    const doc = generateApiReference('smlib')
     expect(doc).toContain('## Sketch')
     expect(doc).toContain('## Editor Extension Ops')
     expect(doc).toContain('## Shape Instance Methods')
@@ -45,33 +45,33 @@ describe('generateApiReference', () => {
     expect(doc).toContain('@faicad/sheetmetal — Sheet-Metal CAD Domain')
   })
 
-  it('bucket 过滤：brepkit 参考不含 [OCCT only] op，occt 参考不含 [brepkit only] op', () => {
-    const brepkit = generateApiReference('brepkit')
+  it('bucket 过滤：smlib 参考不含 [OCCT only] op，occt 参考不含 [smlib only] op', () => {
+    const smlib = generateApiReference('smlib')
     const occt = generateApiReference('occt')
-    expect(brepkit).not.toContain('`[OCCT only]`')
-    expect(occt).not.toContain('`[brepkit only]`')
+    expect(smlib).not.toContain('`[OCCT only]`')
+    expect(occt).not.toContain('`[smlib only]`')
   })
 
   it('内容守卫：无 {{ 占位符，无 cad.edgeRef( / cad.faceRef( 调用形态', () => {
-    const brepkit = generateApiReference('brepkit')
+    const smlib = generateApiReference('smlib')
     const occt = generateApiReference('occt')
-    for (const doc of [brepkit, occt]) {
+    for (const doc of [smlib, occt]) {
       expect(doc).not.toContain('{{')
       expect(doc).not.toContain('cad.edgeRef(')
       expect(doc).not.toContain('cad.faceRef(')
     }
   })
 
-  it('BANNER 标记：含 the runtime BREP engine is **brepkit** / **occt**（sync 守卫依赖）', () => {
-    const brepkit = generateApiReference('brepkit')
+  it('BANNER 标记：含 the runtime BREP engine is **smlib** / **occt**（sync 守卫依赖）', () => {
+    const smlib = generateApiReference('smlib')
     const occt = generateApiReference('occt')
-    expect(brepkit).toContain('the runtime BREP engine is **brepkit**')
+    expect(smlib).toContain('the runtime BREP engine is **smlib**')
     expect(occt).toContain('the runtime BREP engine is **occt**')
   })
 
   it('确定性：同一次调用输出逐字节稳定', () => {
-    const a = generateApiReference('brepkit')
-    const b = generateApiReference('brepkit')
+    const a = generateApiReference('smlib')
+    const b = generateApiReference('smlib')
     expect(a).toBe(b)
   })
 
@@ -86,12 +86,12 @@ describe('generateApiReference', () => {
     const namespaceKeys = new Set(
       Object.keys(ns).filter(k => k !== 'contractVersion' && typeof ns[k] === 'function'),
     )
-    const keep = (bucket: string, target: 'occt' | 'brepkit'): boolean =>
+    const keep = (bucket: string, target: 'occt' | 'smlib'): boolean =>
       bucket === 'common' ||
       (target === 'occt' && bucket === 'occt-only') ||
-      (target === 'brepkit' && bucket === 'brepkit-only')
+      (target === 'smlib' && bucket === 'smlib-only')
 
-    for (const target of ['occt', 'brepkit'] as const) {
+    for (const target of ['occt', 'smlib'] as const) {
       const doc = generateApiReference(target)
       const missing: string[] = []
       for (const [name, bucket] of data.buckets) {
@@ -109,7 +109,7 @@ describe('generateApiReference', () => {
     // 保留具名断言作为最小可读锚点。
     for (const name of ['linearPattern', 'circularPattern', 'gridPattern', 'rectangularPattern', 'mirrorJoin']) {
       expect(generateApiReference('occt')).toContain(`### \`${name}(`)
-      expect(generateApiReference('brepkit')).toContain(`### \`${name}(`)
+      expect(generateApiReference('smlib')).toContain(`### \`${name}(`)
     }
   })
 
@@ -126,7 +126,7 @@ describe('generateApiReference', () => {
       [/\d{4}-\d{2}-\d{2}/, '方案日期'],
       [/P\d\s*§/, 'P0 § 组合引用'],
     ]
-    for (const target of ['occt', 'brepkit'] as const) {
+    for (const target of ['occt', 'smlib'] as const) {
       const doc = generateApiReference(target)
       for (const [re, label] of internalRefPatterns) {
         expect(re.test(doc), `${target} 参考含内部引用（${label}）`).toBe(false)
@@ -141,7 +141,7 @@ describe('generateApiReference', () => {
   it('U14/D9：AI 参考只展示描述性螺纹键（thread/spec），隐藏旧三键与旧规格对', () => {
     // 2026-11-07 描述性螺纹建模：旧选择器仍在运行时面（存量脚本零修改），
     // 但 AI 参考不得再教——只广告 thread（fai_drill）/ spec（screw）。
-    for (const target of ['occt', 'brepkit'] as const) {
+    for (const target of ['occt', 'smlib'] as const) {
       const doc = generateApiReference(target)
       // fai_drill 是 common op：两份参考都必须只广告 thread
       expect(doc).toMatch(/- `params\.thread`: /)
@@ -153,7 +153,7 @@ describe('generateApiReference', () => {
       // 描述性示例保留
       expect(doc).toContain("thread: 'M16-6H↧18'")
     }
-    // screw 是 occt-only op：spec 断言只针对 occt 参考（brepkit 无 screw 条目）
+    // screw 是 occt-only op：spec 断言只针对 occt 参考（smlib 无 screw 条目）
     const occt = generateApiReference('occt')
     expect(occt).toMatch(/- `params\.spec`: /)
     expect(occt).not.toMatch(/- `params\.system`: /)

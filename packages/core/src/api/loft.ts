@@ -3,11 +3,11 @@
  *
  * 为什么不是 occt-only（方案 2026-10-10-sweep-loft-dual-engine-plan §3 总览 / §5）：
  * 基础放样（等顶点数的有序截面蒙皮）两个内核都能做 —— occt 走原生 `loft`
- * （`BRepOffsetAPI_ThruSections`），brepkit 走 `loft` / `loftSmooth` /
- * `loftWithOptions`；差异（brepkit 只吃 face）由适配器消化，op 层只看到中立名
+ * （`BRepOffsetAPI_ThruSections`），smlib 走 `loft` / `loftSmooth` /
+ * `loftWithOptions`；差异（smlib 只吃 face）由适配器消化，op 层只看到中立名
  * `BrepEngineApi#loft`。
  *
- * ⚠️ brepkit 的后端对**顶点数不一致**的截面（如圆 → 方）会把所有截面重采样到
+ * ⚠️ smlib 的后端对**顶点数不一致**的截面（如圆 → 方）会把所有截面重采样到
  * 最大顶点数再蒙皮（operations/loft.rs），2026-10-14 起直接放行，不再执行前报
  * `E_LOFT_SECTION_MISMATCH`。`startPoint`（起点退化）与
  * `tolerance` 只有 occt 有 → 归 `cad.loftAdvanced`。
@@ -40,7 +40,7 @@ export interface LoftOptions {
   /**
    * 首尾相接的闭合放样（无端盖）。至少 3 个截面；首截面会再追加到末尾，
    * 先放样为壳，再缝合、固化成实体。**occt / smlib 支持**（smlib 适配器提供
-   * `loftShell` + 单壳直通 `sew`；brepkit 无 `loftShell`，显式失败）。
+   * `loftShell` + 单壳直通 `sew`；smlib 无 `loftShell`，显式失败）。
    */
   closed?: boolean
   /** 输出 I_LOFT_INPUT 截面诊断（截面数/顶点/边/绕向/是否线性排列）。 */
@@ -179,15 +179,15 @@ function loftBrep(sections: Shape[], opts?: LoftOptions): Shape {
  * @async true
  * @qual ok
  * @name loft
- * @note 基础 op：**occt 与 brepkit 两内核都支持**（occt `BRepOffsetAPI_ThruSections`；
- *       brepkit `loft` / `loftSmooth` / `loftWithOptions`）。截面可为 wire 或面
+ * @note 基础 op：**occt 与 smlib 两内核都支持**（occt `BRepOffsetAPI_ThruSections`；
+ *       smlib `loft` / `loftSmooth` / `loftWithOptions`）。截面可为 wire 或面
  *       （面取其外环），至少 2 个；`endPoint` 可做终点退化到点的蒙皮。选项集 =
  *       两内核交集 = `{ ruled, endPoint }` —— `startPoint` 与 `tolerance` 只有 occt
  *       有，用 `cad.loftAdvanced`。默认 `ruled: true` 下，两个平行平面多边形截面走
  *       纯平面直纹构造（侧面全为 `plane`，结果 `meta.metadata['faijs:loftSurfaceTypes']`
  *       记录面型统计），拓扑不匹配/对应边不共面会报
  *       `E_LOFT_PLANAR_RULED_UNSUPPORTED`（不支持纯平面直纹），不静默产出 B 样条面；
- *       含曲线/样条或非平行截面仍走既有内核路径。brepkit 链对顶点数不一致的截面（如圆 → 方）
+ *       含曲线/样条或非平行截面仍走既有内核路径。smlib 链对顶点数不一致的截面（如圆 → 方）
  *       由内核重采样兜底，直接可达。
  * @returns Shape 放样体；`as: 'surface'` 时为只含蒙皮壳的 surface/shell（非实体）。
  * @param sections - 有序截面集合（wire 或面；面取其外环）。type:Shape[] required:true

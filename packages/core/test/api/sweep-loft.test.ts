@@ -10,7 +10,7 @@
  * 4. complexExtrude / twistExtrude / roof 上脚本面可达；
  * 5. **基础 sweep / loft 两内核都支持**（2026-10-10 双引擎化，方案
  *    2026-10-10-sweep-loft-dual-engine-plan）：occt 走 `sweepPipeShell` / `loft`，
- *    brepkit 走 `sweep(face, NURBS path)` / `loft(faces)` —— brepkit 链上必须**真出
+ *    smlib 走 `sweep(face, NURBS path)` / `loft(faces)` —— smlib 链上必须**真出
  *    实体**（正面几何用例），不再是引擎门拒绝；
  * 6. brep_mock 下不被引擎判定拦截（D11-3 豁免）；
  * 7. roof 是平台 op（`kernel: 'occt'`；2026-10-08 前靠 `capabilities` 门控，判决不变）
@@ -25,10 +25,10 @@
  * 的 `normal` 同时是**挤出向量**（`extrusionLength = vecLength(normal)`），不是单位方向；
  * 传 `[0,0,30]` 即沿 +Z 拉伸 30mm。`center` 是脊柱起点。`shellMode` 不暴露（元组产物）。
  *
- * GOTCHA-2（Phase 4 实测，D11-4 用例的输入选择）：brepkit 侧 `cad.wire` 会先挂 ——
+ * GOTCHA-2（Phase 4 实测，D11-4 用例的输入选择）：smlib 侧 `cad.wire` 会先挂 ——
  * 用 wire 作输入会让失败点落在 `wire` 而不是被测 op。
- * 引擎门用例只需输入**能在 brepkit 上构造**（该用例只验引擎身份判定，不验几何），
- * 故用 `cad.cylinder`（brepkit 实现面可用）而非 wire。
+ * 引擎门用例只需输入**能在 smlib 上构造**（该用例只验引擎身份判定，不验几何），
+ * 故用 `cad.cylinder`（smlib 实现面可用）而非 wire。
  *
  * GOTCHA-3（Phase 4 实测，报错文案）：defineOp 声明了 `name` 时引擎门文案是
  * `E_BREP_UNSUPPORTED: op '<name>' requires kernel occt (current=<engine>)`；
@@ -53,7 +53,6 @@ import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import type { Shape } from '../../src/shape/types'
 import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
-import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepkit'
 import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
 import { registerBrepMockEngine } from '../../src/brep/engine/adapters/brep-mock'
 import { faceDetails } from '../../src/api/measure-query'
@@ -95,18 +94,13 @@ async function useOcct(): Promise<void> {
   await registerOcctBrepEngine()
 }
 
-/** 只注册 brepkit。 */
-async function useBrepkit(): Promise<void> {
-  __resetEngineRegistriesForTests()
-  await registerBrepkitBrepEngine()
-}
-
-/** 只注册 smlib（kernel occt 门控用例）。 */
+/** 只注册 smlib。 */
 async function useSmlib(): Promise<void> {
   __resetEngineRegistriesForTests()
   await registerSmlibBrepEngine()
 }
 
+/** 只注册 smlib（kernel occt 门控用例）。 */
 /** 只注册 brep_mock（D11-3 豁免用例）。 */
 async function useBrepMock(): Promise<void> {
   __resetEngineRegistriesForTests()
@@ -158,7 +152,7 @@ function squareSketch(half: number): string {
 
 /**
  * 引擎门控用例的「可构造输入」：cylinder 是中立 dual op（无 engines 声明），
- * brepkit 实现面可用 ⇒ 两个 cylinder 必然能在 brepkit 上造出来，
+ * smlib 实现面可用 ⇒ 两个 cylinder 必然能在 smlib 上造出来，
  * 从而保证失败点落在被测 op 上（见文件头 GOTCHA-2）。
  */
 const NEUTRAL_INPUTS = 'let part0 = cad.cylinder(4, 20)\nlet part1 = cad.cylinder(2, 10)\n'
@@ -298,9 +292,9 @@ describe('loft — 多截面蒙皮（基础 op：两内核都支持）', () => {
     expect(bbox.zmax).toBeGreaterThanOrEqual(9.9)
   })
 
-  it('brepkit 引擎：**可达**（两内核交集，2026-10-10 双引擎化）—— 真出实体', async () => {
-    await useBrepkit()
-    // 顶点数不一致的截面（如圆 → 方）由 brepkit 内核重采样兜底（2026-10-14 起）。
+  it('smlib 引擎：**可达**（两内核交集，2026-10-10 双引擎化）—— 真出实体', async () => {
+    await useSmlib()
+    // 顶点数不一致的截面（如圆 → 方）由 smlib 内核重采样兜底（2026-10-14 起）。
     const code =
       `let part0 = ${closedWire(5)}\n` +
       `let part1 = ${closedWire(2, 10)}\n` +
@@ -520,7 +514,7 @@ describe('sweep（S3）— 扩 sweepFull 完整控制面', () => {
  *
  * 钉住适配器行为与内核能力——将来适配器行为变化时断言会翻面：
  * 1. 顶点数不一致的截面（如圆 → 方、方 → 三角）在**两内核上都可达**：
- *    brepkit 内核把所有截面重采样到最大顶点数再蒙皮（operations/loft.rs），
+ *    smlib 内核把所有截面重采样到最大顶点数再蒙皮（operations/loft.rs），
  *    occt 原生支持 —— 2026-10-14 移除原 `E_LOFT_SECTION_MISMATCH` 执行前门禁；
  * 2. 脊柱是**解析边**（line/circle）时 `getEdgeNurbsData` 会抛错 ⇒ 适配器
  *    必须先判 `getEdgeCurveType` 再选拟合路线（`wireToSpineEdge` 的 GOTCHA-1）；
@@ -534,15 +528,15 @@ describe('sweep/loft 双引擎化 GOTCHA（方案 §7.7）', () => {
     `let s0 = ${closedWire(4)}\n` +
     'let s1 = cad.wire([[0,0,10],[5,0,10],[2.5,5,10]], { closed: true })\n'
 
-  it('brepkit loft：截面顶点数不一致（方 → 三角）→ 不支持纯平面直纹，显式拒绝', async () => {
-    await useBrepkit()
+  it('smlib loft：截面顶点数不一致（方 → 三角）→ 不支持纯平面直纹，显式拒绝', async () => {
+    await useSmlib()
     await expect(shapeOf('brep', MISMATCHED + 'let part2 = cad.loft([s0, s1])\n', 'part2')).rejects.toThrow(
       /E_LOFT_PLANAR_RULED_UNSUPPORTED/,
     )
   })
 
-  it('brepkit loft：圆 → 方（1 顶点闭环 vs 4 顶点方框）→ 重采样兜底可达', async () => {
-    await useBrepkit()
+  it('smlib loft：圆 → 方（1 顶点闭环 vs 4 顶点方框）→ 重采样兜底可达', async () => {
+    await useSmlib()
     // 整圆 sketch 面（4 段 90° 圆弧，r=4，z=0）→ 方框 wire（half=3，z=10）。
     // 弧角度是 ANGLE 槽位（脚本面基准单位 = 度），`* RADIAN` 保持内核原值不变。
     const circleSketch =
@@ -572,22 +566,22 @@ describe('sweep/loft 双引擎化 GOTCHA（方案 §7.7）', () => {
   })
 
   // dca1013（smlib 第三引擎接入）把基础 sweep 收窄为 occt-only（D11：扫掠无
-  // smlib 桥，P1 缺口；backend-dispatch 静态拒绝 brepkit/smlib）。下列 brepkit
+  // smlib 桥，P1 缺口；backend-dispatch 静态拒绝 smlib/smlib）。下列 smlib
   // sweep 特有 GOTCHA（顶点拟合路线 GOTCHA-1、折线 degree=1 精确表示）验证的
-  // 是已移除的 brepkit sweep 适配器行为，随引擎收窄一并失效——2026-10-28 删除，
-  // 不再保留误导性断言（brepkit sweep 已不可达）。
+  // 是已移除的 smlib sweep 适配器行为，随引擎收窄一并失效——2026-10-28 删除，
+  // 不再保留误导性断言（smlib sweep 已不可达）。
 
   /**
    * 开口截面 wire（方案 §4.1① 预留的 `E_SWEEP_OPEN_PROFILE`）——**实测后未采用**，
    * 这里钉住实测证据，防止将来有人凭方案原文单侧加检查：
    *
    * - 方案 §4.1① 假设「开口 wire 不构成合法截面 ⇒ 执行前报错」，且该假设写在
-   *   §4「基础 sweep 的 **brepkit** 实现」下（暗示只在 brepkit 适配器加）。
-   * - 实测（2026-10-10）：**occt 与 brepkit 都接受**开口折线截面——适配器
+   *   §4「基础 sweep 的 **smlib** 实现」下（暗示只在 smlib 适配器加）。
+   * - 实测（2026-10-10）：**occt 与 smlib 都接受**开口折线截面——适配器
    *   `makeFaceFromWire` / occt `MakePipeShell` 各自把折线按隐式闭合处理，两引擎
    *   产物几何一致。既然两引擎行为一致，就不是双引擎化引入的分叉；单侧加
-   *   `E_SWEEP_OPEN_PROFILE` 反而会制造 occt/brepkit 分叉 —— 未拍板前不动。
-   * - 2026-10-28（dca1013 后）：sweep 收窄为 occt-only，brepkit 侧已不可达；
+   *   `E_SWEEP_OPEN_PROFILE` 反而会制造 occt/smlib 分叉 —— 未拍板前不动。
+   * - 2026-10-28（dca1013 后）：sweep 收窄为 occt-only，smlib 侧已不可达；
    *   此处继续钉住 **occt** 接受开口截面（隐式闭合）的行为契约，防止未来单侧加检查。
    */
   it('sweep 开口截面 wire：隐式闭合接受（方案 §4.1① 的 E_SWEEP_OPEN_PROFILE 未采用）', async () => {

@@ -2,11 +2,11 @@
  * 批量布尔探针（性能实验，非 CI 常驻断言）。
  *
  * 背景：faijs union/subtract 是逐对链式布尔（union 8 体 = 7 次 fuse，
- * subtract 4 体 = 3 次 cut）。brepkit 4.1.49 另有单次批量入口 fuseAll /
+ * subtract 4 体 = 3 次 cut）。smlib 4.1.49 另有单次批量入口 fuseAll /
  * compoundCut(target, tool_ids[])——若内核单趟布尔显著快于链式重放，faijs
  * 布尔 op 改为批量入口将是比椭球 peephole 大得多的收益。
  *
- * 对比（同一内核 brepkit）：
+ * 对比（同一内核 smlib）：
  *   A. union 8 体：顺序 fuse x 7   vs   fuseAll(8)
  *   B. subtract 4 体：顺序 cut x 3  vs   compoundCut(head, [工具 x 3]) 单次
  * 测量耗时 + 结果顶点数（几何一致性参考）。
@@ -16,7 +16,7 @@
  */
 import { describe, it } from 'vitest'
 import { getActiveBrepEngine } from '@faicad/faijs/brep/engine/registry'
-import { getBrepKitKernel } from '@faicad/faijs/brepkit-kernel/brepkitKernel'
+import { getSmlibKernel } from '@faicad/faijs/smlib-kernel/smlibKernel'
 import type { BrepEngineApi } from '@faicad/faijs/brep/engine/primitives'
 import type { BrepHandle } from '../src/brep/engine/types'
 
@@ -47,7 +47,7 @@ function buildBodies(api: BrepEngineApi): BrepHandle[] {
   return [head, eL, eR, mouth, ebL, ebR, pL, pR, nose]
 }
 
-describe('批量布尔探针（brepkit，perf 专用）', () => {
+describe('批量布尔探针（smlib，perf 专用）', () => {
   it('union 8 体：顺序 fuse vs fuseAll', async () => {
     const api = (await getActiveBrepEngine()).primitives as BrepEngineApi
 
@@ -72,7 +72,7 @@ describe('批量布尔探针（brepkit，perf 专用）', () => {
 
   it('subtract 4 体：顺序 cut vs compoundCut', async () => {
     const api = (await getActiveBrepEngine()).primitives as BrepEngineApi
-    const raw = getBrepKitKernel()
+    const raw = getSmlibKernel()
 
     const tSeq = time(() => {
       const parts = buildBodies(api)

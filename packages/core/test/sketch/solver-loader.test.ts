@@ -1,5 +1,5 @@
 /**
- * solver-loader — planegcs solver loading guard (aligned with occt/brepkit).
+ * solver-loader — planegcs solver loading guard (aligned with occt/smlib).
  *
  * Tests the three-stage init pattern (plan §6.3(a)):
  * ① custom init fn (host-injected via setSketchSolverInitFn)

@@ -540,7 +540,7 @@ compat op（原 brepjs 投影的第一方 `brep-operations` 重实现）经共�
 
 1. **胶水方法在包装层合成**——`createVector3d` / `createPoint3d` / `createDirection3d` / `createAxis1` / `createAxis2` / `createAxis3` 在 vendored 面是纯 JS 数据字面量构造器（零内核调用——属于*调用约定*而非内核能力），因此由 `wrapBrepEngineApi` 为任何引擎合成，而不加进 `BrepEngineApi`（否则每个适配器被迫实现无几何意义的样板）。字段形态逐字复制 vendored occt 适配器；`delete` 必备（vendored `withKernelPnt/Vec/Dir` 在 `finally` 中调用）。`assertGlueMethodsComplete` 保留为防线，防未来手工构造的适配器漏合成。
 2. **测量方法映射**——vendored 测量面调用 `kernel.volume / area / length / centerOfMass / linearCenterOfMass / boundingBox`（自有命名）；包装层映射 `volume→getVolume`、`centerOfMass→getCenterOfMass`（vec 对象 → `[x,y,z]` 元组）、`boundingBox→getBoundingBox(_, true)`（`{xmin..zmax}` → `{min:[..], max:[..]}`）；`shapeType` / `isNull` 同名同义透传。vendored `KernelShape`（句柄视图或裸 number）调用前先 unwrap。
-3. **显式契约缺口登记**——`UNMAPPED_VENDORED_MEASURE_METHODS = ['area', 'length', 'linearCenterOfMass']`：`BrepEngineApi` 无 `getSurfaceArea` / `getLength` / `getLinearCenterOfMass`，这三个 vendored 查询在任何非 occt 引擎下无源可映射。它们在适配器上保持 `undefined`（绝不补桩、绝不伪造 0）；`measureSurfaceProps` / `measureLinearProps` 在引擎契约扩展前维持 occt-only（独立议题）。注意：brepkit v1 适配器还缺 `shapeType` / `isNull` 实现（白名单抛错），因此经 vendored 面的 `measureVolumeProps` 在 brepkit 上也被阻断——这是适配器能力缺口，不是桥接 bug。
+3. **显式契约缺口登记**——`UNMAPPED_VENDORED_MEASURE_METHODS = ['area', 'length', 'linearCenterOfMass']`：`BrepEngineApi` 无 `getSurfaceArea` / `getLength` / `getLinearCenterOfMass`，这三个 vendored 查询在任何非 occt 引擎下无源可映射。它们在适配器上保持 `undefined`（绝不补桩、绝不伪造 0）；`measureSurfaceProps` / `measureLinearProps` 在引擎契约扩展前维持 occt-only（独立议题）。
 
 注入跟随当前注册引擎（历史）：`injectCurrentBrepEngineAsKernel()` 的短路判据与 `isKernelInjected()` 一致（`_injected || getActiveKernelId() !== null`），且桥接侧注入缓存与 vendored 内核注册表都有 test-only 重置钩子（`__resetKernelInjectionForTests()` / `__resetKernelRegistryForTests()`）。生产路径永不调用。注册 id（`VENDORED_OCCT_KERNEL_ID = 'occt-wasm'`）是注册表槽位名，非引擎身份标识。以上均已随 vendor 树删除；当今引擎访问出口是 `getBrepApi()` / `getOcctKernel()`（§7.11）。
 ### 7.11 引擎分层（L1/L2/L3）与 `kernel` 标记
@@ -575,14 +575,14 @@ compat op（原 brepjs 投影的第一方 `brep-operations` 重实现）经共�
 
 ## 8. 几何契约（BREP 单链）
 
-`cad` 面只有一条执行链——BREP（OCCT / brepkit）。每个 `cad` op 只声明一个实现，即它的 `brep` 槽（`defineOp({ brep })`，§10.3）；没有第二个槽、没有执行模式、没有运行时回退（R-7）。网格形状不属于 `cad` 面：网格建模只属于独立的 `cad_mesh` 命名空间（`@faicad/faijs-mesh`），其 op 从不经 `defineOp` 声明；两面之间只在 `cad.fromMesh` 与 `cad_mesh.fromBrep` 处交汇。拓扑只在 BREP 面存在：`cad_mesh` 完全不支持拓扑；mesh 形状上的 `faceRanges` 只是显示三角分组，不是拓扑。
+`cad` 面只有一条执行链——BREP（OCCT / smlib）。每个 `cad` op 只声明一个实现，即它的 `brep` 槽（`defineOp({ brep })`，§10.3）；没有第二个槽、没有执行模式、没有运行时回退（R-7）。网格形状不属于 `cad` 面：网格建模只属于独立的 `cad_mesh` 命名空间（`@faicad/faijs-mesh`），其 op 从不经 `defineOp` 声明；两面之间只在 `cad.fromMesh` 与 `cad_mesh.fromBrep` 处交汇。拓扑只在 BREP 面存在：`cad_mesh` 完全不支持拓扑；mesh 形状上的 `faceRanges` 只是显示三角分组，不是拓扑。
 
 ### 8.1 实现槽与引擎校验（静态判定，禁止运行时回退）
 
 op 实现经 `defineOp` 声明（§10.3）；返回的 op 带 `brep` 实现与可选的 `kernel` / `partial` 标记（缺省由统一 kernel 映射表补齐）。op 被调用时：
 
 1. **输入门禁**——自动收集几何输入（`args.filter(isShape)`）；`needsSolid` / `paramDims` 门禁最先执行（§10.3）。
-2. **引擎身份判定（D11-2）**——只读取 op 的 `kernel` 标记（`'common' | 'occt' | 'smlib'`）：`'common'` 不设门禁；`'occt'` / `'smlib'` 要求当前内核匹配，不匹配时在调用实现之前**抛 `BrepUnsupportedError`**（已废弃的 `brepkit` 引擎仍按 legacy 兼容例外放行 `'occt'`，`brep_mock` 按 D11-3 豁免）；`partial` 不在运行时额外拦截。已删除的 `engines` 字段不再被读取，仍携带该字段的声明会直接报迁移错误并指向 `kernel`。
+2. **引擎身份判定（D11-2）**——只读取 op 的 `kernel` 标记（`'common' | 'occt' | 'smlib'`）：`'common'` 不设门禁；`'occt'` / `'smlib'` 要求当前内核匹配，不匹配时在调用实现之前**抛 `BrepUnsupportedError`**（`brep_mock` 按 D11-3 豁免）；`partial` 不在运行时额外拦截。已删除的 `engines` 字段不再被读取，仍携带该字段的声明会直接报迁移错误并指向 `kernel`。
 3. **执行 `brep` 实现**——在唯一的 BREP 链上运行并返回几何产物；`defineOp` 边界解包 `Result`、把产物（`fromBrep`）收进该语句的 BREP 域（§7.7）。
 
 `BrepUnsupportedError` 与 `Result` 错误都被引擎捕获为 `ExecutionResult.failedAt`。不存在降级到 mesh 的路径：BREP 链上抛异常就是缺陷或能力缺口，必须作为失败暴露。
@@ -705,9 +705,9 @@ export interface HostPorts {
 | 装配求解 | `jointTrajectory` `inverseKinematics` `mechanismDOF` |
 | 资产 | `asset` |
 
-> STEP 引擎通道（无门禁）：`exportStep` / `import_step` 在任何 BREP 引擎上可执行。`occt` 走 XCAF 装配通道（层级、成员名/颜色、`unit` 成对声明）；`brepkit` 走内核原生 AP203 通道（`brep/export/step-flat.ts` —— 平铺多实体、无层级/名称/颜色，`unit` 不生效）。不支持的特性按内核自身行为处理，绝不因门禁报错。
+> STEP 导出：`exportStep` 走 `occt` 的 XCAF 装配通道（层级、成员名/颜色、`unit` 成对声明）；其他引擎在执行前静态拒绝（`E_BREP_UNSUPPORTED`）。
 
-> SVG 视图投影通道（无门禁、无 `kernel` 限制）：`projectView` / `projectSheet` 在任何 BREP 引擎上可执行。`occt` 走 HLR compound 采样通道（compound 句柄 → 3D 曲线采样 → 相机平面投影）；`brepkit` 走内核原生折线通道（内核 `projectEdges` 直接返回已投影 2D 折线 JSON `{"visible":[[x,y,…],…],"hidden":[…]}` —— 每条折线为扁平 x,y 点对，坐标约定同构）。产出按各自内核投影为准；分派在 `api/view/view-projection.ts` 按引擎 id 静态选择通道，绝不因门禁报错。
+> SVG 视图投影：`projectViewCurves` / `projectViewSvg` / `projectView` / `projectSheet` 要求当前 BREP 引擎的 L1 面提供 `projectCurves`（目前为 `occt`，经 HLR `projectEdges`）。投影保留原生曲线类型（`line` / `circle` / `ellipse` / `bezier` / `bspline` / 圆锥曲线 / offset），并带可见/隐藏与可选 category；只有导出 SVG 时才近似——line/circle/ellipse 及 3 次以内多项式 Bezier/B-spline 精确输出（`L` / `A` / `Q` / `C`），SVG 不支持的有理或高次 B-spline、双曲线、抛物线、offset 按 `curveTolerance`（默认 `1e-3`）近似。`projectViewPolylines` 对类型化曲线采样。未提供 `projectCurves` 的引擎报 `E_ENGINE_UNSUPPORTED`。
 
 除手写集合外，`cad` 还承载**生成的第一方 BREP op**（`torus`、`viewCamera`、`projectView`、`shell`、`offset` 等），由 `defineOp({ brep: __own_* })` 直连构造；它们的归属地是 `docs/ops-api-inventory.md`。
 
@@ -817,7 +817,7 @@ export const myOp = defineOp({
 
 `@faicad/faijs/extra` 子路径承载完整编辑器 op 集。`@faicad/faijs/extra/editor-ops` 入口是轻闭包（仅 A 组、不含文字/SVG 几何链），供不得打包重依赖链的宿主（如小程序 worker）使用。`@faicad/faijs/extra/browser` 是浏览器导向入口。
 
-planegcs 草图求解器经 `setSketchSolverInitFn(fn)` 注入（对齐 `setOcctWasmInitFn` / `setBrepkitWasmInitFn`）：Node 自动解析 wasm；browser/weapp 宿主注入知道 wasm URL 的 factory。`installSketchSolver` 保留为弃用别名。
+planegcs 草图求解器经 `setSketchSolverInitFn(fn)` 注入（对齐 `setOcctWasmInitFn` / `setSmlibWasmInitFn`）：Node 自动解析 wasm；browser/weapp 宿主注入知道 wasm URL 的 factory。`installSketchSolver` 保留为弃用别名。
 
 **`pocket` / `boss` 在前门就拒绝开口轮廓**（`api/brep-operations/compoundFns.ts`）。`profileToFace` 先问 `curveIsClosed` 再 `makeFace`，所以开口的 wire——以及"近闭合"那一档（`makeFace` 会"成功"但造出非法面）——报 `E_PROFILE_OPEN`。文案给出修法（`cad.wire(points, { closed: true })`），并说明 `as:'wire'` 下的开放链是脊柱/路径、不是截面。这道检查在所有动作之前：以前开口轮廓能一路穿过 `makeFace` → `extrude` → `cut`，最后拿回一个 **−27.7 mm³** 的实体，全程没有任何报错。
 
@@ -1259,7 +1259,7 @@ let restored = cad.importTopoKey(exported) // restored.origin === part0
 - 运行时 `origin` 只能是 Shape 对象；`cad.topo('edge', part0, role)` 直接传 Shape 变量。导出边界 `ExportedTopoKey.origin` 为合法 JS 变量名；`var:`、`stmt:`、`fcstd:`、任意 key、空串与非标识符抛 `E_TOPO_ORIGIN_INVALID`，裸 `sN` 抛 `E_TOPO_ORIGIN_LEGACY`。参数出现 `originKey` 一律抛 `E_TOPO_ORIGIN_INVALID`。
 - 匿名或未接入追踪的形状为 `no-tracking`，对其解析抛 `E_TOPO_NO_ROLE_TABLE`（message 含 `no-tracking`）；导出未注册变量名的 Shape 抛 `E_TOPO_ORIGIN_UNBOUND`，导入无法解析到同名规范 Shape 时抛 `E_TOPO_ORIGIN_UNRESOLVED`，同一 Shape 注册多个导出名抛 `E_TOPO_ORIGIN_AMBIGUOUS`，同名变量绑定到不同 Shape 抛 `E_TOPO_ORIGIN_REBIND`。合法例外是同名派生写回：写回目标为该变量自身（首位置实参或成员 receiver）的派生几何 op（含裸调用写回），且新 journal 必须派生自旧 journal。派生判定只按 journal 的 birth ancestry，不区分 tracked / `noTracking`：`noTracking` 形状（例如裸库件工厂产出的库件）可以作为派生链起点，派生出的 `noTracking` 结果（例如非等比缩放）也可以同名写回覆盖旧 Shape；`define-op` finalize 会给 `noTracking` 输出记录输入 ancestry，保证后续同名写回仍可判定为派生。提交时校验后旧 Shape 释放导出名、新 journal 按旧 Shape→新 Shape 重锚（外层桶与嵌套 `Role` origin）并绑定新 Shape，同一时刻一个名字只对一个 Shape，无历史别名或名字链。
 - `TopoErrorCode` 包含 `E_TOPO_UNKNOWN_KIND`、`E_TOPO_ORIGIN_LEGACY`、`E_TOPO_ORIGIN_REBIND`、`E_TOPO_ORIGIN_INVALID`、`E_TOPO_ORIGIN_UNBOUND`、`E_TOPO_ORIGIN_AMBIGUOUS`、`E_TOPO_ORIGIN_UNRESOLVED`、`E_TOPO_ROLE_INVALID`；静态诊断包含 `E_TOPO_ORIGIN_REBIND`（同名重赋值 RHS 为 op 调用但写回目标——非命名空间 receiver 成员调用的对象变量，或首位置实参——不是该变量；非 op 调用 RHS 仍先报 `E_STATEMENT`）与 `E_ORIGIN_MULTI_BIND`（S2：同一词法作用域内出现第二个同名持久形状绑定点，诊断带两处位置；`lang/origin-rules.ts` 零 topology 依赖且在解析期重复声明与同名重绑检查之后运行，故 `E_CONTROL_FLOW` / `E_STATEMENT` / `E_REFERENCE` / `E_VAR_REDECLARED` 优先码不变；跨函数同名局部不静态误杀，由运行期 `E_TOPO_ORIGIN_REBIND` 防线兜底）。
-- `hasRoleSupport(opKind, kind, role, engineId)` 是运行期门禁：`createBirthJournal` 与 `propagateJournal` 只写入能力表认可的 role（`brepkit` 恒 false、`smlib` 默认 false、仅 OCCT 权威通道）；不支持或通道不可用的路径给每个返回 Shape 挂显式 `noTracking` journal。继承型 op（translate/rotate/scale/clone/copy/mirror/fillet/chamfer/shell 等）沿用源谱系的 Shape 对象 origin，不提供显式 key 重定位。
+- `hasRoleSupport(opKind, kind, role, engineId)` 是运行期门禁：`createBirthJournal` 与 `propagateJournal` 只写入能力表认可的 role（`smlib` 默认 false、仅 OCCT 权威通道）；不支持或通道不可用的路径给每个返回 Shape 挂显式 `noTracking` journal。继承型 op（translate/rotate/scale/clone/copy/mirror/fillet/chamfer/shell 等）沿用源谱系的 Shape 对象 origin，不提供显式 key 重定位。
 - `renameOriginInSource` 基于 AST 作用域重命名变量绑定；`renameOriginInExportedRefs` 仅改写导出边界 `ExportedTopoKey` 引用列表（含嵌套 Role 中的 origin 字符串）。运行时拓扑引用持有 Shape 对象身份，变量改名不需要改写运行时引用。
 - `cad.faceRef(shape, faceOrdinal)` 与 `cad.edgeRef(shape, edgeOrdinal)`（1 起序号）返回运行时 `TopoKey`（`role` 为结构化 `Role`，非字符串），不携带 `hint` 或 `faces`。非 BREP 形状抛 `E_TOPO_MESH_UNSUPPORTED`；无追踪 journal 抛 `E_TOPO_NO_ROLE_TABLE`（不再回退旧名称表或 `{ faces, hint }`，message 含 `no-tracking`）；越界或无归属序号抛 `E_TOPO_NOT_FOUND`；序号属于 `split` 条目（该条目 `ordinals` 多值，即“一个 key 对应多个 ordinal”）抛 `E_TOPO_AMBIGUOUS`。`resolveTopoRef` 与 `resolveTopoKey` 都只接受运行时 `TopoKey`（不接受 `ExportedTopoKey`、字符串 origin 或字符串 `role`——调用方须先经 `importTopoKey(exported, resolveShape)` 跨 JSON 边界）。消费方在 `upTo`（`extrude`、`drill`/`pocket`/`punchHole`/`fai_drill`）、`shell.openFaces`、`draft.faces` 与 `fai_drill.face` 接受持久 `TopoKey` 时，于执行期在 `baseFeature`（`fai_drill.face` 在宿主体）上查 journal 并现场采样几何。
 - `fillet`/`chamfer` 的边槽接受运行时 `TopoKey`（Shape origin + 结构化 role）、选择器字符串、`Selection`、Edge `Shape` 与 `'all'`；外部导出 `ExportedTopoKey` 必须先经 `importTopoKey(exported, resolveShape)` 转换。旧 `{ kind: 'edge', faces: [...] }`、字符串 origin、字符串 role 条目一律以 `E_FILLET_BAD_EDGE_REF` / `E_CHAMFER_BAD_EDGE_REF` / `E_TOPO_ROLE_INVALID` 拒绝。`kind` 非 `'edge'` 的 `TopoKey` 抛同一 op 参数校验错误，不抛 `E_TOPO_UNKNOWN_KIND`（后者保留给非法 `kind` 字面量）。

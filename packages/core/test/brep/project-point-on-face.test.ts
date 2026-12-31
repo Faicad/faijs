@@ -1,6 +1,6 @@
 /**
  * GOTCHA (2026-11-21): `snap`/`dent` need a real closest point on a face.
- * `projectPointOnFace` is the neutral projection (occt-native); brepkit/smlib
+ * `projectPointOnFace` is the neutral projection (occt-native); smlib/smlib
  * fail explicitly rather than sampling the face centre.
  */
 import { describe, it, expect, beforeAll } from 'vitest'

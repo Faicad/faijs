@@ -140,7 +140,7 @@ export function solidOf(part: SheetMetalPart): Result<ValidSolid> {
 1. **`contractVersion`**：与运行时匹配（`assertContractVersion`）；导出 `defineOp` op 的库缺它会被拒绝。
 2. **不碰引擎内部**：不得访问引擎内部可变状态（`currentStmt` / `script` / `outputCache` / `brepChain`），不得查询或修改 DAG，不得原地修改已发布的 `Shape`。
 3. **句柄所有权**：返回的句柄一旦被引擎收养，之后不得再 `delete()`（返回即转移）。句柄是从 `0` 起分配的数字，`0` 是合法句柄——见 `docs/api-contract.md` §8.6 的引擎边界契约。
-4. **不启动内核**：不得调用 `initOcctWasm()` / `setOcctWasmInitFn()`，不得 `import 'occt-wasm'`（`initBrepkitWasm()` 为已废弃的旧加载器）——启动内核是 Host 的职责（§3.1.1）。唯一例外是宿主角色包自己的 `test-setup.ts`。
+4. **不启动内核**：不得调用 `initOcctWasm()` / `setOcctWasmInitFn()`，不得 `import 'occt-wasm'`（内核启动由 Host 注入）——启动内核是 Host 的职责（§3.1.1）。唯一例外是宿主角色包自己的 `test-setup.ts`。
 5. **不读裸槽位**：不得读 `getBackends().kernel.*`；按 §2.11 的三分表取公共面（`getBrepApi()`）或引擎命名空间（`occt.<method>` / `smlib.<method>`）。
 6. **库函数内的 op 组合**：支持嵌套调用 `defineOp`。嵌套产物不单独登记血缘节点，其句柄属于外层语句的函数 BREP 域——库函数返回后不得继续持有。每个几何输入都必须带 PartName（`nameOf(shape) !== undefined`）；lineage N1 会拒绝匿名输入。优先调用 op（`cad.extrude`、`cad.subtract`、`cad.sweep` …），不要用 kernel 重造它的几何；只有 faijs 没有等价 op（`fillet`/`chamfer`/`shell` 的选择器）、任意矩阵变换、或布尔后命名传播时才走 `getBrepApi()`。
 
@@ -188,7 +188,7 @@ export function solidOf(part: SheetMetalPart): Result<ValidSolid> {
 |---|---|---|
 | `role` | 库在系统中的角色 | `library`（默认）/ `host` / `declaration` / `adapter` |
 | `conformsTo` | **语义基准**：本库的几何语义以谁为准 | `faijs`（原生）/ `cadquery` / `freecad` / `openscad` / … |
-| `platform` | 保留的库级引擎约束（供定位与门禁读取；`brepkit` 已废弃） | `['occt']` / `['smlib']` / `[]`（公共） |
+| `platform` | 保留的库级引擎约束（供定位与门禁读取） | `['occt']` / `['smlib']` / `[]`（公共） |
 
 `platform` 的判定只问一件事：**L1 覆盖不到的能力，落在构建主路径上，还是落在支路上？**
 
@@ -215,7 +215,7 @@ export const buildThread = defineOp({
 })
 ```
 
-op 在 `defineOp` 中声明内核；裸函数也可在函数对象上携带同一标注。`kernel` 对所有 op 都应显式声明：缺省补 `'common'` 仅为兼容存量，不再代表「中立 = 全引擎」承诺。有效内核为 `kernel: 'common' | 'occt' | 'smlib'`，部分支持加 `partial: true`（执行不报错即算支持）。旧的 `engines` 字段会被拒绝；`brepkit` 仅作为已废弃引擎 id 保留，并沿用 `kernel: 'occt'` 的 legacy 兼容例外。
+op 在 `defineOp` 中声明内核；裸函数也可在函数对象上携带同一标注。`kernel` 对所有 op 都应显式声明：缺省补 `'common'` 仅为兼容存量，不再代表「中立 = 全引擎」承诺。有效内核为 `kernel: 'common' | 'occt' | 'smlib'`，部分支持加 `partial: true`（执行不报错即算支持）。旧的 `engines` 字段会被拒绝。
 
 声明前有两点要知道：
 
@@ -231,11 +231,11 @@ op 在 `defineOp` 中声明内核；裸函数也可在函数对象上携带同�
 | `runtime.describeLib(binding)` | 该库的 `{ role, conformsTo, platform }` 加逐函数的 `{ kernel, partial, outputs }` |
 | `runtime.libsUnder(engineId)` | 给定引擎，哪些函数可调用、哪些被静态拒绝，每条拒绝都带原因 |
 
-内置 `cad` 面也是一个已注册的绑定，因此这两个查询同样覆盖它——`runtime.libsUnder('smlib')` 回答 smlib 宿主能调用哪些内置 op；`brepkit` 已废弃但兼容保留（`docs/api-contract.md` §7.12）。
+内置 `cad` 面也是一个已注册的绑定，因此这两个查询同样覆盖它——`runtime.libsUnder('smlib')` 回答 smlib 宿主能调用哪些内置 op（`docs/api-contract.md` §7.12）。
 
 #### 库代码里禁止做的事
 
-1. `import 'occt-wasm'` / `import 'brepkit-wasm'`，以及调用 `initOcctWasm()` / `setOcctWasmInitFn()`（`initBrepkitWasm()` 为已废弃的旧加载器）。启动内核是 Host 的职责（§3.1.1）；库自己启动会造出第二个内核实例，与 Host 的实例冲突。唯一例外是宿主角色包自己的 `test-setup.ts`。
+1. `import 'occt-wasm'` / `import 'smlib-wasm'`，以及调用 `initOcctWasm()` / `setOcctWasmInitFn()`。启动内核是 Host 的职责（§3.1.1）；库自己启动会造出第二个内核实例，与 Host 的实例冲突。唯一例外是宿主角色包自己的 `test-setup.ts`。
 2. 读 `getBackends().kernel.*`。那个槽位是 `@internal`，里面是当前引擎放进去的东西——要取就取公共面（`getBrepApi()`）或引擎命名空间（`occt.<method>` / `smlib.<method>`）。
 3. 自己用 `getBrepEngine(id)` / `getActiveBrepEngine()` 解析引擎。那些是装配期与诊断用的 API；库应该用声明说明自己需要哪个引擎，由 Host 去解析。
 
@@ -431,7 +431,7 @@ export const myOp = defineOp({
 2. **`partial: true` 标记部分支持**——不写条件 DSL：静态预检报 `partial`，实际执行决定（不报错即支持）。
 3. **引擎命名空间不放通用 cad 能力**——`occt.<method>` / `smlib.<method>` 只放引擎独占 API；通用能力归 `cad`（滥用报 `E_USE_CAD_OP`）。
 4. **引擎不匹配在执行/预检期失败**——同一脚本混用两个命名空间，或在不受支持的引擎下调用 op，会在触碰内核前失败（`E_ENGINE_MISMATCH` / `BrepUnsupportedError`）。`brep_mock` 豁免（测试替身）。
-5. **库的 `defineOp` op 同样受约束**——在 `defineOp` 写 `kernel`；旧的 `engines` 字段会在构造期被拒绝。`brepkit` 仅按已废弃的 `kernel: 'occt'` 兼容例外保留。
+5. **库的 `defineOp` op 同样受约束**——在 `defineOp` 写 `kernel`；旧的 `engines` 字段会在构造期被拒绝。
 
 ### 4.5 不在语句位置上的库调用
 

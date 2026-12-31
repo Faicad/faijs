@@ -9,7 +9,7 @@
  * 输入 shape 不被消费。
  *
  * 引擎：只支持 occt（`sharp/smooth/outline` 三组细分由 OCCT `HLRBRep_HLRToShape`
- * 给出）；brepkit 只有 visible/hidden 两组，无法区分"真实棱边"与"曲面剪影"，故直接
+ * 给出）；smlib 只有 visible/hidden 两组，无法区分"真实棱边"与"曲面剪影"，故直接
  * 报 `E_ENGINE_UNSUPPORTED`，不做静默降级（方案 §1.5-3）。
  */
 

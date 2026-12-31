@@ -204,6 +204,7 @@ export default {
   "shapeType": {},
   "viewCamera": {},
   "projectView": {},
+  "projectViewCurves": {},
   "projectSheet": {},
   "complexExtrude": {},
   "twistExtrude": {},

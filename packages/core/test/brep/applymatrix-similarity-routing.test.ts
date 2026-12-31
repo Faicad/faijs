@@ -12,7 +12,7 @@
  * 1. **判据本身**：7 位小数打印的刚体旋转（`0.8660254`）必须判为相似。
  *    这是 example023 的直接根因——旧的绝对容差 1e-9 把它推给了 GTrsf 路径。
  * 2. **不变量**：无论走哪条路径，三角化出的网格 Z 范围必须与精确 bbox 一致；
- *    两个引擎（occt / brepkit）都跑——分派本身是引擎中立的。
+ *    两个引擎（occt / smlib）都跑——分派本身是引擎中立的。
  *
  * 第三条（occt **原生** `gp_GTrsf` 会污染**已缓存三角化**，所以绕过必须留在 occt
  * 适配层、不能放进这个引擎中立分派器）由
@@ -29,7 +29,7 @@ import { describe, it, expect, beforeAll } from 'vitest'
 import { getBrepApi } from '../../src/brep/handle-bridge'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { getActiveBrepEngine } from '../../src/brep/engine/registry'
-import { createBrepkitPrimitives } from '../../src/brepkit-kernel/brepkitKernel'
+import { createSmlibPrimitives } from '../../src/smlib-kernel/smlibKernel'
 import { configureBackends, CONTRACT_VERSION, type Backends } from '../../src/runtime-state'
 import { applyAffineBrep, isSimilarityAffine } from '../../src/brep/brep-ops'
 import type { BrepEngineApi } from '../../src/brep/engine/primitives'
@@ -131,4 +131,4 @@ invariantSuite('occt', async () => {
   return getBrepApi()
 })
 
-invariantSuite('brepkit', () => createBrepkitPrimitives())
+invariantSuite('smlib', () => createSmlibPrimitives())

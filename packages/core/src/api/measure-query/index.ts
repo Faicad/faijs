@@ -29,7 +29,7 @@
  * `iterShapes` 返回的子形状既有实体/面也有边/wire ⇒ 按 `getShapeType` 判定收养形态
  * （vertex/edge/wire → `fromBrepCurve`，其余 → `fromBrep`），避免把 1D 产物谎报成实体。
  *
- * §9.5 降级路径（记录在案）：一旦 brepkit 把这些测量/查询接进 L1 契约且两侧适配器
+ * §9.5 降级路径（记录在案）：一旦 smlib 把这些测量/查询接进 L1 契约且两侧适配器
  * 同时落地，普通函数删掉 assertEngineFor 改走 getBrepApi()、defineOp 删掉 engines
  * 字段（改用 `kernel: 'occt'`），对应方法即从 C2 转入 C1。
  */
@@ -193,7 +193,7 @@ export function linearCenterOfMass(shape: Shape): Vec3 {
  * @async false
  * @qual ok
  * @name volumeCenterOfMass
- * @note 中立 op：直连 L1 测量面 `getCenterOfMass`，无引擎绑定，occt / brepkit 上同一份
+ * @note 中立 op：直连 L1 测量面 `getCenterOfMass`，无引擎绑定，occt / smlib 上同一份
  *       `.faijs` 都跑。返回纯数据 `[x,y,z]`，不产 Shape。
  *       **请勿与 `linearCenterOfMass` 混淆**：后者是线框（wire/edge）质心，
  *       仅 occt 引擎可用，实体上结果不正确。

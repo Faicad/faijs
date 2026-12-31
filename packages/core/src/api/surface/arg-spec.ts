@@ -535,7 +535,7 @@ export const ARG_SPEC: ArgSpecEntry[] = [
   // Phase 7（narrowing plan §Phase 7 / Q4）：cad 脚本面测量 op（手写实现，
   // kind 'faijs'——api/measurement/index.ts）。直接调 getBrepApi() 的 L1 测量面
   // （getSurfaceArea / getLength），无来源实现中转、无引擎绑定 → **中立 op**
-  // （occt / brepkit 同一份 .faijs 可跑）。返回纯数字，不产出 Shape。
+  // （occt / smlib 同一份 .faijs 可跑）。返回纯数字，不产出 Shape。
   // 三源一致（B1）：scriptFace: true → gen-l3-surface 进 script-face.ts /
   // script-face-manifest.ts，gen-symbol-table 同步 check() 符号表。
   {
@@ -544,7 +544,7 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     kind: 'faijs',
     module: 'measurement',
     args: '(shape: Shape) -> number(面积 mm²)',
-    manualNote: '**中立 op**：直连 L1 测量面，无引擎绑定，occt / brepkit 上同一份 `.faijs` 都跑。返回纯数字，不产 Shape；需要体积+面积+质心一次取回且接受 occt 独占时用 `cad.inspectMassProps`。',
+    manualNote: '**中立 op**：直连 L1 测量面，无引擎绑定，occt / smlib 上同一份 `.faijs` 都跑。返回纯数字，不产 Shape；需要体积+面积+质心一次取回且接受 occt 独占时用 `cad.inspectMassProps`。',
     scriptFace: true,
   },
   {
@@ -553,7 +553,7 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     kind: 'faijs',
     module: 'measurement',
     args: '(shape: Shape) -> number(长度 mm)',
-    manualNote: '**中立 op**：直连 L1 测量面，无引擎绑定，occt / brepkit 上同一份 `.faijs` 都跑（线/边长度）。返回纯数字，不产 Shape。',
+    manualNote: '**中立 op**：直连 L1 测量面，无引擎绑定，occt / smlib 上同一份 `.faijs` 都跑（线/边长度）。返回纯数字，不产 Shape。',
     scriptFace: true,
   },
   {
@@ -562,7 +562,7 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     kind: 'faijs',
     module: 'measurement',
     args: '(shape: Shape) -> number(体积 mm³)',
-    manualNote: '**中立 op**：直连 L1 测量面，无引擎绑定，occt / brepkit 上同一份 `.faijs` 都跑。返回纯数字，不产 Shape；需要体积+面积+质心一次取回且接受 occt 独占时用 `cad.inspectMassProps`。',
+    manualNote: '**中立 op**：直连 L1 测量面，无引擎绑定，occt / smlib 上同一份 `.faijs` 都跑。返回纯数字，不产 Shape；需要体积+面积+质心一次取回且接受 occt 独占时用 `cad.inspectMassProps`。',
     scriptFace: true,
   },
   {
@@ -795,6 +795,14 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     kind: 'faijs',
     module: 'view',
     args: '(shape: Shape, view: ViewSpec, opts?: ProjectViewOptions) -> string(SVG)',
+    scriptFace: true,
+  },
+  {
+    name: 'projectViewCurves',
+    source: 'view/index.js#projectViewCurves',
+    kind: 'faijs',
+    module: 'view',
+    args: '(shape: Shape, view: ViewSpec) -> ProjectedViewCurves',
     scriptFace: true,
   },
   {
@@ -3140,7 +3148,7 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     name: 'clone', source: 'brep-operations/topologyFns.ts#cloneBrep', kind: 'brep-op',
     geometryArgs: [0], returnsResult: true,
     args: 'clone(shape: Shape): Shape',
-    reason: 'faijs 用 copy（不同名），整件克隆（Result<T>）→ brep-op；纯 copyShape 调用、无 occt 特有 API（brepkit 亦有 copyShape）',
+    reason: 'faijs 用 copy（不同名），整件克隆（Result<T>）→ brep-op；纯 copyShape 调用、无 occt 特有 API（smlib 亦有 copyShape）',
     params: ['shape'], formClass: 'A',
     scriptFace: true,
   },
@@ -3246,7 +3254,7 @@ export const ARG_SPEC: ArgSpecEntry[] = [
   {
     name: 'shell', source: 'brep-operations/topologyFns.ts#shellBrep', kind: 'brep-op', kernel: 'occt',
     geometryArgs: [0], returnsResult: true,
-    reason: 'faijs 侧 cad.shell 由手写中立 op 覆盖（api/shell.ts：选面走 EntityRef，两引擎同走 L1 shell ⇒ 相对来源实现的 occt 平台版是能力升级，brepkit 的 L1 shell 亦可用）。本投影保留为引擎记录（capability-map），生成模块符号不直接进 cad 命名空间 by design（同 extrude / sweep 口径）。',
+    reason: 'faijs 侧 cad.shell 由手写中立 op 覆盖（api/shell.ts：选面走 EntityRef，两引擎同走 L1 shell ⇒ 相对来源实现的 occt 平台版是能力升级，smlib 的 L1 shell 亦可用）。本投影保留为引擎记录（capability-map），生成模块符号不直接进 cad 命名空间 by design（同 extrude / sweep 口径）。',
     args: 'shell(shape: Shape, faces?: Shape[], thickness: number): Shape',
     params: ['shape', 'faces', 'thickness'], formClass: 'A',
   },
@@ -3264,7 +3272,7 @@ export const ARG_SPEC: ArgSpecEntry[] = [
   },
   {
     name: 'draft', source: 'topology/api.js#draft', kind: 'skip',
-    reason: 'overridden by handwritten api/draft.ts (平台 op kernel: occt —— 实证收窄：brepkit 的 L1 draft 对对称 box 破坏对称性、部分 ordinal 静默无操作；选面走 EntityRef，中性面用点而非 face 引用，且 occt 侧只支持原点中性面)',
+    reason: 'overridden by handwritten api/draft.ts (平台 op kernel: occt —— 实证收窄：smlib 的 L1 draft 对对称 box 破坏对称性、部分 ordinal 静默无操作；选面走 EntityRef，中性面用点而非 face 引用，且 occt 侧只支持原点中性面)',
   },
   {
     name: 'heal', source: 'brep-operations/healingFns.ts#healBrep', kind: 'brep-op', kernel: 'occt',
@@ -3968,8 +3976,8 @@ export const ARG_SPEC: ArgSpecEntry[] = [
   // kernel 是 L0 注册表面：D10 单实例 occt-wasm 由 faijs 侧装配并冻结
   // （2026-09-25 core-decouple 后原 brepjs 内核注册表由宿主/测试自装配），
   // 只读/纯数据符号 re-export；registry 生命周期（init/with*/register*/tier/perf）与
-  // KernelAdapter 对象谓词登记 skip（理由见各条）；上游已剪除符号（BrepkitHandle、
-  // PerformanceStats、BrepkitAdapter、init 系等）同样 skip——原 brepjs 树无对应导出。
+  // KernelAdapter 对象谓词登记 skip（理由见各条）；上游已剪除符号（SmlibHandle、
+  // PerformanceStats、SmlibAdapter、init 系等）同样 skip——原 brepjs 树无对应导出。
   //
   // 36 type：34 个 re-export（真身所在文件）+ 2 个 skip（原 brepjs 无此类型）
   { name: 'BooleanDiagnostics', source: 'kernel/types.js#BooleanDiagnostics', kind: 'skip', module: 'kernel', reason: '零引用死分片（§5.5 第 1 条）：generated/kernel.ts 已随原 brepjs 树删除，无接收方（裁决 9）' },
@@ -4006,10 +4014,7 @@ export const ARG_SPEC: ArgSpecEntry[] = [
   { name: 'OcctKernelWasm', source: 'kernel/occtWasm/occtWasmTypes.js#OcctKernelWasm', kind: 'skip', module: 'kernel', reason: '零引用死分片（§5.5 第 1 条）：generated/kernel.ts 已随原 brepjs 树删除，无接收方（裁决 9）' },
   { name: 'OcctWasmHandle', source: 'kernel/occtWasm/occtWasmTypes.js#OcctWasmHandle', kind: 'skip', module: 'kernel', reason: '零引用死分片（§5.5 第 1 条）：generated/kernel.ts 已随原 brepjs 树删除，无接收方（裁决 9）' },
   { name: 'OcctWasmModule', source: 'kernel/occtWasm/occtWasmTypes.js#OcctWasmModule', kind: 'skip', module: 'kernel', reason: '零引用死分片（§5.5 第 1 条）：generated/kernel.ts 已随原 brepjs 树删除，无接收方（裁决 9）' },
-  {
-    name: 'BrepkitHandle', source: 'kernel/index.js#BrepkitHandle', kind: 'skip', module: 'kernel',
-    reason: '上游 brepkit 句柄类型（faijs 以 OcctWasmHandle 承担），原 brepjs 无此导出，skip',
-  },
+
   {
     name: 'PerformanceStats', source: 'kernel/perfStats.js#PerformanceStats', kind: 'skip', module: 'kernel',
     reason: '性能统计类型，原 brepjs perfStats 模块已剪除，skip',
@@ -4044,10 +4049,7 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     name: 'OcctWasmAdapter', source: 'kernel/occtWasm/occtWasmAdapter.js#OcctWasmAdapter', kind: 'skip', module: 'kernel',
     reason: 'occt-wasm 宿主适配器类（faijs 侧装配期构造单实例，D10），skip',
   },
-  {
-    name: 'BrepkitAdapter', source: 'kernel/index.js#BrepkitAdapter', kind: 'skip', module: 'kernel',
-    reason: '上游 brepkit 适配器（faijs 以 occt 面承担），原 brepjs 无此导出，skip',
-  },
+
   {
     name: 'init', source: 'kernel/index.js#init', kind: 'skip', module: 'kernel',
     reason: '上游 kernel 三档 init（D10 剪除；faijs host 注入 occt-wasm 单实例），skip',

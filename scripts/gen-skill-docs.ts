@@ -16,11 +16,11 @@
  *   3. SCRIPT_FACE_OPS manifest for generated op kernels.
  *
  * API:
- *   generateApiReference('brepkit' | 'occt')  → 纯 API 参考 markdown（BANNER + 各 op 文档）
+ *   generateApiReference('smlib' | 'occt')  → 纯 API 参考 markdown（BANNER + 各 op 文档）
  *   collectSkillDocData()                  → 结构化采集层（verify-script-face-jsdoc 复用）
  *
  * CLI:
- *   npx tsx scripts/gen-skill-docs.ts --emit <brepkit|occt|all>   # 纯 API 参考 → stdout
+ *   npx tsx scripts/gen-skill-docs.ts --emit <smlib|occt|all>   # 纯 API 参考 → stdout
  *   npx tsx scripts/gen-skill-docs.ts --print                     # bucket 报告
  *   npx tsx scripts/gen-skill-docs.ts                              # 默认 = --print
  *
@@ -74,7 +74,7 @@ const DEPRECATED_OP_NAMES = new Set<string>(SKETCH_OP_ALIASES)
 
 // ── 1. Engine bucket classification (reused from gen-engine-skill-docs) ────
 
-type Bucket = 'common' | 'occt-only' | 'brepkit-only'
+type Bucket = 'common' | 'occt-only' | 'smlib-only'
 
 /** Recursively collect every api source .ts file. */
 function walkTsFiles(dir: string, out: string[] = []): string[] {
@@ -792,14 +792,14 @@ function extractEditorOpDocs(): Map<string, OpDocEntry> {
 
 const stripTrailingWs = (s: string): string => s.split('\n').map(l => l.replace(/[ \t]+$/, '')).join('\n')
 
-const BANNER = (target: 'occt' | 'brepkit', commonCount: number, occtOnly: string[], brepkitOnly: string[]): string => {
+const BANNER = (target: 'occt' | 'smlib', commonCount: number, occtOnly: string[], smlibOnly: string[]): string => {
   const lines = [
     `> This doc lists the APIs available when the runtime BREP engine is **${target}**.`,
     `> It contains the **${commonCount} engine-neutral (common) ops**${target === 'occt'
       ? ` plus the **${occtOnly.length} OCCT-only ops**.`
-      : ` plus the **${brepkitOnly.length} brepkit-only ops** (currently none).`}`,
-    `> OCCT-only ops (${occtOnly.length}: ${occtOnly.join(', ')}) are **excluded** from the brepkit doc;`,
-    `> brepkit-only ops (${brepkitOnly.length}: ${brepkitOnly.join(', ') || 'none'}) are excluded from the OCCT doc.`,
+      : ` plus the **${smlibOnly.length} smlib-only ops** (currently none).`}`,
+    `> OCCT-only ops (${occtOnly.length}: ${occtOnly.join(', ')}) are **excluded** from the smlib doc;`,
+    `> smlib-only ops (${smlibOnly.length}: ${smlibOnly.join(', ') || 'none'}) are excluded from the OCCT doc.`,
     '',
   ]
   return lines.join('\n')
@@ -826,7 +826,7 @@ function renderOpEntry(op: OpDocEntry, bucket: Bucket): string {
     return hidden.includes(base)
   }
   const lines: string[] = []
-  const badge = bucket === 'occt-only' ? ' `[OCCT only]`' : bucket === 'brepkit-only' ? ' `[brepkit only]`' : ''
+  const badge = bucket === 'occt-only' ? ' `[OCCT only]`' : bucket === 'smlib-only' ? ' `[smlib only]`' : ''
   lines.push(`### \`${op.name}(...)\`${badge}`)
   lines.push(op.description)
 
@@ -1027,7 +1027,7 @@ export function stripInternalRefs(text: string): string {
 
 /** Render the pure API reference (auto-generated ops + banner) for a given engine target. */
 function renderApiReference(
-  target: 'occt' | 'brepkit',
+  target: 'occt' | 'smlib',
   buckets: Map<string, Bucket>,
   opDocs: Map<string, OpDocEntry>,
   sketchDoc: OpDocEntry | null,
@@ -1039,9 +1039,9 @@ function renderApiReference(
 
   // Banner
   const occtOnly = [...buckets].filter(([, b]) => b === 'occt-only').map(([n]) => n).sort()
-  const brepkitOnly = [...buckets].filter(([, b]) => b === 'brepkit-only').map(([n]) => n).sort()
+  const smlibOnly = [...buckets].filter(([, b]) => b === 'smlib-only').map(([n]) => n).sort()
   const commonCount = [...buckets.values()].filter(b => b === 'common').length
-  parts.push(BANNER(target, commonCount, occtOnly, brepkitOnly))
+  parts.push(BANNER(target, commonCount, occtOnly, smlibOnly))
 
   // Cad.* platform ops — grouped by @group
   const ns = createApiNamespace()
@@ -1093,7 +1093,7 @@ function renderApiReference(
     for (const { doc, bucket } of entries) {
       const keep = bucket === 'common' ||
         (target === 'occt' && bucket === 'occt-only') ||
-        (target === 'brepkit' && bucket === 'brepkit-only')
+        (target === 'smlib' && bucket === 'smlib-only')
       if (!keep) continue
       lines.push(renderOpEntry(doc, bucket))
       lines.push('')
@@ -1111,7 +1111,7 @@ function renderApiReference(
     for (const { doc, bucket } of entries) {
       const keep = bucket === 'common' ||
         (target === 'occt' && bucket === 'occt-only') ||
-        (target === 'brepkit' && bucket === 'brepkit-only')
+        (target === 'smlib' && bucket === 'smlib-only')
       if (!keep) continue
       lines.push(renderOpEntry(doc, bucket))
       lines.push('')
@@ -1140,7 +1140,7 @@ function renderApiReference(
       for (const { doc, bucket } of entries) {
         const keep = bucket === 'common' ||
           (target === 'occt' && bucket === 'occt-only') ||
-          (target === 'brepkit' && bucket === 'brepkit-only')
+          (target === 'smlib' && bucket === 'smlib-only')
         if (!keep) continue
         subLines.push(renderOpEntry(doc, bucket))
         subLines.push('')
@@ -1263,14 +1263,14 @@ if (import.meta.main) {
  * - 内容守卫（无 `{{`、无 `cad.edgeRef(`/`cad.faceRef(` 调用形态）由
  *   `packages/tests/faijs/promptgen/gen-skill-docs.test.ts` 锁定。
  */
-export function generateApiReference(kernel: 'brepkit' | 'occt'): string {
+export function generateApiReference(kernel: 'smlib' | 'occt'): string {
   const data = collectSkillDocData()
   return stripTrailingWs(renderApiReference(kernel, data.buckets, data.opDocs, data.sketchDoc, data.editorDocs, data.shapeMethods, data.domainLibs))
 }
 
 function printBucketReport(data: SkillDocData): void {
   const buckets = data.buckets
-  const groups: Record<string, string[]> = { 'common': [], 'occt-only': [], 'brepkit-only': [] }
+  const groups: Record<string, string[]> = { 'common': [], 'occt-only': [], 'smlib-only': [] }
   for (const [n, b] of buckets) groups[b].push(n)
   for (const k of Object.keys(groups)) groups[k].sort()
   console.log(`total ops: ${buckets.size}`)
@@ -1300,8 +1300,8 @@ function main(): void {
   const emitIdx = args.indexOf('--emit')
   if (emitIdx !== -1) {
     const target = args[emitIdx + 1]
-    if (target === 'brepkit') {
-      console.log(generateApiReference('brepkit'))
+    if (target === 'smlib') {
+      console.log(generateApiReference('smlib'))
       return
     }
     if (target === 'occt') {
@@ -1310,16 +1310,16 @@ function main(): void {
     }
     if (target === 'all') {
       // 人工查看用：两份手册连续输出（消费方必须用单内核 --emit，勿解析 all）。
-      console.log(generateApiReference('brepkit'))
+      console.log(generateApiReference('smlib'))
       console.log('')
       console.log(generateApiReference('occt'))
       return
     }
-    console.error('gen-skill-docs: unknown --emit target (expected brepkit | occt | all)')
+    console.error('gen-skill-docs: unknown --emit target (expected smlib | occt | all)')
     process.exitCode = 1
     return
   }
 
-  console.error(`gen-skill-docs: unknown option(s): ${args.join(' ')} (use --emit <brepkit|occt|all> or --print)`)
+  console.error(`gen-skill-docs: unknown option(s): ${args.join(' ')} (use --emit <smlib|occt|all> or --print)`)
   process.exitCode = 1
 }

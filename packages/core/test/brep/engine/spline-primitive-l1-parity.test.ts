@@ -6,21 +6,21 @@
  * 背景：`bsplineSurface` / `approximatePoints` / `interpolatePointsWithTangents` /
  * `makeHelixWire` / `makeSolid` / `thicken` / `makeNonPlanarFace` / `makeCircleArc` /
  * `rotate` / `subShapeCount` 十个名字从「包私有扩展 / occt 平台面」抬进
- * `OcctBrepEngineApi`（方案 2026-10-13-brepkit-l1-spline-primitive-wiring-plan）。
+ * `OcctBrepEngineApi`（方案 2026-10-13-smlib-l1-spline-primitive-wiring-plan）。
  *
  * 两级断言（与 `faijs-fasteners/test/kernel-conformance.test.ts` 同口径）：
  *   1. 存在性：名字拼错 / 内核改名 / 只在一侧接线 → 立即红；
  *   2. 契约 smoke：每个方法真调一次，验返回形态与数值（bbox / area / volume）。
  *
  * 偏差双钉（AGENTS.md 铁律 2 + 「错误测试必须保留当前值与应有值」）：
- * brepkit 侧三个**近似**实现（螺旋采样拟合 / 切向丢失 / 曲面插值定阶）不是同一算法，
+ * smlib 侧三个**近似**实现（螺旋采样拟合 / 切向丢失 / 曲面插值定阶）不是同一算法，
  * 偏差必须实测钉住「当前偏差上限 + 目标 0」，band 只能收紧不能放大：
  *   · makeHelixWire          → 采样弦高
  *   · makeHelixWire(leftHanded) → **形参级**缺口：occt 两侧都走原生入口
- *     （makeHelixWireHanded），brepkit 无带手性原语 → 显式拒绝（不镜像）。缺口在
- *     实现体内报错，不透传到 op 声明（右手在 brepkit 上仍可用 ⇒ 不能声明 kernel: 'occt'）。
+ *     （makeHelixWireHanded），smlib 无带手性原语 → 显式拒绝（不镜像）。缺口在
+ *     实现体内报错，不透传到 op 声明（右手在 smlib 上仍可用 ⇒ 不能声明 kernel: 'occt'）。
  *   · interpolatePointsWithTangents → 两端切向被丢弃
- *   · bsplineSurface         → brepkit 定阶 3/3（occt 由内核自定阶）
+ *   · bsplineSurface         → smlib 定阶 3/3（occt 由内核自定阶）
  *
  * Run: npx vitest run test/brep/engine/spline-primitive-l1-parity.test.ts
  */
@@ -29,12 +29,12 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { getActiveBrepEngine } from '../../../src/brep/engine/registry'
 import { __resetEngineRegistriesForTests } from '../../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../../src/brep/engine/adapters/occt'
-import { registerBrepkitBrepEngine } from '../../../src/brep/engine/adapters/brepkit'
+import { registerSmlibBrepEngine } from '../../../src/brep/engine/adapters/smlib'
 import type { OcctBrepEngineApi } from '../../../src/brep/engine/primitives'
 import type { BrepHandle, BrepVec3 } from '../../../src/brep/engine/types'
 
 let occtApi: OcctBrepEngineApi
-let brepkitApi: OcctBrepEngineApi
+let smlibApi: OcctBrepEngineApi
 
 /** 本轮进 L1 的十个中立名（三处适配器守卫已保证类型面，这里钉**运行时**面）。 */
 const NEW_L1: readonly (keyof OcctBrepEngineApi)[] = [
@@ -55,7 +55,7 @@ const v = (x: number, y: number, z: number): BrepVec3 => ({ x, y, z })
 /**
  * 句柄存在性断言。
  *
- * ⚠️ GOTCHA（与 `brepkit-handle-zero.test.ts` 同一机制）：brepkit 句柄是 **0 基**，
+ * ⚠️ GOTCHA（与 `smlib-handle-zero.test.ts` 同一机制）：smlib 句柄是 **0 基**，
  * `0` 是合法句柄 → `expect(h).toBeTruthy()` 会把全新内核返回的 0 号句柄判成
  * 「没返回」而误红。只判 undefined/null + 数值型。
  */
@@ -70,8 +70,8 @@ beforeAll(async () => {
   occtApi = (await getActiveBrepEngine()).primitives as OcctBrepEngineApi
 
   __resetEngineRegistriesForTests()
-  await registerBrepkitBrepEngine()
-  brepkitApi = (await getActiveBrepEngine()).primitives as OcctBrepEngineApi
+  await registerSmlibBrepEngine()
+  smlibApi = (await getActiveBrepEngine()).primitives as OcctBrepEngineApi
 
   // 恢复 occt 为默认（其它测试文件不受影响）
   __resetEngineRegistriesForTests()
@@ -124,7 +124,7 @@ function gridPoints(rows: number, cols: number): BrepVec3[] {
 
 const ENGINES: readonly { label: string; api: () => OcctBrepEngineApi }[] = [
   { label: 'occt', api: () => occtApi },
-  { label: 'brepkit', api: () => brepkitApi },
+  { label: 'smlib', api: () => smlibApi },
 ]
 
 describe('第 1 级：方法存在性（只在一侧接线立即红）', () => {
@@ -153,7 +153,7 @@ describe('L1 loft 签名口径（第三参 = endPoint，不是 isSolid）', () =
 // ── 契约守卫：包侧旧口径 `loft(wires, isSolid?, ruled?)` 的布尔量落进 endPoint 位 ──
 //
 // 旧行为：occt 走 loftWithVertices 而 wasm **硬 abort**（进程直接退出，JS 层捕不到，
-// 表现为 vitest 静默 exit 1）；brepkit 抛一句无指向的 `cannot normalize zero vector`
+// 表现为 vitest 静默 exit 1）；smlib 抛一句无指向的 `cannot normalize zero vector`
 // （2026-10-13 实测：faijs-gears 的齿面 `loft(wires, false, false)` 即此）。
 // 两者都无法指路。L1 两侧现在都在进内核前静态判一次并显式失败。
 describe('L1 loft 的 endPoint 契约守卫（静态可判的坏输入必须在执行前报错）', () => {
@@ -168,8 +168,8 @@ describe('L1 loft 的 endPoint 契约守卫（静态可判的坏输入必须在�
 
 // ── 方言归一：中立调用方写 `makeSolid(revolve(...))` 必须在两引擎都成立 ──
 //
-// occt 的 revolve 产 shell、须 makeSolid 固化；brepkit 的 revolve 已直接产实体。
-// 两者在适配器层消化：brepkit `revolveVec` 自己把 wire 升成 face（profileFaceOf），
+// occt 的 revolve 产 shell、须 makeSolid 固化；smlib 的 revolve 已直接产实体。
+// 两者在适配器层消化：smlib `revolveVec` 自己把 wire 升成 face（profileFaceOf），
 // `makeSolid` 对已是实体的输入幂等返回。中立包（faijs-fasteners 的 revolveProfile）
 // 因此不必按引擎分叉。
 describe('revolveVec 收 wire + makeSolid 幂等（中立调用方方言归一）', () => {
@@ -190,7 +190,7 @@ describe('revolveVec 收 wire + makeSolid 幂等（中立调用方方言归一�
       assertHandle(shell, `${eng.label}.revolveVec`)
       const solid = api.makeSolid(shell)
       expect(api.getVolume(solid)).toBeCloseTo(3 * Math.PI, 1)
-      // 幂等：已是实体再 makeSolid 一次，体积不变（brepkit 侧 revolve 已产实体）。
+      // 幂等：已是实体再 makeSolid 一次，体积不变（smlib 侧 revolve 已产实体）。
       expect(api.getVolume(api.makeSolid(solid))).toBeCloseTo(3 * Math.PI, 1)
     })
   }
@@ -275,24 +275,24 @@ describe('第 2 级：契约 smoke（每个方法真调一次）', () => {
   }
 })
 
-// ── 方言纪律：brepkit 缺 tolerance 参数必须显式失败，不静默丢弃 ──
+// ── 方言纪律：smlib 缺 tolerance 参数必须显式失败，不静默丢弃 ──
 
-describe('thicken 的 tolerance 方言（brepkit 无此参数）', () => {
+describe('thicken 的 tolerance 方言（smlib 无此参数）', () => {
   it('occt 侧接受 tolerance（1e-6 = brepjs 默认）', () => {
     const f = occtApi.makeFace(rectWire(occtApi, 4, 2, 0))
     expect(occtApi.getVolume(occtApi.thicken(f, 1, 1e-6))).toBeGreaterThan(0)
   })
 
-  it('brepkit 侧对非零 tolerance 抛错（不静默丢弃）', () => {
-    const f = brepkitApi.makeFace(rectWire(brepkitApi, 4, 2, 0))
-    expect(() => brepkitApi.thicken(f, 1, 1e-6)).toThrow(/tolerance/)
+  it('smlib 侧对非零 tolerance 抛错（不静默丢弃）', () => {
+    const f = smlibApi.makeFace(rectWire(smlibApi, 4, 2, 0))
+    expect(() => smlibApi.thicken(f, 1, 1e-6)).toThrow(/tolerance/)
     // 缺省 / 显式 0 仍可用
-    expect(brepkitApi.getVolume(brepkitApi.thicken(f, 1))).toBeGreaterThan(0)
-    expect(brepkitApi.getVolume(brepkitApi.thicken(f, 1, 0))).toBeGreaterThan(0)
+    expect(smlibApi.getVolume(smlibApi.thicken(f, 1))).toBeGreaterThan(0)
+    expect(smlibApi.getVolume(smlibApi.thicken(f, 1, 0))).toBeGreaterThan(0)
   })
 })
 
-// ── 偏差双钉：brepkit 侧三个近似实现 ──
+// ── 偏差双钉：smlib 侧三个近似实现 ──
 
 /** 曲线在参数首/末端的单位切向（用 L1 的 curveTangent）。 */
 function endTangents(api: OcctBrepEngineApi, edge: BrepHandle): { start: BrepVec3; end: BrepVec3 } {
@@ -328,21 +328,21 @@ describe('偏差钉 1：interpolatePointsWithTangents 的两端切向', () => {
     expect(angleBetween(t.end, PAN_HEAD_T1)).toBeLessThan(1e-3)
   })
 
-  it('brepkit 侧**当前**丢弃切向（已知偏差，目标 0 → 修好后翻转此断言）', () => {
-    // brepkit 无带切向约束的插值原语 → 适配器退化为 interpolatePoints（§7 决策点 3
+  it('smlib 侧**当前**丢弃切向（已知偏差，目标 0 → 修好后翻转此断言）', () => {
+    // smlib 无带切向约束的插值原语 → 适配器退化为 interpolatePoints（§7 决策点 3
     // 选 (a)）。两端切向因此是插值的自然切向，与给定切向有明显夹角 —— 这是**缺陷
-    // 留档**：修复（brepkit 支持切向约束 / 换构造路径）后此断言必须翻转成
+    // 留档**：修复（smlib 支持切向约束 / 换构造路径）后此断言必须翻转成
     // `toBeLessThan(1e-3)`，band 只准收紧。
-    const e = brepkitApi.interpolatePointsWithTangents(PAN_HEAD_POINTS, PAN_HEAD_T0, PAN_HEAD_T1)
-    const t = endTangents(brepkitApi, e)
+    const e = smlibApi.interpolatePointsWithTangents(PAN_HEAD_POINTS, PAN_HEAD_T0, PAN_HEAD_T1)
+    const t = endTangents(smlibApi, e)
     // 当前实测：端点切向 ≈ 弦方向（3-6, 0, 3.6-0）归一化，与给定切向夹角 ~0.6 rad。
     // 上界放宽到 1.5 rad 只钉「确实是错的」，不钉死实现细节。
     expect(angleBetween(t.start, PAN_HEAD_T0)).toBeGreaterThan(0.1)
     expect(angleBetween(t.start, PAN_HEAD_T0)).toBeLessThan(1.5)
     // 过点性仍必须成立（两端点位置不因退化而漂移）——这是不该退化的一半。
-    const p = brepkitApi.curveParameters(e)
-    const q0 = brepkitApi.curvePointAtParam(e, p.first)
-    const q1 = brepkitApi.curvePointAtParam(e, p.last)
+    const p = smlibApi.curveParameters(e)
+    const q0 = smlibApi.curvePointAtParam(e, p.first)
+    const q1 = smlibApi.curvePointAtParam(e, p.last)
     const dist = (a: BrepVec3, b: BrepVec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
     expect(dist(q0, PAN_HEAD_POINTS[0]!)).toBeLessThan(1e-6)
     expect(dist(q1, PAN_HEAD_POINTS[1]!)).toBeLessThan(1e-6)
@@ -357,15 +357,15 @@ function helixArcLength(pitch: number, height: number, radius: number): number {
   return Math.abs(turns) * Math.hypot(2 * Math.PI * radius, pitch)
 }
 
-describe('偏差钉 2：makeHelixWire（brepkit 是采样拟合，非解析螺旋）', () => {
+describe('偏差钉 2：makeHelixWire（smlib 是采样拟合，非解析螺旋）', () => {
   const P = { pitch: 1.5, height: 10, radius: 3 }
   const EXACT = helixArcLength(P.pitch, P.height, P.radius)
 
   it('两引擎螺旋线的轴向跨度一致（解析量，不该有偏差）', () => {
     const o = occtApi.makeHelixWire(v(0, 0, 0), v(0, 0, 1), P.pitch, P.height, P.radius)
-    const b = brepkitApi.makeHelixWire(v(0, 0, 0), v(0, 0, 1), P.pitch, P.height, P.radius)
+    const b = smlibApi.makeHelixWire(v(0, 0, 0), v(0, 0, 1), P.pitch, P.height, P.radius)
     const bo = occtApi.getBoundingBox(o)
-    const bb = brepkitApi.getBoundingBox(b)
+    const bb = smlibApi.getBoundingBox(b)
     expect(bb.zmax - bb.zmin).toBeCloseTo(bo.zmax - bo.zmin, 3)
   })
 
@@ -374,16 +374,16 @@ describe('偏差钉 2：makeHelixWire（brepkit 是采样拟合，非解析螺�
     expect(occtApi.getLength(o)).toBeCloseTo(EXACT, 1)
   })
 
-  it('brepkit 侧弧长偏差（当前 < 1%，目标 0 → 提高采样密度后 band 只准收紧）', () => {
-    // ⚠️ 不要用 bbox 度量这条偏差：brepkit 的 getBoundingBox 对 wire 走
-    // `tessellateEdge(e, 16)`（**只采样 16 点**，见 brepkitKernel.ts getBoundingBox），
+  it('smlib 侧弧长偏差（当前 < 1%，目标 0 → 提高采样密度后 band 只准收紧）', () => {
+    // ⚠️ 不要用 bbox 度量这条偏差：smlib 的 getBoundingBox 对 wire 走
+    // `tessellateEdge(e, 16)`（**只采样 16 点**，见 smlibKernel.ts getBoundingBox），
     // 在 6.67 圈的螺旋线上采样稀疏 → 实测径向 bbox 偏差 0.091，那个数几乎全部是
     // **测量误差**而非几何误差。弧长走 curveLength（内核精确积分）才是几何真值。
-    const b = brepkitApi.makeHelixWire(v(0, 0, 0), v(0, 0, 1), P.pitch, P.height, P.radius)
-    const lb = brepkitApi.getLength(b)
+    const b = smlibApi.makeHelixWire(v(0, 0, 0), v(0, 0, 1), P.pitch, P.height, P.radius)
+    const lb = smlibApi.getLength(b)
     const rel = Math.abs(EXACT - lb) / EXACT
     // 实测（2026-10-13，每圈 36 段采样 + degree 3 插值）：相对偏差 < 1e-4。
-    expect(rel, `brepkit 螺旋弧长相对偏差（解析 ${EXACT.toFixed(3)}，实测 ${lb.toFixed(3)}）`).toBeLessThan(1e-3)
+    expect(rel, `smlib 螺旋弧长相对偏差（解析 ${EXACT.toFixed(3)}，实测 ${lb.toFixed(3)}）`).toBeLessThan(1e-3)
   })
 
   it('occt：leftHanded=true 与缺省右旋互为镜像（逐点 (x,-y,z)，非退化）', () => {
@@ -410,16 +410,16 @@ describe('偏差钉 2：makeHelixWire（brepkit 是采样拟合，非解析螺�
     expect(maxAbsY).toBeGreaterThan(1)
   })
 
-  it('brepkit：leftHanded=true 显式失败，而右手不受影响（形参级缺口，不镜像）', () => {
-    // 两值并钉：当前值 = 显式拒绝（本断言）；应有值 = 若 brepkit 补上带手性原语，
+  it('smlib：leftHanded=true 显式失败，而右手不受影响（形参级缺口，不镜像）', () => {
+    // 两值并钉：当前值 = 显式拒绝（本断言）；应有值 = 若 smlib 补上带手性原语，
     // 断言翻转为镜像一致性，且偏差 band 必须钉进「偏差钉 2」。
     expect(() =>
-      brepkitApi.makeHelixWire(v(0, 0, 0), v(0, 0, 1), P.pitch, P.height, P.radius, true),
+      smlibApi.makeHelixWire(v(0, 0, 0), v(0, 0, 1), P.pitch, P.height, P.radius, true),
     ).toThrow(/left-handed helix requires the occt engine/)
     // 形参缺省 false ⇒ 右手路径完全不受影响。
     assertHandle(
-      brepkitApi.makeHelixWire(v(0, 0, 0), v(0, 0, 1), P.pitch, P.height, P.radius),
-      'brepkit makeHelixWire(right)',
+      smlibApi.makeHelixWire(v(0, 0, 0), v(0, 0, 1), P.pitch, P.height, P.radius),
+      'smlib makeHelixWire(right)',
     )
   })
 })

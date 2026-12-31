@@ -109,7 +109,7 @@ const APPLY_MATRIX_PARAMS = { name: 'applyMatrix', params: ['shape', 'matrix'], 
  * *relative* tolerance (`isSimilarityAffine`, engine-neutral); (2) occt's
  * residual GTrsf tessellation defect is absorbed in the occt **adapter**
  * (`occt-kernel/occt-primitives.ts#generalTransform`, copy-then-transform —
- * brepkit's GTrsf already clones internally, so it never had the defect).
+ * smlib's GTrsf already clones internally, so it never had the defect).
  *
  * @param args - Resolved arguments (shape, matrix).
  * @returns The transformed shape as a `BrepHandle`.
@@ -242,7 +242,7 @@ const MIRROR_PARAMS = { name: 'mirror', params: ['shape', 'options'], formClass:
  * Mirror across a plane defined by `options.at` (origin) and `options.normal`.
  *
  * C5 实现面接入（静态双轨）：occt 原生有 `mirrorWithHistory` → 走权威面演化；
- * brepkit 没有 → 显式回退裸 `mirror`（**不报错**），镜像保面序故挂恒等序号演化。
+ * smlib 没有 → 显式回退裸 `mirror`（**不报错**），镜像保面序故挂恒等序号演化。
  *
  * @param args - Resolved arguments (shape, mirror options).
  * @returns The mirrored shape plus its face evolution.
@@ -305,7 +305,7 @@ const ROTATE_PARAMS: ArgSpec = {
  *
  * C5 实现面接入（静态双轨）：occt 原生有 `rotateWithHistory` → 走权威面演化
  * （`rotateWithHistory` 产物 STEP 导出安全，与原生 `rotate` 的 GOTCHA 无关）；
- * brepkit 没有 → 退回 Rodrigues 矩阵 + STEP-safe `transform`（**不报错**），
+ * smlib 没有 → 退回 Rodrigues 矩阵 + STEP-safe `transform`（**不报错**），
  * 挂恒等序号演化。
  *
  * @param args - Resolved arguments (shape, angle in radians, axis options).
@@ -462,7 +462,7 @@ return err(validationError('E_INVALID_OFFSET_OPTION', 'offset: options must be a
  * Offset all faces of the shape (brepjs topology/api.js#offset + modifierFns.ts#offset).
  *
  * C5 实现面接入：occt 提供 `offsetWithHistory` ⇒ 用权威面演化，不用无历史 `offset`。
- * `offset` 是 occt-only 平台 op（arg-spec `kernel: 'occt'`），brepkit 侧本就不支持，
+ * `offset` 是 occt-only 平台 op（arg-spec `kernel: 'occt'`），smlib 侧本就不支持，
  * 不存在「有裸方法却因无 history 而报错」的回退分支。
  *
  * @param args - Resolved arguments (shape, distance, options); distance 可以是数值或 `{ distance, tolerance? }`。

@@ -3,8 +3,7 @@
  *
  * 与 `cad.solidFromFaces`（面集→实体）、`cad.sew`（面/壳→壳）同族：把一组
  * 有序子形状组装成一个容器。L1 `makeWire`（`brep/engine/primitives.ts`）
- * 两引擎同实现（occt + brepkit dialect，engine-method-map「brepkit 多 closed
- * 参数」），故本 op 是中立 op。
+ * 两引擎同实现（occt + smlib，`closed` 参数方言由适配器归一），故本 op 是中立 op。
  *
  * 默认顺序敏感：按入参顺序组装，不做端点排序——排序责任在调用方（与 `cad.wire`
  * 点列的「有序点列」口径一致）。`order: 'chain'` 时按端点连通性串链（可翻转边

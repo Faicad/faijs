@@ -1,7 +1,7 @@
 /**
  * fillet per-edge breakdown — OCCT 内核（web 默认）对照契约（2026-10-16）。
  *
- * 见 fillet-per-edge-brepkit.test.ts 的文件头（同一用户主线 bug 的双内核对照）。
+ * 见 fillet-per-edge-smlib.test.ts 的文件头（同一用户主线 bug 的双内核对照）。
  * OCCT 断言：sketch+extrude 长方体 12 条边逐条圆角全部健康（execute 成功 + 体积>0）。
  */
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest'

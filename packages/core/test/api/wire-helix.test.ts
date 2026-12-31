@@ -10,7 +10,7 @@
  * 4. helix 可达 + kind='curve'；
  * 4b. helix handed：手性是 L1 makeHelixWire(..., leftHanded) 形参 —— occt 侧 'left' 走
  *     原生 makeHelixWireHanded(..., true)，与右旋互为镜像；非法值报 E_HELIX_BAD_HANDED；
- * 5. helix 中立性：brepkit 右手可建；左手由 brepkit 适配器**显式失败**（无镜像兜底）；
+ * 5. helix 中立性：smlib 右手可建；左手由 smlib 适配器**显式失败**（无镜像兜底）；
  * 6. helix 在 brep_mock 下不被引擎判定拦截（D11-3 豁免）；
  * 7. sketch as:'wire' 交出 1D 曲线形态。
  *
@@ -26,7 +26,7 @@ import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import type { Shape } from '../../src/shape/types'
 import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
-import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepkit'
+import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
 import { registerBrepMockEngine } from '../../src/brep/engine/adapters/brep-mock'
 import { getBrepApi } from '../../src/brep/handle-bridge'
 import { brepOf } from '../../src/shape'
@@ -195,32 +195,32 @@ describe('helix — 螺旋线（中立 op：手性是 L1 形参，平台差异�
     expect(JSON.stringify(result.failedAt)).toMatch(/E_HELIX_BAD_HANDED/)
   })
 
-  it('brepkit 引擎：helix 是中立 op，可直接建线（2026-10-13 收窄解除）', async () => {
+  it('smlib 引擎：helix 是中立 op，可直接建线（2026-10-13 收窄解除）', async () => {
     // 2026-10-13：`makeHelixWire` 进 L1 后 helix 不再是 occt-only op
-    // （方案 2026-10-13-brepkit-l1-spline-primitive-wiring-plan §4）—— 原
-    // 「brepkit 下执行前报 op 'helix' requires kernel occt」断言已翻转为一致性断言。
-    // brepkit 侧是采样拟合近似（无 1D 螺旋原语），偏差 band 见
+    // （方案 2026-10-13-smlib-l1-spline-primitive-wiring-plan §4）—— 原
+    // 「smlib 下执行前报 op 'helix' requires kernel occt」断言已翻转为一致性断言。
+    // smlib 侧是采样拟合近似（无 1D 螺旋原语），偏差 band 见
     // test/brep/engine/spline-primitive-l1-parity.test.ts 偏差钉 2。
     __resetEngineRegistriesForTests()
-    await registerBrepkitBrepEngine()
+    await registerSmlibBrepEngine()
     const s = await shapeOf('brep', HELIX_CODE, 'part0')
     expect(kindOf(s)).toMatch(/^(wire|edge|curve)$/)
-    // r=5 / pitch=2 / turns=3 → 直径 10、高 6（brepkit 的 getBoundingBox 对 wire
+    // r=5 / pitch=2 / turns=3 → 直径 10、高 6（smlib 的 getBoundingBox 对 wire
     // 走 16 点采样，故径向给 1.0 容差、轴向给 1e-2）。
     const bb = getBrepApi().getBoundingBox(brepOf(s) as never)
     expect(bb.xmax - bb.xmin).toBeGreaterThan(10 - 1.0)
     expect(bb.zmax - bb.zmin).toBeCloseTo(6, 2)
   })
 
-  it('brepkit 引擎：左手 handed 由适配器显式失败（不镜像兜底）', async () => {
-    // 左手经 L1 形参 makeHelixWire(..., leftHanded=true) 送达 brepkit 适配器。
-    // brepkit 无带手性螺旋原语 → 适配器**显式失败**，不镜像兜底
+  it('smlib 引擎：左手 handed 由适配器显式失败（不镜像兜底）', async () => {
+    // 左手经 L1 形参 makeHelixWire(..., leftHanded=true) 送达 smlib 适配器。
+    // smlib 无带手性螺旋原语 → 适配器**显式失败**，不镜像兜底
     // （同 pitch/height/radius 下左右旋互为镜像；静默换算法比报错更危险）。
-    // 两值并钉：当前值 = 适配器显式拒绝（本断言）；应有值 = 若日后 brepkit 补上带手性
+    // 两值并钉：当前值 = 适配器显式拒绝（本断言）；应有值 = 若日后 smlib 补上带手性
     // 原语（或契约决定以采样拟合补镜像），需翻转本断言并把偏差 band 钉进
     // test/brep/engine/spline-primitive-l1-parity.test.ts 的「偏差钉 2」。
     __resetEngineRegistriesForTests()
-    await registerBrepkitBrepEngine()
+    await registerSmlibBrepEngine()
     const result = await exec('brep', LEFT_HELIX_CODE)
     expect(result.failedAt).toBeDefined()
     expect(JSON.stringify(result.failedAt)).toMatch(/left-handed helix requires the occt engine/)
@@ -230,7 +230,7 @@ describe('helix — 螺旋线（中立 op：手性是 L1 形参，平台差异�
     __resetEngineRegistriesForTests()
     await registerBrepMockEngine()
     const result = await exec('brep', HELIX_CODE)
-    // 豁免语义 = 报错形态必不是"引擎不匹配"（与 brepkit 用例对照）。
+    // 豁免语义 = 报错形态必不是"引擎不匹配"（与 smlib 用例对照）。
     expect(JSON.stringify(result.failedAt ?? {})).not.toMatch(/requires kernel occt/)
   })
 })

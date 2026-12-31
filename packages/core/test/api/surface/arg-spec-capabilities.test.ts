@@ -101,7 +101,7 @@ describe('删除守卫：capabilities 声明轴不再出现', () => {
   it('brep/engine 适配器与 registry 类型不再携带 capabilities 对象', () => {
     for (const f of [
       'src/brep/engine/adapters/occt.ts',
-      'src/brep/engine/adapters/brepkit.ts',
+      'src/brep/engine/adapters/smlib.ts',
       'src/brep/engine/adapters/brep-mock.ts',
       'src/brep/engine/registry.ts',
       'src/brep/brep-chain.ts',

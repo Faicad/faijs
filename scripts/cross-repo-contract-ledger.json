@@ -146,10 +146,10 @@
       "planRef": "docs/plans/2026-12-23-test-and-quality-system-improvement-plan.md#p0-6"
     },
     {
-      "sourceTest": "extrude-backward-boolean-brepkit-regression::对照：双向拉伸后对新 box 布尔",
+      "sourceTest": "extrude-backward-boolean-smlib-regression::对照：双向拉伸后对新 box 布尔",
       "faijsCase": "对照：双向拉伸后对新 box 布尔（part0 是否独立掉链）",
-      "targetRepo": "brepkit",
-      "reason": "Deprecated brepkit kernel cross-type handle collision regression (part0 parsed as face). Decision pending: retire brepkit or add JS-side handle generation isolation; must not be rewritten as it.fails.",
+      "targetRepo": "smlib",
+      "reason": "Deprecated smlib kernel cross-type handle collision regression (part0 parsed as face). Decision pending: retire smlib or add JS-side handle generation isolation; must not be rewritten as it.fails.",
       "owner": "faijs-maintainers",
       "hostTestPath": "docs/analysis/2026-09-04-p23-cad-face-offset-vitest-hang.md",
       "status": "pending-host",
@@ -157,10 +157,10 @@
       "planRef": "docs/plans/2026-12-23-test-and-quality-system-improvement-plan.md#p0-6"
     },
     {
-      "sourceTest": "brepkitKernel::draft / defeature 返回可用实体且体积不超过原体",
+      "sourceTest": "smlibKernel::draft / defeature 返回可用实体且体积不超过原体",
       "faijsCase": "draft / defeature 返回可用实体且体积不超过原体",
-      "targetRepo": "brepkit",
-      "reason": "Deprecated brepkit kernel draft on box face parallel to neutral plane throws; kernel geometry development paused.",
+      "targetRepo": "smlib",
+      "reason": "Deprecated smlib kernel draft on box face parallel to neutral plane throws; kernel geometry development paused.",
       "owner": "faijs-maintainers",
       "hostTestPath": "docs/plans/2026-12-23-test-and-quality-system-improvement-plan.md#p0-6",
       "status": "pending-host",

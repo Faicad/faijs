@@ -48,7 +48,6 @@ import type { Shape } from '../../src/shape/types'
 import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
-import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepkit'
 import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
 
 /** 极小 mesh 立方体——探针实现产物（本文件不验几何）。 */
@@ -94,14 +93,14 @@ function ports(loader?: LibLoader): HostPorts {
 /**
  * 重置引擎注册表并只注册目标引擎（首个注册者 = 默认，R8）。
  *
- * `ensureOcctDefaultEngine` 在任何引擎已注册时是 no-op，所以只注册 brepkit 时活动引擎
- * 就是 brepkit——不需要伪造 `config.brepEngineId`。
+ * `ensureOcctDefaultEngine` 在任何引擎已注册时是 no-op，所以只注册 smlib 时活动引擎
+ * 就是 smlib——不需要伪造 `config.brepEngineId`。
  */
-async function withEngine(id: 'occt' | 'brepkit' | 'smlib'): Promise<void> {
+async function withEngine(id: 'occt' | 'smlib' | 'smlib'): Promise<void> {
   __resetEngineRegistriesForTests()
   if (id === 'occt') await registerOcctBrepEngine()
   else if (id === 'smlib') await registerSmlibBrepEngine()
-  else await registerBrepkitBrepEngine()
+  else await registerSmlibBrepEngine()
 }
 
 function failingMessage(result: ExecutionResult): string {
@@ -171,8 +170,8 @@ describe('assertLibDecl — 声明形态与单向 peer 约束', () => {
     expect(resolveFunctionKernel(undefined, ['occt', 'smlib'])).toBe('common')
     expect(resolveFunctionKernel(undefined, [])).toBe('common')
     expect(resolveFunctionKernel(undefined, undefined)).toBe('common')
-    // 不支持的组合（仅 brepkit）无法推导 → 报错提示显式声明 fn.kernel。
-    expect(() => resolveFunctionKernel(undefined, ['brepkit'])).toThrow(/cannot be mapped/)
+    // 不支持的组合（仅 smlib）无法推导 → 报错提示显式声明 fn.kernel。
+    expect(() => resolveFunctionKernel(undefined, ['smlib'])).toThrow(/cannot be mapped/)
   })
 })
 
@@ -184,7 +183,7 @@ describe('函数级 fn.kernel：提升通路透传后在非声明引擎下执行
   const SCRIPT = "import * as lib from 'decl-lib'\nlet p1 = lib.occtOnly()\n"
   const NEUTRAL_SCRIPT = "import * as lib from 'decl-lib'\nlet p1 = lib.neutral()\n"
 
-  function runOn(engine: 'occt' | 'brepkit' | 'smlib', ns: LibNamespace, code: string): Promise<ExecutionResult> {
+  function runOn(engine: 'occt' | 'smlib' | 'smlib', ns: LibNamespace, code: string): Promise<ExecutionResult> {
     return withEngine(engine).then(async () => {
       const rt: CadRuntime = createRuntime(ports())
       try {
@@ -207,8 +206,8 @@ describe('函数级 fn.kernel：提升通路透传后在非声明引擎下执行
     expect(implRuns).toBe(0)
   })
 
-  it('legacy brepkit：kernel occt 仍放行，实现体被调用', async () => {
-    const result = await runOn('brepkit', { occtOnly } as unknown as LibNamespace, SCRIPT)
+  it('legacy smlib：kernel occt 仍放行，实现体被调用', async () => {
+    const result = await runOn('smlib', { occtOnly } as unknown as LibNamespace, SCRIPT)
     expect(result.failedAt).toBeUndefined()
     expect(implRuns).toBe(1)
   })
@@ -219,8 +218,8 @@ describe('函数级 fn.kernel：提升通路透传后在非声明引擎下执行
     expect(implRuns).toBe(1)
   })
 
-  it('回归：同形态裸函数不带 fn.kernel → 中立，brepkit 下照常执行（今日行为）', async () => {
-    const result = await runOn('brepkit', { neutral } as unknown as LibNamespace, NEUTRAL_SCRIPT)
+  it('回归：同形态裸函数不带 fn.kernel → 中立，smlib 下照常执行（今日行为）', async () => {
+    const result = await runOn('smlib', { neutral } as unknown as LibNamespace, NEUTRAL_SCRIPT)
     expect(failingMessage(result)).not.toMatch(/requires kernel/)
     expect(implRuns).toBe(1)
   })
@@ -237,7 +236,7 @@ describe('库级 platform：裸函数自动继承，fn.kernel 覆盖它', () => 
   const OCCT_LIB = { neutral } as unknown as LibNamespace
 
   function runOn(
-    engine: 'occt' | 'brepkit' | 'smlib',
+    engine: 'occt' | 'smlib' | 'smlib',
     ns: LibNamespace,
     lib: unknown,
     peers: Readonly<Record<string, string>> | undefined,
@@ -306,7 +305,7 @@ describe('库级 platform：裸函数自动继承，fn.kernel 覆盖它', () => 
   })
 
   it('装配期拒绝：库级 platform=[occt] + 无 occt-wasm peer（`peers: {}` = 查过了、确实没有）', async () => {
-    await withEngine('brepkit')
+    await withEngine('smlib')
     const rt = createRuntime(ports())
     try {
       expect(() =>
@@ -333,7 +332,7 @@ describe('库级 platform：裸函数自动继承，fn.kernel 覆盖它', () => 
   })
 
   it('peers 缺省（事实未提供）→ 跳过单向校验；`peers: {}` 与 `undefined` 语义不同', async () => {
-    await withEngine('brepkit')
+    await withEngine('smlib')
     const rt = createRuntime(ports())
     try {
       // 宿主不提供 peer 事实时不能凭空判定 —— 手工注册的免校验通道。
@@ -508,23 +507,23 @@ describe('查询面 describeLib / libsUnder', () => {
       expect(reason).toMatch(/kernel occt/)
       expect(reason).toMatch(/requested=smlib/)
 
-      // legacy brepkit：kernel occt 走既有兼容例外，与 occt 同样放行。
-      for (const engineId of ['occt', 'brepkit'] as const) {
+      // legacy smlib：kernel occt 走既有兼容例外，与 occt 同样放行。
+      for (const engineId of ['occt', 'smlib'] as const) {
         const mine = mineUnder(engineId)
         expect(mine.rejected).toEqual([])
         expect(mine.callable.sort()).toEqual(['neutral', 'occtOnly'])
       }
 
       // 同源判据：拒绝 ⟺ 声明 smlib 且请求非 smlib，或声明 occt 且请求既非 occt 也非
-      // legacy brepkit（brep_mock 恒豁免）。
-      for (const engineId of ['occt', 'brepkit', 'smlib', 'brep_mock'] as const) {
+      // legacy smlib（brep_mock 恒豁免）。
+      for (const engineId of ['occt', 'smlib', 'smlib', 'brep_mock'] as const) {
         const rejectedNames = new Set(mineUnder(engineId).rejected)
         for (const [name, kernel] of declared) {
           const shouldReject =
             kernel === 'smlib'
               ? engineId !== 'smlib' && engineId !== 'brep_mock'
               : kernel === 'occt'
-                ? engineId !== 'occt' && engineId !== 'brepkit' && engineId !== 'brep_mock'
+                ? engineId !== 'occt' && engineId !== 'smlib' && engineId !== 'brep_mock'
                 : false
           expect(rejectedNames.has(name), `${name} under ${engineId}`).toBe(shouldReject)
         }
@@ -582,8 +581,8 @@ describe('LibLoader.libMetaFor — 逐库声明经自动装载进入装配期', 
     }
   })
 
-  it('不提供 libMetaFor → 按未声明处理（中立），brepkit 下照常执行（今日行为）', async () => {
-    await withEngine('brepkit')
+  it('不提供 libMetaFor → 按未声明处理（中立），smlib 下照常执行（今日行为）', async () => {
+    await withEngine('smlib')
     const rt = createRuntime(ports(loaderWith(undefined)))
     try {
       const result = await rt.execute(SCRIPT)
@@ -596,7 +595,7 @@ describe('LibLoader.libMetaFor — 逐库声明经自动装载进入装配期', 
   })
 
   it('libMetaFor 声明 platform=[occt] 但 peers 缺 occt-wasm → 装配期直接抛（读盘通道不绕过单向约束）', async () => {
-    await withEngine('brepkit')
+    await withEngine('smlib')
     const rt = createRuntime(ports(loaderWith({ 'decl-lib': { lib: { platform: ['occt'] }, peers: { three: '^1.0.0' } } })))
     try {
       // 装配期校验失败是宿主/库作者的错（不是脚本的错），所以是抛错而非 failedAt：

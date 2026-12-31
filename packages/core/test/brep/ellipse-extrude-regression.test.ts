@@ -2,13 +2,13 @@
  * 回归测试：椭圆草图拉伸后截面必须是椭圆（rx≠ry），不得塌成圆。
  *
  * 用户 bug（2026-10-20）：weapp 画椭圆（外接框对角）→ 拉伸 → 截面变圆。
- * 复现（真 worker bundle + brepkit，`scripts/repro-ellipse-extrude.mjs` E1）：
+ * 复现（真 worker bundle + smlib，`scripts/repro-ellipse-extrude.mjs` E1）：
  *   rx=10/ry=20 extrude → 截面 bbox 40×40（rx 被 ry 覆盖）——rx<ry 时 project.ts
  *   未归一化 major/minor，焦点距 c=√(major²−minor²) 取到 √(负)→0 → 焦点塌进中心。
  * 修复：project.ts ellipse 投影处 rx<ry 时交换半径并把长轴方向 +π/2（gp_Elips/GCS
  * 语义 major≥minor）。E2（rx=20/ry=10）修复前本来就正常，作为对照钉住。
  *
- * 注：原 brepkit 复现路径随「brepkit 不再支持新特性」退役，回归意图改由 OCCT
+ * 注：原 smlib 复现路径随「smlib 不再支持新特性」退役，回归意图改由 OCCT
  * 主链承载（2026-12-12）。几何断言（含 45°/30° 旋转包络）原样保留。
  *
  * 运行：npx vitest run packages/core/test/brep/ellipse-extrude-regression.test.ts

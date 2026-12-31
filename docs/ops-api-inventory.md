@@ -560,7 +560,7 @@ const box = cad.extrude(face, 5)
 
 **同步**。Shape 平面 face（可显示、可被 extrude/revolve/thicken 消费）。
 
-> 中立 op：L1 makeFace 两引擎 dialect（brepkit 侧 makeFaceFromWire）。 平面限定——非平面 wire 抛 E_FACE_FROM_WIRE_NOT_PLANAR（走 cad.nonPlanarFace）。
+> 中立 op：L1 makeFace 两引擎 dialect（smlib 侧 makeFaceFromWire）。 平面限定——非平面 wire 抛 E_FACE_FROM_WIRE_NOT_PLANAR（走 cad.nonPlanarFace）。
 
 ### 3.18 `faceOn` ✅
 
@@ -685,7 +685,7 @@ const lh = cad.helix({ radius: 5, pitch: 2, turns: 3, handed: 'left' })
 
 **同步**。Shape 1D 螺旋线（kind:'curve'）。
 
-> 全平台中立 op：手性是 L1 `makeHelixWire` 的形参（`leftHanded`）——右手两引擎都可建（brepkit 侧为采样拟合近似）；左手仅 occt 原生支持，brepkit 适配器显式失败（不镜像兜底）。
+> 全平台中立 op：手性是 L1 `makeHelixWire` 的形参（`leftHanded`）——右手两引擎都可建（smlib 侧为采样拟合近似）；左手仅 occt 原生支持，smlib 适配器显式失败（不镜像兜底）。
 
 ### 3.24 `import_brep` ✅
 
@@ -1020,7 +1020,7 @@ const s = cad.screw({ system: 'metric', specIdx: 6, thread: 'coarse', length: 20
 
 ### 3.39 `sketchOnFace` ✅
 
-`cad.sketchOnFace`: place 2D contours on a **planar** face of a solid and construct a Shape. Engine-neutral (no `kernel` restriction): works on the OCCT BREP engine and the brepkit BREP engine. **产物与消费**：缺省产物是 `face`，`as:'wire'` 是 `wire`；`on` 实体是只读宿主，**不被消费** （面是 2D 产物，R6）。产物同样永不被消费，喂进体积型语句后按 R7 隐式隐藏 （`hiddenSource: 'implicit'`）。
+`cad.sketchOnFace`: place 2D contours on a **planar** face of a solid and construct a Shape. Engine-neutral (no `kernel` restriction): works on the OCCT BREP engine and the smlib BREP engine. **产物与消费**：缺省产物是 `face`，`as:'wire'` 是 `wire`；`on` 实体是只读宿主，**不被消费** （面是 2D 产物，R6）。产物同样永不被消费，喂进体积型语句后按 R7 隐式隐藏 （`hiddenSource: 'implicit'`）。
 
 ```js
 // loop = 一个闭合 2D 轮廓：{ segments: [{ kind: 'line', x1, y1, x2, y2 }, ...] }
@@ -1132,7 +1132,7 @@ const s = cad.svgExtrude({ svg: 'logo.svg', depth: 5, targetLongSide: 20, faceCe
 
 ### 3.44 `sweep` ✅
 
-扫掠：把等截面沿任意三维中心线扫成（可空心）的实体，一次调用给出解析体积。 三条策略（`internal/sweep-strategy.ts`，全部实测）： - `single`——单边 / 同类型多边全 G1：内核一次扫，精确； - `miter`——有 G0 折角：一次扫 + `rightCorner` 斜接，0.9936（4 拐角）/ 0.9996（16 拐角）； - `segments`——混合边类型（弧 + 直腿）全 G1：逐段扫 + 共面接缝 fuse，精确； - `closed`——闭合中心线：一次扫掠，环面体积 = 面积 × 周长。 逐段直接 union 在折角上是错的（4×4/90° 实测 304，精确 320 —— 转角重叠被 fuse 吞掉、 外侧没有斜接补料，而且只差 5% 刚好压在 C1 容差界上），所以折角要么由内核给斜接， 要么按「逐段过量延伸 + 角平分面裁剪 + fuse」在策略层造（smlib 走这条）。 **引擎能力**（不支持的组合在扫掠前拒绝，`E_SWEEP_ENGINE_CAP`）： occt 全策略；smlib `single` / `miter`（平面折角内核给、空间折角策略层自补）/ `segments` / `closed`；brepkit 只 `single`（旧引擎，折角被 RMF 光滑掉）。 无解脊柱显式拒绝（带修法）：断裂 `E_SPINE_DISCONTINUOUS`、折返 `E_SPINE_FOLD`、 零长边 `E_SPINE_DEGENERATE`、混合 + 折角 `E_SPINE_MIXED_CORNER`、斜接必自交 `E_SPINE_MITER_SELF_INTERSECT`（含「延伸会越过相邻折点」这种造不出来的折角）。 判据：C1 体积（净面积 × 长度）、C2 端面法向 vs 端点切向（抓「截面没转」的塌陷， 15° 折角体积只偏 1.7% 也逃不掉；occt + smlib 可评，|dot| 判据不依赖 shapeOrientation）、 C3 产物 bbox 必须覆盖脊柱。
+扫掠：把等截面沿任意三维中心线扫成（可空心）的实体，一次调用给出解析体积。 三条策略（`internal/sweep-strategy.ts`，全部实测）： - `single`——单边 / 同类型多边全 G1：内核一次扫，精确； - `miter`——有 G0 折角：一次扫 + `rightCorner` 斜接，0.9936（4 拐角）/ 0.9996（16 拐角）； - `segments`——混合边类型（弧 + 直腿）全 G1：逐段扫 + 共面接缝 fuse，精确； - `closed`——闭合中心线：一次扫掠，环面体积 = 面积 × 周长。 逐段直接 union 在折角上是错的（4×4/90° 实测 304，精确 320 —— 转角重叠被 fuse 吞掉、 外侧没有斜接补料，而且只差 5% 刚好压在 C1 容差界上），所以折角要么由内核给斜接， 要么按「逐段过量延伸 + 角平分面裁剪 + fuse」在策略层造（smlib 走这条）。 **引擎能力**（不支持的组合在扫掠前拒绝，`E_SWEEP_ENGINE_CAP`）： occt 全策略；smlib `single` / `miter`（平面折角内核给、空间折角策略层自补）/ `segments` / `closed`。 无解脊柱显式拒绝（带修法）：断裂 `E_SPINE_DISCONTINUOUS`、折返 `E_SPINE_FOLD`、 零长边 `E_SPINE_DEGENERATE`、混合 + 折角 `E_SPINE_MIXED_CORNER`、斜接必自交 `E_SPINE_MITER_SELF_INTERSECT`（含「延伸会越过相邻折点」这种造不出来的折角）。 判据：C1 体积（净面积 × 长度）、C2 端面法向 vs 端点切向（抓「截面没转」的塌陷， 15° 折角体积只偏 1.7% 也逃不掉；occt + smlib 可评，|dot| 判据不依赖 shapeOrientation）、 C3 产物 bbox 必须覆盖脊柱。
 
 ```js
 const path = cad.wireFromEdges([leg1, bend, leg2]) // 直线 / 真弧任意拼接
@@ -1665,7 +1665,7 @@ const d2 = cad.draft(part0, { faces: "|Z", angleRad: DEGREE(3) })
 
 **异步**。Shape 拔模后的几何。
 
-> **occt-only**（`kernel: 'occt'`；实证收窄，非平台依赖——见文件头实证： brepkit 破坏对称性且部分 ordinal 静默无操作）。`neutral` 是任意位置与法向的中性平面 `{ point, normal? }`：`normal` 缺省取归一化后的 `pull`，省略 `neutral` 等价于过原点的 XY 平面。多面拔模在一次内核调用中完成（早先结果的面会被内核拒绝）。仅 BREP 可用 （mesh 输入执行前报错）。
+> **occt-only**（`kernel: 'occt'`；实证收窄，非平台依赖——见文件头实证： smlib 破坏对称性且部分 ordinal 静默无操作）。`neutral` 是任意位置与法向的中性平面 `{ point, normal? }`：`normal` 缺省取归一化后的 `pull`，省略 `neutral` 等价于过原点的 XY 平面。多面拔模在一次内核调用中完成（早先结果的面会被内核拒绝）。仅 BREP 可用 （mesh 输入执行前报错）。
 
 ### 5.10 `drill` ✅
 
@@ -1688,7 +1688,7 @@ drill(shape: Shape, options: DrillOptions): Shape
 
 ### 5.11 `extrude` ✅
 
-沿 normal 拉伸几何（面 → 棱柱）。 up-to 模式（`upTo`）与长度模式（`length`）二选一；长度模式委托生成投影 （brepjs extrude 为唯一引擎），up-to 模式走半空间组合。 **网格链**（`meshEngines: ['brepkit']`，方案 2026-10-01 §4 Phase 3）：输入是 `cad.sketchOnFace` 在网格实体识别面上铺出的网格链面时，本 op 沿同一份方向语义 拉伸出**一个新的网格零件**。网格链上不支持 `upTo` （需精度链求交裁切）——会以 `E_MESH_SOLID_UNSUPPORTED` 明确拒绝，不静默当定长拉伸。 **产物与消费**：产物是 `solid`。输入的 2D 草图 / 面**永不被消费**（R6）——`cad.extrude(f, 10)` 之后再 `cad.extrude(f, 6)` 合法；它们会以 `hiddenSource: 'implicit'` 被隐式隐藏（R7）， `--include-2d` 可一并导出。1D 输入（`wire` / `edge`）在预检阶段被拒 （`E_EXTRUDE_NEEDS_FACE`，文案带 `cad.faceFromWire(w)` 修法）。
+沿 normal 拉伸几何（面 → 棱柱）。 up-to 模式（`upTo`）与长度模式（`length`）二选一；长度模式委托生成投影 （brepjs extrude 为唯一引擎），up-to 模式走半空间组合。 **网格链**（方案 2026-10-01 §4 Phase 3）：输入是 `cad.sketchOnFace` 在网格实体识别面上铺出的网格链面时，本 op 沿同一份方向语义 拉伸出**一个新的网格零件**。网格链上不支持 `upTo` （需精度链求交裁切）——会以 `E_MESH_SOLID_UNSUPPORTED` 明确拒绝，不静默当定长拉伸。 **产物与消费**：产物是 `solid`。输入的 2D 草图 / 面**永不被消费**（R6）——`cad.extrude(f, 10)` 之后再 `cad.extrude(f, 6)` 合法；它们会以 `hiddenSource: 'implicit'` 被隐式隐藏（R7）， `--include-2d` 可一并导出。1D 输入（`wire` / `edge`）在预检阶段被拒 （`E_EXTRUDE_NEEDS_FACE`，文案带 `cad.faceFromWire(w)` 修法）。
 
 ```js
 const p = cad.extrude(part0, [0, 0, 10])
@@ -1865,7 +1865,7 @@ const { front: part1, back: part2 } = cad.fai_split(part0, { normal: [0, 0, 1], 
 
 ### 5.16 `fillet` ✅
 
-在几何体上做圆角（等半径）。 两条路径都以 `meshEngines: ['brepkit']` 之外的事实为界：BREP 输入走 `filletWithHistory`（带面演化与 roleTable 传播）；**网格实体**输入走网格后端 （近似拓扑无 role，边按几何或序号解析，无面演化）。非 BREP 的**裸网格**输入仍抛 `E_MESH_SOLID_UNSUPPORTED`——裸网格没有近似拓扑，没有边可选。
+在几何体上做圆角（等半径）。 BREP 输入走 `filletWithHistory`（带面演化与 roleTable 传播）；**网格实体**输入走网格后端 （近似拓扑无 role，边按几何或序号解析，无面演化）。非 BREP 的**裸网格**输入仍抛 `E_MESH_SOLID_UNSUPPORTED`——裸网格没有近似拓扑，没有边可选。
 
 ```js
 const e = cad.edge(part0, '|X and >Y and >Z')
@@ -2011,7 +2011,7 @@ const body = cad.loft([bottom, top])
 
 **异步**。Shape 放样体；`as: 'surface'` 时为只含蒙皮壳的 surface/shell（非实体）。
 
-> 基础 op：**occt 与 brepkit 两内核都支持**（occt `BRepOffsetAPI_ThruSections`； brepkit `loft` / `loftSmooth` / `loftWithOptions`）。截面可为 wire 或面 （面取其外环），至少 2 个；`endPoint` 可做终点退化到点的蒙皮。选项集 = 两内核交集 = `{ ruled, endPoint }` —— `startPoint` 与 `tolerance` 只有 occt 有，用 `cad.loftAdvanced`。默认 `ruled: true` 下，两个平行平面多边形截面走 纯平面直纹构造（侧面全为 `plane`，结果 `meta.metadata['faijs:loftSurfaceTypes']` 记录面型统计），拓扑不匹配/对应边不共面会报 `E_LOFT_PLANAR_RULED_UNSUPPORTED`（不支持纯平面直纹），不静默产出 B 样条面； 含曲线/样条或非平行截面仍走既有内核路径。brepkit 链对顶点数不一致的截面（如圆 → 方） 由内核重采样兜底，直接可达。
+> 基础 op：**occt 与 smlib 两内核都支持**（occt `BRepOffsetAPI_ThruSections`； smlib `loft` / `loftSmooth` / `loftWithOptions`）。截面可为 wire 或面 （面取其外环），至少 2 个；`endPoint` 可做终点退化到点的蒙皮。选项集 = 两内核交集 = `{ ruled, endPoint }` —— `startPoint` 与 `tolerance` 只有 occt 有，用 `cad.loftAdvanced`。默认 `ruled: true` 下，两个平行平面多边形截面走 纯平面直纹构造（侧面全为 `plane`，结果 `meta.metadata['faijs:loftSurfaceTypes']` 记录面型统计），拓扑不匹配/对应边不共面会报 `E_LOFT_PLANAR_RULED_UNSUPPORTED`（不支持纯平面直纹），不静默产出 B 样条面； 含曲线/样条或非平行截面仍走既有内核路径。smlib 链对顶点数不一致的截面（如圆 → 方） 由内核重采样兜底，直接可达。
 
 ### 5.23 `loftAdvanced` ✅
 
@@ -2524,7 +2524,7 @@ const flipped = cad.reverseShape(sh)
 
 **异步**。Shape 朝向反转后的几何。
 
-> **occt-only**（`kernel: 'occt'`，实证收窄）：brepkit 实测在 op 级抛 `invalid solid handle: index N is out of bounds`（非输入侧失败）， 故由静态门在执行前拒绝而非等到运行时。产物 `getVolume` 返回**有向**体积 （朝向反转 ⇒ 符号翻转）。仅 BREP 可用。
+> **occt-only**（`kernel: 'occt'`，实证收窄）：smlib 实测在 op 级抛 `invalid solid handle: index N is out of bounds`（非输入侧失败）， 故由静态门在执行前拒绝而非等到运行时。产物 `getVolume` 返回**有向**体积 （朝向反转 ⇒ 符号翻转）。仅 BREP 可用。
 
 ### 6.9 `sew` ✅
 
@@ -2733,7 +2733,7 @@ cad.group({ name: '底板组', members: [part0] })
 
 **同步**。number(面积 mm²) —— 纯数据结果（非 Shape）。
 
-> **中立 op**：直连 L1 测量面，无引擎绑定，occt / brepkit 上同一份 `.faijs` 都跑。返回纯数字，不产 Shape；需要体积+面积+质心一次取回且接受 occt 独占时用 `cad.inspectMassProps`。
+> **中立 op**：直连 L1 测量面，无引擎绑定，occt / smlib 上同一份 `.faijs` 都跑。返回纯数字，不产 Shape；需要体积+面积+质心一次取回且接受 occt 独占时用 `cad.inspectMassProps`。
 >
 > 自动派生自 `api/surface/arg-spec.ts`（module `measurement`）——生成 op 无手写 JSDoc 契约。
 >
@@ -3418,7 +3418,7 @@ const subs = cad.iterShapes(box)
 
 **同步**。number(长度 mm) —— 纯数据结果（非 Shape）。
 
-> **中立 op**：直连 L1 测量面，无引擎绑定，occt / brepkit 上同一份 `.faijs` 都跑（线/边长度）。返回纯数字，不产 Shape。
+> **中立 op**：直连 L1 测量面，无引擎绑定，occt / smlib 上同一份 `.faijs` 都跑（线/边长度）。返回纯数字，不产 Shape。
 >
 > 自动派生自 `api/surface/arg-spec.ts`（module `measurement`）——生成 op 无手写 JSDoc 契约。
 >
@@ -3643,7 +3643,7 @@ const sheet = cad.projectSheet(part0, [{ view: 'front', label: '主视图' }], {
 
 ### 8.59 `projectView` ✅
 
-单视图投影 → SVG 线稿字符串（纯数据，不消费/修改 shape；规则 1 下裸调用不消费输入）。
+单视图投影 → SVG 线稿字符串（纯数据，不消费/修改 shape）。
 
 ```js
 const svg = cad.projectView(part0, 'front')
@@ -3661,9 +3661,10 @@ const svg = cad.projectView(part0, 'front', { pmi: { fontSize: 9, showHiddenTarg
 | `margin` | `number` |  | 1 | viewBox 外扩边距 |
 | `width` | `number` |  | — | 输出宽度（缺省 = viewBox 宽度） |
 | `height` | `number` |  | — | 输出高度（缺省 = viewBox 高度） |
+| `curveTolerance` | `number` |  | 0.001 | SVG 近似容差（mm，仅作用于 SVG 无法精确表达的曲线） |
 | `pmi` | `boolean|object` |  | true | PMI 图层：true/缺省自动渲染 shape 上的 PMI 标注（独立 <g> 图层，自动摆放），false 关闭，对象可定制字号/颜色/背面标注/全局块 |
 
-**同步**。SVG 字符串（<svg viewBox="…"> + 可见实线 <path> + 隐藏虚线 <path>）。裸调用 cad.projectView(part0, 'front') 不消费 part0（规则 1），part 仍留在 canvas。
+**同步**。SVG 字符串（<svg viewBox="…"> + 可见实线 <path> + 隐藏虚线 <path>）。直线/圆/椭圆/多项式 Bezier 精确输出（L/Q/C/A），SVG 不支持的曲线按 curveTolerance 近似。裸调用 cad.projectView(part0, 'front') 不消费 part0，part 仍留在 canvas。
 
 ### 8.60 `reverseSurfaceU` ✅
 
@@ -3910,7 +3911,7 @@ const cam = cad.viewCamera({ dir: [1, -1, 1] })
 
 **同步**。number(体积 mm³) —— 纯数据结果（非 Shape）。
 
-> **中立 op**：直连 L1 测量面，无引擎绑定，occt / brepkit 上同一份 `.faijs` 都跑。返回纯数字，不产 Shape；需要体积+面积+质心一次取回且接受 occt 独占时用 `cad.inspectMassProps`。
+> **中立 op**：直连 L1 测量面，无引擎绑定，occt / smlib 上同一份 `.faijs` 都跑。返回纯数字，不产 Shape；需要体积+面积+质心一次取回且接受 occt 独占时用 `cad.inspectMassProps`。
 >
 > 自动派生自 `api/surface/arg-spec.ts`（module `measurement`）——生成 op 无手写 JSDoc 契约。
 >
@@ -4055,7 +4056,7 @@ const c = cad.volumeCenterOfMass(part0)
 
 **同步**。Vec3 体积质心坐标 [x,y,z]。
 
-> 中立 op：直连 L1 测量面 `getCenterOfMass`，无引擎绑定，occt / brepkit 上同一份 `.faijs` 都跑。返回纯数据 `[x,y,z]`，不产 Shape。 **请勿与 `linearCenterOfMass` 混淆**：后者是线框（wire/edge）质心， 仅 occt 引擎可用，实体上结果不正确。
+> 中立 op：直连 L1 测量面 `getCenterOfMass`，无引擎绑定，occt / smlib 上同一份 `.faijs` 都跑。返回纯数据 `[x,y,z]`，不产 Shape。 **请勿与 `linearCenterOfMass` 混淆**：后者是线框（wire/edge）质心， 仅 occt 引擎可用，实体上结果不正确。
 
 ---
 
@@ -4138,7 +4139,7 @@ const asm = cad.exportStep(asm1, { unit: 'inch' })
 
 **同步**。string STEP（ISO-10303-21）文本。
 
-> 薄壳 op：条目构造后一律交库面 `exportModelSync(entries,'step',{unit})` 序列化， 故同一入参下脚本面文本与库面**逐字节一致**（同一真源，不另起写出通道）。 返回**纯文本**（ISO-10303-21），由宿主写入 `.step` / `.stp` 文件——内核不 import fs。`unit` 只声明单位，坐标换算与声明由库面成对完成（缺省 mm）。 入参可为单件 Shape 或装配 compound（`cad.assembly` / `cad.group` 产物）， compound 逐成员导出并带上成员名与 `memberColors`；空装配显式报 E_EXPORT_STEP_EMPTY，不落空文件。 **宿主门**：仅 `'node'`（browser / weapp / 未声明报 E_HOST_UNSUPPORTED）。 With `scriptExportPolicy: 'noop'` on the host (pure render hosts) this op short-circuits to a no-op: returns undefined, produces no bytes. 引擎通道无门禁：库面按当前引擎分派——brepkit → 内核原生通道（unit/fileMeta 不生效），occt → XCAF 装配通道。 **坐标系**：导出坐标系 = 建模坐标系，不自动归一。若导入时用了 `normalize: true`， 导出的几何已平移到原点附近；要还原原始坐标系，用 `shape.meta.metadata['faijs:originalPlacement']` 中的偏移量做反向 `cad.translate`。
+> 薄壳 op：条目构造后一律交库面 `exportModelSync(entries,'step',{unit})` 序列化， 故同一入参下脚本面文本与库面**逐字节一致**（同一真源，不另起写出通道）。 返回**纯文本**（ISO-10303-21），由宿主写入 `.step` / `.stp` 文件——内核不 import fs。`unit` 只声明单位，坐标换算与声明由库面成对完成（缺省 mm）。 入参可为单件 Shape 或装配 compound（`cad.assembly` / `cad.group` 产物）， compound 逐成员导出并带上成员名与 `memberColors`；空装配显式报 E_EXPORT_STEP_EMPTY，不落空文件。 **宿主门**：仅 `'node'`（browser / weapp / 未声明报 E_HOST_UNSUPPORTED）。 With `scriptExportPolicy: 'noop'` on the host (pure render hosts) this op short-circuits to a no-op: returns undefined, produces no bytes. 引擎通道无门禁：库面按当前引擎分派——smlib → 内核原生通道（unit/fileMeta 不生效），occt → XCAF 装配通道。 **坐标系**：导出坐标系 = 建模坐标系，不自动归一。若导入时用了 `normalize: true`， 导出的几何已平移到原点附近；要还原原始坐标系，用 `shape.meta.metadata['faijs:originalPlacement']` 中的偏移量做反向 `cad.translate`。
 
 ### 11.4 `exportStepInfo` ✅
 
@@ -4183,7 +4184,24 @@ const text = cad.exportStl(part0, { ascii: true, name: 'bracket' })
 
 ## 12. 视图类操作（inputs ≥ 1）
 
-### 12.1 `toMultiviewPNG` ✅
+### 12.1 `projectViewCurves` ✅
+
+```js
+(shape: Shape, view: ViewSpec) -> ProjectedViewCurves
+```
+
+| 参数 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `shape` | `Shape` | ✅ | 几何输入（Shape） |
+| `view` | `ViewSpec` | ✅ | 数值 / 选项参数 |
+
+**同步**。ProjectedViewCurves —— 纯数据结果（非 Shape）。
+
+> 自动派生自 `api/surface/arg-spec.ts`（module `view`）——生成 op 无手写 JSDoc 契约。
+>
+> 实现：`view/index.js#projectViewCurves`。
+
+### 12.2 `toMultiviewPNG` ✅
 
 将形状栅格化为多视图 PNG 字节（与 toMultiviewSVG 同绘制）。
 
@@ -4200,7 +4218,7 @@ const sheet = cad.toMultiviewPNG(box)
 
 > 平台 op：仅 occt 引擎（原生 toMultiviewPNG，返回 Promise<Uint8Array>）。非 occt 引擎执行前报 E_BREP_UNSUPPORTED。
 
-### 12.2 `toMultiviewSVG` ✅
+### 12.3 `toMultiviewSVG` ✅
 
 将形状渲染为多视图 SVG 图纸（Front/Top/Right/Iso 默认排布，含 gnomons 与尺寸标注）。
 
@@ -4217,7 +4235,7 @@ const sheet = cad.toMultiviewSVG(box)
 
 > 平台 op：仅 occt 引擎（原生 toMultiviewSVG）。非 occt 引擎执行前报 E_BREP_UNSUPPORTED。
 
-### 12.3 `toPNG` ✅
+### 12.4 `toPNG` ✅
 
 将形状栅格化为 PNG 字节（与 toSVG 同绘制，经 CompressionStream 压缩）。
 
@@ -4235,7 +4253,7 @@ const png = cad.toPNG(box, 'iso')
 
 > 平台 op：仅 occt 引擎（原生 toPNG，返回 Promise<Uint8Array>）。非 occt 引擎 执行前报 E_BREP_UNSUPPORTED。
 
-### 12.4 `toSVG` ✅
+### 12.5 `toSVG` ✅
 
 将形状渲染为 SVG 字符串（HLR 隐藏线消除，单命名视图）。
 
@@ -4324,6 +4342,6 @@ const svg = cad.toSVG(box, 'iso')
 测量: approximateEdge / approximateFace / edgeDetails / faceDetails / formatBandProfilesSummary / shapeInfo / sliceBandProfiles / volumeCenterOfMass
 布尔: commonCells
 导出: export3mf / exportBrep / exportStep / exportStepInfo / exportStl
-视图: toMultiviewPNG / toMultiviewSVG / toPNG / toSVG
+视图: projectViewCurves / toMultiviewPNG / toMultiviewSVG / toPNG / toSVG
 废弃（勿用，新代码禁用，不参与对拍）: filletVariable、copy、dxfExtrude、fai_drill、fai_extrude、fai_split、svgExtrude、text
 ```

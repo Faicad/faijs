@@ -7,9 +7,9 @@
  * `setManifoldWasmUrl` hook exported by `@faicad/faijs-mesh`. This module maps the two wasm
  * URLs from the v1 contract onto those hooks.
  *
- * No brepkit wasm is installed: the viewer's BREP chain runs on OCCT, and
- * brepkit is an optional core engine that this package never registers.
- * Hosts must not ship or fetch a brepkit wasm for the viewer.
+ * No smlib wasm is installed: the viewer's BREP chain runs on OCCT, and
+ * smlib is an optional core engine that this package never registers.
+ * Hosts must not ship or fetch a smlib wasm for the viewer.
  *
  * Environment handling:
  * - In a real browser the two URLs are authoritative: each kernel loads its

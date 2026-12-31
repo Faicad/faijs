@@ -3,11 +3,11 @@
  *
  * 平台特定代码的约束（硬，§1.1）：
  *   判定「某段代码是不是平台特定代码」的唯一判据：它是否 import 了平台模块
- *   （occt-kernel/* 或 brepkit-kernel/*）。是 → 平台特定；否 → 只能用 L1，能力靠 L3 声明。
+ *   （occt-kernel/* 或 smlib-kernel/*）。是 → 平台特定；否 → 只能用 L1，能力靠 L3 声明。
  *
  * 本脚本三条规则：
  *   规则 1（平台隔离）：中立模块集合（不含 @platform 标注的文件）不得 import
- *     `occt-kernel/*` / `smlib-kernel/*` / `brepkit-kernel/*`——保护小程序 bundle（静态 import 平台模块
+ *     `occt-kernel/*` / `smlib-kernel/*` / `smlib-kernel/*`——保护小程序 bundle（静态 import 平台模块
  *     会 404 / 拖入整个 wasm 加载链）。
  *   规则 2（平台身份自证）：标注 `@platform occt` / `@platform smlib` 的文件，
  *     若含 defineOp 调用，必须声明对应的 `kernel: '<engine>'`（D11：import 了平台模块的 op
@@ -17,8 +17,8 @@
  *
  * 豁免（平台文件集合，不受规则 1 约束）：
  *   - 头注释带 @platform 标注的文件；
- *   - 平台模块自身的实现文件（路径含 occt-kernel/、smlib-kernel/ 或 brepkit-kernel/）；
- *   - 适配器目录 brep/engine/adapters/（occt.ts / brepkit.ts / brep-mock.ts 的
+ *   - 平台模块自身的实现文件（路径含 occt-kernel/、smlib-kernel/ 或 smlib-kernel/）；
+ *   - 适配器目录 brep/engine/adapters/（occt.ts / smlib.ts / brep-mock.ts 的
  *     职责就是包装平台实例，接口完整性由 _Assert* 编译期断言兜底）。
  *
  * 用法：node scripts/check-platform-imports.mjs [--self-test]
@@ -30,8 +30,8 @@ import { fileURLToPath } from 'node:url'
 import * as ts from 'typescript'
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const PLATFORM_MODULE_RE = /(?:^|\/)(?:occt|smlib|brepkit)-kernel\//
-const PLATFORM_ANNOTATION_RE = /@platform\s+(occt|smlib|brepkit)/
+const PLATFORM_MODULE_RE = /(?:^|\/)(?:occt|smlib|smlib)-kernel\//
+const PLATFORM_ANNOTATION_RE = /@platform\s+(occt|smlib|smlib)/
 const KERNEL_DECL_RE = /kernel\s*:\s*['"]%ENGINE%['"]/
 const DEFINE_OP_RE = /\bdefineOp\s*\(/
 // 能力声明写法：`engines: [...]` / `engines = [...]`（已彻底删除，统一用 kernel）。

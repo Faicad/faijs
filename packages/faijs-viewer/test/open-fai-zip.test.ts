@@ -66,9 +66,9 @@ describe('openFaiZip (e2e, node + local engines)', () => {
     ).rejects.toThrow(/occtUrl/)
   })
 
-  it('requires exactly occt + manifold: no brepkit wasm url in the contract', async () => {
-    // The viewer never registers a brepkit kernel. Pin the url shape so a
-    // brepkit dependency cannot creep back into the host contract.
+  it('requires exactly occt + manifold: no smlib wasm url in the contract', async () => {
+    // The viewer never registers a smlib kernel. Pin the url shape so a
+    // smlib dependency cannot creep back into the host contract.
     expect(Object.keys(WASM)).toEqual(['occtUrl', 'manifoldUrl'])
     const result = await openFaiZip(makeBoxContainer(), { wasm: WASM })
     expect(result.error).toBeUndefined()

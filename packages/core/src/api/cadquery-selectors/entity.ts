@@ -19,8 +19,8 @@
  * projection object below.
  *
  * @platform neutral — 2026-10-12 内核无关化：投影经 `getBrepApi()`（BrepEngineApi，
- * 引擎中立）访问当前装配的 BREP 引擎，occt / brepkit 均可求值（双内核等价测试
- * `test/api/cadquery-selectors/selectors-brepkit.test.ts` 钉住）。此前直连
+ * 引擎中立）访问当前装配的 BREP 引擎，occt / smlib 均可求值（双内核等价测试
+ * `test/api/cadquery-selectors/selectors-smlib.test.ts` 钉住）。此前直连
  * occt-wasm `getKernel()` 的 occt 耦合已移除。
  */
 
@@ -63,9 +63,9 @@ const NAMED_GEOM: { surface: Record<string, string>; curve: Record<string, strin
  * Map a kernel surface-kind string to the CadQuery `geomType()` name.
  *
  * 2026-10-12 大小写归一（双内核等价的前提）：occt `surfaceType` 返回小写
- * `'plane'`，brepkit 同为小写 `'plane'`；但 brepkit `curveType` 实测返回大写
+ * `'plane'`，smlib 同为小写 `'plane'`；但 smlib `curveType` 实测返回大写
  * `'LINE'`（occt 为小写 `'line'`）——统一 `toLowerCase()` 后再查表，两内核
- * 的 PLANE/LINE 谓词语义才一致（`selectors-brepkit.test.ts` 钉住）。
+ * 的 PLANE/LINE 谓词语义才一致（`selectors-smlib.test.ts` 钉住）。
  *
  * @param kind - The kernel surface kind (e.g. `plane`, `cylinder`, `torus`).
  * @returns The uppercased CadQuery geometry name, or `OTHER` when unmapped.
@@ -77,7 +77,7 @@ export function faceGeomType(kind: string): string {
 /**
  * Map a kernel curve-kind string to the CadQuery `geomType()` name.
  *
- * 大小写归一理由同 {@link faceGeomType}（brepkit 实测 `curveType` 返回大写）。
+ * 大小写归一理由同 {@link faceGeomType}（smlib 实测 `curveType` 返回大写）。
  *
  * @param kind - The kernel curve kind (e.g. `line`, `circle`, `bspline`).
  * @returns The uppercased CadQuery geometry name, or `OTHER` when unmapped.

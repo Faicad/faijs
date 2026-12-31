@@ -1,9 +1,9 @@
 /**
- * screw.test.ts — 螺钉 brepkit ↔ occt 一致性（方案 §6.7 / §6.3）
+ * screw.test.ts — 螺钉 smlib ↔ occt 一致性（方案 §6.7 / §6.3）
  *
- * 分类：零缺口（`['occt','brepkit']`）。螺钉头型/杆部构造仅用 L1 兼容原语
+ * 分类：零缺口（`['occt','smlib']`）。螺钉头型/杆部构造仅用 L1 兼容原语
  * （revolveProfile / planarFace / extrudeFace / cut / fuse / translate / mirror /
- *  makeArcEdge / makeSolid），brepkit 经 harness 适配即可建模。圆弧离散带来系统性
+ *  makeArcEdge / makeSolid），smlib 经 harness 适配即可建模。圆弧离散带来系统性
  * 小体积偏差，按 §6.3 双钉钉入 band（实测后收紧）。
  *
  * 运行：
@@ -29,9 +29,9 @@ const fixtures: Fixture[] = [
 ]
 
 /**
- * §6.3 双钉：螺钉 brepkit 偏差当前值（实测）。长细件质心对头部圆弧离散极敏感，
+ * §6.3 双钉：螺钉 smlib 偏差当前值（实测）。长细件质心对头部圆弧离散极敏感，
  * 故 coM 相对偏差放大；沉头螺钉（锥形头 revolve+intersect）体积偏差最大。
- * 钉死为 band 上限；目标 0（brepkit 圆弧离散/布尔精度提升后收紧）。
+ * 钉死为 band 上限；目标 0（smlib 圆弧离散/布尔精度提升后收紧）。
  *   volume   : CounterSunk 3.619e-2（锥形头，最大）
  *   centerOfMass.z: HexHead 1.521e-2 | SetScrew 2.062e-3
  *   bbox.y   : 3.625e-3（头部直径方向，圆弧离散）
@@ -54,7 +54,7 @@ beforeAll(async () => {
   await initEngines()
 }, 180_000)
 
-describe('screw: brepkit ↔ occt consistency', () => {
+describe('screw: smlib ↔ occt consistency', () => {
   it('discovered fixtures are non-empty', () => {
     expect(fixtures.length).toBeGreaterThan(0)
   })
@@ -62,7 +62,7 @@ describe('screw: brepkit ↔ occt consistency', () => {
   for (const fx of fixtures) {
     it(`[T1+T2] ${fx.name}`, () => {
       const occt = buildOn('occt', () => runScrew(fx), undefined)
-      const brep = buildOn('brepkit', () => runScrew(fx), undefined)
+      const brep = buildOn('smlib', () => runScrew(fx), undefined)
       assertConsistent(occt.metrics, brep.metrics, SCREW_T2_BAND)
     })
   }

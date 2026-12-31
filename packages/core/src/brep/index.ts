@@ -7,7 +7,7 @@
  * - brep-utils.ts: 通用工具
  * - brep-topology.ts / primitives-brep.ts / mesh-solid.ts: 拓扑查询、原型、实体化
  * - face-evolution.ts / handle-bridge.ts / effective-deflection.ts: 面演化、句柄桥、偏转
- * - engine/: BREP 引擎注册表与适配器（adapters/ 下 occt、brepkit、brep-mock）
+ * - engine/: BREP 引擎注册表与适配器（adapters/ 下 occt、smlib、brep-mock）
  * - export/: 导出（stl.ts、step.ts、export-model.ts）
  * - svg/: SVG → 实体
  * - text/: 文字 BREP（fontRegistry.ts、text-to-solid.ts）

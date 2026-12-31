@@ -13,7 +13,7 @@
     "./brep/brep-ops",
     "./brep/brep-utils",
     "./brep/dxf/dxf-import",
-    "./brep/engine/adapters/brepkit",
+    "./brep/engine/adapters/smlib",
     "./brep/engine/adapters/occt",
     "./brep/engine/primitives",
     "./brep/engine/registry",
@@ -29,8 +29,8 @@
     "./brep/svg/svg-to-solid",
     "./brep/text/fontRegistry",
     "./brep/text/text-to-solid",
-    "./brepkit-kernel/brepkitKernel",
-    "./brepkit-kernel/brepkitWasm",
+    "./smlib-kernel/smlibKernel",
+    "./smlib-kernel/smlibWasm",
     "./browser",
     "./cad-runtime/browser-lib-loader",
     "./cad-runtime/content-key",
@@ -340,7 +340,7 @@
       "valueExports": [
         "AXES",
         "AppendPrefixError",
-        "BREPKIT_BREP_ENGINE_ID",
+        "SMLIB_BREP_ENGINE_ID",
         "BREP_MOCK_ENGINE_ID",
         "BrowserEventSink",
         "BrowserFontProvider",
@@ -521,7 +521,7 @@
         "edges",
         "ellipseArc",
         "ellipseEdge",
-        "ensureBrepkitDefaultEngine",
+        "ensureSmlibDefaultEngine",
         "ensureDefaultFont",
         "ensureFont",
         "entityDirection",
@@ -594,7 +594,7 @@
         "getActiveMeshEngineId",
         "getBackends",
         "getBrepEngine",
-        "getBrepKitKernel",
+        "getSmlibKernel",
         "getCurrentStmt",
         "getEdges",
         "getFaces",
@@ -626,7 +626,7 @@
         "import_step",
         "inertia",
         "initBrepChainState",
-        "initBrepkitWasm",
+        "initSmlibWasm",
         "initOcctWasm",
         "inspectMassProps",
         "interpolateCurve",
@@ -634,7 +634,7 @@
         "intersect",
         "inverseKinematics",
         "isAligned",
-        "isBrepkitInitialized",
+        "isSmlibInitialized",
         "isCadFormat",
         "isCjkChar",
         "isClosedWire",
@@ -753,7 +753,7 @@
         "reconstructSolidFromMesh",
         "registerBrepEngine",
         "registerBrepMockEngine",
-        "registerBrepkitBrepEngine",
+        "registerSmlibBrepEngine",
         "registerMeshEngine",
         "registerOcctBrepEngine",
         "registerPmiParents",
@@ -796,7 +796,7 @@
         "selectVertex",
         "selectionFromOwner",
         "selectionHandles",
-        "setBrepkitWasmInitFn",
+        "setSmlibWasmInitFn",
         "setCurrentStmt",
         "setFontLoader",
         "setKeepSink",
@@ -948,7 +948,7 @@
         "BrepEvolutionData",
         "BrepEvolutionKind",
         "BrepHandle",
-        "BrepKitKernel",
+        "SmlibKernel",
         "BrepMeshResult",
         "BrepVec3",
         "BrepXcafDocument",
@@ -1481,9 +1481,9 @@
           "kind": "type",
           "sig": "interface {direction: [number, number, number]; origin: [number, number, number]}"
         },
-        "BREPKIT_BREP_ENGINE_ID": {
+        "SMLIB_BREP_ENGINE_ID": {
           "kind": "value",
-          "sig": "val: \"brepkit\""
+          "sig": "val: \"smlib\""
         },
         "BREP_MOCK_ENGINE_ID": {
           "kind": "value",
@@ -1609,7 +1609,7 @@
           "kind": "type",
           "sig": "type = number & { readonly [BrepHandleBrand]: never; }"
         },
-        "BrepKitKernel": {
+        "SmlibKernel": {
           "kind": "type",
           "sig": "type = any"
         },
@@ -2295,11 +2295,11 @@
         },
         "LibDecl": {
           "kind": "type",
-          "sig": "interface {conformsTo?: string | undefined; platform?: readonly (\"brep_mock\" | \"brepkit\" | \"occt\" | \"smlib\")[] | undefined; role?: \"adapter\" | \"declaration\" | \"host\" | \"library\" | undefined}"
+          "sig": "interface {conformsTo?: string | undefined; platform?: readonly (\"brep_mock\" | \"smlib\" | \"occt\" | \"smlib\")[] | undefined; role?: \"adapter\" | \"declaration\" | \"host\" | \"library\" | undefined}"
         },
         "LibDescription": {
           "kind": "type",
-          "sig": "interface {binding: string; conformsTo?: string | undefined; functions: LibFunctionView[]; packageName?: string | undefined; platform: readonly (\"brep_mock\" | \"brepkit\" | \"occt\" | \"smlib\")[]; role: \"adapter\" | \"declaration\" | \"host\" | \"library\"}"
+          "sig": "interface {binding: string; conformsTo?: string | undefined; functions: LibFunctionView[]; packageName?: string | undefined; platform: readonly (\"brep_mock\" | \"smlib\" | \"occt\" | \"smlib\")[]; role: \"adapter\" | \"declaration\" | \"host\" | \"library\"}"
         },
         "LibFn": {
           "kind": "type",
@@ -4017,7 +4017,7 @@
           "kind": "value",
           "sig": "val: ((center: Vec3, normal: Vec3, majorRadius: number, minorRadius: number) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
-        "ensureBrepkitDefaultEngine": {
+        "ensureSmlibDefaultEngine": {
           "kind": "value",
           "sig": "fn: () => Promise<void>"
         },
@@ -4309,7 +4309,7 @@
           "kind": "value",
           "sig": "fn: (id: string) => Promise<BrepEngine>"
         },
-        "getBrepKitKernel": {
+        "getSmlibKernel": {
           "kind": "value",
           "sig": "fn: () => any"
         },
@@ -4437,7 +4437,7 @@
           "kind": "value",
           "sig": "fn: () => Promise<BrepChainState>"
         },
-        "initBrepkitWasm": {
+        "initSmlibWasm": {
           "kind": "value",
           "sig": "fn: () => Promise<any>"
         },
@@ -4469,7 +4469,7 @@
           "kind": "value",
           "sig": "fn: (dir: P3, axis: P3, sign: number, tolerance?: number) => boolean"
         },
-        "isBrepkitInitialized": {
+        "isSmlibInitialized": {
           "kind": "value",
           "sig": "fn: () => boolean"
         },
@@ -4945,7 +4945,7 @@
           "kind": "value",
           "sig": "fn: () => void"
         },
-        "registerBrepkitBrepEngine": {
+        "registerSmlibBrepEngine": {
           "kind": "value",
           "sig": "fn: () => Promise<void>"
         },
@@ -5015,7 +5015,7 @@
         },
         "resolveFunctionKernel": {
           "kind": "value",
-          "sig": "fn: (fnKernel: LibKernel | undefined, libPlatform: readonly (\"brep_mock\" | \"brepkit\" | \"occt\" | \"smlib\")[] | undefined) => LibKernel"
+          "sig": "fn: (fnKernel: LibKernel | undefined, libPlatform: readonly (\"brep_mock\" | \"smlib\" | \"occt\" | \"smlib\")[] | undefined) => LibKernel"
         },
         "resolvePlane": {
           "kind": "value",
@@ -5117,9 +5117,9 @@
           "kind": "value",
           "sig": "fn: (sel: Selection) => readonly BrepHandle[]"
         },
-        "setBrepkitWasmInitFn": {
+        "setSmlibWasmInitFn": {
           "kind": "value",
-          "sig": "fn: (fn: (() => Promise<BrepKitKernel>) | null) => void"
+          "sig": "fn: (fn: (() => Promise<SmlibKernel>) | null) => void"
         },
         "setCurrentStmt": {
           "kind": "value",
@@ -20791,23 +20791,23 @@
         }
       }
     },
-    "./brep/engine/adapters/brepkit": {
+    "./brep/engine/adapters/smlib": {
       "valueExports": [
-        "BREPKIT_BREP_ENGINE_ID",
-        "ensureBrepkitDefaultEngine",
-        "registerBrepkitBrepEngine"
+        "SMLIB_BREP_ENGINE_ID",
+        "ensureSmlibDefaultEngine",
+        "registerSmlibBrepEngine"
       ],
       "typeExports": [],
       "signatures": {
-        "BREPKIT_BREP_ENGINE_ID": {
+        "SMLIB_BREP_ENGINE_ID": {
           "kind": "value",
-          "sig": "val: \"brepkit\""
+          "sig": "val: \"smlib\""
         },
-        "ensureBrepkitDefaultEngine": {
+        "ensureSmlibDefaultEngine": {
           "kind": "value",
           "sig": "fn: () => Promise<void>"
         },
-        "registerBrepkitBrepEngine": {
+        "registerSmlibBrepEngine": {
           "kind": "value",
           "sig": "fn: () => Promise<void>"
         }
@@ -20998,7 +20998,7 @@
       "signatures": {
         "BREP_ENGINE_IDS": {
           "kind": "value",
-          "sig": "val: readonly [\"occt\", \"brepkit\", \"brep_mock\", \"smlib\"]"
+          "sig": "val: readonly [\"occt\", \"smlib\", \"brep_mock\", \"smlib\"]"
         },
         "BREP_HASH_BOUND": {
           "kind": "value",
@@ -21022,7 +21022,7 @@
         },
         "BrepEngineId": {
           "kind": "type",
-          "sig": "type = \"brep_mock\" | \"brepkit\" | \"occt\" | \"smlib\""
+          "sig": "type = \"brep_mock\" | \"smlib\" | \"occt\" | \"smlib\""
         },
         "BrepEvolutionData": {
           "kind": "type",
@@ -21570,18 +21570,18 @@
         }
       }
     },
-    "./brepkit-kernel/brepkitKernel": {
+    "./smlib-kernel/smlibKernel": {
       "valueExports": [
-        "createBrepkitPrimitives",
-        "disposeBrepkit",
-        "getBrepKitKernel"
+        "createSmlibPrimitives",
+        "disposeSmlib",
+        "getSmlibKernel"
       ],
       "typeExports": [
-        "BrepkitPrimitives",
+        "SmlibPrimitives",
         "MeshSolidKernelOps"
       ],
       "signatures": {
-        "BrepkitPrimitives": {
+        "SmlibPrimitives": {
           "kind": "type",
           "sig": "type = OcctBrepEngineApi & { getMeshFallbackCount(): number; meshSolid: MeshSolidKernelOps; }"
         },
@@ -21589,50 +21589,50 @@
           "kind": "type",
           "sig": "interface {importMesh(positions: Float32Array<ArrayBufferLike>, indices: Uint32Array<ArrayBufferLike>) => BrepHandle; unify(solid: BrepHandle) => number; weld(faces: BrepHandle[], tolerance: number) => BrepHandle}"
         },
-        "createBrepkitPrimitives": {
+        "createSmlibPrimitives": {
           "kind": "value",
-          "sig": "fn: () => Promise<BrepkitEngineExtras>"
+          "sig": "fn: () => Promise<SmlibEngineExtras>"
         },
-        "disposeBrepkit": {
+        "disposeSmlib": {
           "kind": "value",
           "sig": "fn: () => void"
         },
-        "getBrepKitKernel": {
+        "getSmlibKernel": {
           "kind": "value",
           "sig": "fn: () => any"
         }
       }
     },
-    "./brepkit-kernel/brepkitWasm": {
+    "./smlib-kernel/smlibWasm": {
       "valueExports": [
-        "initBrepkitWasm",
-        "isBrepkitInitialized",
-        "resetBrepkitWasm",
-        "setBrepkitWasmInitFn"
+        "initSmlibWasm",
+        "isSmlibInitialized",
+        "resetSmlibWasm",
+        "setSmlibWasmInitFn"
       ],
       "typeExports": [
-        "BrepKitKernel"
+        "SmlibKernel"
       ],
       "signatures": {
-        "BrepKitKernel": {
+        "SmlibKernel": {
           "kind": "type",
           "sig": "type = any"
         },
-        "initBrepkitWasm": {
+        "initSmlibWasm": {
           "kind": "value",
           "sig": "fn: () => Promise<any>"
         },
-        "isBrepkitInitialized": {
+        "isSmlibInitialized": {
           "kind": "value",
           "sig": "fn: () => boolean"
         },
-        "resetBrepkitWasm": {
+        "resetSmlibWasm": {
           "kind": "value",
           "sig": "fn: () => void"
         },
-        "setBrepkitWasmInitFn": {
+        "setSmlibWasmInitFn": {
           "kind": "value",
-          "sig": "fn: (fn: (() => Promise<BrepKitKernel>) | null) => void"
+          "sig": "fn: (fn: (() => Promise<SmlibKernel>) | null) => void"
         }
       }
     },
@@ -23391,11 +23391,11 @@
         },
         "LibDecl": {
           "kind": "type",
-          "sig": "interface {conformsTo?: string | undefined; platform?: readonly (\"brep_mock\" | \"brepkit\" | \"occt\" | \"smlib\")[] | undefined; role?: \"adapter\" | \"declaration\" | \"host\" | \"library\" | undefined}"
+          "sig": "interface {conformsTo?: string | undefined; platform?: readonly (\"brep_mock\" | \"smlib\" | \"occt\" | \"smlib\")[] | undefined; role?: \"adapter\" | \"declaration\" | \"host\" | \"library\" | undefined}"
         },
         "LibDescription": {
           "kind": "type",
-          "sig": "interface {binding: string; conformsTo?: string | undefined; functions: LibFunctionView[]; packageName?: string | undefined; platform: readonly (\"brep_mock\" | \"brepkit\" | \"occt\" | \"smlib\")[]; role: \"adapter\" | \"declaration\" | \"host\" | \"library\"}"
+          "sig": "interface {binding: string; conformsTo?: string | undefined; functions: LibFunctionView[]; packageName?: string | undefined; platform: readonly (\"brep_mock\" | \"smlib\" | \"occt\" | \"smlib\")[]; role: \"adapter\" | \"declaration\" | \"host\" | \"library\"}"
         },
         "LibFn": {
           "kind": "type",
@@ -29712,7 +29712,7 @@
       "valueExports": [
         "AXES",
         "AppendPrefixError",
-        "BREPKIT_BREP_ENGINE_ID",
+        "SMLIB_BREP_ENGINE_ID",
         "BREP_MOCK_ENGINE_ID",
         "BrowserEventSink",
         "BrowserFontProvider",
@@ -29904,7 +29904,7 @@
         "edges",
         "ellipseArc",
         "ellipseEdge",
-        "ensureBrepkitDefaultEngine",
+        "ensureSmlibDefaultEngine",
         "ensureDefaultFont",
         "ensureFont",
         "entityDirection",
@@ -29980,7 +29980,7 @@
         "getActiveMeshEngineId",
         "getBackends",
         "getBrepEngine",
-        "getBrepKitKernel",
+        "getSmlibKernel",
         "getCurrentStmt",
         "getEdges",
         "getFaces",
@@ -30012,7 +30012,7 @@
         "import_step",
         "inertia",
         "initBrepChainState",
-        "initBrepkitWasm",
+        "initSmlibWasm",
         "initOcctWasm",
         "inspectMassProps",
         "interpolateCurve",
@@ -30020,7 +30020,7 @@
         "intersect",
         "inverseKinematics",
         "isAligned",
-        "isBrepkitInitialized",
+        "isSmlibInitialized",
         "isCadFormat",
         "isCjkChar",
         "isClosedWire",
@@ -30146,7 +30146,7 @@
         "reconstructSolidFromMesh",
         "registerBrepEngine",
         "registerBrepMockEngine",
-        "registerBrepkitBrepEngine",
+        "registerSmlibBrepEngine",
         "registerMeshEngine",
         "registerOcctBrepEngine",
         "registerPmiParents",
@@ -30189,7 +30189,7 @@
         "selectVertex",
         "selectionFromOwner",
         "selectionHandles",
-        "setBrepkitWasmInitFn",
+        "setSmlibWasmInitFn",
         "setCurrentStmt",
         "setFontLoader",
         "setKeepSink",
@@ -30341,7 +30341,7 @@
         "BrepEvolutionData",
         "BrepEvolutionKind",
         "BrepHandle",
-        "BrepKitKernel",
+        "SmlibKernel",
         "BrepMeshResult",
         "BrepVec3",
         "BrepXcafDocument",
@@ -30888,9 +30888,9 @@
           "kind": "type",
           "sig": "interface {direction: [number, number, number]; origin: [number, number, number]}"
         },
-        "BREPKIT_BREP_ENGINE_ID": {
+        "SMLIB_BREP_ENGINE_ID": {
           "kind": "value",
-          "sig": "val: \"brepkit\""
+          "sig": "val: \"smlib\""
         },
         "BREP_MOCK_ENGINE_ID": {
           "kind": "value",
@@ -31016,7 +31016,7 @@
           "kind": "type",
           "sig": "type = number & { readonly [BrepHandleBrand]: never; }"
         },
-        "BrepKitKernel": {
+        "SmlibKernel": {
           "kind": "type",
           "sig": "type = any"
         },
@@ -31746,11 +31746,11 @@
         },
         "LibDecl": {
           "kind": "type",
-          "sig": "interface {conformsTo?: string | undefined; platform?: readonly (\"brep_mock\" | \"brepkit\" | \"occt\" | \"smlib\")[] | undefined; role?: \"adapter\" | \"declaration\" | \"host\" | \"library\" | undefined}"
+          "sig": "interface {conformsTo?: string | undefined; platform?: readonly (\"brep_mock\" | \"smlib\" | \"occt\" | \"smlib\")[] | undefined; role?: \"adapter\" | \"declaration\" | \"host\" | \"library\" | undefined}"
         },
         "LibDescription": {
           "kind": "type",
-          "sig": "interface {binding: string; conformsTo?: string | undefined; functions: LibFunctionView[]; packageName?: string | undefined; platform: readonly (\"brep_mock\" | \"brepkit\" | \"occt\" | \"smlib\")[]; role: \"adapter\" | \"declaration\" | \"host\" | \"library\"}"
+          "sig": "interface {binding: string; conformsTo?: string | undefined; functions: LibFunctionView[]; packageName?: string | undefined; platform: readonly (\"brep_mock\" | \"smlib\" | \"occt\" | \"smlib\")[]; role: \"adapter\" | \"declaration\" | \"host\" | \"library\"}"
         },
         "LibFn": {
           "kind": "type",
@@ -33524,7 +33524,7 @@
           "kind": "value",
           "sig": "val: ((center: Vec3, normal: Vec3, majorRadius: number, minorRadius: number) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
-        "ensureBrepkitDefaultEngine": {
+        "ensureSmlibDefaultEngine": {
           "kind": "value",
           "sig": "fn: () => Promise<void>"
         },
@@ -33828,7 +33828,7 @@
           "kind": "value",
           "sig": "fn: (id: string) => Promise<BrepEngine>"
         },
-        "getBrepKitKernel": {
+        "getSmlibKernel": {
           "kind": "value",
           "sig": "fn: () => any"
         },
@@ -33956,7 +33956,7 @@
           "kind": "value",
           "sig": "fn: () => Promise<BrepChainState>"
         },
-        "initBrepkitWasm": {
+        "initSmlibWasm": {
           "kind": "value",
           "sig": "fn: () => Promise<any>"
         },
@@ -33988,7 +33988,7 @@
           "kind": "value",
           "sig": "fn: (dir: P3, axis: P3, sign: number, tolerance?: number) => boolean"
         },
-        "isBrepkitInitialized": {
+        "isSmlibInitialized": {
           "kind": "value",
           "sig": "fn: () => boolean"
         },
@@ -34492,7 +34492,7 @@
           "kind": "value",
           "sig": "fn: () => void"
         },
-        "registerBrepkitBrepEngine": {
+        "registerSmlibBrepEngine": {
           "kind": "value",
           "sig": "fn: () => Promise<void>"
         },
@@ -34562,7 +34562,7 @@
         },
         "resolveFunctionKernel": {
           "kind": "value",
-          "sig": "fn: (fnKernel: LibKernel | undefined, libPlatform: readonly (\"brep_mock\" | \"brepkit\" | \"occt\" | \"smlib\")[] | undefined) => LibKernel"
+          "sig": "fn: (fnKernel: LibKernel | undefined, libPlatform: readonly (\"brep_mock\" | \"smlib\" | \"occt\" | \"smlib\")[] | undefined) => LibKernel"
         },
         "resolvePlane": {
           "kind": "value",
@@ -34664,9 +34664,9 @@
           "kind": "value",
           "sig": "fn: (sel: Selection) => readonly BrepHandle[]"
         },
-        "setBrepkitWasmInitFn": {
+        "setSmlibWasmInitFn": {
           "kind": "value",
-          "sig": "fn: (fn: (() => Promise<BrepKitKernel>) | null) => void"
+          "sig": "fn: (fn: (() => Promise<SmlibKernel>) | null) => void"
         },
         "setCurrentStmt": {
           "kind": "value",
@@ -36295,7 +36295,7 @@
       "signatures": {
         "BREP_ENGINE_IDS": {
           "kind": "value",
-          "sig": "val: readonly [\"occt\", \"brepkit\", \"brep_mock\", \"smlib\"]"
+          "sig": "val: readonly [\"occt\", \"smlib\", \"brep_mock\", \"smlib\"]"
         },
         "Backends": {
           "kind": "type",
@@ -36307,7 +36307,7 @@
         },
         "BrepEngineId": {
           "kind": "type",
-          "sig": "type = \"brep_mock\" | \"brepkit\" | \"occt\" | \"smlib\""
+          "sig": "type = \"brep_mock\" | \"smlib\" | \"occt\" | \"smlib\""
         },
         "BrepHandle": {
           "kind": "type",

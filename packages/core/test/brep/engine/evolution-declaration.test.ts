@@ -14,7 +14,7 @@
  * - 表里**少**一项 → 该 op 在具备该核函数的内核上被错误降级（欠报）；
  * - 表里**多**一项 → 该 op 静默通过静态判断后死在运行时（红线违规，多报）。
  *
- * 两值并钉（对应方案 §4.3 的既有不一致）：brepkit 的**实现面**提供
+ * 两值并钉（对应方案 §4.3 的既有不一致）：smlib 的**实现面**提供
  * `intersectWithHistory`（与 cut/fuse 并列），而常量表按「保持删除前的判决」未列入。
  * 当前值与应有正确值**同时**钉住：修复（补表 → 行为增强需几何验证，或从实现面移除该
  * 未用方法）后，标 `← 当前值` 的那条断言翻转。
@@ -92,40 +92,40 @@ describe('native-history 判据：brep-mock / 未装配 / 未知引擎（一律 
   })
 })
 
-// GOTCHA: brepkit-wasm 是可选运行时注入（非声明依赖）——未安装时套件整体 skip 而非 FAIL
-// （与 brepkitKernel.test.ts 同法：条件须在收集期同步求值，不能依赖 beforeAll 的异步结果）。
+// GOTCHA: smlib-wasm 是可选运行时注入（非声明依赖）——未安装时套件整体 skip 而非 FAIL
+// （与 smlibKernel.test.ts 同法：条件须在收集期同步求值，不能依赖 beforeAll 的异步结果）。
 const require = createRequire(import.meta.url)
-let brepkitAvailable: boolean
+let smlibAvailable: boolean
 try {
-  require.resolve('brepkit-wasm')
-  brepkitAvailable = true
+  require.resolve('smlib-wasm')
+  smlibAvailable = true
 } catch {
-  brepkitAvailable = false
+  smlibAvailable = false
 }
 
-describe.skipIf(!brepkitAvailable)('native-history 判据：brepkit（部分实现 ⇒ 只有三员）', () => {
+describe.skipIf(!smlibAvailable)('native-history 判据：smlib（部分实现 ⇒ 只有三员）', () => {
   it("恰为 ['cutWithHistory','filletWithHistory','fuseWithHistory']——其余 9 个是 unsupported 桩", () => {
-    configureBackends(backendsFor('brepkit'))
+    configureBackends(backendsFor('smlib'))
     const native = ALL_KINDS.filter((k) => hasNativeHistory(k))
     expect([...native].sort()).toEqual(['cutWithHistory', 'filletWithHistory', 'fuseWithHistory'])
     // 反面证据：多报即红线违规（静态放行后死在运行时）。
     for (const k of ALL_KINDS.filter((k) => !native.includes(k))) {
-      expect(hasNativeHistory(k), `brepkit 不应声称原生实现 ${k}`).toBe(false)
+      expect(hasNativeHistory(k), `smlib 不应声称原生实现 ${k}`).toBe(false)
     }
   })
 
   it('两值并钉：intersectWithHistory —— 判据当前 false / 实现面已提供（应有 true）', async () => {
-    configureBackends(backendsFor('brepkit'))
+    configureBackends(backendsFor('smlib'))
 
-    // ── 当前值（镜像删除前的 adapters/brepkit.ts `evolution` 声明面）──────────────
-    // 后果：`api/boolean.ts` 在 brepkit 上让 intersect 走裸路径、产物不带 roleTable。
+    // ── 当前值（镜像删除前的 adapters/smlib.ts `evolution` 声明面）──────────────
+    // 后果：`api/boolean.ts` 在 smlib 上让 intersect 走裸路径、产物不带 roleTable。
     expect(hasNativeHistory('intersectWithHistory')).toBe(false) // ← 当前值，修好后应为 true
 
     // ── 应有正确值：实现面**已提供**该方法（可独立复跑的行为证据）───────────────
     // `unsupported(...)` 桩会抛出带方法名的错误；真实现不会。故「真调用不报 unsupported」
     // 即证明实现存在——这正是常量表漏列的根据。
-    const { createBrepkitPrimitives } = await import('../../../src/brepkit-kernel/brepkitKernel')
-    const primitives = await createBrepkitPrimitives()
+    const { createSmlibPrimitives } = await import('../../../src/smlib-kernel/smlibKernel')
+    const primitives = await createSmlibPrimitives()
     const a = primitives.makeBox(10, 10, 10)
     const b = primitives.makeBox(10, 10, 10)
     let unsupportedStub = false
@@ -139,6 +139,6 @@ describe.skipIf(!brepkitAvailable)('native-history 判据：brepkit（部分实�
       primitives.release(b)
     }
     // 应有正确值 = true（真实现在位）；若本行失败，说明实现面已改，需同步重估本用例。
-    expect(unsupportedStub, 'brepkit 的 intersectWithHistory 是 unsupported 桩').toBe(false)
+    expect(unsupportedStub, 'smlib 的 intersectWithHistory 是 unsupported 桩').toBe(false)
   })
 })

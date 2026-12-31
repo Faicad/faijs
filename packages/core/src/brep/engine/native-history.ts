@@ -7,8 +7,8 @@
  *
  * 两个真实引擎的事实（本模块是唯一归属，别处不再声明）：
  * - `occt`：12 个 `*WithHistory` 全有（`occt-wasm@5.6.0` 原生导出）。
- * - `brepkit`：只有 `fuseWithHistory` / `cutWithHistory` / `filletWithHistory`
- *   （`brepkit-kernel/brepkitKernel.ts` 的面演化三员，其余为 `unsupported(...)` 桩）。
+ * - `smlib`：`fuseWithHistory` / `cutWithHistory` / `intersectWithHistory`
+ *   （见下方 `NATIVE_HISTORY_BY_ENGINE.smlib`）。
  *
  * 未知 / 未装配引擎（含测试替身 `brep_mock`）→ 一律 `false`：拿不到事实时按"没有"处理，
  * 让 op 走裸方法轨（几何仍正确，只是不产面演化），绝不假设引擎有历史。
@@ -50,7 +50,6 @@ const NATIVE_HISTORY_BY_ENGINE: Readonly<Record<string, readonly BrepEvolutionKi
     'unifySameDomainWithHistory',
     'offsetFacesWithHistory',
   ],
-  brepkit: ['fuseWithHistory', 'cutWithHistory', 'filletWithHistory'],
   // smlib (2026-11-21)：适配器已实现 fuse/cut/intersect 的 *WithHistory
   // （hash 集合差实现，见 smlibKernel.ts:1568-1582）。只声明布尔三项——这是
   // booleanBrep 定轨读的能力，缺它则 roleTable 全程不传播，后续按 role 解析
@@ -83,7 +82,7 @@ const SET_DIFF_HISTORY_ENGINES: ReadonlySet<string> = new Set(['smlib'])
  *
  * 与 `hasNativeHistory` 的区别：后者回答「引擎有没有这个函数」（smlib 的集合差
  * 实现也算有），前者回答「演化能否当权威映射消费」——只有真 BOP 历史（occt
- * 12 员 / brepkit 3 员）才算。smlib 上按 hash 差集判新面会把**每一个**结果面都
+ * 12 员）才算。smlib 的 hash 差集通道会把部分旧面判成新面，
  * 判成新造、按 hash 定向刷新会全部 miss，这条引擎必须走几何对账
  * （`registerCutNewFacesByGeom` / `reconcileRoleTableByGeom`，D4）。
  *

@@ -1716,7 +1716,7 @@ function writeAssemblyStep(
       // transformed members.
       const child = children[i]
       const liveSolid = child ? (brepOf(child) as BrepHandle | undefined) : undefined
-      // 句柄 0 也是合法句柄（brepkit 0 基）——存在性判断必须写 `!== undefined`。
+      // 句柄 0 也是合法句柄（smlib 0 基）——存在性判断必须写 `!== undefined`。
       if (liveSolid !== undefined) {
         if (!kernel) kernel = execResult.brepSolids?.values().next().value?.kernel ?? null
         if (kernel) {

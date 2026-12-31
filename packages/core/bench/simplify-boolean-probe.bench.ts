@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 布尔 simplify 选项探针 v2（性能实验，非 CI 常驻断言）。
  *
  * v1 发现：裸 kernel.cut ×3 = 27.1s vs cutWithOptions(false) ×3 = 16.5s（1.64x），
@@ -12,9 +12,9 @@
  *   npx vitest run --config vitest.perf.config.ts simplify-boolean-probe
  */
 import { describe, it } from 'vitest'
-import { getBrepKitKernel } from '@faicad/faijs/brepkit-kernel/brepkitKernel'
+import { getSmlibKernel } from '@faicad/faijs/smlib-kernel/smlibKernel'
 
-const raw = () => getBrepKitKernel()
+const raw = () => getSmlibKernel()
 const ANGULAR = (2 * Math.PI) / 32
 
 function time<T>(fn: () => T): { ms: number; r: T } {
@@ -28,7 +28,7 @@ const MODES: Mode[] = ['simplify-false', 'simplify-true', 'plain'] // 轮换：f
 
 /** 与 face.faijs 相同的 subtract 输入（head × eye_left × eye_right × mouth）。 */
 function buildCutBodies(k: ReturnType<typeof raw>) {
-  // getBrepKitKernel 返回裸 wasm BrepKernel：makeSphere(radius, segments) 两参必填
+  // getSmlibKernel 返回裸 wasm BrepKernel：makeSphere(radius, segments) 两参必填
   // （与引擎适配层 makeSphere(radius)→makeSphere(radius, 32) 等价）。
   const head = k.makeSphere(10, 32)
   k.transformSolid(head, [0.9, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1.15, 0, 0, 0, 0, 1])
@@ -92,7 +92,7 @@ function buildUnionBodies(k: ReturnType<typeof raw>) {
   ]
 }
 
-describe('布尔 simplify 选项探针 v2（brepkit，perf 专用）', () => {
+describe('布尔 simplify 选项探针 v2（smlib，perf 专用）', () => {
   it('cut×3 轮换顺序：simplify-false / simplify-true / plain', async () => {
     const k = raw()
     const runCut = (mode: Mode) => {

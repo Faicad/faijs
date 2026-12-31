@@ -2,7 +2,7 @@
  * BREP 拓扑运行时构建 — 从实体句柄生成 SelectorRuntime + mesh 数据
  *
  * 引擎中立：本文件只经 L1 契约面调用内核（`buildAssemblySelectorManifest` 同理），
- * 已在 occt 与 brepkit 两个引擎上跑通（`topology/face-group-units.test.ts` 的跨引擎
+ * 已在 occt 与 smlib 两个引擎上跑通（`topology/face-group-units.test.ts` 的跨引擎
  * 一致性用例）。因此**不再**标注 `@platform occt`——标注与 import 位置都已修正
  * （偏差计算移到 `brep/effective-deflection.ts`；方案 2026-10-01 §3.7）。
  *

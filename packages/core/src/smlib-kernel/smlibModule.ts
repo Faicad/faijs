@@ -6,7 +6,7 @@
  * setSmlibWasmInitFn). A literal specifier — static import or literal dynamic
  * import — would make published dist carry an undeclared hard dependency, so the
  * module is resolved through a non-literal dynamic import; same pattern as
- * brepkit-kernel/brepkitWasm.ts. Bundlers cannot statically resolve it and a
+ * smlib-kernel/smlibWasm.ts. Bundlers cannot statically resolve it and a
  * missing package surfaces at runtime.
  *
  * Hosts that bundle the facade themselves (e.g. the weapp WXWebAssembly loader,

@@ -111,7 +111,7 @@ export function isBrepEngineRegistered(id: string): boolean {
  * Resolve a **named** BREP engine (asynchronously, resolving its provider; throws
  * when not registered). Assembly-time and diagnostic use only — library code must
  * take the neutral surface via `getBrepApi()` or the platform face via
- * `getOcctKernel()` / `getBrepKitKernel()`, never an engine by id.
+ * `getOcctKernel()` / `getSmlibKernel()`, never an engine by id.
  *
  * `id` is REQUIRED: this function means exactly one thing — "look up the engine
  * registered under this id". Taking the current engine is a different intent and

@@ -14,8 +14,8 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { getActiveBrepEngine } from '../../src/brep/engine/registry'
 import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
-import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepkit'
-import { disposeBrepkit } from '../../src/brepkit-kernel/brepkitKernel'
+import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
+import { disposeSmlib } from '../../src/smlib-kernel/smlibKernel'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
@@ -250,15 +250,15 @@ describe('occt: cad.bandProfiles on box_boss.step', () => {
   })
 })
 
-describe('brepkit: cad.bandProfiles 子集行为', () => {
+describe('smlib: cad.bandProfiles 子集行为', () => {
   beforeAll(async () => {
     __resetEngineRegistriesForTests()
-    await registerBrepkitBrepEngine()
-    configureWith((await getActiveBrepEngine()).primitives, 'brepkit')
+    await registerSmlibBrepEngine()
+    configureWith((await getActiveBrepEngine()).primitives, 'smlib')
   }, 120000)
 
   afterAll(() => {
-    disposeBrepkit()
+    disposeSmlib()
     delete (globalThis as { __faijsBrepBackend?: unknown }).__faijsBrepBackend
   })
 
@@ -272,7 +272,7 @@ describe('brepkit: cad.bandProfiles 子集行为', () => {
     const isl = bp.islands['0']![0]!
     expect(isl.outer.length).toBeGreaterThan(8)
     for (const s of isl.outer) expect(s.kind).toBe('line')
-    // brepkit sectionByPlane 对圆柱给出离散弦边：面积近似 πr²，不伪称圆弧
+    // smlib sectionByPlane 对圆柱给出离散弦边：面积近似 πr²，不伪称圆弧
     expect(Math.abs(isl.area - Math.PI * 25)).toBeLessThan(0.3)
     const ck = bp.band_checks[0]!
     expect(ck.method).toBe('kernel')

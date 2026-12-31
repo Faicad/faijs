@@ -104,7 +104,7 @@ describe('cad.faceFromWire — 平面 wire → face（E2b，中立 op）', () =>
     expect(failed.failedAt).toBeDefined()
     // occt 实测（探针钉死）：非平面 wire 在内核 makeFace 即失败
     // （CONSTRUCTION_FAILED），不进 surfaceType 守卫；E_FACE_FROM_WIRE_NOT_PLANAR
-    // 覆盖的是 makeFace 接受非平面 wire 的方言路径（brepkit makeFaceFromWire）。
+    // 覆盖的是 makeFace 接受非平面 wire 的方言路径（smlib makeFaceFromWire）。
     // 两条路都 fail-fast——平面限定契约在任一引擎上都不是静默降级。
     expect(JSON.stringify(failed.failedAt)).toMatch(/CONSTRUCTION_FAILED|E_FACE_FROM_WIRE_NOT_PLANAR/)
     // 同一 wire 走 nonPlanarFace（MakeFilling，occt-only）成功——分界是 op 职责不是能力缺口

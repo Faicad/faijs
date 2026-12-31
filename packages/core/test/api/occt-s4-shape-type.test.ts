@@ -150,7 +150,7 @@ describe('类型判定族 — 各拓扑类型的正例/反例（方案 §3.4.6�
   it('C. 引擎守卫：非 occt 引擎下每个谓词在触碰内核前抛 E_BREP_UNSUPPORTED', () => {
     configureBackends({
       ...backends,
-      config: { ...backends.config, brepEngineId: 'brepkit' },
+      config: { ...backends.config, brepEngineId: 'smlib' },
     } as unknown as Backends)
     try {
       expect(() => isEdge(box)).toThrow(/E_BREP_UNSUPPORTED/)

@@ -4,7 +4,7 @@
  *
  * This is the renamed successor of the old curved-capable `cad.sketchOnFace`
  * (2026-10-09 split). `cad.sketchOnFace` now owns the *planar* face case
- * (engine-neutral, works on OCCT and brepkit BREP as well as mesh solids); this
+ * (engine-neutral, works on OCCT and smlib BREP as well as mesh solids); this
  * op owns the *surface* case: it maps the contour into the host face's `(u,v)`
  * domain and snaps the resulting wire to the surface via `fixWireOnFace` (occt
  * only), so it is declared `kernel: 'occt'`.

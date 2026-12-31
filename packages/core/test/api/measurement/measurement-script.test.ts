@@ -7,8 +7,8 @@
  *    且返回值是可用数字（非 Shape）；
  * 2. **值与引擎一致**：脚本产出的 Shape 经手写 area/length 函数测得的数值与引擎
  *    BrepEngineApi.getSurfaceArea / getLength 一致（20×10×5 盒 → 面积 700）；
- * 3. **平台无关**：同一份脚本在 occt 与 brepkit 下都能跑（脚本面是平台无关契约，
- *    §1.5 推论 1），且 brepkit 下数值与 occt 一致（L1 测量面双引擎 parity）。
+ * 3. **平台无关**：同一份脚本在 occt 与 smlib 下都能跑（脚本面是平台无关契约，
+ *    §1.5 推论 1），且 smlib 下数值与 occt 一致（L1 测量面双引擎 parity）。
  *
  * 符号表同步（check()）由 op-set-consistency.test.ts 自动覆盖（三源一致：符号表 ≡
  * cad 命名空间 ⊆ 导出面）——本文件只验收运行语义。
@@ -24,7 +24,7 @@ import { asPartName } from '../../../src/identity'
 import { getActiveBrepEngine } from '../../../src/brep/engine/registry'
 import { __resetEngineRegistriesForTests } from '../../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../../src/brep/engine/adapters/occt'
-import { registerBrepkitBrepEngine } from '../../../src/brep/engine/adapters/brepkit'
+import { registerSmlibBrepEngine } from '../../../src/brep/engine/adapters/smlib'
 import type { BrepEngineApi } from '../../../src/brep/engine/primitives'
 import { area, length, volume, centerOfMass, bounds3D, faceCount, edgeCount, vertexCount, isSolid, shapeType } from '../../../src/api/measurement'
 import type { Shape } from '../../../src/shape/types'
@@ -53,7 +53,7 @@ afterAll(() => {
 // 数字变量与派生 Shape 共存（fuse 消费证明执行完整）。volume/centerOfMass 同为 L1 中立测量面。
 const SCRIPT_OCCT = `const b = cad.box(20, 10, 5, { pnt: [0, 0, 0] })\nconst a = cad.area(b)\nconst l = cad.length(b)\nconst v = cad.volume(b)\nconst com = cad.centerOfMass(b)\nconst c = cad.fuse(b, b)`
 // 中立版（平台无关契约，§1.5 推论 1）：只用 L1 面 op（box / area / length / volume / centerOfMass），
-// 同一份脚本在 occt 与 brepkit 都能跑。
+// 同一份脚本在 occt 与 smlib 都能跑。
 const SCRIPT_NEUTRAL = `const b = cad.box(20, 10, 5, { pnt: [0, 0, 0] })\nconst a = cad.area(b)\nconst l = cad.length(b)\nconst v = cad.volume(b)\nconst com = cad.centerOfMass(b)`
 
 describe('Phase 7: cad.area / cad.length（脚本面测量 op）', () => {
@@ -96,10 +96,10 @@ describe('Phase 7: cad.area / cad.length（脚本面测量 op）', () => {
     }
   })
 
-  it('brepkit：同一份中立脚本可调用（脚本面平台无关），数值与 brepkit 引擎一致', async () => {
+  it('smlib：同一份中立脚本可调用（脚本面平台无关），数值与 smlib 引擎一致', async () => {
     __resetEngineRegistriesForTests()
-    await registerBrepkitBrepEngine()
-    // 中立版脚本（box / area / length）在 brepkit 下可跑——测量 op 是 L1 中立面，
+    await registerSmlibBrepEngine()
+    // 中立版脚本（box / area / length）在 smlib 下可跑——测量 op 是 L1 中立面，
     // 不经来源实现 / 不依赖 occt-only 方法。
     const r = await runBreps(SCRIPT_NEUTRAL)
     expect(r.failedAt).toBeUndefined()
@@ -109,11 +109,11 @@ describe('Phase 7: cad.area / cad.length（脚本面测量 op）', () => {
     const shape = r2.outputs.get(asPartName('b'))! as Shape
     const bkApi = (await getActiveBrepEngine()).primitives
     expect(await area(shape)).toBeCloseTo(700, -1)
-    // getLength 归一化后两引擎同口径（唯一 edge 弧长之和）：brepkit 下同样 == 140，
+    // getLength 归一化后两引擎同口径（唯一 edge 弧长之和）：smlib 下同样 == 140，
     // 与 occt 逐位一致（旧实现的「首条边」漂移与 occt 的「Σ面周长」已成历史）。
     const lShape = await length(shape)
     expect(lShape).toBeCloseTo(140, -1)
-    // volume 是 L1 中立测量面，双引擎同一口径：brepkit 下体积同样 == 1000。
+    // volume 是 L1 中立测量面，双引擎同一口径：smlib 下体积同样 == 1000。
     expect(await volume(shape)).toBeCloseTo(1000, -1)
     const h = bkApi.makeBox(20, 10, 5)
     try {
@@ -190,9 +190,9 @@ describe('F4 (2026-12-04): 几何查询面（bounds3D / faceCount / edgeCount / 
     expect(await shapeType(shape)).toBe('solid')
   })
 
-  it('brepkit：同一份查询脚本可跑，计数与 occt 同口径', async () => {
+  it('smlib：同一份查询脚本可跑，计数与 occt 同口径', async () => {
     __resetEngineRegistriesForTests()
-    await registerBrepkitBrepEngine()
+    await registerSmlibBrepEngine()
     const r = await runBreps(QUERY_SCRIPT)
     expect(r.failedAt).toBeUndefined()
 

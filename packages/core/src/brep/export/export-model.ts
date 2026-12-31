@@ -21,10 +21,9 @@ import type { ShapeTransform } from '../../shape/types'
 import type { BrepHandle } from '../engine/types'
 import type { BrepEngineApi } from '../engine/primitives'
 import { getBrepApi } from '../handle-bridge'
-import { getActiveExecutionContext, getBackends, withExecutionContext } from '../../runtime-state'
+import { getActiveExecutionContext, withExecutionContext } from '../../runtime-state'
 import { exportStepFromSolids, type StepExportEntry } from './step'
 import { fileMetaHasHeaderFields, rewriteFileMetaHeader } from './step-meta-header'
-import { exportStepFlat } from './step-flat'
 import { detectStepUnit, STEP_UNIT_SCAN_PREFIX } from '../step/step-unit'
 import type { PbrAppearance } from '../../api/appearance'
 import type { ShapeMeta, FileMeta } from '../../api/meta'
@@ -423,25 +422,6 @@ function makeStepEntryMapper(
   return toStepEntry
 }
 
-/**
- * brepkit 原生通道（step-flat）的条目 → solid 句柄表：带 `solid` 的条目参与；
- * 容器条目（children）无自身几何，递归下钻；纯 mesh 条目无精确 BREP，跳过——
- * 不报错（"按 brepkit 支持的格式来"的基调）。
- */
-function collectSolidHandles(entries: ExportEntry[]): BrepHandle[] {
-  const handles: BrepHandle[] = []
-  const walk = (list: ExportEntry[]) => {
-    for (const e of list) {
-      if (e.children && e.children.length > 0) {
-        walk(e.children)
-        continue
-      }
-      if (e.solid !== undefined) handles.push(e.solid)
-    }
-  }
-  walk(entries)
-  return handles
-}
 
 function fmtNum(v: number): string {
   if (Number.isInteger(v)) return String(v)
@@ -517,15 +497,7 @@ export function exportModelSync(
   }
 
   if (format === 'step') {
-    // 方案 docs/plans/2026-10-11-brepkit-step-io.md：按引擎分派 STEP 通道，不做门禁。
-    // brepkit → 内核原生通道（step-flat，平铺多实体，unit/fileMeta 不生效）；
-    // 其余（含 occt）→ XCAF 装配通道（现状，occt-only）。
-    const engineId = getBackends().config.brepEngineId
-    if (engineId === 'brepkit') {
-      const kernel = getBrepApi()
-      const handles = collectSolidHandles(entries)
-      return exportStepFlat(kernel, handles)
-    }
+    // STEP 导出：occt XCAF 装配通道（unit/fileMeta 生效）。
     const kernel = getBrepApi()
     const ownedHandles: BrepHandle[] = []
     // 层级映射（步骤 7 / P3）：ExportEntry 树 → StepExportEntry 树（映射器见
@@ -623,16 +595,7 @@ export async function exportModel(
   }
 
   if (format === 'step') {
-    // 方案 docs/plans/2026-10-11-brepkit-step-io.md：同同步分支，按引擎分派通道，不做门禁。
-    const engineId = getBackends().config.brepEngineId
     const hb = await import('../handle-bridge')
-    if (engineId === 'brepkit') {
-      return inEntryCtx(() => {
-        const kernel = hb.getBrepApi() as BrepEngineApi
-        const handles = collectSolidHandles(entries)
-        return exportStepFlat(kernel, handles)
-      })
-    }
     // 同一 scale 变量喂两类条目（§10.3 规则 7，修 E4）：mesh 缩放 positions，
     // solid 用 owned copy 做 kernel.scale —— 不释放调用方缓存里的原句柄。
     // occt → XCAF 装配通道（现状）。

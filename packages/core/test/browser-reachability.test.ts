@@ -95,13 +95,13 @@ const NODE_BUILTIN = /^(node:)?(fs|path|url|util|os|process|crypto|stream|child_
 
 /**
  * Node-only test-support helpers that sit under wildcard subpaths (`brep/*`,
- * `brepkit-kernel/*`) and therefore show up as walk roots. They import node:
+ * `smlib-kernel/*`) and therefore show up as walk roots. They import node:
  * builtins on purpose and are consumed exclusively by test files. Listed here
  * by exact path so any NEW node-using module still fails the walk.
  */
 const NODE_ONLY_TEST_HELPERS = new Set([
   'brep/text/fontTestHelper.ts',
-  'brepkit-kernel/multi-version-test.ts',
+  'smlib-kernel/multi-version-test.ts',
 ])
 
 /**

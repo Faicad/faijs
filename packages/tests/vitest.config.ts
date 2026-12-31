@@ -24,7 +24,7 @@ export default defineConfig({
     allowOnly: false,
     environment: 'node',
     include: ['faijs/**/*.test.ts'],
-    // brepkit↔occt legacy 对拍不进 PR 默认套件（D9），由 `npm run test:engine-compat` 显式跑。
+    // smlib↔occt legacy 对拍不进 PR 默认套件（D9），由 `npm run test:engine-compat` 显式跑。
     exclude: ['faijs/engine-compat/**', 'node_modules/**'],
     testTimeout: 300000,
     hookTimeout: 300000,

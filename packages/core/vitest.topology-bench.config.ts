@@ -10,7 +10,7 @@ import { resolve } from 'node:path'
  *   #       --config packages/core/vitest.topology-bench.config.ts --maxWorkers=1
  *
  * Uses bench/setup-topology-bench.ts (registers OCCT as the default BREP engine).
- * Do NOT use bench/setup-perf.ts here — it registers brepkit first and silently
+ * Do NOT use bench/setup-perf.ts here — it registers smlib first and silently
  * makes the topology bench run on the wrong engine.
  */
 export default defineConfig({

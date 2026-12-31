@@ -12,7 +12,7 @@
  * - smlib 下 `cad.box` 产出 Shape 的三角载荷非空且结构自洽；
  * - `exportStl` 二进制 / ASCII 双形态合法（长度、三角形数、头/包裹）；
  * - `export3mf` 产出合法 ZIP 容器；
- * - 与 brepkit 引擎交叉验证几何等价（体积 / 面数），证明导出与引擎身份无关。
+ * - 与 smlib 引擎交叉验证几何等价（体积 / 面数），证明导出与引擎身份无关。
  *
  * Run: npx vitest run test/smlib-kernel/smlib-stl-3mf-export.test.ts
  */
@@ -26,7 +26,7 @@ import type { BrepHandle } from '../../src/brep/engine/types'
 import { getActiveBrepEngineId } from '../../src/brep/engine/registry'
 import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { registerSmlibBrepEngine, SMLIB_BREP_ENGINE_ID } from '../../src/brep/engine/adapters/smlib'
-import {} from '../../src/brep/engine/adapters/brepkit'
+import {} from '../../src/brep/engine/adapters/smlib'
 import { getBrepApi } from '../../src/brep/handle-bridge'
 import { brepOf } from '../../src/shape'
 import { exportStl } from '../../src/api/export-stl'

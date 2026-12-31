@@ -32,7 +32,6 @@
  * |---|---|---|---|---|---|
  * | occt | ✔ | ✔（内核 `rightCorner`） | ✔（逐段；含 G0 折角时按角平分面裁成斜接） | ✔ | ✔ |
  * | smlib | ✔ | ✔（平面折角走内核；空间折角走**策略层自补斜接**） | ✔（混合边；含 G0 折角 —— 弧段沿同圆续弧后布尔通过） | ✔ | ✔ |
- * | brepkit | ✔ | ✘ | ✘ | ✘ | ✘（旧引擎，保留 single 只为历史脚本） |
  *
  * 实测数字（4×4 截面，`cad.sweep` 脚本级 / 内核级，2026-11-16）：
  * - occt：直线 25 → 400；折角 L 形（长 20）miter → 320；**空间**折角（长 30）→ 480；
@@ -43,12 +42,6 @@
  *   **平面**折角 320（内核自己就斜接）/ **空间**折角 480（策略层自补，与 occt 同值）/
  *   真弧脊柱 251.33 / 混合边 G1（弧+直腿）411.33；闭合圆 → 1005.31；
  *   **混合边 + G0 折角**（弧尾 90° 折直腿）平面 411.98（×1.0016）/ 空间 411.30（×0.9999）。
- * - brepkit：直线 400 / autoPlace 800 / 共线多边 400（结构判据修好后成立）；
- *   折角 → `E_SWEEP_ENGINE_CAP`；带孔截面 → 体积对（3015.93）但 C1 面积读数失真
- *   （读到 16 而非 150.8）→ 旧引擎不修，带孔截面在 brepkit 上按「不可用」看待。
- * - brepkit：直线 400 / autoPlace 800 / 共线多边 400（结构判据修好后成立）；
- *   折角 → `E_SWEEP_ENGINE_CAP`；带孔截面 → 体积对（3015.93）但 C1 面积读数失真
- *   （读到 16 而非 150.8）→ 旧引擎不修，带孔截面在 brepkit 上按「不可用」看待。
  *
  * 依据（内核桥的硬事实）：
  * - occt：`sweepFull` 有 `transitionMode`（`rightCorner` 斜接 / `roundCorner`），
@@ -60,9 +53,6 @@
  *   逐段过量延伸 + 角平分面裁剪 + `fuse`（P0k：平面 320.000 / 空间 319.988，脚本级
  *   空间折角 480.000 与 occt 同值）。它的另一个边界是「带孔 face 的孔环」（只取外环 ⇒
  *   op 层必须逐环扫 + `cut`）；
- * - brepkit：剖面 face + 路径整链拟合成一条 NURBS + `sweepWithOptions('rmf','smooth')`，
- *   折角被**光滑掉**（不是斜接）；`shapeType` 不区分 wire（一律 COMPOUND）⇒ 脊柱判据
- *   必须用**结构**判（有边、无面），不能按类型字符串判。
  *
  * 不支持的组合在**扫掠之前**拒绝（`E_SWEEP_ENGINE_CAP`），消息给出该引擎缺的是哪个
  * 内核能力与可执行修法 —— 绝不静默降级成另一条策略（朴素「逐段扫 + 直接 fuse」会在 G0
@@ -155,8 +145,7 @@ const STRATEGIES_BY_ENGINE: Record<string, readonly SweepStrategy[]> = {
   // 折角改由执行器自补斜接，实测 480）、segments（逐段扫 + fuse，实测 411.327 = 两段和）、
   // closed（闭合圆 1005.31）。
   smlib: ['single', 'miter', 'segments', 'closed'],
-  // 旧引擎，保留 single 只为历史脚本；折角在 brepkit 上被光滑掉，不是斜接。
-  brepkit: ['single'],
+
 }
 
 /** 各引擎缺的关键内核能力（只用于拒绝消息，让「为什么不行」可行动）。 */
@@ -166,9 +155,7 @@ const ENGINE_GAP: Record<string, string> = {
     'G0 corner cannot be swept in one kernel pass), so `sweep` builds the miter ' +
     'itself by per-segment over-extension + bisector trim + fuse; it also has no guide / law / support ' +
     'control surface',
-  brepkit:
-    'brepkit sweeps one NURBS interpolation of the whole spine with rmf + smooth corners: ' +
-    'polyline corners are rounded away (not mitered), so a G0 spine cannot reach the analytic volume',
+
 }
 
 /**
@@ -176,7 +163,7 @@ const ENGINE_GAP: Record<string, string> = {
  *
  * 为什么修在出口而不是渲染层（真机证据 2026-10-21）：截面 29×27 沿「第一段 16.3mm、
  * 拐角偏转 35.7°」的折线扫掠时，拐角内侧的截面会扫过自身（截面半宽 × cot(拐角/2)
- * ≈ 41mm ≫ 段长），侧壁平面边界曲线自交，brepkit 的扇形三角化把凹/自交多边形拆成
+ * ≈ 41mm ≫ 段长），侧壁平面边界曲线自交，smlib 的扇形三角化把凹/自交多边形拆成
  * 交错的三角形，其中一部分以相同方向遍历共享边；渲染层 `FrontSide` 单面剔除 ⇒
  * 朝向反的那片被剔掉，表面裂开一个洞（用户报的"破面、不像实心"）。STL 查看器双面
  * 渲染，所以导出看着正常 —— 两个现象同源。
@@ -260,7 +247,7 @@ function sweepRingsOnce(
  * - **occt** 的 `miter` / `closed`：`sweepFull` 的 `transitionMode`；闭合脊柱一次成形。
  * - 其余（`single` / `segments` 的单段 / 非 occt 的 `miter` 单段）：走 L1 中立名
  *   `BrepEngineApi#sweep`，occt = `sweepPipeShell(f,sp,false,false)`、smlib = 平面路径扫掠、
- *   brepkit = RMF 扫掠。**不用 occt 专属面**是让三引擎跑同一条代码路径的唯一办法。
+ *   smlib = RMF 扫掠。**不用 occt 专属面**是让三引擎跑同一条代码路径的唯一办法。
  *   非 occt 的 `miter` 到这里的只是**单段**（转角由 `sweepWithBuiltJoints` 自己造）。
  *
  * @returns 扫出的实体句柄（调用方负责 release）。
@@ -726,8 +713,8 @@ function sweepBrep(section: Shape, spine: Shape, opts?: SweepOptions): Shape {
     throw faijsError('E_SWEEP_NO_BREP', 'sweep requires a BREP handle for the spine (mesh-only shape has none)', { hint: 'sweep 的截面/路径必须是 BREP 形状（不能是纯网格 shape）。' })
   }
   // 脊柱必须是「只有边、没有面」的 1D 链。**不能按 `shapeType` 的字符串判**：
-  // brepkit 的 shapeType 只区分 SOLID / FACE / COMPOUND，wire 一律报 COMPOUND
-  // （brepkitKernel.ts:1478），字符串判会把 brepkit 上所有合法脊柱误杀。结构化判据
+  // smlib 的 shapeType 只区分 SOLID / FACE / COMPOUND，wire 一律报 COMPOUND
+  // （smlibKernel.ts:1478），字符串判会把 smlib 上所有合法脊柱误杀。结构化判据
   // 对三引擎同样成立：有边、且没有任何面（面/实体才带面）。
   const spineFaces = api.getSubShapes(spineHandle, 'face')
   if (spineFaces.length > 0) {
@@ -760,7 +747,7 @@ function sweepBrep(section: Shape, spine: Shape, opts?: SweepOptions): Shape {
     const netArea = areaOfProfileFace(api, sectionHandle) ?? areaOfProfileWire(api, rings[0]!.wrapped)
     // C2 的前提是「能找到平面端面 + 外法向」。C2 只用 |dot|，所以它不需要
     // `shapeOrientation` 的真值（smlib 未实现它）—— 只要 `surfaceType` / `uvBounds` /
-    // `surfaceNormal` 能读数（occt + smlib 都有）。brepkit 的面积/法向读数不可靠，不判。
+    // `surfaceNormal` 能读数（occt + smlib 都有）。smlib 的面积/法向读数不可靠，不判。
     const capsAvailable = (engineId === 'occt' || engineId === 'smlib') && strategy !== 'closed'
     const caps = !capsAvailable
       ? undefined
@@ -881,7 +868,7 @@ function sweepBrep(section: Shape, spine: Shape, opts?: SweepOptions): Shape {
  *
  * **引擎能力**（不支持的组合在扫掠前拒绝，`E_SWEEP_ENGINE_CAP`）：
  * occt 全策略；smlib `single` / `miter`（平面折角内核给、空间折角策略层自补）/ `segments` /
- * `closed`；brepkit 只 `single`（旧引擎，折角被 RMF 光滑掉）。
+ * `closed`。
  *
  * 无解脊柱显式拒绝（带修法）：断裂 `E_SPINE_DISCONTINUOUS`、折返 `E_SPINE_FOLD`、
  * 零长边 `E_SPINE_DEGENERATE`、混合 + 折角 `E_SPINE_MIXED_CORNER`、斜接必自交
@@ -919,7 +906,7 @@ function sweepBrep(section: Shape, spine: Shape, opts?: SweepOptions): Shape {
  */
 export const sweep = defineOp({
   name: 'sweep',
-  // 三引擎：occt 全策略；smlib 四策略全开（空间 G0 折角的斜接由执行器自补）；brepkit 仅 single。
+  // 三引擎：occt 全策略；smlib 四策略全开（空间 G0 折角的斜接由执行器自补）；mock 不实现。
   // 能力差异在本文件 STRATEGIES_BY_ENGINE 判定，并在扫掠前拒绝不支持的组合。
   kernel: 'common',
   brep(section: Shape, spine: Shape, opts?: SweepOptions) {

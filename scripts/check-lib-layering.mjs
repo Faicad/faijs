@@ -14,20 +14,20 @@
  *     读槽位、装配引擎）。
  *
  * 代码规则（仅 `library` / `declaration`）：
- *  1. `occt-wasm-import`  禁止 import `occt-wasm` / `brepkit-wasm`（含 `import type`
+ *  1. `occt-wasm-import`  禁止 import `occt-wasm` / `smlib-wasm`（含 `import type`
  *     与动态 import）——内核由宿主注入。该条同时覆盖旧规则里单独的 `OcctKernel`
  *     类型 import 检查。
- *  2. `kernel-bootstrap`  禁止 `initOcctWasm` / `setOcctWasmInitFn` / `initBrepkitWasm`
- *     / `setBrepkitWasmInitFn`。唯一例外：库自己的 `src/test-setup.ts`（测试装配）。
+ *  2. `kernel-bootstrap`  禁止 `initOcctWasm` / `setOcctWasmInitFn` / `initSmlibWasm`
+ *     / `setSmlibWasmInitFn`。唯一例外：库自己的 `src/test-setup.ts`（测试装配）。
  *  3. `cross-lib-internals` 禁止 `getGearKernel`——不得消费另一个第三方库的内部入口。
  *  4. `raw-kernel-slot`   禁止 `getBackends`（不留文件白名单）：要取内核走
- *     `getBrepApi()` / `getOcctKernel()` / `getBrepKitKernel()`。
+ *     `getBrepApi()` / `getOcctKernel()` / `getSmlibKernel()`。
  *  5. `as-any`            禁止 `as any`。
  *  6. `kernel-face-recast` 禁止跨内核面的 `as unknown as`：`getBrepApi() as unknown as …`
- *     或 `as unknown as BrepEngineApi|OcctKernel|BrepKitKernel`。原始槽位那条腿由规则 4
+ *     或 `as unknown as BrepEngineApi|OcctKernel|SmlibKernel`。原始槽位那条腿由规则 4
  *     覆盖；本规则管「经 L1 面再断言成平台面」那条腿（2026-10-14 新增）。
  *  7. `declaration-takes-nothing`（仅 `declaration`）禁止 `getBrepApi` / `getOcctKernel`
- *     / `getBrepKitKernel` / `occt-kernel/` / `brepkit-kernel/`。
+ *     / `getSmlibKernel` / `occt-kernel/` / `smlib-kernel/`。
  *
  * 声明规则（全部角色，读 `package.json`）：
  *  P1 `platform-peer`       `faijs.lib.platform` 含 `occt` ⟹ 必须有 `occt-wasm` peer。
@@ -63,12 +63,12 @@ const BOOTSTRAP_EXEMPT = ['src/test-setup.ts']
 const CODE_RULES = [
   {
     id: 'occt-wasm-import',
-    re: /from\s+['"](?:occt|smlib|brepkit)(?:-wasm)?['"]|from\s+['"]@faicad\/smlib-wasm['"]|import\s*\(\s*['"](?:occt|smlib|brepkit)(?:-wasm)?['"]\s*\)|import\s*\(\s*['"]@faicad\/smlib-wasm['"]\s*\)/,
-    msg: "不得 import 'occt-wasm' / '@faicad/smlib-wasm' / 'brepkit-wasm'（内核须经宿主注入）",
+    re: /from\s+['"](?:occt|smlib|smlib)(?:-wasm)?['"]|from\s+['"]@faicad\/smlib-wasm['"]|import\s*\(\s*['"](?:occt|smlib|smlib)(?:-wasm)?['"]\s*\)|import\s*\(\s*['"]@faicad\/smlib-wasm['"]\s*\)/,
+    msg: "不得 import 'occt-wasm' / '@faicad/smlib-wasm' / 'smlib-wasm'（内核须经宿主注入）",
   },
   {
     id: 'kernel-bootstrap',
-    re: /\b(?:initOcctWasm|setOcctWasmInitFn|initSmlibWasm|setSmlibWasmInitFn|initBrepkitWasm|setBrepkitWasmInitFn)\b/,
+    re: /\b(?:initOcctWasm|setOcctWasmInitFn|initSmlibWasm|setSmlibWasmInitFn|initSmlibWasm|setSmlibWasmInitFn)\b/,
     msg: '不得自装配内核（仅 src/test-setup.ts 例外）',
   },
   {
@@ -79,7 +79,7 @@ const CODE_RULES = [
   {
     id: 'raw-kernel-slot',
     re: /\bgetBackends\b/,
-    msg: '不得读裸内核槽位；走 getBrepApi() / getOcctKernel() / getBrepKitKernel()',
+    msg: '不得读裸内核槽位；走 getBrepApi() / getOcctKernel() / getSmlibKernel()',
   },
   {
     id: 'as-any',
@@ -94,8 +94,8 @@ const CODE_RULES = [
     // `WarehouseKernel`）与脚本面无关的类型转换不是内核面跨越，不在此列。
     // 原始槽位那条腿由 `raw-kernel-slot`（禁 getBackends）覆盖；本规则管经 L1 面
     // 再断言成平台面的那条腿。
-    re: /getBrepApi\s*\(\s*\)\s*as\s+unknown\s+as\b|\bas\s+unknown\s+as\s+(?:BrepEngineApi|OcctKernel|BrepKitKernel)\b/,
-    msg: '不得用 as unknown as 跨越内核面（把 L1 面/槽位再断言成平台面）；平台能力走 getOcctKernel() / getBrepKitKernel()',
+    re: /getBrepApi\s*\(\s*\)\s*as\s+unknown\s+as\b|\bas\s+unknown\s+as\s+(?:BrepEngineApi|OcctKernel|SmlibKernel)\b/,
+    msg: '不得用 as unknown as 跨越内核面（把 L1 面/槽位再断言成平台面）；平台能力走 getOcctKernel() / getSmlibKernel()',
   },
 ]
 
@@ -103,7 +103,7 @@ const CODE_RULES = [
 const DECLARATION_RULES = [
   {
     id: 'declaration-takes-nothing',
-    re: /\b(?:getBrepApi|getOcctKernel|getBrepKitKernel|getBrepEngine|getActiveBrepEngine)\b|(?:occt|brepkit)-kernel\//,
+    re: /\b(?:getBrepApi|getOcctKernel|getSmlibKernel|getBrepEngine|getActiveBrepEngine)\b|(?:occt|smlib)-kernel\//,
     msg: '数据/声明库不得出现任何内核符号',
   },
 ]

@@ -1,5 +1,5 @@
 /**
- * washer.test.ts — 垫圈 brepkit ↔ occt 一致性种子测试（方案 §6.7）
+ * washer.test.ts — 垫圈 smlib ↔ occt 一致性种子测试（方案 §6.7）
  *
  * 零缺口零件（washer 仅 revolve 轮廓，全走 L1 核心面），故期望值 = T1+T2 双通过、无偏差 band。
  * 参数组合从 `WASHER_TABLES` 动态选取（首类 + 首尺寸 + 末尺寸），不写死字符串，
@@ -59,7 +59,7 @@ beforeAll(async () => {
   await initEngines()
 }, 180_000)
 
-describe('washer: brepkit ↔ occt consistency', () => {
+describe('washer: smlib ↔ occt consistency', () => {
   it('discovered fixtures are non-empty', () => {
     expect(fixtures.length).toBeGreaterThan(0)
   })
@@ -67,7 +67,7 @@ describe('washer: brepkit ↔ occt consistency', () => {
   for (const fx of fixtures) {
     it(`[T1+T2] ${fx.name}`, () => {
       const occt = buildOn('occt', fx.build, fx.params)
-      const brep = buildOn('brepkit', fx.build, fx.params)
+      const brep = buildOn('smlib', fx.build, fx.params)
       assertConsistent(occt.metrics, brep.metrics)
     })
   }
@@ -77,13 +77,13 @@ describe('washer: brepkit ↔ occt consistency', () => {
     // console.warn 输出 → 被 vitest 采集成 `stderr |` 行 → CI 零 stderr 门禁判失败。
     // 根因修法 = 改成返回值（见 harness.ts 的 SoftDiff），本用例把记录内容钉住：
     //   当前值（首例 PlainWasher 实测）：只有 vertex 计数 4 → 5
-    //     （brepkit 旋转体接缝多一个顶点；face/edge/shell 已对齐）
+    //     （smlib 旋转体接缝多一个顶点；face/edge/shell 已对齐）
     //   应有值 = 空数组（两引擎拓扑计数完全对齐）。
     // band 只准收紧：计数对齐后本断言必须翻转成 expect(seen).toEqual([])，
     // 不得放宽成「允许任意差异」。
     const fx = fixtures[0]!
     const occt = buildOn('occt', fx.build, fx.params)
-    const brep = buildOn('brepkit', fx.build, fx.params)
+    const brep = buildOn('smlib', fx.build, fx.params)
     const soft = assertConsistent(occt.metrics, brep.metrics)
     const seen = soft.map((d) => `${d.kind}:${d.key}:${d.ref}->${d.got}`).sort()
     expect(seen).toEqual(['topo:vertex:4->5'])

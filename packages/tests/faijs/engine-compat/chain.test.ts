@@ -1,7 +1,7 @@
 /**
- * chain.test.ts — 滚子链节 brepkit ↔ occt 一致性（方案 §6.7 / §6.3）
+ * chain.test.ts — 滚子链节 smlib ↔ occt 一致性（方案 §6.7 / §6.3）
  *
- * 分类：零缺口（`['occt','brepkit']`）。链节构造仅用 L1 兼容原语
+ * 分类：零缺口（`['occt','smlib']`）。链节构造仅用 L1 兼容原语
  * （extrudeFace / planarFace / fuse / translate / cylinder / makeArcEdge / rotate），
  * 且链板轮廓在源码里已是密集采样折线（圆弧已被离散为 24 段多边形），故两引擎几何
  * 高度一致，无需体积 band。
@@ -37,7 +37,7 @@ beforeAll(async () => {
   await initEngines()
 }, 180_000)
 
-describe('chain: brepkit ↔ occt consistency', () => {
+describe('chain: smlib ↔ occt consistency', () => {
   it('discovered fixtures are non-empty', () => {
     expect(fixtures.length).toBeGreaterThan(0)
   })
@@ -45,7 +45,7 @@ describe('chain: brepkit ↔ occt consistency', () => {
   for (const fx of fixtures) {
     it(`[T1+T2] ${fx.name}`, () => {
       const occt = buildOn('occt', () => runChain(fx.params), undefined)
-      const brep = buildOn('brepkit', () => runChain(fx.params), undefined)
+      const brep = buildOn('smlib', () => runChain(fx.params), undefined)
       assertConsistent(occt.metrics, brep.metrics)
     })
   }

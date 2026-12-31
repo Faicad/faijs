@@ -12,13 +12,13 @@
  * - `wireframe().edgeGroups` = `[pointStart, pointCount, edgeHash]`，前两元**浮点单位**；
  * - face/edge hash 由 `hashCode(handle, BREP_HASH_BOUND)` 产出，与分组里的 hash 相等。
  *
- * 修复前 brepkit 适配器生产端是「三角形单位 + 1e9 上界」，消费端是「索引单位 +
+ * 修复前 smlib 适配器生产端是「三角形单位 + 1e9 上界」，消费端是「索引单位 +
  * INT32_MAX」→ 面行 triangleCount 恒 0。
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import { createOcctPrimitives } from '../../src/occt-kernel/occt-primitives'
-import { createBrepkitPrimitives, disposeBrepkit, type BrepkitPrimitives } from '../../src/brepkit-kernel/brepkitKernel'
+import { createSmlibPrimitives, disposeSmlib, type SmlibPrimitives } from '../../src/smlib-kernel/smlibKernel'
 import { buildTopologyFromMesh } from '../../src/brep/brep-topology'
 import { BREP_HASH_BOUND, type BrepMeshResult } from '../../src/brep/engine/types'
 import type { BrepEngineApi } from '../../src/brep/engine/primitives'
@@ -26,12 +26,12 @@ import type { SelectorRuntime } from '../../src/topology/types'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
-let brepkitAvailable = false
+let smlibAvailable = false
 try {
-  require.resolve('brepkit-wasm')
-  brepkitAvailable = true
+  require.resolve('smlib-wasm')
+  smlibAvailable = true
 } catch {
-  brepkitAvailable = false
+  smlibAvailable = false
 }
 
 /** 同一几何在两个引擎上的产物契约断言（单位 + hash 同源）。 */
@@ -78,31 +78,31 @@ function faceRowsOf(api: BrepEngineApi, solid: Parameters<BrepEngineApi['meshSha
 
 describe('L1 分组单位与 hash 口径（跨引擎）', () => {
   // 两个 wasm 内核各自**只初始化一次**、只在文件级 afterAll 释放。
-  // GOTCHA（2026-10-01 实测）：`disposeBrepkit()` 只 `free()` 内核，不重置 brepkitWasm.ts 里
-  // 缓存在 globalThis 的 `initPromise`，因此「释放后再 createBrepkitPrimitives()」会拿到
+  // GOTCHA（2026-10-01 实测）：`disposeSmlib()` 只 `free()` 内核，不重置 smlibWasm.ts 里
+  // 缓存在 globalThis 的 `initPromise`，因此「释放后再 createSmlibPrimitives()」会拿到
   // 已释放的内核 → `Error: null pointer passed to rust`。测试内禁止中途 dispose 重建。
   let occt!: BrepEngineApi
-  let kit: BrepkitPrimitives | null = null
+  let kit: SmlibPrimitives | null = null
 
   beforeAll(async () => {
     await initOcctWasm()
     occt = await createOcctPrimitives()
-    if (brepkitAvailable) kit = await createBrepkitPrimitives()
+    if (smlibAvailable) kit = await createSmlibPrimitives()
   }, 60000)
 
-  afterAll(() => { if (kit) disposeBrepkit() })
+  afterAll(() => { if (kit) disposeSmlib() })
 
   it('occt：faceGroups 索引单位 / edgeGroups 浮点单位 / hash 同源', () => {
     const box = occt.makeBox(10, 10, 10)
     assertGroupContract('occt', occt, box, occt.meshShape(box, { linearDeflection: 0.1, angularDeflection: 0.2 }))
   })
 
-  it.skipIf(!brepkitAvailable)('brepkit：faceGroups 索引单位 / edgeGroups 浮点单位 / hash 同源', () => {
+  it.skipIf(!smlibAvailable)('smlib：faceGroups 索引单位 / edgeGroups 浮点单位 / hash 同源', () => {
     const box = kit!.makeBox(10, 10, 10)
-    assertGroupContract('brepkit', kit!, box, kit!.meshShape(box, { linearDeflection: 0.1, angularDeflection: 0.2 }))
+    assertGroupContract('smlib', kit!, box, kit!.meshShape(box, { linearDeflection: 0.1, angularDeflection: 0.2 }))
   })
 
-  it.skipIf(!brepkitAvailable)('同一 box 在 occt / brepkit 上的面行区间与面积一致', () => {
+  it.skipIf(!smlibAvailable)('同一 box 在 occt / smlib 上的面行区间与面积一致', () => {
     const occtRows = faceRowsOf(occt, occt.makeBox(10, 10, 10))
     const occtByArea = occtRows.faces.map((f) => Math.round(Number(f.area))).sort((a, b) => a - b)
     expect(occtRows.faces.length).toBe(6)

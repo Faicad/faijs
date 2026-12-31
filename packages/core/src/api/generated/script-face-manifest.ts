@@ -34,6 +34,7 @@ export const SCRIPT_FACE_OPS: readonly ScriptFaceOp[] = [
   { name: 'shapeType', module: 'measurement' },
   { name: 'viewCamera', module: 'view' },
   { name: 'projectView', module: 'view' },
+  { name: 'projectViewCurves', module: 'view' },
   { name: 'projectSheet', module: 'view' },
   { name: 'complexExtrude', module: 'operations', kernel: "occt" },
   { name: 'twistExtrude', module: 'operations', kernel: "occt", paramDims: {"angleRad":"angle"} },

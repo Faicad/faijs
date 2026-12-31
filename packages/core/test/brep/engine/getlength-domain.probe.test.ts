@@ -2,13 +2,13 @@
  * 实证与回归：L1 `getLength` 归一化为「唯一 edge 弧长之和」（2026-10-02）。
  *
  * 归一化前：occt `getLength(solid)` = 280（= Σ 面周长 = 2×140，OCC `LinearProperties`
- * 默认 `SkipShared=false` 按面遍历、共享边计两次）；brepkit = 20（首条边，值随构建历史
+ * 默认 `SkipShared=false` 按面遍历、共享边计两次）；smlib = 20（首条边，值随构建历史
  * 漂移，另盒给 10）。两引擎互不相等，且都不是「实体边总长」。
  *
  * 归一化后：两引擎都 = 140；compound（两盒）= 152；两引擎的 `Σ face getLength` 都 = 280。
  *
  * 注意：**单个 face / wire 的值在两引擎间不可逐位比**——两引擎的边/面枚举顺序不同
- * （occt 的 edge[0] 长 5，brepkit 的 edge[0] 长 20，故同一对边构成的 wire 一个 15 一个
+ * （occt 的 edge[0] 长 5，smlib 的 edge[0] 长 20，故同一对边构成的 wire 一个 15 一个
  * 30）。跨引擎一致性由「solid 全边求和」与「Σ face getLength」钉定，而非单元素。
  *
  * Run: npx vitest run src/brep/engine/getlength-domain.probe.test.ts
@@ -18,7 +18,7 @@ import { describe, it, expect, afterAll } from 'vitest'
 import { getActiveBrepEngine } from '../../../src/brep/engine/registry'
 import { __resetEngineRegistriesForTests } from '../../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../../src/brep/engine/adapters/occt'
-import { registerBrepkitBrepEngine } from '../../../src/brep/engine/adapters/brepkit'
+import { registerSmlibBrepEngine } from '../../../src/brep/engine/adapters/smlib'
 import type { BrepEngineApi } from '../../../src/brep/engine/primitives'
 import type { BrepHandle } from '../../../src/brep/engine/types'
 
@@ -121,8 +121,8 @@ describe('L1 getLength 归一化（唯一 edge 弧长之和）', () => {
     assertNormalized(rows)
   }, 180000)
 
-  it('brepkit', async () => {
-    const rows = await probeEngine(registerBrepkitBrepEngine)
+  it('smlib', async () => {
+    const rows = await probeEngine(registerSmlibBrepEngine)
     assertNormalized(rows)
   }, 180000)
 

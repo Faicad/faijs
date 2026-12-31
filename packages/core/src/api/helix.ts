@@ -5,10 +5,10 @@
  * 「occt 平台 op」升为**全平台中立 op** —— 不再声明 `kernel: 'occt'`。
  *
  * 手性是 `makeHelixWire` 的**形参**（`leftHanded`），由引擎适配器消化，本文件只看 L1：
- * - 右手（默认 `'right'`）：两引擎都可建。brepkit 侧是采样拟合近似
+ * - 右手（默认 `'right'`）：两引擎都可建。smlib 侧是采样拟合近似
  *   （无 1D 螺旋原语），偏差已钉 band。
  * - 左手（`handed: 'left'`）：occt 侧走原生带手性入口（`makeHelixWireHanded`）；
- *   brepkit 无带手性原语 → 适配器**显式失败**，不做镜像兜底
+ *   smlib 无带手性原语 → 适配器**显式失败**，不做镜像兜底
  *   （静默换算法比报错更危险）。故本文件不 import 平台模块、也不按 op 声明
  *   `kernel: 'occt'`——那会把右手一并拒掉。
  * - 1D 产物：经 fromBrepCurve 登记，kind='curve'。
@@ -40,7 +40,7 @@ export interface HelixOptions {
   /**
    * 手性（默认 `'right'`）。同 pitch/height/radius 下左右旋互为镜像。
    * 经 L1 `makeHelixWire(..., leftHanded)` 送达引擎适配器：occt 两侧都原生支持；
-   * brepkit 只有右手（左手显式失败，不镜像）。
+   * smlib 只有右手（左手显式失败，不镜像）。
    */
   handed?: HelixHanded
 }
@@ -62,7 +62,7 @@ function helixBrep(opts: HelixOptions): Shape {
   const kernel = getBrepApi()
   const o = { x: origin[0], y: origin[1], z: origin[2] }
   const a = { x: axis[0], y: axis[1], z: axis[2] }
-  // 手性是 L1 形参：occt 侧左右手都是原生路径；brepkit 侧右手采样拟合、左手由
+  // 手性是 L1 形参：occt 侧左右手都是原生路径；smlib 侧右手采样拟合、左手由
   // 适配器显式拒绝（无镜像兜底）。本文件因此不需要任何平台 import。
   const handle = kernel.makeHelixWire(o, a, pitch, height, radius, handed === 'left')
   return fromBrepCurve(solidToShape(kernel, handle), { solid: handle })
@@ -75,7 +75,7 @@ function helixBrep(opts: HelixOptions): Shape {
  * @async false
  * @qual ok
  * @name helix
- * @note 全平台中立 op：手性是 L1 `makeHelixWire` 的形参（`leftHanded`）——右手两引擎都可建（brepkit 侧为采样拟合近似）；左手仅 occt 原生支持，brepkit 适配器显式失败（不镜像兜底）。
+ * @note 全平台中立 op：手性是 L1 `makeHelixWire` 的形参（`leftHanded`）——右手两引擎都可建（smlib 侧为采样拟合近似）；左手仅 occt 原生支持，smlib 适配器显式失败（不镜像兜底）。
  * @returns Shape 1D 螺旋线（kind:'curve'）。
  * @param options.radius - 螺旋半径（mm，>0）。type:number required:true
  * @param options.pitch - 螺距（mm，≠0）。type:number required:true

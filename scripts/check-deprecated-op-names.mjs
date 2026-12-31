@@ -38,7 +38,7 @@ const CALL_OLD = /cad\.sketch\b/
 
 let failed = false
 
-for (const kernel of ['occt', 'brepkit']) {
+for (const kernel of ['occt', 'smlib']) {
   const run = spawnSync(process.execPath, [tsxCli, generator, '--emit', kernel], {
     cwd: root,
     encoding: 'utf8',
@@ -70,4 +70,4 @@ if (failed) {
   process.exit(1)
 }
 
-console.log('check-deprecated-op-names: ok (createSketch present, legacy `sketch` absent, occt + brepkit)')
+console.log('check-deprecated-op-names: ok (createSketch present, legacy `sketch` absent, occt + smlib)')

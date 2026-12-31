@@ -1,8 +1,8 @@
 /**
  * api splitByPlane — 平面二分：把 solid 沿无限平面切成两半（手写中立 op，Phase 6.1）
  *
- * 中立 op：L1 `splitByPlane(shape, point, normal)` 在 occt 与 brepkit 两侧均有
- * 真实现（occt-kernel/occt-primitives.ts / brepkit-kernel/brepkitKernel.ts）⇒
+ * 中立 op：L1 `splitByPlane(shape, point, normal)` 在 occt 与 smlib 两侧均有
+ * 真实现（occt-kernel/occt-primitives.ts / smlib-kernel/smlibKernel.ts）⇒
  * 走 `getBrepApi()`（D12），不声明 kernel（实现只经 L1 契约面）。
  *
  * 产物形态（设计原则 5）：两半不是数组，是具名 `outputs: ['positive','negative']`

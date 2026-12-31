@@ -92,9 +92,9 @@ describe('loft rules and diagnostics', () => {
     expect(Array.isArray(details.sections)).toBe(true)
   })
 
-  it('circle→square vertex-count divergence hard-errors on occt planar-ruled (GOTCHA: brepkit resamples, occt rejects)', async () => {
+  it('circle→square vertex-count divergence hard-errors on occt planar-ruled (GOTCHA: smlib resamples, occt rejects)', async () => {
     // GOTCHA（6d042b3c 契约）：occt 链 ruled:true 下对应轮廓顶点数不一致 →
-    // E_LOFT_PLANAR_RULED_UNSUPPORTED 硬报错（不静默 B 样条）；brepkit 链由内核
+    // E_LOFT_PLANAR_RULED_UNSUPPORTED 硬报错（不静默 B 样条）；smlib 链由内核
     // 重采样兜底。旧契约（W_LOFT_SECTION_VERTEX_DIVERGENCE 警告后放行）已废弃。
     const r = await run(`
       let s0 = cad.wire([[5,0,0],[0,5,0],[-5,0,0],[0,-5,0],[3,-3,0]], { closed: true })

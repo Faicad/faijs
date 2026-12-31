@@ -231,7 +231,7 @@ export function createApiNamespace(): LibNamespace {
     union, subtract, intersect,
     extrude, revolve,
     // Phase 4：手写扫掠 / 放样。**sweep 是唯一公开扫掠入口**（三引擎，按引擎能力
-    // 分级：occt 全策略；smlib single/segments；brepkit single）。内核控制面
+    // 分级：occt 与 smlib 均为全策略（见 api/sweep.ts 能力表）。内核控制面
     // （transition/auxSpine/support/law/…）留在 sweepRaw 逃生口（occt only）；
     // loftAdvanced 同理（startPoint/tolerance）。
     // arg-spec 里 sweep 保留 brep-op（引擎记录）/ loft 为 skip，两者均不投脚本面，

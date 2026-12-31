@@ -3,7 +3,7 @@
  *
  * 与 `cad.wireFromEdges`（边列表→wire）构成完整组装链 edges→wire→face，与
  * `cad.solidFromFaces` / `cad.sew` 同族。L1 `makeFace`（`brep/engine/primitives.ts`）
- * 两引擎 dialect（occt `makeFace` 平面路径 / brepkit `makeFaceFromWire`），
+ * 两引擎 dialect（occt `makeFace` 平面路径 / smlib `makeFaceFromWire`），
  * 故本 op 是中立 op。
  *
  * 平面限定：`surfaceType(face) !== 'plane'` 抛错——非平面 wire 走
@@ -56,7 +56,7 @@ function faceFromWireBrep(wire: Shape, holes?: Shape[]): Shape {
  * @async false
  * @qual ok
  * @name faceFromWire
- * @note 中立 op：L1 makeFace 两引擎 dialect（brepkit 侧 makeFaceFromWire）。
+ * @note 中立 op：L1 makeFace 两引擎 dialect（smlib 侧 makeFaceFromWire）。
  *       平面限定——非平面 wire 抛 E_FACE_FROM_WIRE_NOT_PLANAR（走 cad.nonPlanarFace）。
  * @returns Shape 平面 face（可显示、可被 extrude/revolve/thicken 消费）。
  * @param wire - 闭合平面 wire Shape（`cad.wire` / `cad.wireFromEdges` / `cad.outerWire` 等产物）。type:Shape required:true

@@ -8,7 +8,7 @@
  *
  * 与 `sewAndSolidify` / `sew` 的分工（方案 §4.5 去重表）：
  * - `sewAndSolidify(faces, {tolerance})` — **中立** op，走 L1 契约的
- *   「面 → 缝合 → 固化」两步链，两引擎（occt / brepkit）同实现；
+ *   「面 → 缝合 → 固化」两步链，两引擎（occt / smlib）同实现；
  * - `solidFromFaces(faces, {tolerance})` — **平台** op，直调 occt 原生一次性
  *   构造器 `buildSolidFromFaces`（`BRepBuilderAPI_*` 单次成型，自带缝合容差）。
  *

@@ -7,11 +7,11 @@
  * 经 `brepChain.kernel` 访问。
  *
  * ⚠️ 2026-09-24 契约面收窄（Phase 2 / D1 / D9 / D10）：`BrepEngineApi` 的语义 = **所有已注册 BREP 引擎都真实现的
- * 方法**（occt 与 brepkit 双方语义可对齐的交集面，最大化口径）。判据唯一真源：
- * `api/surface/engine-method-map.json`（status ∈ {aligned, dialect} 的条目）。
+ * 方法**（occt 与 smlib 双方语义可对齐的交集面，最大化口径）。判据唯一真源：
+ * 引擎适配器声明的 L1 方法交集。
  *
  * - 移出 L1 的方法（occt-only 语义）不再有中立名，平台代码直接走原生面：
- *   `getOcctKernel()` / `getBrepKitKernel()`（D3），op 侧用 `kernel: 'occt'` 声明（D11）。
+ *   `getOcctKernel()` / `getSmlibKernel()`（D3），op 侧用 `kernel: 'occt'` 声明（D11）。
  * - 禁止任何 `as BrepEngineApi` 跨层断言（守卫见 §5 守卫清单）。
  * - 三个适配器的编译期断言 `_Assert*Api` 由此全部获得真校验力。
  */
@@ -35,6 +35,7 @@ import type {
   BrepVec3,
   ShapeType,
 } from './types'
+import type { ProjectedViewCurves, ProjectionFrame } from '../projection/types'
 
 // 契约面重导出：BrepHandle / BrepVec3 是 L1 引擎契约的核心不透明句柄类型，
 // 3324d179 将定义迁入 ./types 后未在此面重导出，导致消费方（engine-compat 测试）
@@ -43,8 +44,8 @@ export type { BrepHandle, BrepPointClassification, BrepVec3, ShapeType } from '.
 
 /**
  * BREP 引擎原语契约（L1 核心面）。所有句柄参数/返回值均为 BrepHandle（不透明值，§6.3）。
- * 引擎实现（occt/brepkit 适配器）负责内部句柄形态与 BrepHandle 的转换，以及方言消化
- * （如 brepkit surfaceArea → getSurfaceArea，与 matrix 方言的 toKernelMatrix 同构）。
+ * 引擎实现（occt/smlib 适配器）负责内部句柄形态与 BrepHandle 的转换，以及方言消化
+ * （如 smlib surfaceArea → getSurfaceArea，与 matrix 方言的 toKernelMatrix 同构）。
  */
 export interface BrepEngineApi {
   // ── 生命周期 ──
@@ -59,11 +60,11 @@ export interface BrepEngineApi {
    * 轮末清扫（2026-10-27，方案 E）：释放登记表中**不属于 `keep`** 的全部内核对象。
    * 仅 GC-less 引擎（smlib）实现——runtime 在每轮执行（全量 execute / 增量 append /
    * update）结果收集完成后调用，`keep` = 跨轮存续句柄（solidCache 全部句柄 +
-   * 网格实体句柄）；GC 型引擎（brepkit/occt）不实现 → runtime 跳过。
+   * 网格实体句柄）；未实现该可选面的引擎（如 occt）→ runtime 跳过。
    * 语义：登记表里除 keep 外的句柄都是"本轮 op 内中间体"，不再被任何持有者引用。
    */
   releaseAllExcept?(keep: ReadonlySet<number>): void
-  /** 释放内核/句柄（引擎级释放语义；brepkit GC 型 no-op）。 */
+  /** 释放内核/句柄（引擎级释放语义）。 */
   dispose(shape?: BrepHandle): void
   /** Optional static capability flags for model import and geometry authoring. */
   readonly capabilities?: {
@@ -111,11 +112,11 @@ export interface BrepEngineApi {
   // ── 造型运算 ──
   /**
    * 挤出：`{dx,dy,dz}` 为挤出向量（occt 方言）。
-   * brepkit 方言（方向+距离、只吃 face）由适配器归一：`len = |v|`、`dir = v/len`；
+   * smlib 方言（方向+距离、只吃 face）由适配器归一：`len = |v|`、`dir = v/len`；
    * `len === 0` 抛错；输入不是 face → 报错（显式失败，不静默降级，§3.6-1）。
    */
   extrude(shape: BrepHandle, dx: number, dy: number, dz: number): BrepHandle
-  /** 旋转挤出（绕过 center、方向 direction 的轴，angleRad 为**弧度**；输入需 face，brepkit 方言断言同 extrude）。 */
+  /** 旋转挤出（绕过 center、方向 direction 的轴，angleRad 为**弧度**；输入需 face，smlib 方言断言同 extrude）。 */
   revolveVec(shape: BrepHandle, center: BrepVec3, direction: BrepVec3, angleRad: number): BrepHandle
   /**
    * 扫掠（基础）：闭合截面沿路径脊柱蒙皮成体。
@@ -128,7 +129,7 @@ export interface BrepEngineApi {
    *   `simplePipe`：实测那条约 8×8 方截面沿 +Z 扫 50 的用例，`simplePipe` 产出
    *   体积 2133.33，`sweepPipeShell` 为解析值 3200 —— 真值断言在
    *   `test/api/sweep-loft.test.ts`）；
-   * - brepkit 适配器把 spine 折线采样 → `interpolatePoints` 拟合 NURBS →
+   * - smlib 适配器把 spine 折线采样 → `interpolatePoints` 拟合 NURBS →
    *   `getEdgeNurbsData` 拆 `(degree, knots, controlPoints, weights)` → `kernel.sweep`。
    *
    * ⚠️ 两内核在非平面路径上的截面参考系算法不同（RMF 细节），产物可能有细微差别；
@@ -141,7 +142,7 @@ export interface BrepEngineApi {
    * `sections` 是面或闭合 wire（面取外环）；`ruled` 直线插值；`endPoint` 终点退化收口。
    *
    * - occt 适配器映射原生 `loft`（`endPoint` 经 `loftWithVertices` 退化段）；
-   * - brepkit 适配器 `wire → face` 后用 `loft` / `loftSmooth`（`endPoint` 走 `loftWithOptions`）；
+   * - smlib 适配器 `wire → face` 后用 `loft` / `loftSmooth`（`endPoint` 走 `loftWithOptions`）；
    *   顶点数不一致的截面（如圆 → 方）由内核重采样兜底，直接可达
    *   （2026-10-14 移除原 `E_LOFT_SECTION_MISMATCH` 执行前门禁）。
    *
@@ -151,12 +152,12 @@ export interface BrepEngineApi {
   /**
    * 放样为**壳**（无端盖）：`cad.loft({closed:true})` 的第一步。
    *
-   * occt 映射原生 `loft(wires, isSolid=false, ruled)`；brepkit/smlib 没有壳放样，
+   * occt 映射原生 `loft(wires, isSolid=false, ruled)`；smlib 没有壳放样，
    * 必须显式失败（closed loft 是 occt-only 能力）。
    */
   /**
    * 点在面上的最近投影点（occt-only）。`snap` 需要真实最近点而不是面中心；
-   * brepkit/smlib 显式失败。
+   * smlib 显式失败。
    */
   /** 缝合（tolerance 可选）。 */
   /** 缝合并固化成实体。 */
@@ -168,18 +169,18 @@ export interface BrepEngineApi {
    * （**过点**插值，非逼近）。
    *
    * - occt 侧直连原生 `bsplineSurface`（吃 `Vec3[]`，内核自定阶）；
-   * - brepkit 侧走 `interpolateSurface`（同为过点插值），阶数由适配器给缺省 3/3
+   * - smlib 侧走 `interpolateSurface`（同为过点插值），阶数由适配器给缺省 3/3
    *   —— 不用 `approximateSurfaceLspia`：那是可控逼近，语义不同（§7 决策点 1 选插值）。
    *
    * `points` 是按行主序铺平的点阵（rows 行、cols 列）。
    */
   bsplineSurface(points: BrepVec3[], rows: number, cols: number): BrepHandle
-  /** shell → solid。语义锚 = occt `BRepBuilderAPI_MakeSolid`；brepkit 走 `solidFromShell`。 */
+  /** shell → solid。语义锚 = occt `BRepBuilderAPI_MakeSolid`；smlib 走 `solidFromShell`。 */
   makeSolid(shell: BrepHandle): BrepHandle
   /**
    * 面加厚（tolerance 仅 occt 消费）。
    *
-   * ⚠️ brepkit 原生 `thicken(face, thickness)` **无 tolerance 参数**：适配器对非零
+   * ⚠️ smlib 原生 `thicken(face, thickness)` **无 tolerance 参数**：适配器对非零
    * tolerance 显式抛错（不静默丢弃，§3.6-1 同纪律）。
    */
 
@@ -192,7 +193,7 @@ export interface BrepEngineApi {
   /**
    * 平面求交线：solid 与「过 point、法向 normal 的无限平面」的交线（§3.6-2 新中立名）。
    * occt 适配器：大平面 face 作 tool 经原生 section 达成（Phase 1 探针 A 实测可达）。
-   * 返回交线/顶点句柄数组（brepkit 返回 Uint32Array 句柄组，occt compound downcast 展开）。
+   * 返回交线/顶点句柄数组（smlib 返回 Uint32Array 句柄组，occt compound downcast 展开）。
    */
   sectionByPlane(shape: BrepHandle, point: BrepVec3, normal: BrepVec3): BrepHandle[]
   /**
@@ -211,10 +212,10 @@ export interface BrepEngineApi {
   chamfer(solid: BrepHandle, edges: BrepHandle[], distance: number): BrepHandle
   /** 等半径圆角：`BRepFilletAPI_MakeFillet::Add(radius, E)`。 */
   fillet(solid: BrepHandle, edges: BrepHandle[], radius: number): BrepHandle
-  /** 变半径圆角：单边 `Add(startRadius, endRadius, E)`（brepkit 吃 json 描述，适配器消化）。 */
+  /** 变半径圆角：单边 `Add(startRadius, endRadius, E)`（smlib 吃 json 描述，适配器消化）。 */
   /**
    * 等半径圆角（带面演化）：modified/generated/deleted 用面 hash 编码（§7.5）。
-   * brepkit 原生 filletWithEvolution，适配器映射。
+   * smlib 原生 filletWithEvolution，适配器映射。
    */
   filletWithHistory(
     solid: BrepHandle,
@@ -228,8 +229,8 @@ export interface BrepEngineApi {
   // 矩阵口径（唯一权威）：matrix 参数是 **3×4 行主序、12 个 double**——
   // [r00,r01,r02,tx, r10,r11,r12,ty, r20,r21,r22,tz]，与 brep/brep-ops.ts 的
   // matrixToArray()（THREE.Matrix4 column-major → 行主序 3×4）产出同构。
-  // 各引擎方言不同（如 brepkit transformSolid 吃 4×4 行主序 16 元素）时，
-  // 由该引擎适配层内部转换（brepkit-kernel/brepkitKernel.ts 的 toKernelMatrix
+  // 各引擎方言不同（如 smlib transformSolid 吃 4×4 行主序 16 元素）时，
+  // 由该引擎适配层内部转换（smlib-kernel/smlibKernel.ts 的 toKernelMatrix
   // 唯一转换点），禁止要求调用方适配引擎方言。
   translate(shape: BrepHandle, dx: number, dy: number, dz: number): BrepHandle
   scale(shape: BrepHandle, center: BrepVec3, factor: number): BrepHandle
@@ -250,7 +251,7 @@ export interface BrepEngineApi {
   /**
    * 绕任意轴旋转（右手，弧度）。语义锚 = occt `rotate`。
    *
-   * brepkit 侧无 rotate 原语 → 适配器组 Rodrigues 3×4 矩阵后走既有 `transform`
+   * smlib 侧无 rotate 原语 → 适配器组 Rodrigues 3×4 矩阵后走既有 `transform`
    * （`toKernelMatrix` 仍是唯一方言转换点）。
    */
   rotate(shape: BrepHandle, axis: { point: BrepVec3; direction: BrepVec3 }, angleRad: number): BrepHandle
@@ -304,7 +305,7 @@ export interface BrepEngineApi {
   /**
    * 圆心 + 法向 + 半径 + 起止角（弧度）→ 圆弧 edge。语义锚 = occt `makeCircleArc`。
    *
-   * brepkit 方言：`makeCircleArc3d(start, end, center, axis)` 吃起止点与绕轴方向，
+   * smlib 方言：`makeCircleArc3d(start, end, center, axis)` 吃起止点与绕轴方向，
    * 由 (center, normal, radius, a0, a1) 换算（与 `makeArcEdge` 的 3 点换算同一族）。
    */
   makeCircleArc(
@@ -369,7 +370,7 @@ export interface BrepEngineApi {
    * `startParam`/`endParam` 是双曲参数（cosh/sinh 参数，**不是角度**）。
    *
    * - occt 适配器：直连 `makeHyperbolaArc`（occt-wasm 5.28+），解析双曲线边。
-   * - brepkit 适配器：暂不支持，抛 `BrepUnsupportedError`。
+   * - smlib 适配器：暂不支持，抛 `BrepUnsupportedError`。
    */
   makeHyperbolaArc(
     center: BrepVec3,
@@ -384,7 +385,7 @@ export interface BrepEngineApi {
    * `startParam`/`endParam` 是抛物参数（**不是角度**）。
    *
    * - occt 适配器：直连 `makeParabolaArc`（occt-wasm 5.28+），解析抛物线边。
-   * - brepkit 适配器：暂不支持，抛 `BrepUnsupportedError`。
+   * - smlib 适配器：暂不支持，抛 `BrepUnsupportedError`。
    */
   makeParabolaArc(
     vertex: BrepVec3,
@@ -402,13 +403,13 @@ export interface BrepEngineApi {
    *   形参引入前完全一致）；左手走原生 `makeHelixWireHanded(..., true)` —— 上游
    *   occt-wasm d.ts 明示该入口是 "Prefer this for new code" 的带手性入口，
    *   `makeHelixWire` 保留给绑定旧元数的调用方且恒为右手。
-   * - brepkit 适配器：无 1D 螺旋原语（`helicalSweep` 是**扫掠成体**，不可用于 1D），
+   * - smlib 适配器：无 1D 螺旋原语（`helicalSweep` 是**扫掠成体**，不可用于 1D），
    *   右手走「解析螺旋采样 → `interpolatePoints` 造 NURBS edge → `makeWire`」——
    *   **近似**，偏差 = 采样弦高，实测后钉 band（§7 决策点 2 选 (a)）；
-   *   **左手只支持右手**：brepkit 无带手性原语，`leftHanded: true` 在实现体内
+   *   **左手只支持右手**：smlib 无带手性原语，`leftHanded: true` 在实现体内
    *   显式失败（不镜像兜底 —— 静默换算法比报错更危险）。
    *
-   * ⚠️ 这是**形参级**能力缺口，不是 op 级：右手在 brepkit 上可用，故调用方 op
+   * ⚠️ 这是**形参级**能力缺口，不是 op 级：右手在 smlib 上可用，故调用方 op
    * （`cad.helix`）不声明 `kernel: 'occt'`（那会把右手一并拒掉）。缺口在实现体
    * 内显式报错，与 `extrude` 拒绝非 face 输入同口径。
    */
@@ -423,7 +424,7 @@ export interface BrepEngineApi {
   /**
    * 点列 → 逼近 B 样条曲线（tolerance 为逼近容差）。语义锚 = occt `GeomAPI_PointsToBSpline`。
    *
-   * brepkit 侧走 `approximateCurveLspia`（degree/numCps 由适配器给缺省：degree=3、
+   * smlib 侧走 `approximateCurveLspia`（degree/numCps 由适配器给缺省：degree=3、
    * numCps=points.length），tolerance 直接落 Lspia 的 tolerance 参数。
    */
   approximatePoints(points: BrepVec3[], tolerance?: number): BrepHandle
@@ -431,7 +432,7 @@ export interface BrepEngineApi {
    * 点列 + 两端切向 → 插值三次 B 样条曲线。
    * 语义锚 = occt `GeomAPI_Interpolate(scale=True)`（切向量按弦长缩放）。
    *
-   * ⚠️ **brepkit 侧是退化实现**：brepkit 无带切向约束的插值原语，适配器退化为
+   * ⚠️ **smlib 侧是退化实现**：smlib 无带切向约束的插值原语，适配器退化为
    * `interpolatePoints`（丢两端切向），端点斜率与 occt 不同 —— 这是**有记录的近似**
    * （HAND_MAP note + 偏差 band 双钉），不是静默降级（§7 决策点 3 选 (a)）。
    */
@@ -456,7 +457,7 @@ export interface BrepEngineApi {
   /**
    * 任意 wire → face（含**非平面** wire）。语义锚 = occt `makeNonPlanarFace`。
    *
-   * brepkit 侧走 `makeFaceFromWire`（与 `makeFace` 同一原生，但保留独立中立名：
+   * smlib 侧走 `makeFaceFromWire`（与 `makeFace` 同一原生，但保留独立中立名：
    * `makeFace` 在 occt 侧是 `BRepBuilderAPI_MakeFace` 的平面路径，语义不同）。
    */
 
@@ -468,7 +469,7 @@ export interface BrepEngineApi {
   /**
    * 实体 → 二进制 BREP（OCCT BinTools，**含形状自带的三角化**）。
    *
-   * 语义锚 = occt-wasm `toBREPBinary`。未实现的引擎（brepkit / smlib）不挂本方法，
+   * 语义锚 = occt-wasm `toBREPBinary`。未实现的引擎（smlib 与 mock）不挂本方法，
    * 调用方据 `undefined` 判「该引擎不支持实体缓存」，不做跨内核格式猜测。
    * 想在回灌后零成本出显示网格，就必须用同一引擎回灌（`fromBREPBinary`）。
    */
@@ -493,7 +494,7 @@ export interface BrepEngineApi {
    */
   shapeType(shape: BrepHandle): ShapeType
   /** 方向标识（与内核 ShapeOrientation 同构：'forward'|'reversed'|'internal'|'external'）。 */
-  /** 边→面关联（brepkit 原生同名）。 */
+  /** 边→面关联（smlib 原生同名）。 */
   edgeToFaceMap(shape: BrepHandle): unknown
   /** 面的相邻面（同一 solid 内与 face 共享边的面；两内核原生都吃 (shape, face)）。 */
   adjacentFaces(shape: BrepHandle, face: BrepHandle): BrepHandle[]
@@ -519,8 +520,8 @@ export interface BrepEngineApi {
    * 顶点坐标（顶点句柄 → 世界坐标）。
    *
    * 2026-10-12 加入 L1（选择器引擎内核无关化的依赖）：CadQuery 顶点投影
-   * （`Vertex.Center()`）需要它；occt 原生 `vertexPosition`、brepkit 原生
-   * `getVertexPosition` 均有（d.ts 实测），进 L1 后 occt/brepkit 选择器
+   * （`Vertex.Center()`）需要它；occt 原生 `vertexPosition`、smlib 原生
+   * `getVertexPosition` 均有（d.ts 实测），进 L1 后 occt/smlib 选择器
    * 语义才可等价。
    */
   vertexPosition(vertex: BrepHandle): BrepVec3
@@ -529,7 +530,7 @@ export interface BrepEngineApi {
    *
    * 2026-10-12 加入 L1（选择器引擎内核无关化的依赖）：CadQuery 面法线定向
    * （`Face.normalAt()` 的 outward 探针）需要它；occt 原生 `containsPoint`、
-   * brepkit 原生 `classifyPoint`（"inside"/"outside"/"boundary"）均可映射。
+   * smlib 原生 `classifyPoint`（"inside"/"outside"/"boundary"）均可映射。
    */
   containsPoint(shape: BrepHandle, point: BrepVec3, tolerance: number): boolean
   /**
@@ -552,7 +553,7 @@ export interface BrepEngineApi {
    * 每条射线与形状各面的**首个**交点（原生 `castRays`，曲线-曲面求交）。
    *
    * 可选能力：目前只有 occt 引擎实现（`BRepIntCurveSurface_Inter` 族），
-   * brepkit/smlib 不实现 → 调用方必须 feature-detect 并准备回退路径。
+   * smlib 不实现 → 调用方必须 feature-detect 并准备回退路径。
    * 语义与 CadQuery `facesIntersectedByLine` 的「沿方向首穿」一致，用于
    * `upTo:"next"` 判定travel方向上真实可达的终止面（避免把扫掠体中心投影
    * 落在空腔里的面误选为下一面）。
@@ -585,6 +586,14 @@ export interface BrepEngineApi {
    */
   curveData?(edge: BrepHandle): BrepCurveSnapshot | undefined
   /**
+   * 2D view projection keeping the kernel's native curve types (exact 2D curves
+   * in view-plane coordinates). Optional capability: `occt` (HLRBRep exact HLR,
+   * visibility + sharp/smooth/outline category) and `smlib` (SmHCR, visibility
+   * only) implement it; callers feature-detect and report `E_ENGINE_UNSUPPORTED`
+   * when absent — there is no cross-kernel fallback.
+   */
+  projectCurves?(shape: BrepHandle, frame: ProjectionFrame): ProjectedViewCurves
+  /**
    * Exact analytic parameters of a face's surface (plane normal/location,
    * cylinder radius/axis, cone semiAngle, sphere radius, torus radii; angles
    * in radians). Same optional rule as `curveData`.
@@ -595,7 +604,7 @@ export interface BrepEngineApi {
    * Raise the degree of a B-spline edge's basis curve by `elevateBy` (exact:
    * the geometry does not move, only the representation grows).
    *
-   * Optional capability: occt-wasm exposes the native editor today and brepkit
+   * Optional capability: occt-wasm exposes the native editor today and smlib
    * does not, so callers must treat a missing method as "this engine cannot
    * edit NURBS" and report it instead of degrading silently.
    */
@@ -626,9 +635,9 @@ export interface BrepEngineApi {
   getBoundingBox(shape: BrepHandle, useTriangulation?: boolean): BrepBoundingBox
   getVolume(shape: BrepHandle): number
   getCenterOfMass(shape: BrepHandle): BrepVec3
-  /** 表面积（D6：面积进 L1；brepkit 原生 surfaceArea/faceArea，适配器映射）。 */
+  /** 表面积（D6：面积进 L1；smlib 原生 surfaceArea/faceArea，适配器映射）。 */
   getSurfaceArea(shape: BrepHandle): number
-  /** 长度（D6：进 L1；brepkit 原生 length/wireLength，wire 与 edge 入参差异由适配器判别）。 */
+  /** 长度（D6：进 L1；smlib 原生 length/wireLength，wire 与 edge 入参差异由适配器判别）。 */
   getLength(shape: BrepHandle): number
 
   // ── 校验与修复 ──
@@ -696,6 +705,6 @@ export interface OcctBrepEngineApi extends BrepEngineApi {
 
 /**
  * 编译期完整性断言（D1）：实现类型必须逐成员满足 L1 核心面。
- * 三处守卫 `_AssertOcctApi` / `_AssertBrepkitApi` / `_AssertBrepMockApi` 同时生效。
+ * 三处守卫 `_AssertOcctApi` / `_AssertSmlibApi` / `_AssertBrepMockApi` 同时生效。
  */
 export type AssertSatisfiesBrepEngineApi<Impl extends BrepEngineApi> = Impl

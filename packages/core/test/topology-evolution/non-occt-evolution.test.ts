@@ -1,21 +1,21 @@
 /**
- * Phase 2 — 非 OCCT（brepkit）引擎上的演化能力门控与降级行为测试。
+ * Phase 2 — 非 OCCT（smlib）引擎上的演化能力门控与降级行为测试。
  *
  * 断言口径：
  * - 同快照 EntityRef 解析不依赖演化能力表，正常返回；
  * - 跨 Shape 派生即使内核投递了 `*WithHistory` 数据，只要 `EVOLUTION_CAPABILITY` 对
- *   `(op, 'brepkit', kind)` 标 false（或裸路径无投递），kindMaps 一律 `unavailable`，
+ *   `(op, 'smlib', kind)` 标 false（或裸路径无投递），kindMaps 一律 `unavailable`，
  *   且 `incoming` 边存在（不误报 `E_ENTITY_FOREIGN_SHAPE`），跨 Shape 解析抛 `E_EVOLUTION_UNAVAILABLE`；
  * - 0 输入构造 op 的 `generated` 全量枚举不依赖引擎能力表，`cad.created` 在 0 输入产物上可用，
- *   在 `generated[kind] === null` 的有输入 brepkit 产物上抛 `E_EVOLUTION_UNAVAILABLE`。
+ *   在 `generated[kind] === null` 的有输入 smlib 产物上抛 `E_EVOLUTION_UNAVAILABLE`。
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { createRuntime } from '../../src/cad-runtime/runtime'
 import type { CadRuntime } from '../../src/cad-runtime/runtime'
 import { createNodePorts } from '../../src/node-host'
 import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
-import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepkit'
-import { disposeBrepkit } from '../../src/brepkit-kernel/brepkitKernel'
+import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
+import { disposeSmlib } from '../../src/smlib-kernel/smlibKernel'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { asPartName } from '../../src/identity'
 import type { Shape } from '../../src/shape/types'
@@ -42,11 +42,11 @@ function makeRuntime(): CadRuntime {
 
 beforeAll(async () => {
   __resetEngineRegistriesForTests()
-  await registerBrepkitBrepEngine()
+  await registerSmlibBrepEngine()
 }, 180_000)
 
 afterAll(async () => {
-  disposeBrepkit()
+  disposeSmlib()
   __resetEngineRegistriesForTests()
   await registerOcctBrepEngine()
 })
@@ -57,7 +57,7 @@ function brepOut(outputs: ReadonlyMap<unknown, unknown>, name: string): Shape {
   return v as Shape
 }
 
-describe('brepkit 引擎上的演化行为', () => {
+describe('smlib 引擎上的演化行为', () => {
   it('同快照 EntityRef 直接解析通过；0 输入 box 的 generated 与 cad.created 全量可用', async () => {
     const rt = makeRuntime()
     const res = await rt.execute('let b = cad.box(20, 20, 20)')
@@ -86,7 +86,7 @@ describe('brepkit 引擎上的演化行为', () => {
     }
   })
 
-  it('translate 跨 Shape（brepkit 裸路径无原生历史）：incoming 边存在但 kindMaps unavailable，解析抛 E_EVOLUTION_UNAVAILABLE', async () => {
+  it('translate 跨 Shape（smlib 裸路径无原生历史）：incoming 边存在但 kindMaps unavailable，解析抛 E_EVOLUTION_UNAVAILABLE', async () => {
     const rt = makeRuntime()
     const res = await rt.execute(
       'let b = cad.box(20, 20, 20)\nlet t = cad.translate(b, [30, 0, 0])',
@@ -115,10 +115,10 @@ describe('brepkit 引擎上的演化行为', () => {
     expect(resolveEntity(entityRefOf(t, 'face', 0), t).ordinal).toBe(0)
   })
 
-  it('brepkit 有历史投递的 op（fillet/subtract/rotate/scale/mirror）也被能力表 gate 成 unavailable', async () => {
+  it('smlib 有历史投递的 op（fillet/subtract/rotate/scale/mirror）也被能力表 gate 成 unavailable', async () => {
     for (const entry of ['fillet', 'subtract', 'rotate', 'scale', 'mirror']) {
-      expect(hasEvolutionSupport(entry, 'brepkit', 'face')).toBe(false)
-      expect(hasEvolutionSupport(entry, 'brepkit', 'edge')).toBe(false)
+      expect(hasEvolutionSupport(entry, 'smlib', 'face')).toBe(false)
+      expect(hasEvolutionSupport(entry, 'smlib', 'edge')).toBe(false)
     }
     const rt = makeRuntime()
     const res = await rt.execute(

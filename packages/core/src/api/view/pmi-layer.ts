@@ -28,7 +28,7 @@
  * 标注锚点从哪来：
  * `EntityRef` 自带 `hint` 几何快照（FaceHint.center/normal/axis、EdgeHint.midpoint、
  * VertexHint.position）。运行时**优先**现场解析（`resolveEntityFaceGeometry` / 当前态 EntityRef，行快照优先，
- * 避开 brepkit 的 center 退化），解析失败按既定契约「降级到 hint」而不是抛错
+ * 避开 smlib 的 center 退化），解析失败按既定契约「降级到 hint」而不是抛错
  * —— PMI 引用本来就允许失效（与 `pmi/methods.ts#carryPmi` 的注释同一口径）。
  *
  * 自动摆放规则（v1，全部相对「零件线稿包围盒」计算）：

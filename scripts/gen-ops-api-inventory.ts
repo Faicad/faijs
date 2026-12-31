@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Status (2026-12-06): REWIRED into the gate chain — the 2026-10-08 deprecation
  * (DEC-8) is superseded by the same-day user ruling "文档+门禁，接入 CI".
  *
@@ -297,6 +297,7 @@ const DERIVED_GROUP: Record<string, string> = {
   healSolid: '修复',
   fixSelfIntersection: '修复',
   // 查询类：返回纯数据（非 Shape）
+  projectViewCurves: '视图',
   inspectMassProps: '查询',
   area: '查询',
   length: '查询',

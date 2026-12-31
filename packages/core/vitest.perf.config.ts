@@ -8,7 +8,7 @@ import { resolve } from 'node:path'
  * 只 include test/perf/**；testTimeout 放宽到 10 分钟（face.faijs 全量
  * 执行单次 30-70s，多档位/多轮次循环需要长超时）。
  *
- * setup 用 test/perf/setup-perf.ts（只注册 brepkit → 默认引擎 = 端侧引擎）；
+ * setup 用 test/perf/setup-perf.ts（只注册 smlib → 默认引擎 = 端侧引擎）；
  * **不用** test-setup.ts——它会先注册 OCCT 抢占 defaultBrepId，探针会静默跑在
  * OCCT 上（2026-10-21 探针作废实录）。
  */

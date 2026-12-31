@@ -3,7 +3,7 @@
  *
  * 中立性的判据（方案 §4.4 决策树）：实现**不触达任何引擎** —— 它只读 faijs Shape
  * 自带的三角载荷（`positions` / `indices`），不 import `occt-kernel/*` 或
- * `brepkit-kernel/*`。mesh 链路与 brep 链路的 Shape 都带该载荷（brep 侧由
+ * `smlib-kernel/*`。mesh 链路与 brep 链路的 Shape 都带该载荷（brep 侧由
  * `solidToShape` 即时三角化填好），故两条链路同一份实现，无引擎分支。
  *
  * 为什么不是平台 op：occt-wasm 有原生 `exportStl`，但本仓的 BREP 三角化统一走

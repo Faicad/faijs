@@ -6,7 +6,7 @@
  * 现行为：`defineOp` 只有**一条**收窄轴 —— `kernel`（`'common' | 'occt' | 'smlib'`）。
  * 判定次序（`cad-runtime/backend-dispatch.ts` 的 `decidePath`）：
  *   mode='mesh' 先行（D11-6）→ 内核身份（D11-2）→ chain（BREP/mesh）。
- * `brep_mock` 受 D11-3 豁免（由 engine-switch-p5 钉住）；legacy brepkit 对
+ * `brep_mock` 受 D11-3 豁免（由 engine-switch-p5 钉住）；legacy smlib 对
  * `kernel: 'occt'` 保持放行。
  *
  * GOTCHA-1（实测，报错文案）：引擎门文案是
@@ -36,7 +36,6 @@ import { CONTRACT_VERSION } from '../../../src/runtime-state'
 import { solid } from '../../../src/shape'
 import { __resetEngineRegistriesForTests } from '../../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../../src/brep/engine/adapters/occt'
-import { registerBrepkitBrepEngine } from '../../../src/brep/engine/adapters/brepkit'
 import { registerSmlibBrepEngine } from '../../../src/brep/engine/adapters/smlib'
 import { registerBrepMockEngine } from '../../../src/brep/engine/adapters/brep-mock'
 import { createApiNamespaceWithEditorOps } from '../../support/editor-ops'
@@ -63,7 +62,7 @@ let implRuns = 0
 /**
  * 单轴声明探针：`kernel: 'occt'`。
  *
- * 在 brepkit 上：引擎门在实现之前拦住 ⇒ `implRuns` 不增。
+ * 在 smlib 上：引擎门在实现之前拦住 ⇒ `implRuns` 不增。
  * 在 occt 上：引擎门放行 ⇒ `implRuns` +1。
  * 在 brep_mock 上：D11-3 豁免 ⇒ 门不参与，`implRuns` +1（由能力声明轴删除后的
  * 「替身不被任何门拦」钉住）。
@@ -124,10 +123,10 @@ describe('引擎门（D11-2/D11-4）：非目标内核 smlib 被拒', () => {
   })
 })
 
-describe('legacy brepkit 兼容：kernel occt 仍放行', () => {
+describe('legacy smlib 兼容：kernel occt 仍放行', () => {
   it('brep 模式：放行，实现体被调用', async () => {
     __resetEngineRegistriesForTests()
-    await registerBrepkitBrepEngine()
+    await registerSmlibBrepEngine()
     implRuns = 0
 
     const result: ExecutionResult = await makeRuntime('brep').execute(SCRIPT)

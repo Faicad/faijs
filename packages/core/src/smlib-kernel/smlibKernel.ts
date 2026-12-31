@@ -925,7 +925,7 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
     },
     splitByPlane(shape: BrepHandle, point: BrepVec3, normal: BrepVec3): { positive: BrepHandle; negative: BrepHandle } {
       const n = normal
-      // 契约与 occt/brepkit 对齐：**必须真的把实体切成两块**。只擦过（相切于某个面）
+      // 契约与 occt/smlib 对齐：**必须真的把实体切成两块**。只擦过（相切于某个面）
       // 或整体在一侧时，有一半是空的，这不是"分割"。occt 在这种输入下抛
       // `splitByPlane: expected 2 solids, got 1`；smlib 若不先拦住，内核会拿一个与
       // 实体某面**共面**的半空间盒去做布尔减，产出带瑕疵的 BREP，随后三角化报
@@ -1764,7 +1764,7 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
         for (const kid of cKids) total += primitives.getSurfaceArea(kid)
         return total
       }
-      // 方言消化（与 brepkit 的 faceArea 分支同构）：L1 的语义锚（occt
+      // 方言消化（与 smlib 的 faceArea 分支同构）：L1 的语义锚（occt
       // getSurfaceArea）吃 face，但 smlib 的 k.area 只吃 solid（传 face 抛错）——
       // face 改走 faceCentroid（原生返回 {area, centroid}），不是静默降级。
       const n = shape as unknown as number
@@ -1864,7 +1864,7 @@ export function getSmlibKernel(): SmlibPrimitives {
   return primitivesSingleton
 }
 
-/** 释放全部登记句柄并重置内核（对齐 brepkit disposeBrekit 收尾路径）。 */
+/** 释放全部登记句柄并重置内核（对齐 smlib disposeBrekit 收尾路径）。 */
 export function disposeSmlib(): void {
   if (primitivesSingleton) {
     primitivesSingleton.dispose()

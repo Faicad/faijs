@@ -111,7 +111,7 @@ describe('V5.3: 库 op 执行（brep 槽唯一）', () => {
   })
 
   it('无 kernel 声明（默认 common）= 中立 op，任意 BREP 引擎可调', async () => {
-    setEngine('brepkit')
+    setEngine('smlib')
     const neutral = defineOp({
       brep: (..._args: unknown[]) => fromBrep(cubeMesh(1), { solid: { h: 4 } }),
     })

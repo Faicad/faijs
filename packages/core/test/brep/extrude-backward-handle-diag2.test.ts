@@ -1,5 +1,5 @@
 /**
- * 诊断 v2：brepkit 引擎下，双向拉伸语句后 ctx.part0 与 outputs.part0 是否同一对象、
+ * 诊断 v2：smlib 引擎下，双向拉伸语句后 ctx.part0 与 outputs.part0 是否同一对象、
  * 各自 handle 状态。
  *
  * v1（extrude-backward-handle-diag.test.ts）证明 outputs.get('part0') 的 handle 在；
@@ -11,19 +11,19 @@ import { createRuntime } from '../../src/index'
 import { createNodePorts } from '../../src/node'
 import { getActiveBrepEngine } from '../../src/brep/engine/registry'
 import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
-import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepkit'
+import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
 import { configureBackends, CONTRACT_VERSION } from '../../src/runtime-state'
-import { disposeBrepkit } from '../../src/brepkit-kernel/brepkitKernel'
+import { disposeSmlib } from '../../src/smlib-kernel/smlibKernel'
 import { brepOf } from '../../src/shape'
 import type { Shape } from '../../src/shape/types'
 
 beforeAll(async () => {
   __resetEngineRegistriesForTests()
-  await registerBrepkitBrepEngine()
+  await registerSmlibBrepEngine()
   const brep = await getActiveBrepEngine()
   configureBackends({
     contractVersion: CONTRACT_VERSION,
-    config: { brepEngineId: 'brepkit' },
+    config: { brepEngineId: 'smlib' },
     kernel: { brep: brep.primitives, csg: undefined, sdf: undefined },
     fonts: undefined,
     texture: undefined,
@@ -33,7 +33,7 @@ beforeAll(async () => {
 }, 120000)
 
 afterAll(() => {
-  disposeBrepkit()
+  disposeSmlib()
 })
 
 const STEP3_BIDIR = `let part0 = cad.box(10, 20, 30, { pnt: [0, 0, 0] })

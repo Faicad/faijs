@@ -24,7 +24,7 @@ const norm = (p) => p.split(path.sep).join('/')
 const BASELINE_PATH = path.join(ROOT, SKIPPED_TESTS_BASELINE_FILE)
 const SKIP_KEY = (e) => `${e.file} :: ${e.callee} :: ${e.argText}`
 const CROSS_REPO_LEDGER_PATH = path.join(ROOT, 'scripts/cross-repo-contract-ledger.json')
-const CROSS_REPO_TARGETS = new Set(['faijs', 'faijs-freecad', 'app_faicad', 'brepkit', 'upstream-FreeCAD'])
+const CROSS_REPO_TARGETS = new Set(['faijs', 'faijs-freecad', 'app_faicad', 'smlib', 'upstream-FreeCAD'])
 const LEDGER_CATEGORIES = new Set(['capability', 'host-contract', 'upstream-skipped', 'deprecated-kernel'])
 
 function walkTestFiles(dir, out = []) {
@@ -126,7 +126,7 @@ function initBaseline(currentSkips) {
     const abs = path.join(ROOT, s.file)
     const lines = fs.readFileSync(abs, 'utf8').split(/\r?\n/)
     const ctx = lines.slice(Math.max(0, s.line - 6), s.line).map((l) => l.trim()).filter(Boolean).join(' ')
-    const rcMatch = ctx.match(/(BLOCKED:[A-Za-z0-9-]+|GOTCHA:[^ \n]*|AUTO-CONSTRAIN:[^ \n]*|brepkit)/i)
+    const rcMatch = ctx.match(/(BLOCKED:[A-Za-z0-9-]+|GOTCHA:[^ \n]*|AUTO-CONSTRAIN:[^ \n]*|smlib)/i)
     const rootCauseCode = rcMatch ? rcMatch[1] : 'HISTORICAL_SKIP_DEBT'
     const key = SKIP_KEY(s)
     const prev = grouped.get(key)

@@ -6,8 +6,8 @@
  * 路径改为 core 内部相对路径，逻辑逐行不变，零功能增减。
  *
  * @platform neutral — 2026-10-12 内核无关化：面枚举/比较全部经
- * `getBrepApi()`（BrepEngineApi，引擎中立）访问当前装配引擎，occt / brepkit
- * 均可求值（双内核等价测试 `test/api/cadquery-selectors/selectors-brepkit.test.ts`
+ * `getBrepApi()`（BrepEngineApi，引擎中立）访问当前装配引擎，occt / smlib
+ * 均可求值（双内核等价测试 `test/api/cadquery-selectors/selectors-smlib.test.ts`
  * 钉住）。此前直连 occt-wasm `getKernel()` 的 occt 耦合已移除。
  */
 

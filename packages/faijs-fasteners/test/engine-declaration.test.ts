@@ -9,7 +9,7 @@
  *   2. 函数级 `fn.kernel = 'occt'` 只落在 5 个螺纹构形函数上，其余零件保持中立
  *      （否则「库级中立 + 少数例外」就退化成「整库 occt」）；
  *   3. smlib 会话下：中立零件照常构建；那 5 个函数在**执行前**被拒
- *      （`E_BREP_UNSUPPORTED`，含内核名）。legacy brepkit 仍按兼容例外放行。
+ *      （`E_BREP_UNSUPPORTED`，含内核名）。legacy smlib 仍按兼容例外放行。
  *
  * `recessCutter` 单列一例（见下）：它的 `'occt'` 声明是**实现事实**（taper 支路走
  * `draftPrism`，PH 十字槽走 `makeFaceOnSurface` 解析锥壳），但它没有从
@@ -29,7 +29,7 @@
  */
 
 import { beforeAll, describe, expect, it } from 'vitest'
-import { createRuntime, registerBrepkitBrepEngine } from '@faicad/faijs'
+import { createRuntime, registerSmlibBrepEngine } from '@faicad/faijs'
 import { registerSmlibBrepEngine } from '../../core/src/brep/engine/adapters/smlib'
 import { createNodePorts } from '@faicad/faijs/node'
 import { withCliLibLoader } from '../../core/src/node-host/cli'
@@ -67,8 +67,8 @@ let runtime: CadRuntime
 
 beforeAll(async () => {
   __resetEngineRegistriesForTests()
-  // 首个注册者 = 默认引擎（R8），所以这一次注册就把会话钉在 brepkit 上。
-  await registerBrepkitBrepEngine()
+  // 首个注册者 = 默认引擎（R8），所以这一次注册就把会话钉在 smlib 上。
+  await registerSmlibBrepEngine()
   // 测试扮演 node 宿主：用 CLI 白名单装载器装配 ports，`packageName` 才拿得到
   // `libMetaFor`（库级声明的读盘通道）。`createNodePorts()` 本身不含 libLoader。
   // 2026-12-15 分面后 `createRuntime(ports, libs?, options?)` 不再有 mode 参数：
@@ -105,9 +105,9 @@ describe('库级声明：中立 + 逐函数例外', () => {
     expect(rejected).toEqual([...OCCT_ONLY].sort())
   })
 
-  it('legacy brepkit：kernel occt 走兼容例外，5 个函数不被静态拒绝', () => {
+  it('legacy smlib：kernel occt 走兼容例外，5 个函数不被静态拒绝', () => {
     const rejected = runtime
-      .libsUnder('brepkit')
+      .libsUnder('smlib')
       .rejected.filter((r) => r.binding === 'flib')
     expect(rejected).toEqual([])
   })
@@ -123,12 +123,12 @@ describe('库级声明：中立 + 逐函数例外', () => {
     expect((recessCutter as { kernel?: 'common' | 'occt' | 'smlib' }).kernel).toBe('occt')
     // 从公共 API 走不到被门拦截的 occt 支路（recessCutter 未导出），故
     // buildScrew 仍是门眼中的中立函数——这正是 screw.test.ts 12 类全部几何对账的原因。
-    expect(runtime.libsUnder('brepkit').rejected.some((r) => r.name === 'buildScrew')).toBe(false)
+    expect(runtime.libsUnder('smlib').rejected.some((r) => r.name === 'buildScrew')).toBe(false)
   })
 })
 
-describe('brepkit 会话：中立零件照常构建', () => {
-  it('中立零件（HexNut M6-1）在 brepkit 下构建成功', async () => {
+describe('smlib 会话：中立零件照常构建', () => {
+  it('中立零件（HexNut M6-1）在 smlib 下构建成功', async () => {
     const result = await runtime.execute(
       `${IMPORT}let p1 = flib.hexNut({ size: 'M6-1', fastener_type: 'iso4032' })\n`,
     )

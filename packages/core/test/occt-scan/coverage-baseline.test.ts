@@ -14,7 +14,7 @@
  *     `export`, swallowing the non-exported `healFaceBrep`/`healWireBrep` and
  *     falsely flagging `healSolid → { healFace, healWire, getShapeType }` as L3.
  *     Adding `kernel: 'occt'` to healSolid would have "fixed" the scan but would
- *     have wrongly narrowed healSolid to occt-only (breaking brepkit parity). The
+ *     have wrongly narrowed healSolid to occt-only (breaking smlib parity). The
  *     correct fix is the scan's transitive-local-helper attribution.
  *
  * Acceptance: L3 must be empty; healFace/healWire ∈ C2; getShapeType ∈ C1.

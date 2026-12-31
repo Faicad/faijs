@@ -31,6 +31,7 @@ import { fuseAllInGroups } from '../brep/fuse-groups'
 import { occtEdgeLength } from './curve-length'
 import { hullFromPoints as hullFromPointsCore } from './hullOps'
 import { repairDegenerateRevolve } from './revolve-degenerate'
+import { projectCurvesOcct } from '../brep/projection/occt'
 import { toDegrees } from '../units'
 import type { AssertSatisfiesBrepEngineApi, OcctBrepEngineApi } from '../brep/engine/primitives'
 import type {
@@ -196,7 +197,7 @@ function mapOcctSurfaceData(d: SurfaceData): BrepSurfaceSnapshot {
  * L1 向量形参的静态校验：`BrepVec3 = {x,y,z}` **对象**，不是元组、更不是布尔。
  *
  * 包侧旧口径（`loft(wires, isSolid?, ruled?)`）把布尔塞进 endPoint 位时，occt 会走
- * `loftWithVertices` 并 wasm 硬 abort（进程直接退出、JS 层捕不到）；brepkit 则抛
+ * `loftWithVertices` 并 wasm 硬 abort（进程直接退出、JS 层捕不到）；smlib 则抛
  * `cannot normalize zero vector`。两者都无指向——静态可判的约束必须在执行前拦下。
  */
 const isBrepVec3 = (v: unknown): boolean => {
@@ -439,7 +440,7 @@ export async function createOcctPrimitives(): Promise<OcctBrepEngineApi> {
     },
     // L1 中立 sweep：occt 侧 native sweepPipeShell 的 (profile, spine) 与 L1 同形，
     // 只补齐两个默认开关（freenet=false / smooth=false，与旧 sweepFns 的默认路径
-    // 逐字节一致）；brepkit 侧的 face/NURBS 适配在 brepkitKernel 内。
+    // 逐字节一致）；smlib 侧的 face/NURBS 适配在 smlibKernel 内。
     // ⚠️ 不用 native `simplePipe`：实测它对本用例的 8×8 方截面沿 +Z 扫 50 产出
     // 体积 2133.33，而 sweepPipeShell 产出解析值 3200（`test/api/sweep-loft.test.ts`
     // 的「两个 2D 面截面」用例即为该真值）——基础 sweep 必须与既有行为一致。
@@ -569,10 +570,10 @@ export async function createOcctPrimitives(): Promise<OcctBrepEngineApi> {
       //
       // Deliberately adapter-local, not in the engine-neutral dispatcher
       // (`brep/brep-ops.ts#applyAffineBrep`): the defect is **occt-only** —
-      // brepkit's GTrsf path is clean (pinned by
+      // smlib's GTrsf path is clean (pinned by
       // test/brep/applymatrix-similarity-routing.test.ts). Making every engine
       // pay an extra handle allocation for an occt quirk also perturbed
-      // brepkit's `cut` bbox in test/brep/engine/multi-engine-op-parity.test.ts.
+      // smlib's `cut` bbox in test/brep/engine/multi-engine-op-parity.test.ts.
       //
       // Safety: the copy is adapter-owned and released here; the returned handle
       // is independent of it (the native op does not consume its input).
@@ -659,7 +660,7 @@ export async function createOcctPrimitives(): Promise<OcctBrepEngineApi> {
     // 螺旋线：右手走原生 makeHelixWire（保持既有几何路径不变）；左手走带手性入口
     // makeHelixWireHanded(..., true) —— occt-wasm d.ts 明示后者才是 "Prefer this for
     // new code" 的入口。两侧都在本契约实现层直调，故 cad.helix 无需 import 平台模块、
-    // 也不必声明 kernel:'occt'（右手在 brepkit 上同样可用）。
+    // 也不必声明 kernel:'occt'（右手在 smlib 上同样可用）。
     makeHelixWire: (origin, axis, pitch, height, radius, leftHanded) =>
       leftHanded
         ? asHandle(k.makeHelixWireHanded(origin, axis, pitch, height, radius, true))
@@ -728,6 +729,7 @@ export async function createOcctPrimitives(): Promise<OcctBrepEngineApi> {
     // ── geometry evaluation ──
     curveType: (edge) => String(k.curveType(asShape(edge))),
     curveData: (edge) => mapOcctCurveData(k.curveData(asShape(edge))),
+    projectCurves: (shape, frame) => projectCurvesOcct(primitives, shape, frame),
     curvePointAtParam: (edge, param) => v3(k.curvePointAtParam(asShape(edge), param)),
     curveTangent: (edge, param) => v3(k.curveTangent(asShape(edge), param)),
     curveParameters: (edge): BrepCurveParameters => k.curveParameters(asShape(edge)),
@@ -792,7 +794,7 @@ export async function createOcctPrimitives(): Promise<OcctBrepEngineApi> {
     },
 
     // NURBS editing: native occt-wasm editors, optional on the L1 interface
-    // (brepkit has no equivalent) and implemented here only.
+    // (smlib has no equivalent) and implemented here only.
     curveDegreeElevate: (edge, elevateBy) => asHandle(k.curveDegreeElevate(asShape(edge), elevateBy)),
     curveKnotInsert: (edge, knot, times) => asHandle(k.curveKnotInsert(asShape(edge), knot, times)),
     curveKnotRemove: (edge, knot, tolerance) => asHandle(k.curveKnotRemove(asShape(edge), knot, tolerance)),
@@ -834,7 +836,7 @@ export async function createOcctPrimitives(): Promise<OcctBrepEngineApi> {
     getVolume: (shape) => k.getVolume(asShape(shape)),
     getCenterOfMass: (shape) => v3(k.getCenterOfMass(asShape(shape))),
     getSurfaceArea: (shape) => k.getSurfaceArea(asShape(shape)),
-    // getLength：唯一 edge 弧长之和（与 brepkit 适配器同口径，D5）。
+    // getLength：唯一 edge 弧长之和（与 smlib 适配器同口径，D5）。
     // OCC 原生 LinearProperties 默认 SkipShared=false，按**面**遍历、把每条共享边按
     // 相邻面各计一次 ⇒ 实体得到的是「Σ 面周长」而非弧长（20×10×5 盒 → 280 = 2×140）。
     // 归一化为 TopExp 去重后的边逐条求和。checkpoint/releaseSince 是 occt-wasm 为

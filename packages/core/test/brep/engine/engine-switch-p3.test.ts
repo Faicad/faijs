@@ -6,7 +6,7 @@
  * 1. 编译期守卫：L1 方法清单 ⊆ OcctBrepEngineApi 接口键
  *    （清单里有 → 接口必须登记；缺失 → tsc 报错列出方法名）；
  * 2. occt 适配器：L1 登记方法实例完整 + 平台方法在原生内核上完整；
- * 3. brepkit 适配器：primitives 覆盖全部 L1 方法（适配器不得漏面）；原生历史面
+ * 3. smlib 适配器：primitives 覆盖全部 L1 方法（适配器不得漏面）；原生历史面
  *    恰为 {fuseWithHistory, cutWithHistory, filletWithHistory}
  *    （2026-10-08 能力声明轴删除后，该事实的归属地是 `brep/engine/native-history.ts`）。
  *
@@ -17,7 +17,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { getActiveBrepEngine } from '../../../src/brep/engine/registry'
 import { __resetEngineRegistriesForTests } from '../../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../../src/brep/engine/adapters/occt'
-import { registerBrepkitBrepEngine } from '../../../src/brep/engine/adapters/brepkit'
+import { registerSmlibBrepEngine } from '../../../src/brep/engine/adapters/smlib'
 import type { OcctBrepEngineApi } from '../../../src/brep/engine/primitives'
 import type { BrepHandle, BrepEvolutionKind } from '../../../src/brep/engine/types'
 import { hasNativeHistory } from '../../../src/brep/engine/native-history'
@@ -281,10 +281,10 @@ describe('Phase 3 occt 适配器：L1 + 平台方法实例完整 + 组合代理�
   })
 })
 
-describe('Phase 3 brepkit 适配器：实例完整 + 原生历史面 = 三员', () => {
-  it('brepkit 真实现接线冒烟：5 个新声明方法真可用（不崩、返回有效句柄）', async () => {
+describe('Phase 3 smlib 适配器：实例完整 + 原生历史面 = 三员', () => {
+  it('smlib 真实现接线冒烟：5 个新声明方法真可用（不崩、返回有效句柄）', async () => {
     __resetEngineRegistriesForTests()
-    await registerBrepkitBrepEngine()
+    await registerSmlibBrepEngine()
     const engine = await getActiveBrepEngine()
     try {
       const api = engine.primitives as OcctBrepEngineApi
@@ -309,13 +309,13 @@ describe('Phase 3 brepkit 适配器：实例完整 + 原生历史面 = 三员', 
     }
   })
 
-  it('brepkit primitives 覆盖全部 L1 方法（适配器不得漏面：未原生实现的以显式桩存在）', async () => {
+  it('smlib primitives 覆盖全部 L1 方法（适配器不得漏面：未原生实现的以显式桩存在）', async () => {
     __resetEngineRegistriesForTests()
-    await registerBrepkitBrepEngine()
+    await registerSmlibBrepEngine()
     const engine = await getActiveBrepEngine()
     try {
       for (const m of L1_METHODS) {
-        expect(typeof (engine.primitives as unknown as Record<string, unknown>)[m], `brepkit primitives 缺 L1 方法: ${m}`).toBe('function')
+        expect(typeof (engine.primitives as unknown as Record<string, unknown>)[m], `smlib primitives 缺 L1 方法: ${m}`).toBe('function')
       }
     } finally {
       __resetEngineRegistriesForTests()
@@ -324,17 +324,17 @@ describe('Phase 3 brepkit 适配器：实例完整 + 原生历史面 = 三员', 
     }
   })
 
-  it('brepkit 原生历史面恰为三员（逐名事实，替代已删除的 capabilities.methods 声明）', () => {
+  it('smlib 原生历史面恰为三员（逐名事实，替代已删除的 capabilities.methods 声明）', () => {
     // 2026-10-08：`BrepEngine.capabilities` 与 op 侧 `capabilities` 一并删除。
-    // 「brepkit 只有三个原生 *WithHistory，其余是 unsupported 桩」这条事实现由
+    // 「smlib 只有三个原生 *WithHistory，其余是 unsupported 桩」这条事实现由
     // `brep/engine/native-history.ts` 的常量表承载，本用例把它钉死。
-    configureBackends(backendsFor('brep', 'brepkit'))
+    configureBackends(backendsFor('brep', 'smlib'))
     try {
       const native = BREP_EVOLUTION_KINDS.filter((k) => hasNativeHistory(k))
       expect([...native].sort()).toEqual(['cutWithHistory', 'filletWithHistory', 'fuseWithHistory'])
       // 反面证据：未原生实现的一律 false（不得多报——多报＝静态放行后死在运行时，红线违规）。
       for (const k of ['chamferWithHistory', 'mirrorWithHistory', 'shellWithHistory'] as const) {
-        expect(hasNativeHistory(k), `brepkit 不应声称原生实现 ${k}`).toBe(false)
+        expect(hasNativeHistory(k), `smlib 不应声称原生实现 ${k}`).toBe(false)
       }
     } finally {
       configureBackends(backendsFor('brep', 'occt'))

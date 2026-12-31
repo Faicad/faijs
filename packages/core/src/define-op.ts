@@ -696,16 +696,13 @@ export function defineOp<A extends unknown[]>(
     // 引擎身份校验（原 dispatchPath 的 D11-2/D11-4 责任）：引擎不匹配时没有别的
     // 可谈——在实现调用前静态抛 `BrepUnsupportedError`，而不是跑进实现再炸。
     // D11-3（mock 豁免，**有意为之**）：brep_mock 是测试替身，不代表任何真实平台。
-    // kernel 是唯一的内核范围声明：'occt' 只允许 occt（legacy brepkit 例外保留），
+    // kernel 是唯一的内核范围声明：'occt' 只允许 occt，
     // 'smlib' 只允许 smlib，'common' 不设门禁。
     const requiredKernel: 'occt' | 'smlib' | undefined =
       meta.kernel === 'occt' ? 'occt' : meta.kernel === 'smlib' ? 'smlib' : undefined
     if (requiredKernel) {
       const engineId = getBackends().config.brepEngineId
-      // brepkit is deprecated but retained for backward compatibility: kernel-derived
-      // 'occt' restrictions do not block legacy brepkit execution.
-      const legacyBrepkit = engineId === 'brepkit' && requiredKernel === 'occt'
-      if (engineId !== 'brep_mock' && !legacyBrepkit && engineId !== requiredKernel) {
+      if (engineId !== 'brep_mock' && engineId !== requiredKernel) {
         throw new BrepUnsupportedError(
           `E_BREP_UNSUPPORTED: op${meta.name ? ` '${meta.name}'` : ''} requires kernel ${requiredKernel} (current=${engineId ?? '<none>'})`,
           getCurrentStmt(),

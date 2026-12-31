@@ -23,7 +23,7 @@
  * scan-occt-op-coverage.ts 的 PLAN_C2_EXTRA 补 4 个方法名（普通函数不在 defineOp
  * 全集口径内，collectOps 看不见）。
  *
- * §9.5 降级路径（记录在案）：一旦 brepkit 的 wasm 面把 HLR/光栅渲染接进 L1 契约且两侧
+ * §9.5 降级路径（记录在案）：一旦 smlib 的 wasm 面把 HLR/光栅渲染接进 L1 契约且两侧
  * 适配器同时落地，这些函数删掉 assertEngineFor 并改走 `getBrepApi()`，对应方法即从 C2
  * 转入 C1。
  */

@@ -582,7 +582,7 @@ export function collectExportJsdocViolations(scanRoot: string = root): string[] 
   ]
     .map(path => path.split(sep).join('/'))
     // vendored code (third-party d.ts/impl) and the gitignored _test-kernels
-    // fixture dir (downloaded brepkit-wasm packages) carry no own JSDoc duty.
+    // fixture dir (downloaded smlib-wasm packages) carry no own JSDoc duty.
     .filter(rel => !rel.split('/').includes('vendored') && !rel.split('/').includes('_test-kernels'))
     .sort()
   const program = ts.createProgram(rels.map(rel => resolve(scanRoot, rel)), loadCompilerOptions(scanRoot))

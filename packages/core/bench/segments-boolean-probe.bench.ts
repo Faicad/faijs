@@ -1,8 +1,8 @@
 /**
  * 球体 segments 与布尔成本扫描探针（性能实验，非 CI 常驻断言）。
  *
- * 问题：faijs 引擎层 makeSphere 固定 `makeSphere(radius, 32)`（brepkit 适配层
- * 硬编码 32 段）——若 brepkit 的球是 NURBS（段数 = 控制网密度），布尔求交成本
+ * 问题：faijs 引擎层 makeSphere 固定 `makeSphere(radius, 32)`（smlib 适配层
+ * 硬编码 32 段）——若 smlib 的球是 NURBS（段数 = 控制网密度），布尔求交成本
  * 可能随段数缩放。老报告 §2.4 说"降 segments 反而慢 57%"（eager 时代，三角化
  * 主导）；现在 defer + angular 后布尔主导，需要重新测：布尔成本 vs 段数曲线，
  * 以及粗段数是否稳定。
@@ -14,9 +14,9 @@
  *   npx vitest run --config vitest.perf.config.ts segments-boolean-probe
  */
 import { describe, it } from 'vitest'
-import { getBrepKitKernel } from '@faicad/faijs/brepkit-kernel/brepkitKernel'
+import { getSmlibKernel } from '@faicad/faijs/smlib-kernel/smlibKernel'
 
-const raw = () => getBrepKitKernel()
+const raw = () => getSmlibKernel()
 
 function time<T>(fn: () => T): { ms: number; r: T } {
   const t0 = performance.now()
@@ -24,7 +24,7 @@ function time<T>(fn: () => T): { ms: number; r: T } {
   return { ms: performance.now() - t0, r }
 }
 
-describe('segments 与布尔成本扫描探针（brepkit，perf 专用）', () => {
+describe('segments 与布尔成本扫描探针（smlib，perf 专用）', () => {
   it('cut(head, eye)：makeSphere 段数 8..128', async () => {
     const k = raw()
 

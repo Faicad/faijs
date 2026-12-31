@@ -15,7 +15,7 @@
  *   3. A polyline `cad.wire(points)` over the same corners yields the same wire
  *      vertex count as the segment form — both entries describe the same spine.
  *
- * ⚠️ 装配纪律（同 selectors-brepkit.test.ts）：只装 brepkit（weapp 端侧引擎），
+ * ⚠️ 装配纪律（同 selectors-smlib.test.ts）：只装 smlib（weapp 端侧引擎），
  * 不在同进程切 occt。
  *
  * Run: npx vitest run test/api/sketch-on-plane-open-wire.test.ts
@@ -24,10 +24,10 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { getActiveBrepEngine } from '../../src/brep/engine/registry'
 import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
-import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepkit'
+import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
 import { configureBackends, CONTRACT_VERSION } from '../../src/runtime-state'
 import { getBrepApi } from '../../src/brep/handle-bridge'
-import { disposeBrepkit } from '../../src/brepkit-kernel/brepkitKernel'
+import { disposeSmlib } from '../../src/smlib-kernel/smlibKernel'
 import type {} from '../../src/brep/engine/primitives'
 import { brepOf } from '../../src/shape'
 import type { Shape } from '../../src/shape/types'
@@ -36,18 +36,18 @@ import { buildSketchOnPlaneWith } from '../../src/api/sketch-on-plane'
 
 beforeAll(async () => {
   __resetEngineRegistriesForTests()
-  await registerBrepkitBrepEngine()
+  await registerSmlibBrepEngine()
   const brep = await getActiveBrepEngine()
   configureBackends({
     contractVersion: CONTRACT_VERSION,
-    config: { brepEngineId: 'brepkit' },
+    config: { brepEngineId: 'smlib' },
     kernel: { brep: brep.primitives, csg: undefined, sdf: undefined },
     fonts: undefined,
   } as never)
 }, 120000)
 
 afterAll(() => {
-  disposeBrepkit()
+  disposeSmlib()
 })
 
 function wireHandle(shape: Shape) {
@@ -64,7 +64,7 @@ function verticesOf(h: unknown): [number, number, number][] {
   const api = getBrepApi()
   const out: [number, number, number][] = []
   for (const e of edgesOf(h)) {
-    // brepkit 不给 wire 级取 vertex；每条边的参数域端点即其两个顶点。
+    // smlib 不给 wire 级取 vertex；每条边的参数域端点即其两个顶点。
     const b = api.curveParameters(e as never) as { first: number; last: number }
     for (const t of [b.first, b.last]) {
       const p = api.curvePointAtParam(e as never, t) as { x: number; y: number; z: number }
@@ -106,7 +106,7 @@ function distinct(pts: [number, number, number][]): [number, number, number][] {
   return out
 }
 
-describe('sketchOnPlane as:"wire" — 单条开放链契约（brepkit，weapp 扫掠脊柱路径）', () => {
+describe('sketchOnPlane as:"wire" — 单条开放链契约（smlib，weapp 扫掠脊柱路径）', () => {
   it('开放 line+arc+spline 单链 → wire：3 条边、端点与输入一致', () => {
     const shape = buildSketchOnPlaneWith(getBrepApi(), {
       contours: [{ segments: openMixedChain() }],

@@ -1,5 +1,5 @@
 /**
- * sweep-engines — `cad.sweep` 在 occt / smlib / brepkit 上的能力矩阵（**实测**）
+ * sweep-engines — `cad.sweep` 在 occt / smlib / smlib 上的能力矩阵（**实测**）
  *
  * `STRATEGIES_BY_ENGINE`（sweep.ts）是引擎能力的唯一判定点，表里的每一格都由本文件
  * 的实测数字支撑（2026-11-16 首次跑通，同日 P0 探针后放宽 smlib）。
@@ -8,7 +8,7 @@
  * |---|---|---|---|---|---|
  * | occt    | 400 / 800 / 400 | 320 | ✔ | 1005.31 | ✔ |
  * | smlib   | 400 / 800 / 400 / 3015.93 | 320（仅平面折角） | 411.33 | 1005.31 | ✔ |
- * | brepkit | 400 / 800 / 400 | ✘ gated | ✘ gated | ✘ gated | ✘ |
+ * | smlib | 400 / 800 / 400 | ✘ gated | ✘ gated | ✘ gated | ✘ |
  *
  * 四个只有实测才能发现的硬事实：
  * 1. **smlib 内核自己就把截面搬到路径起点**（`moveProfile=true`），叠加我们的 autoPlace
@@ -17,9 +17,9 @@
  *    而且**平面 G0 折角内核自己就斜接**（P0f/P0g 实测 320 精确 + bbox 不多不少）；
  * 3. **smlib 的唯一策略级硬缺口是「空间 G0 折角」**（P0i 实测单次内核扫掠直接报 ErrKernel）——
  *    平面性事实（`SpineFacts.planar`）让策略层在扫掠前分流到自补斜接；
- * 4. **brepkit 的 `shapeType` 只报 solid/face/compound**（0.47.1 起小写归一），wire 一律 compound
- *    （brepkitKernel.ts:1478）⇒ 脊柱判据必须用结构判（有边且无面），按类型字符串判
- *    会把 brepkit 上所有合法脊柱误杀成 `E_SWEEP_SPINE_NOT_WIRE`。
+ * 4. **smlib 的 `shapeType` 只报 solid/face/compound**（0.47.1 起小写归一），wire 一律 compound
+ *    （smlibKernel.ts:1478）⇒ 脊柱判据必须用结构判（有边且无面），按类型字符串判
+ *    会把 smlib 上所有合法脊柱误杀成 `E_SWEEP_SPINE_NOT_WIRE`。
  */
 import { describe, it, expect } from 'vitest'
 import type { ExecutionResult } from '../../src/cad-runtime/runtime'
@@ -29,7 +29,6 @@ import { getActiveBrepEngineId } from '../../src/brep/engine/registry'
 import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
-import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepkit'
 import { createSmlibPrimitives } from '../../src/smlib-kernel/smlibKernel'
 import { createEditorRuntime } from '../support/editor-ops'
 
@@ -37,13 +36,13 @@ function createNodePorts(): HostPorts {
   return { events: { emit: () => undefined } }
 }
 
-type EngineName = 'occt' | 'smlib' | 'brepkit'
+type EngineName = 'occt' | 'smlib' | 'smlib'
 
 async function runOn(engine: EngineName, script: string): Promise<ExecutionResult> {
   __resetEngineRegistriesForTests()
   if (engine === 'occt') await registerOcctBrepEngine()
   else if (engine === 'smlib') await registerSmlibBrepEngine()
-  else await registerBrepkitBrepEngine()
+  else await registerSmlibBrepEngine()
   expect(getActiveBrepEngineId()).toBe(engine)
   return createEditorRuntime(createNodePorts(), 'brep').execute(script)
 }
@@ -205,18 +204,18 @@ describe('occt — miter / segments 的对照（同一批脚本，数字必须�
   // occt 的 segments 路径已由 `test/api/sweep-along.test.ts` 的真弧用例覆盖。
 })
 
-describe('brepkit — single（旧引擎，未来放弃）', () => {
+describe('smlib — single（旧引擎，未来放弃）', () => {
   it('S1 直线路径 → 400（脊柱结构判据修好后才成立）', async () => {
-    expect(volumeOfPart2(await runOn('brepkit', S1))).toBeCloseTo(400, 3)
+    expect(volumeOfPart2(await runOn('smlib', S1))).toBeCloseTo(400, 3)
   })
   it('S2 autoPlace → 800', async () => {
-    expect(volumeOfPart2(await runOn('brepkit', S2))).toBeCloseTo(800, 3)
+    expect(volumeOfPart2(await runOn('smlib', S2))).toBeCloseTo(800, 3)
   })
   it('S4 两段共线多边 → 400', async () => {
-    expect(volumeOfPart2(await runOn('brepkit', S4))).toBeCloseTo(400, 3)
+    expect(volumeOfPart2(await runOn('smlib', S4))).toBeCloseTo(400, 3)
   })
   it('S5 折角 → E_SWEEP_ENGINE_CAP（NURBS 拟合成一条曲线，折角被光滑掉）', async () => {
-    const r = await runOn('brepkit', S5)
+    const r = await runOn('smlib', S5)
     expect(r.failedAt).toBeTruthy()
     expect(JSON.stringify(r.failedAt)).toMatch(/E_SWEEP_ENGINE_CAP/)
     expect(errorOf(r)).toMatch(/cannot run strategy 'miter'/)
@@ -224,10 +223,10 @@ describe('brepkit — single（旧引擎，未来放弃）', () => {
   })
   it('S6 带孔截面 → 钉住旧引擎缺陷：体积对但净面积读数失真，C1 误报', async () => {
     // 实测（2026-11-16）：扫出的实体体积 = 3015.93（正确），但 C1 的期望值算成
-    // 「16.00 × 20 = 320」——brepkit 对带孔 face 的 getSurfaceArea 读不出净面积
-    // （读到 16，真值 150.8）。brepkit 是即将放弃的旧内核，不修；用例钉住现状，
-    // 删 brepkit 时连同本用例一起删。
-    const r = await runOn('brepkit', S6)
+    // 「16.00 × 20 = 320」——smlib 对带孔 face 的 getSurfaceArea 读不出净面积
+    // （读到 16，真值 150.8）。smlib 是即将放弃的旧内核，不修；用例钉住现状，
+    // 删 smlib 时连同本用例一起删。
+    const r = await runOn('smlib', S6)
     expect(r.failedAt).toBeTruthy()
     expect(errorOf(r)).toMatch(/swept volume does not match/i)
     expect(errorOf(r)).toMatch(/actual 3015\.9/)

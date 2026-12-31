@@ -9,7 +9,7 @@
  * Constraint: NOTHING in this module's dependency graph may be
  * platform-specific. No node:*, no DOM, no three (the weapp main thread holds
  * its own three copy — a second copy via this entry is a hard failure), no
- * brepkit, no wasm loaders. Guarded by entry-boundary.test.ts.
+ * smlib, no wasm loaders. Guarded by entry-boundary.test.ts.
  */
 
 // ── identity：品牌类型 + 信任点（f0，零依赖）──

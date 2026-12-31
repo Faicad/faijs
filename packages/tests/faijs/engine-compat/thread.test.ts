@@ -1,8 +1,8 @@
 /**
  * thread.test.ts — 螺纹 occt-only 回归（方案 §6.7 / §6.3）
  *
- * 分类：brepkit 真缺口（`['occt']`）。螺纹体构造依赖 `makeHelixWire` + `bsplineSurface`
- * （`ruledFace` 经 `approximatePoints` + `loft`），brepkit L1 无对应原语 → 不可建。
+ * 分类：smlib 真缺口（`['occt']`）。螺纹体构造依赖 `makeHelixWire` + `bsplineSurface`
+ * （`ruledFace` 经 `approximatePoints` + `loft`），smlib L1 无对应原语 → 不可建。
  * 仅做 occt 单体回归：校验几何有效（体积 > 0、包围盒有限）。
  *
  * 运行：
@@ -34,7 +34,7 @@ beforeAll(async () => {
   await initEngines()
 }, 180_000)
 
-describe('thread: occt-only regression (brepkit has no helix/B-spline primitive)', () => {
+describe('thread: occt-only regression (smlib has no helix/B-spline primitive)', () => {
   it('discovered fixtures are non-empty', () => {
     expect(fixtures.length).toBeGreaterThan(0)
   })

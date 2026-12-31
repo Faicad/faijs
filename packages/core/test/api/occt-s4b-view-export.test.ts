@@ -105,7 +105,7 @@ describe('视图与导出族 — 渲染输出非空（方案 §3.4.7）', () => 
   it('B. 引擎守卫：非 occt 引擎下每个导出在触碰内核前抛 E_BREP_UNSUPPORTED', async () => {
     configureBackends({
       ...backends,
-      config: { ...backends.config, brepEngineId: 'brepkit' },
+      config: { ...backends.config, brepEngineId: 'smlib' },
     } as unknown as Backends)
     try {
       expect(() => toSVG(box, 'iso')).toThrow(/E_BREP_UNSUPPORTED/)

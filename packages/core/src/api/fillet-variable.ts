@@ -2,7 +2,7 @@
  * api fillet-variable — 变半径圆角：单边起止半径（手写中立 op，Phase 5）
  *
  * 中立 op：L1 `filletVariable(solid, edge, startRadius, endRadius)` 在 occt 与
- * brepkit 两侧均有真实现（engine-method-map 实测 `dialect`）⇒ 走 `getOcctBrepApi()`
+ * occt 与 smlib 均有真实现 ⇒ 走 `getOcctBrepApi()`
  * （D12），不声明 kernel（中立 op：实现只经 L1 契约面）。
  *
  * 这是 faijs 简化形态（单边 + 起止半径）；旧版的 per-edge 回调形态

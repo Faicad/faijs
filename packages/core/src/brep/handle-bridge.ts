@@ -38,7 +38,7 @@ function rawKernelOrNull(): unknown {
  * The current engine's raw kernel instance (untyped) — **internal to this file**.
  *
  * This is NOT an exit. The "current engine's raw kernel" is whatever the current
- * engine happens to be (occt today, brepkit in a weapp session) and carries no
+ * engine happens to be (occt today, smlib in a weapp session) and carries no
  * contract; the former exported `getKernel()` was deleted (2026-10-14) because its
  * name claimed OCCT while its value was engine-dependent, colliding with
  * `occt-kernel/occtKernel.ts`'s `getKernel()` (the real OCCT platform face). The
@@ -68,13 +68,13 @@ function requireRawKernel(): unknown {
  *
  * Why the `as` here is honest (and stays): this file is the L1 contract's
  * registration point — `registerBrepEngine(id, provider)` is only ever handed a
- * `BrepEngineApi` instance (`brep/engine/adapters/occt.ts` and `.../brepkit.ts`
- * build theirs via `createOcctPrimitives()` / `createBrepkitPrimitives()`, both
+ * `BrepEngineApi` instance (`brep/engine/adapters/occt.ts` and `.../smlib.ts`
+ * build theirs via `createOcctPrimitives()` / `createSmlibPrimitives()`, both
  * typed against `BrepEngineApi`), and `brep-chain.ts` stores exactly
  * `engine.primitives` into the slot this reads. So the slot's value IS the L1
  * surface; the cast removes the `unknown` the zero-dependency slot type must use.
  * Platform-only code (whatever L1 does not expose) goes through
- * `getOcctKernel()` / `getBrepKitKernel()` instead.
+ * `getOcctKernel()` / `getSmlibKernel()` instead.
  *
  * The slot restriction above is pinned by `test/brep/l1-slot-provenance.test.ts`.
  *

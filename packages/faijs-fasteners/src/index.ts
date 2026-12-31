@@ -14,14 +14,14 @@
  * ## 内核要求（两级声明，内核取用面收敛 2026-10-14 §3.3）
  *
  * 本包是**中立库**：库级 `package.json` 的 `faijs.lib` 声明 `platform: []`——除下列
- * 例外，其余零件在 occt 与 brepkit 上都可建。引擎约束唯一的事实来源是**函数对象上的
+ * 例外，其余零件在 occt 与 smlib 上都可建。引擎约束唯一的事实来源是**函数对象上的
  * `fn.kernel`**（声明在各自的定义处），调用方可用 `runtime.describeLib(binding)` /
  * `runtime.libsUnder(engineId)` 反问：
  *
  * | 函数 | 为什么必须 occt |
  * |---|---|
  * | `buildThread` / `isoThread` / `acmeThread` / `metricTrapezoidalThread` / `plasticBottleThread` | 齿面直纹带要的是两条开放曲线之间的**单张直纹面**，只有 occt 平台面 `loft(wires, isSolid=false, ruled=true)` 给得出（L1 `loft` 恒建实体） |
- * | `recessCutter` | PH（cross）30° 沉孔走 occt 平台面 `makeFaceOnSurface` 裁解析圆锥面；手工构造的 `taperDeg !== 0` 支路走 occt 平台原语 `draftPrism`（brepkit 无）；声明取保守值，故无 taper 的情形也一并被拒 |
+ * | `recessCutter` | PH（cross）30° 沉孔走 occt 平台面 `makeFaceOnSurface` 裁解析圆锥面；手工构造的 `taperDeg !== 0` 支路走 occt 平台原语 `draftPrism`（smlib 无）；声明取保守值，故无 taper 的情形也一并被拒 |
  */
 
 export { contractVersion } from './contract'

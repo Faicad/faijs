@@ -14,7 +14,7 @@
  *   - occt（原生有 `translateWithHistory` / `scaleWithHistory`）→ 走 face-evolution.ts 的
  *     `translateWithHashEvolution` / `scaleWithHashEvolution` 权威面演化（历史路径），
  *     产 hash 面映射并传播 roleTable；
- *   - brepkit（无该二核函数，但裸 `kernel.translate` / `kernel.scale` 是真实现）→
+ *   - smlib（无该二核函数，但裸 `kernel.translate` / `kernel.scale` 是真实现）→
  *     L1 `translateBrep` / `scaleBrep`：几何精确，**另加 identityHashEvolution**。
  *     变换不改变面数/顺序，恒等映射真实成立（非伪造）——挂恒等面演化并传播 roleTable，
  *     选面/命名在降级路径不丢（区别于 boolean/chamfer 这种毁面重造、严禁伪造的情形）。
@@ -108,9 +108,9 @@ export function assertScaleParams(params: Record<string, unknown>): void {
  * 静态双轨：
  * - 引擎声明 `translateWithHistory` / `scaleWithHistory`（occt）→ 权威历史路径
  *   （`translateWithHashEvolution` / `scaleWithHashEvolution`），产内核给出的面映射 + roleTable。
- * - 引擎只声明裸方法（brepkit：裸 `translate`/`scale` 是真实现，但无 `*WithHistory`）→
+ * - 引擎只声明裸方法（smlib：裸 `translate`/`scale` 是真实现，但无 `*WithHistory`）→
  *   L1 裸调用 + identityHashEvolution。变换是刚体变换、面数/顺序保持不变，恒等映射
- *   **真实成立**（非伪造；由 brep/face-evolution.ordering.test.ts 钉住）——因此 brepkit
+ *   **真实成立**（非伪造；由 brep/face-evolution.ordering.test.ts 钉住）——因此 smlib
  *   降级路径保留恒等面演化与 roleTable 传播，选面/命名不因降级而丢失。
  * 三轴 `scale` 走 `scaleBrep` + identity 面演化（既有语义，跨引擎中性）。
  * @param op - the transform operation name.

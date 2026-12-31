@@ -1,7 +1,7 @@
 /**
  * api sectionByPlane — 平面截面：solid 与无限平面的精确截面（手写中立 op，Phase 6.2）
  *
- * 中立 op：L1 `sectionByPlane(shape, point, normal)` 在 occt 与 brepkit 两侧均有
+ * 中立 op：L1 `sectionByPlane(shape, point, normal)` 在 occt 与 smlib 两侧均有
  * 真实现 ⇒ 走 `getBrepApi()`（D12），不声明 kernel。
  *
  * 产物档位（`as`，2026-12-14 F5）：
@@ -149,7 +149,7 @@ function sectionByPlaneBrep(input: Shape, params: SectionByPlaneParams): Shape {
   if (as === 'faces') {
     const face = buildSectionFace(kernel, curves, pt, nrm)
     // 面产物 kind 由句柄解析为 'face'（不承载体积）：`cad.area` 走内核
-    // getSurfaceArea（occt/brepkit 两侧都吃 face），而它作为实体 op 的输入时
+    // getSurfaceArea（occt/smlib 两侧都吃 face），而它作为实体 op 的输入时
     // 不会被消费（R6）——截面不"吃掉"它切的那个实体。
     return fromBrepFace(solidToShape(kernel, face), { solid: face })
   }

@@ -2,7 +2,7 @@
  * api offset2d — 2D 轮廓偏置（手写平台 op kernel: 'occt'）
  *
  * @platform occt — 实现直调 occt 原生 `offsetWire2D`（occt-wasm 有，L1 契约
- * `brep/engine/primitives.ts` 无对应成员——brepkit 侧只有裸 wasm 的
+ * `brep/engine/primitives.ts` 无对应成员——smlib 侧只有裸 wasm 的
  * `offsetWire2DWithJoin`，未接进 adapter）⇒ 平台 op：defineOp 声明
  * `kernel: 'occt'`（D11）。
  *

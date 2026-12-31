@@ -7,7 +7,7 @@
  * 拒绝」的判决必须**逐 op 不变**。旧判决由两部分叠加：
  *   (a) 引擎门（`engines`）——HEAD 时已存在的部分，语义不变；
  *   (b) 能力门——`op.capabilities ⊆ engine.declared` 求交，缺失即拒。
- * 本文件把 (b) 的**基线**（HEAD 时的 op→能力 与 brepkit 声明面）冻结成常量，逐 op 计算
+ * 本文件把 (b) 的**基线**（HEAD 时的 op→能力 与 smlib 声明面）冻结成常量，逐 op 计算
  * 旧判决，再与当前 `ARG_SPEC.kernel` 推出的新判决做**集合相等**断言——取代人工核对。
  *
  * 为什么基线必须冻结成字面量而不是「从代码里读」：声明轴已经删除，代码里不再有该数据；
@@ -18,13 +18,13 @@
  * `HEAD_CAPABILITIES` 必须覆盖全部 `kind:'brep-op'` 条目（见下方第一个用例），
  * 否则说明基线漏抄，判决等价性无从谈起。
  *
- * 等价性命题的作用域 = occt 与 brepkit。两处判决变化在文件内**逐条钉住**：
+ * 等价性命题的作用域 = occt 与 smlib。两处判决变化在文件内**逐条钉住**：
  *
  * 1. `brep_mock`（测试替身）上的能力门拦截整体消失：旧能力门对 mock 同样生效（HEAD 时
  *    mock 声明 `capabilities: {}`），故凡声明过能力的 op 在 mock 上一律被静态拒绝；新设计
  *    没有第二条声明轴，且 engine 门本就豁免 mock（D11-3）。该差集在文件末尾单独钉住，
  *    运行时的可观察面由 `engine-switch.test.ts` 覆盖。
- * 2. `brepkit` 上 `fuse` 这一条曾在 HEAD 之后**有意放宽**（有 commit 与几何实证），
+ * 2. `smlib` 上 `fuse` 这一条曾在 HEAD 之后**有意放宽**（有 commit 与几何实证），
  *    2026-10-22 起它**退出 brep-op 集合**（改为 `union` 的别名，arg-spec 转 skip），
  *    记在 `DEMOTED_FROM_BREP_OP`——不再是"判决放宽"，而是"这个符号不再是投影 op"。
  *    两份账本都是**白名单**，不是豁免开关：任何不在此表里的"丢失拦截"依旧让门禁变红，
@@ -62,11 +62,11 @@ const HEAD_CAPABILITIES: Readonly<Record<string, readonly string[]>> = {
 }
 
 /**
- * 快照：HEAD（删除前）`packages/core/src/brep/engine/adapters/brepkit.ts` 声明的
+ * 快照：HEAD（删除前）`packages/core/src/brep/engine/adapters/smlib.ts` 声明的
  * 能力名全集 = `evolution` 三员 + `methods` 名单 + `heal`/`directEdit` 两个为真的族级布尔
  * （`engineCapabilitySet` 只收这五个布尔）。
  */
-const HEAD_BREPKIT_DECLARED: readonly string[] = [
+const HEAD_SMLIB_DECLARED: readonly string[] = [
   // evolution 三员（:47）
   'fuseWithHistory', 'cutWithHistory', 'filletWithHistory',
   // 族级布尔 true（:126-127）
@@ -139,27 +139,27 @@ const DEMOTED_FROM_BREP_OP: Readonly<Record<string, string>> = {
     'arg-spec 条目从 brep-op 转 skip；二元裸 kernel.fuse 投影不再生成（generated/topology.ts）。',
 }
 
-const BREPKIT_DECLARED = new Set(HEAD_BREPKIT_DECLARED)
+const SMLIB_DECLARED = new Set(HEAD_SMLIB_DECLARED)
 const BREP_OPS = ARG_SPEC.filter((e) => e.kind === 'brep-op')
 
-/** 旧能力门判决：声明的每个能力名都被 brepkit 声明 ⇒ 放行；否则拒绝。 */
-function headCapabilityGateBlocksOnBrepkit(name: string): boolean {
+/** 旧能力门判决：声明的每个能力名都被 smlib 声明 ⇒ 放行；否则拒绝。 */
+function headCapabilityGateBlocksOnSmlib(name: string): boolean {
   const caps = HEAD_CAPABILITIES[name] ?? []
-  return caps.some((c) => !BREPKIT_DECLARED.has(c))
+  return caps.some((c) => !SMLIB_DECLARED.has(c))
 }
 
-/** 新判决（kernel 单轴）：非目标内核拒绝；brep_mock 豁免，legacy brepkit 对 occt 放行。 */
+/** 新判决（kernel 单轴）：非目标内核拒绝；brep_mock 豁免，legacy smlib 对 occt 放行。 */
 function newGateBlocksOn(e: (typeof BREP_OPS)[number], engineId: string): boolean {
   const kernel = e.kernel
   if (engineId === 'brep_mock' || kernel === undefined || kernel === 'common') return false
-  if (engineId === 'brepkit') return kernel === 'smlib'
+  if (engineId === 'smlib') return kernel === 'smlib'
   return engineId !== kernel
 }
 
-/** 旧判决（引擎门 ∪ 能力门）在 brepkit 上被拦的全部 op 名（含此后有意放宽者）。 */
-function headBlockedOnBrepkit(): string[] {
+/** 旧判决（引擎门 ∪ 能力门）在 smlib 上被拦的全部 op 名（含此后有意放宽者）。 */
+function headBlockedOnSmlib(): string[] {
   return BREP_OPS.filter(
-    (e) => HEAD_ENGINE_GATED_BREP_OPS.includes(e.name) || headCapabilityGateBlocksOnBrepkit(e.name),
+    (e) => HEAD_ENGINE_GATED_BREP_OPS.includes(e.name) || headCapabilityGateBlocksOnSmlib(e.name),
   ).map((e) => e.name)
 }
 
@@ -185,13 +185,13 @@ describe('基线自洽：常量表覆盖全部 brep-op', () => {
 
   it('快照的引擎 id 合法（与 BREP_ENGINE_IDS 一致）', () => {
     // dca1013（smlib 第三引擎接入）后引擎表为四值；本断言钉住注册表不发生意外增删。
-    expect([...BREP_ENGINE_IDS]).toEqual(['occt', 'brepkit', 'brep_mock', 'smlib'])
+    expect([...BREP_ENGINE_IDS]).toEqual(['occt', 'smlib', 'brep_mock', 'smlib'])
   })
 })
 
-describe('kernel 判决：brepkit legacy 全放行；smlib 收窄是旧判决的子集', () => {
-  it('brepkit：kernel occt 走 legacy 兼容例外，无 op 被静态拒绝', () => {
-    const newBlocked = BREP_OPS.filter((e) => newGateBlocksOn(e, 'brepkit')).map((e) => e.name)
+describe('kernel 判决：smlib legacy 全放行；smlib 收窄是旧判决的子集', () => {
+  it('smlib：kernel occt 走 legacy 兼容例外，无 op 被静态拒绝', () => {
+    const newBlocked = BREP_OPS.filter((e) => newGateBlocksOn(e, 'smlib')).map((e) => e.name)
     expect(newBlocked).toEqual([])
   })
 
@@ -200,7 +200,7 @@ describe('kernel 判决：brepkit legacy 全放行；smlib 收窄是旧判决的
     const occtDeclared = BREP_OPS.filter((e) => e.kernel === 'occt').map((e) => e.name)
     expect(newBlocked).toEqual(occtDeclared)
     expect(newBlocked.length).toBeGreaterThan(0)
-    const oldBlocked = new Set(headBlockedOnBrepkit())
+    const oldBlocked = new Set(headBlockedOnSmlib())
     // 新增拦截（过度收窄 → 对外行为变化）
     expect(newBlocked.filter((n) => !oldBlocked.has(n))).toEqual([])
     // 旧判决里被拦、现在因历史 occt+smlib 双引擎映射为 common 而放宽的条目
@@ -246,10 +246,10 @@ const HEAD_HANDWRITTEN_CAPABILITIES: Readonly<Record<string, readonly string[]>>
   directEditFamily: ['directEdit'],
 }
 
-describe('R1 判决等价：手写 op（HEAD 时全由能力门判定，brepkit 全放行）', () => {
-  it('手写 op 声明的能力名 brepkit 全部具备 ⇒ 旧判决 = 放行', () => {
+describe('R1 判决等价：手写 op（HEAD 时全由能力门判定，smlib 全放行）', () => {
+  it('手写 op 声明的能力名 smlib 全部具备 ⇒ 旧判决 = 放行', () => {
     for (const [op, caps] of Object.entries(HEAD_HANDWRITTEN_CAPABILITIES)) {
-      expect(caps.filter((c) => !BREPKIT_DECLARED.has(c)), `手写 op '${op}' 在 brepkit 上曾被拦`).toEqual([])
+      expect(caps.filter((c) => !SMLIB_DECLARED.has(c)), `手写 op '${op}' 在 smlib 上曾被拦`).toEqual([])
     }
   })
 

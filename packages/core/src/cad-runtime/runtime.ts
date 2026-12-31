@@ -419,7 +419,7 @@ export interface ExecuteOptions {
   /**
    * 拓扑构建总预算（2026-10-23 手办类模型超时放弃）。单位 ms，0 / 缺省 = 不限时。
    *
-   * 手办类脚本（纯 3D 打印件：大量非均匀 scale 椭球等）在 brepkit 引擎上首次
+   * 手办类脚本（纯 3D 打印件：大量非均匀 scale 椭球等）在 smlib 引擎上首次
    * 拓扑构建可能极慢（真机皮卡丘 14 终端 135.6s，根因见 test/manifest-timing.test.ts：
    * 非均匀 transform 打乱曲面参数化 → 显示 mesh 三角数暴涨 → extractFaceGeometry
    * 纯 JS 逐三角形提取成为热点）。这类模型不需要选面/装配 overlay 等拓扑操作。
@@ -1274,11 +1274,11 @@ export class CadRuntime {
    * 库调用方查询面（2026-10-14 §3.3 第 3 项）：回答「给定引擎，这个库的哪些函数可以调用」。
    *
    * 判定与 `backend-dispatch.ts#decidePath` 的静态规则同源（`kernel` 未声明或 'common' =
- * 全引擎可调；'occt' 在 occt 与 legacy brepkit 上可调；'smlib' 只在 smlib 上可调；
+ * 全引擎可调；'occt' 只在 occt 上可调；'smlib' 只在 smlib 上可调；
  * brep_mock 豁免），因此拒绝项与实际执行前的拒绝**必然一致**。
    * 只在确实被拒时给出 `reason`，可调项不带噪音字段。
    *
-   * @param engineId - the BREP engine id to test against (e.g. `'occt'` / `'brepkit'`).
+   * @param engineId - the BREP engine id to test against (e.g. `'occt'` / `'smlib'`).
    * @returns callable / statically-rejected split for the given engine.
    */
   libsUnder(engineId: string): LibsUnderEngine {
@@ -1292,8 +1292,7 @@ export class CadRuntime {
           kernel === undefined ||
           kernel === 'common' ||
           engineId === 'brep_mock' ||
-          kernel === engineId ||
-          (kernel === 'occt' && engineId === 'brepkit')
+          kernel === engineId
         if (allowed) {
           callable.push({ binding, name })
         } else {
@@ -1594,7 +1593,7 @@ export class CadRuntime {
    * solidCache / 网格实体之外的句柄都是本轮不再被任何持有者引用的垃圾——op 内
    * 中间体、布尔副本、变换/挤出临时体（`release` 是 no-op，它们永不自行释放）。
    * 执行（全量 execute / 增量 append / update）结果收集完成后调用一次，泄漏不再
-   * 跨轮累积。GC 型引擎（brepkit/occt）不实现 `releaseAllExcept` → 直接跳过。
+   * 跨轮累积。未实现该可选面的引擎（如 occt）→ 直接跳过。
    * keep 集合 = solidCache 全部句柄 + 网格实体句柄（唯一跨轮存续的句柄持有者；
    * statementCache/brepSolids/topology 引用的都是同一批句柄或 hash 数字）。
    */
@@ -2393,7 +2392,7 @@ export class CadRuntime {
     execution: ExecutionStats,
   ): Promise<ExecutionResult> {
     // 2026-10-23 收尾分段观测：真机 postLastFrame（最后一帧完成 → resolve）达
-    // 135.6s，而 node 回环同段仅 212ms（OCCT vs brepkit）。收尾四段全部记录，
+    // 135.6s，而 node 回环同段仅 212ms（OCCT vs smlib）。收尾四段全部记录，
     // 一次真机跑全拆开（见 ExecutionStats.collectTimings）。
     const t0 = Date.now()
     const de = this.directExecutor!
@@ -2597,7 +2596,7 @@ export class CadRuntime {
         // `getSubShapes(·,'face')` 在能力缺失的引擎上直接抛（smlib 实测），而面片的
         // "选择器"也没有任何东西可选。所以在这里按体积性挡一次。
         //
-        // 判据用 `getShapeKind`（单一入口）：brepkit 把 wire 一律报 COMPOUND，
+        // 判据用 `getShapeKind`（单一入口）：smlib 把 wire 一律报 COMPOUND，
         // 用"句柄里数得出几个实体"会二次实现判据；compound 档放行（装配/多零件导入
         // 的成员本来就由 `buildCompoundBrepTopology` 处理）。
         const v0 = de.getCtxVar(String(partName))
@@ -2672,7 +2671,7 @@ export class CadRuntime {
           // 「执行时自写」。原因：BREP 路径宿主不一定调 setTopology（实测
           // weapp worker / animation 都不调），槽里 faceHints 就是空的 → 解析侧
           // （buildShapeResolutionContext 的 BREP 分支）只能拿 kernel 现场，而
-          // brepkit 的 uvBounds 对平面返回 ±1e6 哨兵、surfaceCenterOfMass 退化
+          // smlib 的 uvBounds 对平面返回 ±1e6 哨兵、surfaceCenterOfMass 退化
           // 成参数原点求值 → 非居中模型上 center 全错 → 兜底打分全拒 →
           // `topo ref (face) not found in the current shape`。
           // 行数据与 handle 同一次 execute 产出，同帧不陈旧。
@@ -2747,7 +2746,7 @@ export class CadRuntime {
       naming: tD - tC,
       total: tD - t0,
       // 构建统计：复用显示 mesh（buildTopologyFromMesh）vs 兜底重三角化
-      // （buildSolidTopologyRuntime）的次数——topo 段 11.7s（node brepkit）的构成。
+      // （buildSolidTopologyRuntime）的次数——topo 段 11.7s（node smlib）的构成。
       builtFromMesh: this.__buildStats.fromMesh,
       builtFromSolid: this.__buildStats.fromSolid,
     }
@@ -4310,7 +4309,7 @@ export class CadRuntime {
    *
    * 只导 `solidCache` 里的实体（网格零件永不进 BREP 链，天然缺席）；按 PartName
    * 排序，保证同一场景两次导出的段序一致、便于比对。引擎未实现序列化面
-   * （brepkit/smlib）→ `ok:false`，调用方退回「执行 + 网格载荷」老路。
+   * （smlib 与 mock）→ `ok:false`，调用方退回「执行 + 网格载荷」老路。
    *
    * **体积口径**：OCCT BinTools 会把形状自带的三角化一起写进去——「皮卡丘」
    * 67 件、30 万三角合计约 11.9 MB，gzip 后 5.3 MB。要拿几百 KB 级的纯 BREP
@@ -4566,7 +4565,7 @@ export class CadRuntime {
     const cachedMesh = brepChain.meshShapeCache?.get(partName)
     if (cachedMesh && brepChain.kernel) {
       // 2026-10-23 收尾归因：统计从显示 mesh 复用 vs 兜底重三角化的构建次数，
-      // 经 collectTimings.builtFromMesh/builtFromSolid 带出（node brepkit 回环
+      // 经 collectTimings.builtFromMesh/builtFromSolid 带出（node smlib 回环
       // topo=11.7s 需拆开——变换类中间变量若 meshShapeCache 空，每变量都要
       // 兜底 meshShape + manifest，正是真机 135.6s 收尾的头号嫌疑）。
       this.__buildStats.fromMesh++

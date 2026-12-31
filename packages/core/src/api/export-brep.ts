@@ -19,8 +19,8 @@
  * 宿主开放，browser / weapp / 未声明宿主先报 `E_HOST_UNSUPPORTED`。理由见
  * `cad-runtime/ports.ts#HostEnv`。
  *
- * §9.5 降级路径（记录在案）：brepkit 的 wasm 面**自带 `toBREP`**
- * （`api/surface/brepkit-wasm-surface.json` 的 `methods` 含 `toBREP`），只是尚未接进
+ * §9.5 降级路径（记录在案）：smlib 的 wasm 面**自带 `toBREP`**
+ * （`api/surface/smlib-wasm-surface.json` 的 `methods` 含 `toBREP`），只是尚未接进
  * L1 契约。一旦契约新增导出成员且两侧适配器同时落地，本函数删掉 `assertEngineFor`
  * 并改走 `getBrepApi()`，该方法即从 C2 转入 C1。
  */

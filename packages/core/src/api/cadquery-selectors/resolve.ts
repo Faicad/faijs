@@ -17,8 +17,8 @@
  * — cube_off ground truth recorded in plan §5.2.
  *
  * @platform neutral — 2026-10-12 内核无关化：identity 去重经 `getBrepApi()`
- * （BrepEngineApi）访问当前装配引擎；occt / brepkit 均可求值（双内核等价测试
- * `test/api/cadquery-selectors/selectors-brepkit.test.ts` 钉住）。
+ * （BrepEngineApi）访问当前装配引擎；occt / smlib 均可求值（双内核等价测试
+ * `test/api/cadquery-selectors/selectors-smlib.test.ts` 钉住）。
  */
 import { getBrepApi } from '../../brep/handle-bridge'
 import type { AtomDesc, EntityKind, SelectorExpr, SelStep, Vec3 } from './types'
@@ -119,7 +119,7 @@ function project(handle: BrepHandle, kind: EntityKind): EntityGeom {
  */
 export function resolveSelection(owner: BrepHandle | null, chain: SelStep[]): ChainResult {
   // ⚠️ 内核无关化 GOTCHA（2026-10-12 实测修复）：owner 是内核句柄（BrepHandle =
-  // number & brand），**brepkit 的合法句柄可以是 0**（occt-wasm 从 1 开始）。
+  // number & brand），**smlib 的合法句柄可以是 0**（occt-wasm 从 1 开始）。
   // 必须用 `!== null` 判断，绝不能用 truthy（`owner ? [owner] : []` 会把 0 号
   // solid 丢弃成空候选）。
   if (chain.length === 0) {

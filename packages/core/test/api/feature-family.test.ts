@@ -7,7 +7,7 @@
  * 覆盖：
  * 1. shell 可达 + 成薄壁（bbox 不变、体积严格小于原体）+ 两引擎 bbox parity；
  * 2. draft 可达且**确实改变几何**（回归守卫：修复前 pull/neutral 以元组传入 L1，
- *    两引擎全挂；brepkit 现由静态门在执行前拒绝，见文件头 GOTCHA-3）；
+ *    两引擎全挂；smlib 现由静态门在执行前拒绝，见文件头 GOTCHA-3）；
  * 3. filletVariable 在 `r1 == r2` 时与 fillet 等半径**结果等价**（方案 §5.6 验收：
  *    实测二者体积逐位相同 ⇒ 以 1e-6 容差断言，不是空洞的 toBeTruthy）；
  * 4. thicken 平台 op 可达 + 引擎门（D11-4 非目标引擎执行前报错 / D11-3 mock 不拦截）；
@@ -16,44 +16,44 @@
  *
  * GOTCHA-1（Phase 5 实测，L1 向量形态）：L1 的向量形参是 `BrepVec3 = {x,y,z}` **对象**，
  * 不是元组。`draft.ts` 曾直接把 `[0,0,1]` 传进去 ⇒ occt 报空文案 `KERNEL_ERROR: draft:`、
- * brepkit 报 `cannot normalize zero vector`，`cad.draft` 两引擎全不可用。修复 =
+ * smlib 报 `cannot normalize zero vector`，`cad.draft` 两引擎全不可用。修复 =
  * 显式转 `{x,y,z}`（同 `pattern.ts:41` / `api/helix.ts`）。本文件「draft 确实改变几何」
  * 用例即该 bug 的回归守卫。
  *
- * GOTCHA-2（Phase 5 实测，brepkit 输入侧不可用）：brepkit 下 `cad.profile` 与 `cad.edgeRef`
+ * GOTCHA-2（Phase 5 实测，smlib 输入侧不可用）：smlib 下 `cad.profile` 与 `cad.edgeRef`
  * 不可用（sketch 报 `invalid solid handle: index N is out of bounds`；edgeRef 报
  * `edge 1 has 0 adjacent face(s)`）。故本文件凡以 sketch 面 / edgeRef 为输入的用例都只跑
  * occt —— 失败点会落在输入构造（callee=sketch / edgeRef）而不是被测 op，那样断言毫无意义。
- * 引擎门用例改用 `cad.cylinder`（中立 dual op，brepkit 实现面有 makeCylinder）。
+ * 引擎门用例改用 `cad.cylinder`（中立 dual op，smlib 实现面有 makeCylinder）。
  *
- * GOTCHA-3（Phase 5 实测 → **已定案**）：brepkit 侧 `draft` / `reverseShape` 曾是
+ * GOTCHA-3（Phase 5 实测 → **已定案**）：smlib 侧 `draft` / `reverseShape` 曾是
  * 「静态门放行、运行时出问题」形态。根因：两条只声明族级 `capabilities:['directEdit']`
- * （brepkit 声明了 `directEdit: true`），静态判定无从拦。**定案 = 按实证收窄为
+ * （smlib 声明了 `directEdit: true`），静态判定无从拦。**定案 = 按实证收窄为
  * `engines: ['occt']`**（非平台依赖；2026-10-08 能力声明轴删除后，`engines` 是唯一收窄轴），
- * brepkit 直接静态拒绝。证据（同一脚本 box(20,20,10) / angleDeg=3，两引擎同一次运行）：
+ * smlib 直接静态拒绝。证据（同一脚本 box(20,20,10) / angleDeg=3，两引擎同一次运行）：
  *   - occt：4 个侧面（ordinal 1–4）**一致** delta = −52.4078 —— 对称输入 ⇒ 对称输出；
  *     ⊥ pull 的端面由内核报 KERNEL_ERROR；
- *   - brepkit：ordinal 1–5 给 +60.29 / 0 / 0 / +17.47 / 0 —— **对称性被破坏**（序号跨
+ *   - smlib：ordinal 1–5 给 +60.29 / 0 / 0 / +17.47 / 0 —— **对称性被破坏**（序号跨
  *     引擎错配不能解释：对称 box 上拔单个侧面，四个侧面不可能给出不同结果），其中三个
  *     是**静默无操作**（体积与 bbox 均不变），而 ⊥ pull 的端面反而把 x/y 凸包各撑大
  *     0.524（= 10·tan 3°）；
- *   - brepkit `reverseShape` op 级抛 `invalid solid handle: index N is out of bounds`。
- * 本文件两条「brepkit 静态拒绝」用例即该收窄的回归守卫。
- * **未收窄**（证据不足，留档不擅动）：`unifySameDomain`（brepkit 可用但会把体重新居中，
+ *   - smlib `reverseShape` op 级抛 `invalid solid handle: index N is out of bounds`。
+ * 本文件两条「smlib 静态拒绝」用例即该收窄的回归守卫。
+ * **未收窄**（证据不足，留档不擅动）：`unifySameDomain`（smlib 可用但会把体重新居中，
  * 见 GOTCHA-6）、`defeature` / `sew` / `sewAndSolidify` / `removeHolesFromFace`
  * （面输入先撞到 faceRef / 输入构造侧限制，op 级行为未取到干净证据）。
  *
  * GOTCHA-4（Phase 5 实测，parity 边界）：`shell` 两引擎 bbox 完全一致（均为原体 bbox），
- * 但**壁厚语义不同** —— occt vol=2272、brepkit vol=1952（同输入 box20×20×10 / 开面 1 / t=2）。
+ * 但**壁厚语义不同** —— occt vol=2272、smlib vol=1952（同输入 box20×20×10 / 开面 1 / t=2）。
  * 故 parity 只断言到「bbox 一致 + 两者都确实成了薄壁（0 < vol < 4000）」，不断言体积数值相等。
  *
  * GOTCHA-5（Phase 5 实测，跨引擎测量的陷阱）：BREP 句柄只在**创建它的内核实例**内有效。
  * 若要跨引擎比对同一段脚本的产物，必须在切引擎**之前**把该引擎的量测值取出来；切到
- * brepkit 后再对 occt 的产物调 `getBoundingBox` 会报 `invalid solid handle`。
+ * smlib 后再对 occt 的产物调 `getBoundingBox` 会报 `invalid solid handle`。
  *
  * GOTCHA-6（Phase 5 实测，有向体积）：`cad.reverseShape` 反转壳朝向 ⇒ `getVolume` 返回
  * **负**体积（box(10,10,10)：+1000 → −1000）。这是语义正确的表现，不是缺陷；「体积守恒」
- * 断言必须写成 `|vol|`。另注 brepkit 的 `unifySameDomain` 会把体**重新居中**
+ * 断言必须写成 `|vol|`。另注 smlib 的 `unifySameDomain` 会把体**重新居中**
  * （[0,10]³ → [−5,5]³），与 occt 不同。
  *
  * Run: npx vitest run src/api/feature-family.test.ts
@@ -68,7 +68,6 @@ import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import type { Shape } from '../../src/shape/types'
 import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
-import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepkit'
 import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
 import { registerBrepMockEngine } from '../../src/brep/engine/adapters/brep-mock'
 import { getBrepApi } from '../../src/brep/handle-bridge'
@@ -91,11 +90,6 @@ function ports(): HostPorts {
 async function useOcct(): Promise<void> {
   __resetEngineRegistriesForTests()
   await registerOcctBrepEngine()
-}
-
-async function useBrepkit(): Promise<void> {
-  __resetEngineRegistriesForTests()
-  await registerBrepkitBrepEngine()
 }
 
 async function useSmlib(): Promise<void> {
@@ -141,7 +135,7 @@ function bboxOf(s: Shape): BBox {
   return getBrepApi().getBoundingBox(brepOf(s) as never)
 }
 
-/** 产物 BREP 体积（brepkit / occt 均声明 getVolume）。 */
+/** 产物 BREP 体积（smlib / occt 均声明 getVolume）。 */
 function volOf(s: Shape): number {
   return getBrepApi().getVolume(brepOf(s) as never)
 }
@@ -191,21 +185,21 @@ describe('shell — 抽壳（中立 op，无引擎门）', () => {
     const code =
       `const p0 = cad.box(20,20,10, { pnt: [0, 0, 0] })\nlet part1 = cad.shell(p0, { openFaces: "top", thickness: 2 })\n`
     // ⚠️ GOTCHA-5：BREP 句柄只在**创建它的内核实例**内有效。跨引擎比对必须在切引擎
-    // 之前先把该引擎的量测值取出来 —— 否则切到 brepkit 后再对 occt 产物调
-    // getBoundingBox 会用 brepkit 内核去解析 occt 的 arena id，报
+    // 之前先把该引擎的量测值取出来 —— 否则切到 smlib 后再对 occt 产物调
+    // getBoundingBox 会用 smlib 内核去解析 occt 的 arena id，报
     // `invalid solid handle: index N is out of bounds`。
     await useOcct()
     const occtShape = await shapeOf('brep', code, 'part1')
     const occtBox = bboxOf(occtShape)
     const occtVol = volOf(occtShape)
 
-    await useBrepkit()
+    await useSmlib()
     const bkShape = await shapeOf('brep', code, 'part1')
     const bkBox = bboxOf(bkShape)
     const bkVol = volOf(bkShape)
 
     expectSameBBox(occtBox, bkBox)
-    for (const [name, vol] of [['occt', occtVol], ['brepkit', bkVol]] as const) {
+    for (const [name, vol] of [['occt', occtVol], ['smlib', bkVol]] as const) {
       expect(vol, `${name} shell volume`).toBeGreaterThan(0)
       expect(vol, `${name} shell volume`).toBeLessThan(BOX_20_20_10_VOL)
     }
@@ -298,7 +292,7 @@ describe('draft — 拔模（中立 op；GOTCHA-1 回归守卫）', () => {
     expect(vol).toBeGreaterThan(BOX_20_20_10_VOL * 0.97)
   })
 
-  it('occt：4 个侧面拔模给**一致**的 delta（对称性不变量 —— brepkit 违反的正是这条，见 GOTCHA-3）', async () => {
+  it('occt：4 个侧面拔模给**一致**的 delta（对称性不变量 —— smlib 违反的正是这条，见 GOTCHA-3）', async () => {
     await useOcct()
     const vols: number[] = []
     for (const ord of [0, 1, 2, 3]) {
@@ -311,7 +305,7 @@ describe('draft — 拔模（中立 op；GOTCHA-1 回归守卫）', () => {
     }
     // 对称体上对单个侧面拔模，四个侧面必然等价 ⇒ 体积两两相等（实测均 3947.5922，
     // delta = −52.4078）。这条不变量是「按实证把 draft 收窄为 occt-only」的依据：
-    // brepkit 同一 sweep（面序按几何枚举对齐后仍成立）给 +60.29 / 0 / 0 / +17.47 ——
+    // smlib 同一 sweep（面序按几何枚举对齐后仍成立）给 +60.29 / 0 / 0 / +17.47 ——
     // 四值互不相等，对称性被破坏 ⇒ 静态拒绝（见文件头 GOTCHA-3）。
     for (const v of vols) expect(Math.abs(v - vols[0]!)).toBeLessThanOrEqual(1e-6)
     expect(vols[0]!).toBeLessThan(BOX_20_20_10_VOL)

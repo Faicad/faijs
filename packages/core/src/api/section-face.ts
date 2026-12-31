@@ -6,7 +6,7 @@
  * 装配逻辑与 op 的参数解析分开，测试也能直接喂采样点做共面判定。
  *
  * 引擎差异（实测）：occt 的 `sectionByPlane` **逐条**给 edge（box 中分 = 4 条，带圆孔
- * = 5 条，无 wire），必须自己穿环；brepkit 直接给一张平面 face，已经是面就不重复缝。
+ * = 5 条，无 wire），必须自己穿环；smlib 直接给一张平面 face，已经是面就不重复缝。
  *
  * 穿环为什么不能偷懒：把全部边一次性 `makeWire` 也能过（OCCT 端点自动连），但
  * `makeFace(那个 wire)` 把内环当成第二块外区累加 —— 实测 10×10 带 φ4 通孔得
@@ -290,11 +290,11 @@ function pointInLoop(point: P3, loop: Loop, basis: { u: P3; v: P3 }): boolean {
 /**
  * 把交线句柄拆成可穿的边句柄。
  *
- * 引擎差异（实测）：occt 逐条给 edge；brepkit 直接给一张平面 face，此时从面里取子边。
+ * 引擎差异（实测）：occt 逐条给 edge；smlib 直接给一张平面 face，此时从面里取子边。
  * `cad.sections` 与 `buildSectionFace` 共用本函数，避免"面/边/wire 三分支"写两遍。
  * @param kernel 引擎 API。
  * @param curves 交线句柄（edge / wire / face / compound 混合皆可）。
- * @returns `direct` 是引擎直接给出的面（brepkit），`edgeHandles` 是拆出的边。
+ * @returns `direct` 是引擎直接给出的面（smlib），`edgeHandles` 是拆出的边。
  */
 export function collectSectionEdges(
   kernel: BrepEngineApi,
@@ -338,7 +338,7 @@ export function buildSectionFace(
   preEdges?: SectionEdge[],
 ): BrepHandle {
   const { direct, edgeHandles } = collectSectionEdges(kernel, curves)
-  // 引擎已经给面（brepkit）→ 直接用，不重复缝。
+  // 引擎已经给面（smlib）→ 直接用，不重复缝。
   if (direct.length > 0) return direct.length === 1 ? direct[0]! : kernel.makeCompound(direct)
 
   const edges = preEdges ?? edgeHandles.map((e) => sampleEdge(kernel, e))

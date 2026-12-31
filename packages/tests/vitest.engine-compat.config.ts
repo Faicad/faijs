@@ -1,5 +1,5 @@
 /**
- * vitest.engine-compat.config.ts — brepkit↔occt 一致性测试专用配置（方案 §6 种子）
+ * vitest.engine-compat.config.ts — smlib↔occt 一致性测试专用配置（方案 §6 种子）
  *
  * 为什么需要它（且是独立文件、显式 --config 使用）：
  *  - faijs 当前**没有构建 dist**，而 `@faicad/faijs` 的 package `exports` 指向 `dist/*`，
@@ -7,7 +7,7 @@
  *   根 tsconfig.json 的 `paths` 同构），让 vitest（esbuild）直接转译源码，无需先 build。
  *  - 仅 include `faijs/engine-compat/**`，不影响 `packages/tests` 默认测试套件
  *   （`vitest run` 走 package.json 的脚本配置）。
- *  - `pool: 'forks'`：occt/brepkit 是 wasm 内核，带模块级单例，fork 子进程比 thread 更安全。
+ *  - `pool: 'forks'`：occt/smlib 是 wasm 内核，带模块级单例，fork 子进程比 thread 更安全。
  */
 
 import { fileURLToPath } from 'node:url'

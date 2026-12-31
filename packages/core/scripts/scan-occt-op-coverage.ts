@@ -458,7 +458,7 @@ const PLAN_C3 = [
   'sectionPlane', 'surfaceCurvature', 'exportStl', 'sweepWithLaw',
   // S4 收口（2026-10-08）：C4 剩余 5 项里的 4 项判定为「能力已由现 op 覆盖」。
   // 四项一律**不能**落 C2——承载它们的 op（`chamfer` / `subtract` / `sweep`）里
-  // `chamfer` 与 `subtract` 是中立 op（brepkit 也要跑），塞 occt 原生直调会造 L3
+  // `chamfer` 与 `subtract` 是中立 op（smlib 也要跑），塞 occt 原生直调会造 L3
   // 违规（本文件 :383-395 的判定）。等价证据固化于
   // test/api/occt-s4-c4-disposition.test.ts。
   'chamferAsymmetric', // = chamfer(type:'twoDistances')；referenceFace 的取舍由 EdgeTopoRef.faces 顺序表达

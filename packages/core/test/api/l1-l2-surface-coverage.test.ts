@@ -3,7 +3,7 @@
  *
  * L1/L2 API 覆盖补强（质量改进 Phase 0C）：
  * 直接以真实调用覆盖此前仅靠「未使用 import / 类型提及」被误判为已覆盖的公开导出
- * （`structCompound`、`asset`、`BREPKIT_BREP_ENGINE_ID`）以及若干未覆盖的 options 参数
+ * （`structCompound`、`asset`、`SMLIB_BREP_ENGINE_ID`）以及若干未覆盖的 options 参数
  * （helix `axis`/`origin`、sketchOnSurface `as`、punchHole `baseFeature`/`offset`/`scaleMode`、
  * nurbsCurve `periodic`、nurbsSurface `periodicU`/`periodicV`）。
  *
@@ -16,7 +16,7 @@ import type { HostPorts } from '../../src/cad-runtime/ports'
 import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
-import { BREPKIT_BREP_ENGINE_ID } from '../../src/brep/engine/adapters/brepkit'
+import { SMLIB_BREP_ENGINE_ID } from '../../src/brep/engine/adapters/smlib'
 import { structCompound, asset } from '../../src/api/index'
 import { configureBackends, getRuntimeState, type Backends } from '../../src/runtime-state'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
@@ -39,8 +39,8 @@ function exec(code: string): Promise<ExecutionResult> {
 }
 
 describe('L1 value exports coverage (real value usage, not unused imports)', () => {
-  it('BREPKIT_BREP_ENGINE_ID names the brepkit engine adapter', () => {
-    expect(BREPKIT_BREP_ENGINE_ID).toBe('brepkit')
+  it('SMLIB_BREP_ENGINE_ID names the smlib engine adapter', () => {
+    expect(SMLIB_BREP_ENGINE_ID).toBe('smlib')
   })
 
   it('structCompound builds a compound Shape from child shapes', () => {

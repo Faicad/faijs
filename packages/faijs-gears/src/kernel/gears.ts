@@ -113,7 +113,7 @@ export interface GearKernel {
  * 的（`package.json` 的 `faijs.lib.platform`）而非函数级。故取句柄前先校验当前活动
  * 引擎 id（`config.brepEngineId`）：非 `occt` 即**执行前**抛 `E_BREP_UNSUPPORTED`——
  * 文案与 core `api/internal/l3-bridge` 的 `assertEngineFor` 同构，含引擎名，可定位，
- * 不补桩、不静默降级。brepkit 等其它引擎下构建必然失败，落在这道门禁而不是构建深处
+ * 不补桩、不静默降级。smlib 等其它引擎下构建必然失败，落在这道门禁而不是构建深处
  * 的随机失败点。
  *
  * `occt` 的那一次断言只吸收**句柄品牌**：`BrepHandle` 与 occt 的 `ShapeHandle`

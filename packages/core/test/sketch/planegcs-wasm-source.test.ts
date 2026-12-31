@@ -15,7 +15,7 @@
  *
  * The `wasmLoaderPath` case simulates the mini-program environment (no
  * `WebAssembly` of its own; the only loader takes a code-package path) and — as
- * with the brepkit arc defect — does not stop at "it instantiated": it asserts
+ * with the smlib arc defect — does not stop at "it instantiated": it asserts
  * the solved geometry against the exact values the constraints demand.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'

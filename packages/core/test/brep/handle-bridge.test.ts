@@ -1,7 +1,6 @@
 /**
  * handle-bridge 不变量测试（B1）
  *
- *
  * 四条不变量：
  * 1. `getBrepApi()` 在 mesh 模式（kernel 为 null）抛错，不返回 null（三角化入口同样不静默返回 null）
  * 2. `fromHandle(h)` 产出的 Shape 满足 `hasBrep(shape) === true`
@@ -36,7 +35,7 @@ describe('handle-bridge: getBrepApi 与 raw 内核可用性', () => {
     expect(() => getBrepApi()).toThrow(/BREP engine API not available/)
     // 三角化入口（meshHandle / fromHandle）读 raw 内核：缺位时报错，同样不静默返回 null。
     // 文案于 2026-10-14 从 `OCCT kernel not available` 改为 `BREP kernel not available`：
-    // 该槽位是**当前引擎**的原生内核（occt 今天、brepkit 在 weapp 会话），写死 "OCCT"
+    // 该槽位是**当前引擎**的原生内核（occt 今天、smlib 在 weapp 会话），写死 "OCCT"
     // 与 `getKernel()` 被删的理由同源（名字声称 OCCT，值由引擎决定）。
     expect(() => meshHandle(42)).not.toThrow(/OCCT kernel not available/)
     expect(() => meshHandle(42)).toThrow(/BREP kernel not available/)

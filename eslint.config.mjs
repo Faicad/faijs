@@ -5,8 +5,6 @@ import faijsPlugin from './scripts/eslint-plugin-faijs.mjs';
 
 export default tseslint.config(
   {
-    // `_test-kernels/**` = 多版本 brepkit 的第三方 wasm 包（`scripts/fetch-test-kernels.mjs`
-    // 用 npm pack 解出来的，gitignore 掉），不是本仓源码——扫进去只会报上游的 d.ts 噪声。
     ignores: [
       'dist/**',
       'node_modules/**',
@@ -14,7 +12,6 @@ export default tseslint.config(
       'docs/**',
       'demo/**',
       'packages/demo/**',
-      'packages/core/src/brepkit-kernel/_test-kernels/**',
     ],
   },
   {

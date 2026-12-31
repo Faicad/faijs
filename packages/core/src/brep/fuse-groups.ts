@@ -16,7 +16,7 @@
  * 的既有语义一致——是否释放由调用方按自己的所有权处理）；本函数创建的组结果句柄
  * 在下一轮/最终融合后立即释放。
  *
- * 该模块只依赖内核的两个方法（结构类型），对 occt / brepkit / smlib 通用。
+ * 该模块只依赖内核的两个方法（结构类型），对 occt / smlib 通用。
  */
 
 /** 缺省组大小：远低于实测「单发成功」的参数规模（64 份 10 面零件 OK、76 份 OOM）。 */
@@ -35,7 +35,7 @@ export interface GroupFuseKernel<H> {
  *
  * `shapes.length <= groupSize` 时行为等价于一次 `kernel.fuseAll(shapes)`。
  *
- * @param kernel - 提供 `fuseAll` / `release` 的内核（occt / brepkit / smlib 通用）。
+ * @param kernel - 提供 `fuseAll` / `release` 的内核（occt / smlib 通用）。
  * @param shapes - 待归并的输入句柄；**所有权仍属调用方**，本函数不释放它们。
  * @param groupSize - 每组的输入上限，缺省 `FUSE_GROUP_SIZE`（16）。
  * @returns 全部输入归并后的单一结果句柄。

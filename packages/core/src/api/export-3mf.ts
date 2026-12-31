@@ -8,7 +8,7 @@
  *
  * **无引擎门**（与 `exportStep` 的差别）：faijs 的 3MF 写出器是纯 XML + ZIP
  * （`build3mfModelXml` + `writeZipEntries`），与引擎身份无关；只有「活句柄 → 三角
- * 载荷」这一条兜底路径需要内核，且它对 occt / brepkit 一视同仁（走 `getBrepApi()`
+ * 载荷」这一条兜底路径需要内核，且它对 occt / smlib 一视同仁（走 `getBrepApi()`
  * 的当前引擎，不做身份断言）。
  *
  * **宿主门**：与其余导出命令同轴（§2.5），仅 `'node'` 宿主开放。理由：`.faijs` 可

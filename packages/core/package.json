@@ -139,9 +139,9 @@
       "types": "./dist/brep/brep-utils.d.ts",
       "default": "./dist/brep/brep-utils.js"
     },
-    "./brep/engine/adapters/brepkit": {
-      "types": "./dist/brep/engine/adapters/brepkit.d.ts",
-      "default": "./dist/brep/engine/adapters/brepkit.js"
+    "./brep/engine/adapters/smlib": {
+      "types": "./dist/brep/engine/adapters/smlib.d.ts",
+      "default": "./dist/brep/engine/adapters/smlib.js"
     },
     "./brep/engine/adapters/occt": {
       "types": "./dist/brep/engine/adapters/occt.d.ts",
@@ -199,13 +199,13 @@
       "types": "./dist/brep/text/text-to-solid.d.ts",
       "default": "./dist/brep/text/text-to-solid.js"
     },
-    "./brepkit-kernel/brepkitWasm": {
-      "types": "./dist/brepkit-kernel/brepkitWasm.d.ts",
-      "default": "./dist/brepkit-kernel/brepkitWasm.js"
+    "./smlib-kernel/smlibWasm": {
+      "types": "./dist/smlib-kernel/smlibWasm.d.ts",
+      "default": "./dist/smlib-kernel/smlibWasm.js"
     },
-    "./brepkit-kernel/brepkitKernel": {
-      "types": "./dist/brepkit-kernel/brepkitKernel.d.ts",
-      "default": "./dist/brepkit-kernel/brepkitKernel.js"
+    "./smlib-kernel/smlibKernel": {
+      "types": "./dist/smlib-kernel/smlibKernel.d.ts",
+      "default": "./dist/smlib-kernel/smlibKernel.js"
     },
     "./primitives/brep-primitives": {
       "types": "./dist/primitives/brep-primitives.d.ts",
@@ -436,9 +436,9 @@
     "occt-wasm": "^5.29.0"
   },
   "devDependencies": {
-    "@faicad/brepkit2-wasm": "^2.131.0",
+    "@faicad/smlib2-wasm": "^2.131.0",
     "@faicad/smlib-wasm": "^0.1.2",
-    "brepkit-wasm": "^4.1.49",
+    "smlib-wasm": "^4.1.49",
     "sucrase": "^3.35.1",
     "typescript": "*",
     "vitest": "*"
@@ -452,7 +452,6 @@
     "test:install": "vitest run -c vitest.install.config.ts",
     "lint": "eslint src",
     "gen:capability-map": "tsx scripts/gen-capability-map.ts",
-    "gen:brepkit-surface": "tsx scripts/gen-brepkit-surface.ts",
     "scan:occt-ops": "tsx scripts/scan-occt-op-coverage.ts",
     "check:api-coverage": "tsx ../../scripts/check-api-test-coverage.ts --package=core",
     "bench": "vitest run --config vitest.perf.config.ts",

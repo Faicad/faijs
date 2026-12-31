@@ -98,7 +98,7 @@ async function fromMeshImpl(
     throw new OpError(
       'fromMesh',
       'E_FROM_MESH_NO_ENGINE',
-      'fromMesh: no BREP engine registered — call initOcctWasm()/registerOcctBrepEngine() (or a brepkit engine) first',
+      'fromMesh: no BREP engine registered — call initOcctWasm()/registerOcctBrepEngine() (or a smlib engine) first',
     { hint: 'fromMesh 需要可用的 BREP 内核引擎：确认 OCCT 引擎已初始化并注册。' })
   }
 

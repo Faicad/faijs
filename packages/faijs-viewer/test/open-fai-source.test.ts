@@ -80,8 +80,8 @@ describe('openFaiSource (e2e, node + local engines)', () => {
     ).rejects.toThrow(/occtUrl/)
   })
 
-  it('requires exactly occt + manifold: no brepkit wasm url in the contract', async () => {
-    // The viewer never registers a brepkit kernel, so a third url would be a
+  it('requires exactly occt + manifold: no smlib wasm url in the contract', async () => {
+    // The viewer never registers a smlib kernel, so a third url would be a
     // dead field that makes hosts ship a wasm nobody fetches. Pin the shape.
     expect(Object.keys(WASM)).toEqual(['occtUrl', 'manifoldUrl'])
     expect(() => assertWasmUrls(WASM)).not.toThrow()

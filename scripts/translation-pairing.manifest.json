@@ -8,7 +8,7 @@
     "docs/analysis/",
     "docs/handover/",
     "packages/core/src/vendored/",
-    "packages/core/src/brepkit-kernel/_test-kernels/",
+    "packages/core/src/smlib-kernel/_test-kernels/",
     "packages/core/test/boolean/fixtures/README.md",
     "packages/sheetmetal/test/fixtures/README.md",
     "packages/tests/conformance/README.md",

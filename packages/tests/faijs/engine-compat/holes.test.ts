@@ -1,12 +1,12 @@
 /**
- * holes.test.ts — 紧固孔切割器 brepkit ↔ occt 一致性（方案 §6.7 / §6.3）
+ * holes.test.ts — 紧固孔切割器 smlib ↔ occt 一致性（方案 §6.7 / §6.3）
  *
- * 分类：零缺口（`['occt','brepkit']`）。`fastenerHoleCutter` 仅用 L1 兼容原语
+ * 分类：零缺口（`['occt','smlib']`）。`fastenerHoleCutter` 仅用 L1 兼容原语
  * （revolveProfile / cylinder / cone / fuse / translate / makeSolid）——圆柱与圆锥是
  * 精确体，圆弧离散影响极小，几何应高度一致。
  *
  * 注：`clearanceHole` / `tapHole` 需传入宿主 `part` 实体，`internalThreadSolid` 走
- * 螺纹（helix + B 样条，brepkit 无对应原语 → 见 thread/occt-only）。本文件只测
+ * 螺纹（helix + B 样条，smlib 无对应原语 → 见 thread/occt-only）。本文件只测
  * 独立的零缺口切割器实体。
  *
  * 运行：
@@ -48,7 +48,7 @@ beforeAll(async () => {
   await initEngines()
 }, 180_000)
 
-describe('holes: brepkit ↔ occt consistency', () => {
+describe('holes: smlib ↔ occt consistency', () => {
   it('discovered fixtures are non-empty', () => {
     expect(fixtures.length).toBeGreaterThan(0)
   })
@@ -56,7 +56,7 @@ describe('holes: brepkit ↔ occt consistency', () => {
   for (const fx of fixtures) {
     it(`[T1+T2] ${fx.name}`, () => {
       const occt = buildOn('occt', () => ({ handle: fx.build() }), undefined)
-      const brep = buildOn('brepkit', () => ({ handle: fx.build() }), undefined)
+      const brep = buildOn('smlib', () => ({ handle: fx.build() }), undefined)
       assertConsistent(occt.metrics, brep.metrics)
     })
   }

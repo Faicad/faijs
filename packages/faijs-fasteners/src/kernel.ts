@@ -7,7 +7,7 @@
  *    `getBackends().kernel.*`（库分层门禁 `scripts/check-lib-layering.mjs` 第 4 条）。
  *  - 仅 occt 平台专属能力走 `getOcctKernel()`（见 primitives.ts 的 `ruledFace` /
  *    `draftPrismFace`）。这两条支路在库级声明里如实体现：本包 `faijs.lib.platform`
- *    是 `[]`（中立，多数零件在 brepkit 下照常可建），受影响的构形函数逐个标
+ *    是 `[]`（中立，多数零件在 smlib 下照常可建），受影响的构形函数逐个标
  *    `fn.kernel = 'occt'`。
  *  - 不 import occt-wasm / GearKernel（那是另一个第三方库的私有接口）。
  */
@@ -41,7 +41,7 @@ export interface WarehouseAxis {
 /**
  * WarehouseKernel — `BrepEngineApi` 的**真子集** + occt 平台面补声明。
  *
- * 2026-10-13 收敛（方案 2026-10-13-brepkit-l1-spline-primitive-wiring-plan §5.1）：
+ * 2026-10-13 收敛（方案 2026-10-13-smlib-l1-spline-primitive-wiring-plan §5.1）：
  * 原先「`Omit<BrepEngineApi, …>` + 19 个私有扩展重声明」的形态已不需要——
  * 样条/螺旋族（`makeHelixWire` / `approximatePoints` / `bsplineSurface` /
  * `makeSolid` / `thicken` / `makeNonPlanarFace` / `rotate` /
@@ -50,9 +50,9 @@ export interface WarehouseAxis {
  *   `tessellate` → `meshShape`、
  *   `loft(wires, isSolid, ruled)` → `loft(sections, ruled)`。
  *
- * 剩下**不在** L1 的只有 brepkit 侧确实没有 / 同名不同义的 occt 平台能力（C 类），
+ * 剩下**不在** L1 的只有 smlib 侧确实没有 / 同名不同义的 occt 平台能力（C 类），
  * 它们在包内经 `getOcctKernel()` 取用，不在本类型里声明：
- *   · `draftPrism`（taper 沉孔切割器；brepkit 无）
+ *   · `draftPrism`（taper 沉孔切割器；smlib 无）
  *   · `loft(wires, isSolid=false, ruled)`（`ruledFace` 要的是开放曲线间的**单张
  *     直纹面**，而 L1 loft 恒建实体 —— 语义不同，不能换成 L1）
  *

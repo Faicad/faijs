@@ -77,7 +77,7 @@ export interface Backends {
    * ⚠️ **库代码与 op 代码一律不得直读 `kernel.brep`**：值是当前引擎的 `BrepEngineApi`
    * 实例（由 `brep-chain.ts` 从 `engine.primitives` 写入）——中立代码经 `getBrepApi()`
    * （`brep/handle-bridge.ts`，本文件是零依赖层，不能 import 它），平台代码经
-   * `getOcctKernel()` / `getBrepKitKernel()`。直读该槽位会拿到 `unknown` 并需要一次
+   * `getOcctKernel()` / `getSmlibKernel()`。直读该槽位会拿到 `unknown` 并需要一次
    * 断言，那正是「假装统一内核」事故的成因。
    *
    * 为什么本字段必须留在**公开类型**里（不能用 JSDoc 的内部标记 + stripInternal 隐藏）：

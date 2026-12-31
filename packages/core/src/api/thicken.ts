@@ -51,7 +51,7 @@ export const thicken = defineOp({
     const handle = brepOf(input) as BrepHandle | undefined
     if (handle === undefined) throw new FaijsError("E_THICKEN_NO_BREP", '[thicken] input is not BREP', { hint: 'thicken 输入必须是 BREP 面/实体形状。' })
     // C5 实现面接入：occt 提供 thickenWithHistory ⇒ 用权威面演化，不用无历史 thicken。
-    // thicken 是 occt-only 平台 op（kernel: 'occt'），brepkit 在执行前已被拒绝，
+    // thicken 是 occt-only 平台 op（kernel: 'occt'），smlib 在执行前已被拒绝，
     // 因此不存在「有裸方法却因无 history 而报错」的回退分支。
     const inputHashes = getFaceHashes(kernel, handle)
     // wasm EvolutionData.result 是 ShapeHandle 品牌；与 topologyFns.ts 同款，

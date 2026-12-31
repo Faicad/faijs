@@ -13,8 +13,8 @@ import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import { getActiveBrepEngine } from '../../src/brep/engine/registry'
 import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
-import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepkit'
-import { disposeBrepkit } from '../../src/brepkit-kernel/brepkitKernel'
+import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
+import { disposeSmlib } from '../../src/smlib-kernel/smlibKernel'
 import { getBrepApi } from '../../src/brep/handle-bridge'
 import { configureBackends, CONTRACT_VERSION } from '../../src/runtime-state'
 import { brepOf, fromBrep } from '../../src/shape'
@@ -364,15 +364,15 @@ describe('normalizeRings: segments 随环翻转/轮转', () => {
   })
 })
 
-describe('brepkit: curveData / surfaceData 与 sections 精确段一致', () => {
+describe('smlib: curveData / surfaceData 与 sections 精确段一致', () => {
   beforeAll(async () => {
     __resetEngineRegistriesForTests()
-    await registerBrepkitBrepEngine()
-    configureWith((await getActiveBrepEngine()).primitives, 'brepkit')
+    await registerSmlibBrepEngine()
+    configureWith((await getActiveBrepEngine()).primitives, 'smlib')
   }, 120000)
 
   afterAll(() => {
-    disposeBrepkit()
+    disposeSmlib()
   })
 
   it('faceDetails: cylinder 面 radius=5、轴向 ±z、location 在轴上', () => {
@@ -419,13 +419,13 @@ describe('brepkit: curveData / surfaceData 与 sections 精确段一致', () => 
     expect(zs[1]).toBeCloseTo(10, 6)
   })
 
-  it('sections: brepkit 截面按引擎自身输出如实给段（圆柱被测成折线弦 → 全部 line，闭环面积 ≈ πr²）', () => {
+  it('sections: smlib 截面按引擎自身输出如实给段（圆柱被测成折线弦 → 全部 line，闭环面积 ≈ πr²）', () => {
     const sec = sections(cylinderShape(5, 10), { plane: { axis: 'z' }, levels: [5] })
     const ring = sec.levels[0]!.rings[0]!
     expect(ring.segments).toBeDefined()
     expect(ring.segments!.length).toBeGreaterThan(8)
     for (const s of ring.segments!) expect(s.kind).toBe('line')
-    // brepkit sectionByPlane 对曲面给出的是离散弦边：如实输出 line 段，不伪称圆弧
+    // smlib sectionByPlane 对曲面给出的是离散弦边：如实输出 line 段，不伪称圆弧
     expect(Math.abs(areaOfSegments(ring.segments!) - Math.PI * 25)).toBeLessThan(0.3)
   })
 })

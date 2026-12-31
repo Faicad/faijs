@@ -14,7 +14,7 @@
  * 用于评估「增大 deflection 缓解非等比缩放三角化膨胀」的几何与耗时收益。
  *
  * ⚠️ 2026-10-21 实测结论（两版探针 + bundle 对拍）：
- * - **brepkit 忽略 linearDeflection**：0.1/0.3/0.5 三档几何逐字节一致（head 7908 /
+ * - **smlib 忽略 linearDeflection**：0.1/0.3/0.5 三档几何逐字节一致（head 7908 /
  *   ear 32164 / human_face 36214，与端侧 bundle 完全一致）；非等比缩放膨胀（未缩放球
  *   482 → 缩放椭球 32164 顶点）不受 linearDeflection 影响。
  * - 有效旋钮是 **angularDeflection**（默认 2π/64）；报告 §2.1 "默认 angular=0.5 rad"
@@ -111,8 +111,8 @@ describe('face tessellation deflection probe', () => {
     const timing = timingFromEnv()
     const runs = runsFromEnv()
     const topo = topoFromEnv()
-    // 引擎装配在 setup-perf.ts（只注册 brepkit → 默认 = 端侧引擎）；这里不再注册。
-    // angular 缺省保持 faijs 默认 2π/64 rad（≈5.6°）。实测（2026-10-21）：brepkit
+    // 引擎装配在 setup-perf.ts（只注册 smlib → 默认 = 端侧引擎）；这里不再注册。
+    // angular 缺省保持 faijs 默认 2π/64 rad（≈5.6°）。实测（2026-10-21）：smlib
     // **忽略 linearDeflection**（0.1/0.3/0.5 几何逐字节一致）；有效旋钮是 angular。
     const rt = createRuntime(createNodePorts(), undefined, {
       execBackend: 'interpreter',

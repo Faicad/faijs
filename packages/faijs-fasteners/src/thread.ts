@@ -354,7 +354,7 @@ export function buildThread(spec: ThreadSpec): ThreadResult {
 // 经 `primitives.ruledFace` → occt 平台面 `loft(wires, isSolid=false, ruled=true)`
 // （L1 的 `loft` 恒建实体，语义不符），所以**整族**在非 occt 引擎下于**执行前**被拒
 // （`E_BREP_UNSUPPORTED`）。这就是库级 `faijs.lib.platform` 保持中立（`[]`）时，
-// 用函数级声明记下的那条例外——本包其余零件在 brepkit 下照常可建。
+// 用函数级声明记下的那条例外——本包其余零件在 smlib 下照常可建。
 ;(buildThread as { kernel?: 'common' | 'occt' | 'smlib' }).kernel = 'occt'
 // 脚本面几何终端（library-dev-guide §2.6）：本函数产物是 `{ handle, ... }` 记录，
 // 不声明 `outputs` 时引擎把它当纯数据原样放行，`.fai.js` 拿不到 Shape、无法导出。

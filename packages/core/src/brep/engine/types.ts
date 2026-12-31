@@ -11,7 +11,7 @@
 /**
  * BREP 引擎身份（D11-1，2026-09-24 narrowing plan）。
  *
- * 三个值来自三个已存在的引擎 id 常量（`OCCT_BREP_ENGINE_ID` / `BREPKIT_BREP_ENGINE_ID`
+ * 三个值来自三个已存在的引擎 id 常量（`OCCT_BREP_ENGINE_ID` / `SMLIB_BREP_ENGINE_ID`
  * / `BREP_MOCK_ENGINE_ID`，各自适配器导出）；本类型由常量数组推导，禁止裸 `string`。
  * 适配器常量用 `satisfies BrepEngineId` 收窄（typecheck 钉住集合一致）。
  *
@@ -20,12 +20,8 @@
  */
 /**
  * Registered BREP engine ids. `occt` is the default, `smlib` the opt-in alternative.
- *
- * @deprecated `brepkit` is retained only for backward compatibility (not a target
- * engine); new code should target `occt` or `smlib`. The id stays in the union
- * so existing hosts/handlers still compile and run unchanged.
  */
-export const BREP_ENGINE_IDS = ['occt', 'brepkit', 'brep_mock', 'smlib'] as const
+export const BREP_ENGINE_IDS = ['occt', 'brep_mock', 'smlib'] as const
 
 /** BREP 引擎身份（固定三值联合；由 {@link BREP_ENGINE_IDS} 推导）。 */
 export type BrepEngineId = (typeof BREP_ENGINE_IDS)[number]
@@ -100,7 +96,7 @@ export interface BrepBoundingBox {
  * 拓扑提取侧用 `kernel.hashCode(subShape, BREP_HASH_BOUND)` 查面/边，
  * 三角化/线框侧把 hash 写进 `faceGroups[·+2]` / `edgeGroups[·+2]`——
  * **两侧必须对同一上界取模**，否则查表恒 miss（实测 2026-10-01：
- * brepkit 适配器曾用 1e9、topologyExt 用 INT32_MAX → 面行 triangleCount 全 0）。
+ * smlib 适配器曾用 1e9、topologyExt 用 INT32_MAX → 面行 triangleCount 全 0）。
  * 值取自 OCCT `HASH_CODE_MAX` 惯例，也是 occt-wasm 的实际口径（实测一致）。
  */
 export const BREP_HASH_BOUND = 2147483647
@@ -113,7 +109,7 @@ export const BREP_HASH_BOUND = 2147483647
  *   （3/三角形），不是三角形单位；
  * - `wireframe().edgeGroups` = `[pointStart, pointCount, edgeHash]`，前两元是
  *   **浮点单位**（3/点）。
- * 修订任何一侧都要同步改另一侧与 brepkit 适配器（跨引擎一致性测试
+ * 修订任何一侧都要同步改另一侧与 smlib 适配器（跨引擎一致性测试
  * `topology/face-group-units.test.ts` 钉住）。
  */
 export interface BrepMeshResult {
@@ -353,7 +349,7 @@ export type BrepSubShapeType = 'vertex' | 'edge' | 'wire' | 'face' | 'shell' | '
  * 形状类型名（`shapeType` 的返回值，中立、**一律小写**）。
  *
  * 方言在此归一，调用方不再需要 `.toUpperCase()` / `.toLowerCase()` 防御：
- * occt 的原生 `TopAbs` 名已是小写；brepkit / smlib / mock 的旧大写值
+ * occt 的原生 `TopAbs` 名已是小写；smlib / mock 的旧大写值
  * （`'SOLID'` / `'COMPOUND'` …）由各自适配器在边界转成小写。
  * `compsolid` / `shape` 来自 occt 的 TopAbs 枚举；`curve` / `surface` 是
  * smlib 的 1D/2D 产物名（BREP 主链不会返回，保留以免丢失表达能力）。
@@ -411,9 +407,7 @@ export interface BrepXcafDocument {
  *
  * ⚠️ **为什么不是一个布尔位**（2026-09-22 Phase 0.2，事实不变）：家族化命名会**多报**。
  * 「本内核提供面演化」这句话在建面上不成立——每个 `*WithHistory` 是一个独立核函数，
- * 内核可以只提供其中一部分。`brepkit` 就是活例：它提供 `fuse`/`cut`/`fillet`，
- * `chamfer`/`intersect`/`translate`/… 一律 `unsupported(...)`
- * （`brepkit-kernel/brepkitKernel.ts:220-537`）。
+ * 内核可以只提供其中一部分：各引擎声明哪些 `*WithHistory` 以 `native-history.ts` 为准。
  *
  * 本类型是「面演化核函数有哪些」的**名字全集**，供 `hasNativeHistory`
  * （`brep/engine/native-history.ts`）按引擎身份逐名回答"这个引擎原生有没有它"。

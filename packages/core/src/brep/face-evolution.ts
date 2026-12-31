@@ -344,7 +344,7 @@ export function rotateWithHashEvolution(
 /**
  * 镜像 + **权威**面演化：走内核 `mirrorWithHistory`。
  *
- * 镜像不改变面数/顺序（刚体反射），内核给 1:1 映射；brepkit 侧无此能力时
+ * 镜像不改变面数/顺序（刚体反射），内核给 1:1 映射；smlib 侧无此能力时
  * 由调用方显式回退 `identityHashEvolution`（**不报错**）。
  *
  * @param kernel - the OCCT kernel.
@@ -379,7 +379,7 @@ export function mirrorWithHashEvolution(
  * 抽壳 + **权威**面演化：走内核 `shellWithHistory`。
  *
  * `shell` 是中立 op（L1 两引擎均有裸实现）——occt 走本函数的权威映射，
- * brepkit 无 `shellWithHistory` 时由调用方显式回退裸 `shell`（**不报错**）。
+ * smlib 无 `shellWithHistory` 时由调用方显式回退裸 `shell`（**不报错**）。
  *
  * @param kernel    - the OCCT kernel.
  * @param solid     - the input solid.

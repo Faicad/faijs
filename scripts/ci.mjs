@@ -303,9 +303,6 @@ async function main() {
   }
 
   if (profileCfg.tests || profileCfg.packSmoke) {
-    process.stdout.write('\n==> [tests] fetch test brepkit kernels (idempotent)\n')
-    record('test-kernels', await runProcess({ cmd: 'node', args: ['scripts/fetch-test-kernels.mjs'], timeoutMs: 10 * 60_000, logStream }))
-
     if (profileCfg.tests) {
       const { tests } = buildTestPlan(profileName, profileCfg)
       for (const t of tests) {

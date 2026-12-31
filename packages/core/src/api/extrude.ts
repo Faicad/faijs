@@ -543,7 +543,7 @@ function extrudeBidirectionalUpTo(
  * up-to 模式（`upTo`）与长度模式（`length`）二选一；长度模式委托生成投影
  * （brepjs extrude 为唯一引擎），up-to 模式走半空间组合。
  *
- * **网格链**（`meshEngines: ['brepkit']`，方案 2026-10-01 §4 Phase 3）：输入是
+ * **网格链**（方案 2026-10-01 §4 Phase 3）：输入是
  * `cad.sketchOnFace` 在网格实体识别面上铺出的网格链面时，本 op 沿同一份方向语义
  * 拉伸出**一个新的网格零件**。网格链上不支持 `upTo`
  * （需精度链求交裁切）——会以 `E_MESH_SOLID_UNSUPPORTED` 明确拒绝，不静默当定长拉伸。
@@ -585,7 +585,7 @@ function extrudeBidirectionalUpTo(
 /**
  * Extrude a face over an explicit signed range along `normal`: `forward` mm
  * along +normal and `backward` mm along -normal. Uses the kernel's native
- * translate + extrude path (works on occt and brepkit alike).
+ * translate + extrude path (works on occt and smlib alike).
  */
 function extrudeRangeKernel(
   kernel: BrepEngineApi,
@@ -801,7 +801,7 @@ export const extrude = defineOp({
       const profileHandle = brepOf(input) as BrepHandle | undefined
       const engineId = getBackends().config.brepEngineId
       // GOTCHA：projectedExtrude 是 occt-gated 的生成投影 op，
-      // 在 brepkit 引擎下执行前即抛 E_BREP_UNSUPPORTED。brepkit 有原生 L1 extrude
+      // 在 smlib 引擎下执行前即抛 E_BREP_UNSUPPORTED。smlib 有原生 L1 extrude
       // （face→solid），直接走 kernel.extrude——与 revolve.ts 同路径（不经生成投影）。
       // occt 纯单向定长路径改走原生 extrudeWithHistory 以保留面/边演化；
       // 未接线分支（upTo/both/through/backward/combine:'cut'）保持原路径与几何不变。
@@ -830,11 +830,6 @@ export const extrude = defineOp({
         )
         const solid = evo.result
         assertNonZeroSolidCount(kernel, 'extrude', solid, { stage: 'extrude-result' })
-        result = fromBrep(solidToShape(kernel, solid), { solid })
-      } else if (engineId === 'brepkit') {
-        if (profileHandle === undefined) throw new FaijsError('E_EXTRUDE_NO_BREP', '[api/extrude] brepkit path: input is not BREP', { hint: 'extrude 需要 BREP 面/轮廓；请传草图、wire/face 或由 BREP 内核生成的形状，不要传纯网格形状。' })
-        const solid = kernel.extrude(profileHandle, v[0]!, v[1]!, v[2]!)
-        if (o.combine === 'cut') return cutFromBase(kernel, solid, o.baseFeature!)
         result = fromBrep(solidToShape(kernel, solid), { solid })
       } else {
         const projected = (await (projectedExtrude(input, v))) as Shape

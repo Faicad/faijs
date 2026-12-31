@@ -163,7 +163,7 @@ function expandBooleanToolContainers(inputs: Shape[], operation: BooleanOperatio
 }
 
 /**
- * 布尔内核错误的分类（WP1）：把 occt-wasm / brepkit 的底层字符串翻成稳定错误码 +
+ * 布尔内核错误的分类（WP1）：把 occt-wasm / smlib 的底层字符串翻成稳定错误码 +
  * 可执行的下一步提示。纯消息判别，不探测几何。
  *
  * @param message - 内核抛出的原始消息。
@@ -210,7 +210,7 @@ export function classifyBooleanError(
  * 静态双轨（无运行时 try-catch 回退——按引擎事实在执行前定轨）：
  * - 引擎原生有对应 `*WithHistory`（occt 三员全有）→ `booleanWithRoleTable`：
  *   一次内核调用同时产出结果 + 面演化（faceEvolution）+ roleTable 合流（§3.4）。
- * - 引擎只有裸布尔方法（brepkit：有 `intersect` 但**没有** `intersectWithHistory`）
+ * - 引擎只有裸布尔方法（smlib：有 `intersect` 但**没有** `intersectWithHistory`）
  *   → 走 L1 裸 `kernel[op](a,b)`：几何正确，但**不产生面演化、不传播 roleTable**。
  *   这是如实降级——绝不用「恒等映射」伪造一张把输入面 hash 指到结果面 hash 的演化表
  *   （结果实体的面 hash 与输入根本不同，恒等映射是假身份）。
@@ -252,7 +252,7 @@ function booleanBrepPrimary(rawInputs: Shape[], operation: BooleanOperation, opt
 
   const inputSolids = inputs.map((s) => brepOf(s) as BrepHandle | undefined)
   // 句柄判空必须用 undefined 比较而非 truthiness：BrepHandle 是 number，
-  // brepkit 从 0 开始分配句柄——`!0 === true` 会把合法句柄 0 误判为无句柄
+  // smlib 从 0 开始分配句柄——`!0 === true` 会把合法句柄 0 误判为无句柄
   // （用户场景「box 句柄 0 + union/subtract」稳定误报 E_BREP_UNSUPPORTED）。
   if (inputSolids.some((s) => s === undefined)) {
     // V-C8 (C6): a non-solid import (wire/face/shell via cad.import_brep) has
@@ -726,9 +726,9 @@ export const intersect = defineOp({
     const { shapes: s, options } = extractOptions(shapes)
     return booleanBrep(s, 'intersect', options)
   },
-  // intersect 不声明任何能力：brepkit 只有裸 `intersect`（无 `intersectWithHistory`），
+  // intersect 不声明任何能力：smlib 只有裸 `intersect`（无 `intersectWithHistory`），
   // 由 booleanBrep 按引擎事实静态分派——occt 走历史路径保留面演化/naming；
-  // brepkit 走 L1 裸 `kernel.intersect`，几何正确但无面演化（如实降级，不伪造恒等映射）。
+  // smlib 走 L1 裸 `kernel.intersect`，几何正确但无面演化（如实降级，不伪造恒等映射）。
 
   paramDims: { shapes: 'plain' },
 })

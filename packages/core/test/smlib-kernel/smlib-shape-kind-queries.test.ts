@@ -101,7 +101,7 @@ describe('containsPoint（三角化 + 射线奇偶）', () => {
     expect(p.containsPoint(box, { x: 1, y: 1, z: 1 }, 1e-9)).toBe(true)
     expect(p.containsPoint(box, { x: -1, y: 10, z: 10 }, 1e-9)).toBe(false)
     expect(p.containsPoint(box, { x: 10, y: 10, z: 25 }, 1e-9)).toBe(false)
-    // 贴面外侧 ε：与 occt/brepkit 同口径（ε 出界即外部）
+    // 贴面外侧 ε：与 occt/smlib 同口径（ε 出界即外部）
     expect(p.containsPoint(box, { x: 10, y: 10, z: 20.001 }, 1e-9)).toBe(false)
   })
 

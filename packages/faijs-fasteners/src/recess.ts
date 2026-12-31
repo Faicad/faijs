@@ -456,7 +456,7 @@ export function recessCutter(spec: RecessSpec, topZ: number): BrepHandle {
 }
 // 引擎约束：PH（crossM）解析锥壳用 occt 平台面 `makeFaceOnSurface`（裁圆锥面）；
 // `taperDeg === 0` 走 L1 `extrude`；手工构造 `taperDeg !== 0` 且无 `crossM` 的 spec
-// 走 occt 平台原语 `draftPrism`（brepkit 无）。声明只能覆盖整函数，故保留**保守值**
+// 走 occt 平台原语 `draftPrism`（smlib 无）。声明只能覆盖整函数，故保留**保守值**
 // occt——与 engine-declaration.test.ts 的「recessCutter 不在公共命名空间、门管不到」偏差一致。
 ;(recessCutter as { kernel?: 'common' | 'occt' | 'smlib' }).kernel = 'occt'
 

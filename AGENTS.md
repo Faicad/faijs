@@ -14,7 +14,7 @@ Faicad CAD 执行引擎：faijs 语言 parser + BREP 几何链 + CadRuntime。**
 
 **分面**：`cad` = 只做 BREP 的面，`cad_mesh` = 只做网格的面，两者互不认识。`cad` 命名空间只支持 BREP，不支持 mesh（没有旧版 BREP/mesh 可切换的双链路；旧双链遗留代码如 `brepPrimitiveMesh` 已标记 `@deprecated` 待删）。拓扑只在 BREP 面存在：只有 BREP 形状支持拓扑（faces/edges/vertices、TopoRef、拓扑表）；mesh 完全不支持拓扑，`faceRanges` 只是显示三角分组，不是拓扑。网格实现在 `packages/mesh`（`@faicad/faijs-mesh`），该包**单向依赖** `@faicad/faijs`，core 零网格依赖。`cad_mesh` 不是内置绑定：宿主必须把 `createMeshNamespace()` 塞进 `HostPorts.meshNamespace`（`@faicad/faijs-mesh/node` 的 `createNodeMeshPorts()`、`/browser` 的 `createBrowserMeshPorts()` 直接给），否则脚本里 `cad_mesh` 是未知标识符。两面之间只有两条跨界 op：`cad.fromMesh`（网格 → BREP，有损）与 `cad_mesh.fromBrep`（BREP → 网格）。`defineOp` 只收 `brep` 实现槽，`defineOp({ mesh, brep })` 不合法。
 
-**装配单点化**：`createRuntime(ports)` 是**唯一 cad 装配点**——内置完整 cad 面（平台 + sketch + extra），`cad` 是**唯一保留绑定名**，宿主不得注册或覆盖。宿主仍可注册第三方库（`registerLib('<other>', ns)` 或 `createRuntime(ports, { myLib: ns })`）。planegcs 求解器经 `setSketchSolverInitFn` 注入（对齐 occt/brepkit 的 `setXxxWasmInitFn` 模式）。
+**装配单点化**：`createRuntime(ports)` 是**唯一 cad 装配点**——内置完整 cad 面（平台 + sketch + extra），`cad` 是**唯一保留绑定名**，宿主不得注册或覆盖。宿主仍可注册第三方库（`registerLib('<other>', ns)` 或 `createRuntime(ports, { myLib: ns })`）。planegcs 求解器经 `setSketchSolverInitFn` 注入（对齐 occt/smlib 的 `setXxxWasmInitFn` 模式）。
 
 ## 开发完成后的测试步骤
 
@@ -35,7 +35,7 @@ Faicad CAD 执行引擎：faijs 语言 parser + BREP 几何链 + CadRuntime。**
 5. **测试卫生（硬门禁，2026-12-23 起）**：
    - 全部 vitest 配置 `allowOnly: false`；新增 `.skip` 必须命中 `scripts/skipped-tests-baseline.json` 台账（按 `(file, callee, argText)` 计数，`maxSkipCount` 只减不增），未登记 `.skip` 让 CI 红。
    - 公开 TS 类型签名改动必须同步更新 `packages/core/test-d/*.test-d.ts`（`expectTypeOf` 正向 + `@ts-expect-error` 负向；负向指令若不再报错会被 tsc 判未使用而失败）或 `packages/core/src/**/*.test-d.ts`。`tsconfig.type-tests.json` 与 `packages/core/test-d/exports-subpaths.test-d.ts` 由 `node scripts/gen-type-tests.mjs --write` 生成，改 `package.json` `exports` 后必须重跑并保证 `--check` 通过；独立 `type-tests` tsc job 由 `typecheck-all.mjs` 自动纳入。
-   - 性能探针/基准放 `packages/core/bench/*.bench.ts`（`npm run bench -w @faicad/faijs` 显式运行），不塞进默认测试集；`_test-kernels` brepkit 对拍归 nightly（`test:engine-compat`），不占 PR 快环。
+   - 性能探针/基准放 `packages/core/bench/*.bench.ts`（`npm run bench -w @faicad/faijs` 显式运行），不塞进默认测试集；smlib 引擎对拍（`test:engine-compat`）归 nightly，不占 PR 快环。
    - npm 发布流程与安全约束见 `.agents/skills/faijs-npm-publish/SKILL.md`，不在本文件重复。
 
 ## ⚠️ 版本号升级流程（唯一写入口，禁止手改）
@@ -91,7 +91,7 @@ Faicad CAD 执行引擎：faijs 语言 parser + BREP 几何链 + CadRuntime。**
 ## 架构（L0–L3 分层，全部位于 `packages/core/src/`）
 
 - **L0 文本层** `lang/`：parser（acorn，**先解析后编译，执行交给 JS 虚拟机**）、codegen、args-schema。`.faijs` 是合法 JS 子集，语句 id 用 `sN`（StmtId），产出变量名用词法名（UI 自动生成代码采用 `partN` 形式，见 `lang/allocate-id.ts`）。
-- **L1 几何层**：`brep/`（OCCT / brepkit BREP 引擎链与注册表）、`primitives/`、`topology/`、`geometry2d/`、`sketch/`（planegcs 草图求解）、`extra/`（编辑器 op：`fai_drill`/`fai_extrude`/`fai_split`/`group`/`assembly`/`copy`/`load`/`text`/`svgExtrude`）；**L3 API 库面在 `api/`（core 内）——库函数经 `@faicad/faijs/api` 导入，`cad` 命名空间经 `createRuntime` 内置注入（保留绑定，不可被宿主修改）**。网格实现（manifold-3d 等）在 `packages/mesh`（`@faicad/faijs-mesh`），core 零网格依赖。
+- **L1 几何层**：`brep/`（OCCT / SMLib BREP 引擎链与注册表）、`primitives/`、`topology/`、`geometry2d/`、`sketch/`（planegcs 草图求解）、`extra/`（编辑器 op：`fai_drill`/`fai_extrude`/`fai_split`/`group`/`assembly`/`copy`/`load`/`text`/`svgExtrude`）；**L3 API 库面在 `api/`（core 内）——库函数经 `@faicad/faijs/api` 导入，`cad` 命名空间经 `createRuntime` 内置注入（保留绑定，不可被宿主修改）**。网格实现（manifold-3d 等）在 `packages/mesh`（`@faicad/faijs-mesh`），core 零网格依赖。
 - **L2 编排** `cad-runtime/`：`CadRuntime` + `HostPorts`（csg/sdf/fonts/assets/events 注入接口）。
 - **L3 Host**：`node-host/`（fs）+ `browser-host/`（worker）。
 - **单链 BREP 执行**：库函数经 `defineOp({ brep })` 声明实现（`@faicad/faijs/sdk`，`brep` 是唯一实现槽）；op 调用时先过输入门禁（`needsSolid` / `paramDims`），再按 op 的 `engines` 白名单对当前 BREP 引擎做静态校验（不匹配抛 `BrepUnsupportedError`，`brep_mock` 豁免），然后执行 `brep` 实现——无运行时回退、无执行模式。BREP 链状态在 `brep/brep-chain.ts`。`cad_mesh`（`@faicad/faijs-mesh`）是独立维护的网格面，可以自由新增网格能力（如 `cad_mesh.sections`）。单位 mm、+Z 向上、角度弧度（按度写用 `DEGREE(x)`；契约见 `docs/api-contract.md`）。

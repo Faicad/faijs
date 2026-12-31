@@ -3,7 +3,7 @@
  *
  * smlib-kernel/smlib-step-export — STEP(AP203) 导出验证
  *
- * 实现已从 TS 迁入 smlib C++（`SmApiExportStepEx`，复刻 brepkit
+ * 实现已从 TS 迁入 smlib C++（`SmApiExportStepEx`，复刻 smlib
  * `crates/io/src/step/writer.rs`）：解析曲面写成原生 STEP 实体
  * （PLANE / CYLINDRICAL_SURFACE / CONICAL_SURFACE / SPHERICAL_SURFACE /
  * TOROIDAL_SURFACE），曲线写成 LINE / CIRCLE / ELLIPSE。

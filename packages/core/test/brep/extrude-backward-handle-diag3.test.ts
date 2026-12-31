@@ -1,5 +1,5 @@
 /**
- * 诊断 v3：brepkit 引擎下，执行用户完整场景（union 失败）后，
+ * 诊断 v3：smlib 引擎下，执行用户完整场景（union 失败）后，
  * ctx.part0 / ctx.part1 的 handle 状态 —— 定位失败发生在 booleanBrep 内部
  * brepOf 读取之前还是之后，part0 的 handle 何时消失。
  */
@@ -8,19 +8,19 @@ import { createRuntime } from '../../src/index'
 import { createNodePorts } from '../../src/node'
 import { getActiveBrepEngine } from '../../src/brep/engine/registry'
 import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
-import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepkit'
+import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
 import { configureBackends, CONTRACT_VERSION } from '../../src/runtime-state'
-import { disposeBrepkit } from '../../src/brepkit-kernel/brepkitKernel'
+import { disposeSmlib } from '../../src/smlib-kernel/smlibKernel'
 import { brepOf } from '../../src/shape'
 import type { Shape } from '../../src/shape/types'
 
 beforeAll(async () => {
   __resetEngineRegistriesForTests()
-  await registerBrepkitBrepEngine()
+  await registerSmlibBrepEngine()
   const brep = await getActiveBrepEngine()
   configureBackends({
     contractVersion: CONTRACT_VERSION,
-    config: { brepEngineId: 'brepkit' },
+    config: { brepEngineId: 'smlib' },
     kernel: { brep: brep.primitives, csg: undefined, sdf: undefined },
     fonts: undefined,
     texture: undefined,
@@ -30,7 +30,7 @@ beforeAll(async () => {
 }, 120000)
 
 afterAll(() => {
-  disposeBrepkit()
+  disposeSmlib()
 })
 
 const USER_UNION = `let part0 = cad.box(10, 20, 30, { pnt: [0, 0, 0] })

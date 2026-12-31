@@ -449,7 +449,7 @@ function extractFaceGeometry(
   }
 
   // 2026-10-23 热点重写（语义与原实现逐项等价，见下方注释）：原实现对每个三角
-  // 面创建 3 个 number[]（p0/p1/p2）→ 高面数曲面（如 brepkit 非均匀 scale 椭球
+  // 面创建 3 个 number[]（p0/p1/p2）→ 高面数曲面（如 smlib 非均匀 scale 椭球
   // 显示 mesh 达 1.6万-3.2万三角形，真机皮卡丘收尾 135.6s 的根因）上每三角形
   // 9 次数组分配 + 32k 顶点二次遍历——GC 与遍历成本主导 manifest 段。改为全
   // 标量局部变量 + 主循环内增量维护顶点 bbox（nodeSet 语义不变：degenerate 三角
@@ -654,17 +654,17 @@ function buildSelectorManifestCore(
   // index units (3 per triangle). Faces without triangulation are skipped by
   // the C++ side, so faceGroups may have fewer entries than faceCount.
   //
-  // 2026-10-25 队列而非单值：brepkit 没有 hash API，面指纹是适配器**合成**的
+  // 2026-10-25 队列而非单值：smlib 没有 hash API，面指纹是适配器**合成**的
   // （`getAnalyticSurfaceParams | faceArea`）。同一张球面被拆成两个半球面时，两面的
   // 解析参数与面积**完全相同** ⇒ 指纹相撞；旧实现用 `Map.set` 只留最后一个条目，
   // 于是两张面行拿到同一段三角形（实测：sphere 的 f0/f1 center/normal/bbox 全同、
-  // tri 各 1014，面粒度点选永远点不出上半球）。UV 域救不了——brepkit 的
+  // tri 各 1014，面粒度点选永远点不出上半球）。UV 域救不了——smlib 的
   // `getSurfaceDomain` 返回的是**曲面自然域**，两个半球都是 [0,2π]×[-π/2,π/2]。
   //
   // 顺序是可信的：`meshShape`/`tessellateSolidGrouped` 的 faceGroups 按
   // `getSolidFaces` 枚举序逐面生成（与 `getSubShapes(shape,'face')` 同一次遍历），
   // 消费侧也按同一句柄序走，因此同指纹的多张面按出现顺序一一取用即可。
-  // 指纹唯一时（OCCT 的指针哈希、以及 brepkit 的绝大多数情形）队列长度恒为 1，
+  // 指纹唯一时（OCCT 的指针哈希、以及 smlib 的绝大多数情形）队列长度恒为 1，
   // 行为与直接查表等价。
   const faceGroupsByHash = new Map<number, { triStart: number; triCount: number }[]>()
   for (let gi = 0; gi * 3 + 2 < faceGroups.length; gi++) {
@@ -1034,7 +1034,7 @@ function buildSelectorManifestCore(
     if (entry.kind === 'solid') {
       // 2026-10-23 体积/质心改从**显示 mesh** 四面体法计算（不再调
       // kernel.getVolume/getCenterOfMass）——真机皮卡丘 135.6s 收尾的根因：
-      // brepkit 的 getVolume/getCenterOfMass 对 transformSolid **非均匀缩放**后
+      // smlib 的 getVolume/getCenterOfMass 对 transformSolid **非均匀缩放**后
       // 的实体（曲面类型丢失）做通用曲面积分，单次 1.3-1.7s（node）/ ~15s
       // （真机），14 终端里 11 个椭球 → 135s（见 test/manifest-timing.test.ts
       // 的 volCom 段实测）。mesh 四面体法 O(entry 三角形数)、零 wasm，且拓扑

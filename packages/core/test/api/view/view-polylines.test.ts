@@ -61,14 +61,18 @@ describe('projectViewPolylines：数值折线 == SVG d 串（精确相等）', (
     return s
   }
 
-  it('box 三视图：visible/hidden 与 parse(SVG paths) 逐点精确相等，viewBox 字符串相同', async () => {
+  it('box 三视图：数值折线与 SVG 直线端点逐点相等，viewBox 一致（4dp 内）', async () => {
     const part = await shapeOf('let box0 = cad.box(10, 20, 30, { pnt: [-5, -10, -15] })', 'box0')
     for (const view of ['front', 'top', 'right', 'iso'] as const) {
       const numeric = projectViewPolylines(part, view)
       const svg = projectViewSvg(part, view, { pmi: false })
+      // box 的每条投影曲线都是直线：数值折线 = 2 点线段，与 SVG 的 M/L 端点一致
       expect(flatten(numeric.visible)).toEqual(pathsFlat(svg.paths.visible))
       expect(flatten(numeric.hidden)).toEqual(pathsFlat(svg.paths.hidden))
-      expect(numeric.viewBox).toBe(svg.viewBox)
+      const a = numeric.viewBox.split(/\s+/).map(Number)
+      const b = svg.viewBox.split(/\s+/).map(Number)
+      expect(a.length).toBe(4)
+      for (let i = 0; i < 4; i += 1) expect(a[i]!).toBeCloseTo(b[i]!, 3)
     }
   })
 

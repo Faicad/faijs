@@ -140,7 +140,7 @@ export function solidOf(part: SheetMetalPart): Result<ValidSolid> {
 1. **`contractVersion`**: match the runtime's (`assertContractVersion`); a library exporting `defineOp` ops is rejected without it.
 2. **No engine internals**: no access to engine-internal mutable state (`currentStmt` / `script` / `outputCache` / `brepChain`), no DAG queries or mutation of published `Shape`s.
 3. **Handle ownership**: once a returned handle is adopted by the engine, do not `delete()` it afterward (return = transfer). A handle is a number allocated from `0`, so `0` is a valid handle — see the engine-boundary contract in `docs/api-contract.md` §8.6.
-4. **No kernel bootstrapping**: no `initOcctWasm()` / `setOcctWasmInitFn()` calls and no `import 'occt-wasm'` (`initBrepkitWasm()` is a deprecated legacy loader) — starting a kernel belongs to the Host (§3.1.1). A host-role package's own `test-setup.ts` is the sole exception.
+4. **No kernel bootstrapping**: no `initOcctWasm()` / `setOcctWasmInitFn()` calls and no `import 'occt-wasm'` — starting a kernel belongs to the Host (§3.1.1). A host-role package's own `test-setup.ts` is the sole exception.
 5. **No raw kernel slot**: never read `getBackends().kernel.*`; take `getBrepApi()` (common engine face) or `occt.<method>` / `smlib.<method>` engine namespaces as §2.11 lays out.
 6. **Op composition inside a library function**: nested `defineOp` calls are supported. A nested product does not register its own lineage node, and its handle lives in the enclosing statement's function-BREP domain — do not hold it after the library function returns. Every geometry input must carry a PartName (`nameOf(shape) !== undefined`); lineage N1 rejects anonymous inputs. Prefer calling the op (`cad.extrude`, `cad.subtract`, `cad.sweep`, …) over re-implementing its geometry through the kernel; use `getBrepApi()` only where no op exists (`fillet` / `chamfer` / `shell` selectors), for an arbitrary matrix transform, or for post-boolean naming propagation.
 
@@ -188,7 +188,7 @@ The two levels answer different questions, so they are **not** a coarse and a fi
 |---|---|---|
 | `role` | the library's role in the system | `library` (default) / `host` / `declaration` / `adapter` |
 | `conformsTo` | **semantic baseline**: whose geometry semantics this library matches | `faijs` (native) / `cadquery` / `freecad` / `openscad` / … |
-| `platform` | legacy library-level engine constraint kept for positioning/guards (`brepkit` deprecated) | `['occt']` / `['smlib']` / `[]` (common) |
+| `platform` | legacy library-level engine constraint kept for positioning/guards | `['occt']` / `['smlib']` / `[]` (common) |
 
 Judge `platform` with one question: **does the capability L1 does not cover sit on the construction main path, or on a branch?**
 
@@ -215,7 +215,7 @@ export const buildThread = defineOp({
 })
 ```
 
-**The effective kernel is the op's `kernel` (`'common' | 'occt' | 'smlib'`), with optional `partial: true` for partially supported ops.** Execution decides partial support: no error means supported. The legacy `engines` field is rejected; `brepkit` remains accepted only as a deprecated engine id with the legacy `kernel: 'occt'` compatibility exception.
+**The effective kernel is the op's `kernel` (`'common' | 'occt' | 'smlib'`), with optional `partial: true` for partially supported ops.** Execution decides partial support: no error means supported. The legacy `engines` field is rejected;
 
 Two consequences worth knowing before you declare:
 
@@ -231,11 +231,11 @@ Both questions a caller can have are answered from the same single declaration, 
 | `runtime.describeLib(binding)` | the library's `{ role, conformsTo, platform }` plus per-function `{ kernel, partial, outputs }` |
 | `runtime.libsUnder(engineId)` | given an engine, which functions are callable and which are statically rejected, each rejection carrying its reason |
 
-The built-in `cad` face is a registered binding, so both queries cover it too — `runtime.libsUnder('smlib')` answers which built-in ops an smlib host can call; `brepkit` is deprecated but still accepted (`docs/api-contract.md` §7.12).
+The built-in `cad` face is a registered binding, so both queries cover it too — `runtime.libsUnder('smlib')` answers which built-in ops an smlib host can call; (`docs/api-contract.md` §7.12).
 
 #### Prohibited in library code
 
-1. `import 'occt-wasm'` / `import 'brepkit-wasm'`, and calling `initOcctWasm()` / `setOcctWasmInitFn()` (`initBrepkitWasm()` is a deprecated legacy loader). Booting a kernel belongs to the Host (§3.1.1); a library that does it creates a second kernel instance that collides with the Host's. A host-role package's own `test-setup.ts` is the sole exception.
+1. `import 'occt-wasm'` / `import 'smlib-wasm'`, and calling `initOcctWasm()` / `setOcctWasmInitFn()`. Booting a kernel belongs to the Host (§3.1.1); a library that does it creates a second kernel instance that collides with the Host's. A host-role package's own `test-setup.ts` is the sole exception.
 2. Reading `getBackends().kernel.*`. That slot is `@internal` and holds whatever the current engine put there — take the common face (`getBrepApi()`) or an engine namespace (`occt.<method>` / `smlib.<method>`) instead.
 3. Resolving an engine yourself with `getBrepEngine(id)` / `getActiveBrepEngine()`. Those are assembly-time and diagnostic APIs; a library states its engine requirement through a declaration and lets the Host resolve it.
 
@@ -431,7 +431,7 @@ Rules (checked by `assertLibConforms` + the `check-platform-imports.mjs` CI guar
 2. **`partial: true` marks partial support** — no condition DSL: static precheck reports `partial`, actual execution decides (no error = supported).
 3. **No generic cad capabilities in engine namespaces** — `occt.<method>` / `smlib.<method>` contain only engine-exclusive APIs; generic capabilities belong to `cad` (abuse is rejected with `E_USE_CAD_OP`).
 4. **Engine mismatch fails at execution/precheck** — using both namespaces in one script, or calling an op under an unsupported engine, fails before touching the kernel (`E_ENGINE_MISMATCH` / `BrepUnsupportedError`). `brep_mock` is exempt (test stand-in).
-5. **Library `defineOp` ops obey the same rule** — declare `kernel` in `defineOp`; the legacy `engines` field is rejected at construction. `brepkit` remains accepted only via the deprecated `kernel: 'occt'` compatibility exception.
+5. **Library `defineOp` ops obey the same rule** — declare `kernel` in `defineOp`; the legacy `engines` field is rejected at construction.
 
 ### 4.5 Library calls outside a statement position
 

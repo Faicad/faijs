@@ -13,13 +13,33 @@ export { viewCamera, resolveCamera, type ViewSpec, type StandardView, type IsoVi
 export {
   projectView,
   projectViewSvg,
+  projectViewCurves,
   projectViewPolylines,
   DEFAULT_VIEW_MARGIN,
   type ProjectViewOptions,
+  type ProjectViewCurvesOptions,
   type ProjectionSvg,
   type ProjectionPolylines,
   type ProjectViewPolylinesOptions,
 } from './view-projection'
+export type {
+  ProjectedViewCurves,
+  ProjectedCurve2D,
+  ProjectedCurve2DBase,
+  ProjectedCurveKind,
+  ProjectedLine2D,
+  ProjectedCircle2D,
+  ProjectedEllipse2D,
+  ProjectedBezier2D,
+  ProjectedBSpline2D,
+  ProjectedHyperbola2D,
+  ProjectedParabola2D,
+  ProjectedOffset2D,
+  ProjectionFrame,
+  Visibility,
+  CurveCategory,
+} from '../../brep/projection/types'
+export { DEFAULT_SVG_CURVE_TOLERANCE, curveToSvgPath, isExactSvgCurve } from '../../brep/projection/svg'
 export {
   projectPartsPolylines,
   type ShapeLike,

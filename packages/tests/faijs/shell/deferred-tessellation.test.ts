@@ -13,7 +13,7 @@
  * 5. topoMode 'brep'：全部 shape（含中间产物）物化（拓扑为全部 shape 构建）。
  */
 import { describe, it, expect, beforeAll, vi } from 'vitest'
-import { registerBrepkitBrepEngine } from '@faicad/faijs/brep/engine/adapters/brepkit'
+import { registerSmlibBrepEngine } from '@faicad/faijs/brep/engine/adapters/smlib'
 import { createNodePorts } from '@faicad/faijs/node'
 import { createRuntime } from '@faicad/faijs/cad-runtime/runtime'
 import { getActiveBrepEngine } from '@faicad/faijs/brep/engine/registry'
@@ -21,17 +21,17 @@ import type { BrepEngineApi } from '@faicad/faijs/brep/engine/primitives'
 import type { Shape } from '@faicad/faijs/shape/types'
 
 beforeAll(async () => {
-  // 与 weapp 一致：brepkit 是端侧专属 BREP 引擎（cross-kernel 测试同款生产装配）。
-  await registerBrepkitBrepEngine()
+  // 与 weapp 一致：smlib 是端侧专属 BREP 引擎（cross-kernel 测试同款生产装配）。
+  await registerSmlibBrepEngine()
 }, 120000)
 
 /** 链式脚本：result 是可见终端，head/eye 由独立 keepHidden 声明保留为隐藏终端。
  *  （布尔 2026-10-22 起消费输入，源不再自动保留——隐藏终端改由脚本声明。）
  *
- *  ⚠️ 2026-12-18：scale 从 head 挪到 eye。brepkit 的 `kernel.boundingBox` 对
+ *  ⚠️ 2026-12-18：scale 从 head 挪到 eye。smlib 的 `kernel.boundingBox` 对
  *  **经 scale 变换过的实体**报小（球 r=10 缩 (0.9,1,1.15) 后报 z=±10.6926，实际
  *  ±11.5），于是 `subtract(head, eye)` 的结果包围盒（±11.5，正确）被后置检查判成
- *  「超出基体包围盒」。这是 brepkit（deprecated 引擎）的包围盒缺陷，与延迟物化
+ *  「超出基体包围盒」。这是 smlib（deprecated 引擎）的包围盒缺陷，与延迟物化
  *  无关；本文件要测的是 defer 语义，故让基体保持未变换（未变换实体的包围盒正确），
  *  仍保留 5 条语句 + 3 个终端的结构。缺陷本身记在
  *  docs/analysis/2026-12-18-occt-smlib-api-classification.md 的「已知缺陷」一节。 */

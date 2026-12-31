@@ -2,14 +2,14 @@
  * Phase 1 semantic probes — `sectionByPlane` / `splitByPlane` occt-side reachability
  * (plan §2026-09-24-brep-engine-api-narrowing-native-access §3.6 / §3.7).
  *
- * Question under test: can the occt kernel produce the *brepkit plane-cut semantics*
+ * Question under test: can the occt kernel produce the *smlib plane-cut semantics*
  * (section by an infinite plane / split a solid into two halves) using a planar face
  * as the boolean tool?
  *
  * | # | probe | branch A (reachable) | branch B (not reachable) | measured |
  * |---|---|---|---|---|
- * | 1 | `section(solid, bigPlanarFace)` yields section edges/vertices | A → `sectionByPlane` enters L1 | B → demoted brepkit-only (§3.7) | **A** |
- * | 2 | `split(solid, [bigPlanarFace])` yields two solid halves | A → `splitByPlane` enters L1 | B → demoted brepkit-only (§3.7) | **A** |
+ * | 1 | `section(solid, bigPlanarFace)` yields section edges/vertices | A → `sectionByPlane` enters L1 | B → demoted smlib-only (§3.7) | **A** |
+ * | 2 | `split(solid, [bigPlanarFace])` yields two solid halves | A → `splitByPlane` enters L1 | B → demoted smlib-only (§3.7) | **A** |
  *
  * Both probes run against the real occt-wasm kernel (Node branch, same as
  * evolution-bindings.test.ts). Findings are pinned by positive assertions; if a

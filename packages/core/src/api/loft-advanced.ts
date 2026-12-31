@@ -4,7 +4,7 @@
  * 为什么与基础 `loft` 拆成两个 op（方案 2026-10-10-sweep-loft-dual-engine-plan
  * §3 总览 / §6）：基础 `loft` 进 L1（两内核都要支持），选项集必须等于**两内核
  * 交集**；而本 op 承载的 `startPoint`（起点退化到点的蒙皮）与 `tolerance`
- * （ThruSections 缝合公差）在 brepkit 没有对应能力（brepkit 的 `loftWithOptions`
+ * （ThruSections 缝合公差）在 smlib 没有对应能力（smlib 的 `loftWithOptions`
  * 只有 endPoint / ruled）。留在基础 op 上会造成语义分叉 —— 故上移到本 op
  * （与 `sketchOnFace → sketchOnSurface` 同构）。
  *

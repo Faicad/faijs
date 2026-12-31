@@ -5,7 +5,7 @@
  *
  * 两个消费者，刻意分开实现、共用同一个阈值常量：
  * - `cad.sectionByPlane`（`api/section-by-plane.ts`）走 `BrepEngineApi`，保持
- *   引擎中立（occt / brepkit 都能用）；
+ *   引擎中立（occt / smlib 都能用）；
  * - STEP 验收工具链（`step/section-wireframe-diff.ts`）走 OCCT 内核，与
  *   `step-compare.ts` 一样自装配内核，不要求宿主注册引擎。
  *

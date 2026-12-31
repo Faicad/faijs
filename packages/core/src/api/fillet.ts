@@ -2,7 +2,7 @@
  * api fillet — fillet 圆角库函数（BREP-only）
  *
  * 平台分层（narrowing plan Phase 5，D11）：**中立 op**——`filletWithHistory` 是
- * L1 核心面（brepkit 亦实现），实现全程走 L1（getBrepApi，D12），不声明 kernel。
+ * L1 核心面（smlib 亦实现），实现全程走 L1（getBrepApi，D12），不声明 kernel。
  * 实现体内不分支：两引擎都走 `filletWithRoleTable` 历史轨（见 `filletBrep`）。
  *
  * 与 chamfer 的差异：fillet 用 filletWithHistory 走面演化 + roleTable 传播
@@ -112,7 +112,7 @@ function filletBrep(input: Shape, params: Record<string, unknown>): Shape {
     throw e
   }
 
-  // 如实报告内核缺陷（2026-10-16 主线 bug「圆角预览模型消失」）：brepkit
+  // 如实报告内核缺陷（2026-10-16 主线 bug「圆角预览模型消失」）：smlib
   // FilletBuilder 对部分边输出**退化几何**（显示 deflection 下 bbox 压扁成线/单点、
   // 顶点骤减）——execute 若放行，结果 mesh 不可见 =「物体消失」且 UI 无报错。
   // 这里用与显示三角化同口径的 meshShape 度量（线性 deflection 0.1），退化即抛错，
@@ -158,7 +158,7 @@ function assertNonDegenerateFilletMesh(
   const mesh = kernel.meshShape(solid)
   const pos = mesh.positions
   if (pos.length < 12) {
-    throw faijsError('E_FILLET_DEGENERATE_MESH', `brepkit FilletBuilder produced degenerate geometry for fillet(r=${radius}, edges=${edgeCount}): vertices=${pos.length / 3} (< 4). Refusing to render a vanished solid.`, { hint: '圆角半径相对几何过大导致退化：减小 fillet 半径后重试。' })
+    throw faijsError('E_FILLET_DEGENERATE_MESH', `BREP kernel produced degenerate fillet geometry for fillet(r=${radius}, edges=${edgeCount}): vertices=${pos.length / 3} (< 4). Refusing to render a vanished solid.`, { hint: '圆角半径相对几何过大导致退化：减小 fillet 半径后重试。' })
   }
   let minX = Infinity, minY = Infinity, minZ = Infinity
   let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity
@@ -175,7 +175,7 @@ function assertNonDegenerateFilletMesh(
   const sy = maxY - minY
   const sz = maxZ - minZ
   if (!(sx > 1e-6 && sy > 1e-6 && sz > 1e-6)) {
-    throw faijsError('E_FILLET_DEGENERATE_MESH', `brepkit FilletBuilder produced degenerate geometry for fillet(r=${radius}, edges=${edgeCount}): bbox=${sx.toFixed(4)}×${sy.toFixed(4)}×${sz.toFixed(4)} (flattened). Refusing to render a vanished solid.`, { hint: '圆角半径相对几何过大导致退化：减小 fillet 半径后重试。' })
+    throw faijsError('E_FILLET_DEGENERATE_MESH', `BREP kernel produced degenerate fillet geometry for fillet(r=${radius}, edges=${edgeCount}): bbox=${sx.toFixed(4)}×${sy.toFixed(4)}×${sz.toFixed(4)} (flattened). Refusing to render a vanished solid.`, { hint: '圆角半径相对几何过大导致退化：减小 fillet 半径后重试。' })
   }
 }
 
@@ -190,7 +190,7 @@ function assertNonDegenerateFilletMesh(
  *   而不是造一张恒等映射）；
  * - 产物句柄写回后由 `meshSolidProduct` 重新三角化并重建近似拓扑。
  *
- * GOTCHA（2026-10-01 实测，见 `brepkit-kernel/mesh-solid-topology.test.ts`）：
+ * GOTCHA（2026-10-01 实测）：
  * 一次请求里的**全部**边交给内核，会在共面边链（如圆柱端盖的 64 条边）上被整体
  * 拒绝——不是单条边不可倒，而是"一次性磨圆会自交"。故本实现**如实失败**，不自动
  * 拆成逐边重试（运行时换策略会掩盖几何事实）。要给共面边链倒角，请分多次调用，
@@ -214,7 +214,7 @@ function adoptParentPartName(input: Shape, target: Shape): void {
 /**
  * 在几何体上做圆角（等半径）。
  *
- * 两条路径都以 `meshEngines: ['brepkit']` 之外的事实为界：BREP 输入走
+ * BREP 输入走
  * `filletWithHistory`（带面演化与 roleTable 传播）；**网格实体**输入走网格后端
  * （近似拓扑无 role，边按几何或序号解析，无面演化）。非 BREP 的**裸网格**输入仍抛
  * `E_MESH_SOLID_UNSUPPORTED`——裸网格没有近似拓扑，没有边可选。

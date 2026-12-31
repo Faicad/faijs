@@ -101,7 +101,7 @@ export function sameEntityRef(a: EntityRef, b: EntityRef): boolean {
 }
 
 /**
- * 读取 EntityRef 在当前 Shape 快照中对应的内核句柄（`!== undefined` 判存活，brepkit 0 句柄合法）。
+ * 读取 EntityRef 在当前 Shape 快照中对应的内核句柄（`!== undefined` 判存活，smlib 0 句柄合法）。
  * 越界或句柄失效抛 E_ENTITY_STALE。
  * @param ref - 目标 EntityRef。
  * @returns 对应的内核 BrepHandle。

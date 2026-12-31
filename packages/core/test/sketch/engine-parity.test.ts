@@ -3,16 +3,16 @@
  * BREP engine, measured rather than inferred.
  *
  * Written 2026-09-30 to answer the port plan's engine question; updated the same
- * day the brepkit arc defect was fixed. It also settles a contradiction in the
+ * day the smlib arc defect was fixed. It also settles a contradiction in the
  * faijs tree: `api/feature-family.test.ts` carries a GOTCHA-2 note (added
- * 2026-09-24, commit 476a88c) claiming brepkit cannot build a sketch/profile
- * face — "invalid solid handle". `brep/engine/brepkit-non-solid-fix.test.ts`
- * (commit a317ea35, 2026-09-26) asserts `cad.profile` DOES work on brepkit. The
+ * 2026-09-24, commit 476a88c) claiming smlib cannot build a sketch/profile
+ * face — "invalid solid handle". `brep/engine/smlib-non-solid-fix.test.ts`
+ * (commit a317ea35, 2026-09-26) asserts `cad.profile` DOES work on smlib. The
  * note predates the fix by two days and was never amended.
  *
  * ## What is actually true (measured, both engines)
  *
- * | pipeline part | occt | brepkit |
+ * | pipeline part | occt | smlib |
  * |---|---|---|
  * | lines only (rectangle, polygon, sampled curves) | ✅ | ✅ |
  * | `makeArcEdge` (quarter / half / cw spans) | ✅ | ✅ |
@@ -23,30 +23,30 @@
  *
  * ## The arc defect and its fix
  *
- * `circumcircle()` (`brepkit-kernel/brepkitKernel.ts`) derived the centre from
+ * `circumcircle()` (`smlib-kernel/smlibKernel.ts`) derived the centre from
  * `( |ac|²·(ab×n) + |ab|²·(n×ac) ) / 2|n|²` — the standard form with its two
  * coefficients swapped, i.e. negated. The centre landed on the far side of the
  * chord (measured `(20,0,0)` for the r=10 circle at the origin instead of
- * `(0,0,0)`), the three input points were not equidistant, and brepkit built the
+ * `(0,0,0)`), the three input points were not equidistant, and smlib built the
  * 333° complementary arc (length 58.195 instead of πr/2 = 15.708). The fix is
  * the standard `( |ab|²·(ac×n) + |ac|²·(n×ab) ) / 2|n|²`; the invariant to pin
  * is `|center−a| = |center−b| = |center−c|`.
  *
- * A second, independent brepkit limitation surfaced after the fix: a closed wire
+ * A second, independent smlib limitation surfaced after the fix: a closed wire
  * of EXACTLY two half-arcs made `makeFaceFromWire` cover only 1/3 of the disc
  * (extrude volume 523.6 vs 1570.8), while 3- or 4-arc wires and a single closed
  * `makeCircleEdge` were exact. `liftCurve2dToPlane` therefore emits one
  * `makeCircleEdge` for a full circle (GOTCHA recorded there). The two-arc
- * limitation has since been fixed by brepkit (2026-10-13 measurement: the
+ * limitation has since been fixed by smlib (2026-10-13 measurement: the
  * two-half-arc wire extrudes to the exact full cylinder); the single-edge lift
  * stays as an implementation choice.
  *
  * ## Measurement traps this file records
  *
- * - `getSurfaceArea` / `getVolume` map to solid-only brepkit functions; calling
+ * - `getSurfaceArea` / `getVolume` map to solid-only smlib functions; calling
  *   them on a face handle throws `invalid solid handle`. The valid area/volume
  *   signal is an *extruded solid*.
- * - `uvBounds` returns the sentinel `±1e6` for ANY planar face on brepkit —
+ * - `uvBounds` returns the sentinel `±1e6` for ANY planar face on smlib —
  *   measured identical for the known-good `cad.profile` path and for
  *   `sketchFaces`. It is NOT a failure signal.
  * - `getLength` on a multi-edge wire was NOT the wire total (edge-length path
@@ -59,7 +59,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel'
 import { registerOcctBrepEngine } from '@faicad/faijs/brep/engine/adapters/occt'
-import { registerBrepkitBrepEngine } from '@faicad/faijs/brep/engine/adapters/brepkit'
+import { registerSmlibBrepEngine } from '@faicad/faijs/brep/engine/adapters/smlib'
 import { getActiveBrepEngine } from '@faicad/faijs/brep/engine/registry'
 import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { configureBackends, CONTRACT_VERSION } from '@faicad/faijs/runtime-state'
@@ -165,12 +165,12 @@ describe('occt (declared engine): full pipeline works', () => {
 })
 
 // ─────────────────────────────────────────────────────────────────────────────
-// brepkit — what works.
+// smlib — what works.
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('brepkit: lines, wires, faces and compound construction all WORK', () => {
+describe('smlib: lines, wires, faces and compound construction all WORK', () => {
   beforeAll(async () => {
-    await useEngine(registerBrepkitBrepEngine)
+    await useEngine(registerSmlibBrepEngine)
   }, 120000)
 
   it('four-line sketch → face mesh has triangles', async () => {
@@ -208,57 +208,57 @@ describe('brepkit: lines, wires, faces and compound construction all WORK', () =
 })
 
 // ─────────────────────────────────────────────────────────────────────────────
-// brepkit — arcs: the FIXED behaviour, pinned (2026-09-30).
+// smlib — arcs: the FIXED behaviour, pinned (2026-09-30).
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('brepkit arcs: fixed — spans and full-circle faces are exact', () => {
+describe('smlib arcs: fixed — spans and full-circle faces are exact', () => {
   beforeAll(async () => {
-    await useEngine(registerBrepkitBrepEngine)
+    await useEngine(registerSmlibBrepEngine)
   }, 120000)
 
   it('makeArcEdge quarter span 0→π/2 is πr/2 (was 58.195)', async () => {
-    const brepkit = await useEngine(registerBrepkitBrepEngine)
-    const e = brepkit.makeArcEdge(at(0), at(Math.PI / 4), at(Math.PI / 2))
-    expect(brepkit.curveType(e)).toMatch(/circle/i)
-    expect(brepkit.curveLength(e)).toBeCloseTo((Math.PI / 2) * R, 6)
+    const smlib = await useEngine(registerSmlibBrepEngine)
+    const e = smlib.makeArcEdge(at(0), at(Math.PI / 4), at(Math.PI / 2))
+    expect(smlib.curveType(e)).toMatch(/circle/i)
+    expect(smlib.curveLength(e)).toBeCloseTo((Math.PI / 2) * R, 6)
   })
 
   it('makeArcEdge half span 0→π is πr (was 2πr)', async () => {
-    const brepkit = await useEngine(registerBrepkitBrepEngine)
-    const e = brepkit.makeArcEdge(at(0), at(Math.PI / 2), at(Math.PI))
-    expect(brepkit.curveLength(e)).toBeCloseTo(Math.PI * R, 6)
+    const smlib = await useEngine(registerSmlibBrepEngine)
+    const e = smlib.makeArcEdge(at(0), at(Math.PI / 2), at(Math.PI))
+    expect(smlib.curveLength(e)).toBeCloseTo(Math.PI * R, 6)
   })
 
   it('makeArcEdge cw span π/2→0 is also πr/2 (the axis follows the sweep)', async () => {
-    const brepkit = await useEngine(registerBrepkitBrepEngine)
-    const e = brepkit.makeArcEdge(at(Math.PI / 2), at(Math.PI / 4), at(0))
-    expect(brepkit.curveLength(e)).toBeCloseTo((Math.PI / 2) * R, 6)
+    const smlib = await useEngine(registerSmlibBrepEngine)
+    const e = smlib.makeArcEdge(at(Math.PI / 2), at(Math.PI / 4), at(0))
+    expect(smlib.curveLength(e)).toBeCloseTo((Math.PI / 2) * R, 6)
   })
 
   it('CONSEQUENCE (fixed): a full-circle sketch meshes and extrudes to πr²·5', async () => {
-    const brepkit = await useEngine(registerBrepkitBrepEngine)
+    const smlib = await useEngine(registerSmlibBrepEngine)
     const shape = await sketchFaces(CIRCLE, [], { solver })
-    const mesh = brepkit.meshShape(brepOf(shape) as never)
+    const mesh = smlib.meshShape(brepOf(shape) as never)
     expect(mesh.triangleCount).toBeGreaterThan(0)
     expect(mesh.positions.length).toBeGreaterThan(0)
-    expect(brepkit.getVolume(brepkit.extrude(brepOf(shape) as never, 0, 0, 5)))
+    expect(smlib.getVolume(smlib.extrude(brepOf(shape) as never, 0, 0, 5)))
       .toBeCloseTo(Math.PI * R * R * 5, 0)
   })
 
   it('CONSEQUENCE (fixed): a half-disc face (arc + chord) meshes with triangles', async () => {
-    const brepkit = await useEngine(registerBrepkitBrepEngine)
-    const w = brepkit.makeWire([
-      brepkit.makeArcEdge(at(0), at(Math.PI / 2), at(Math.PI)),
-      brepkit.makeLineEdge(at(Math.PI), at(0)),
+    const smlib = await useEngine(registerSmlibBrepEngine)
+    const w = smlib.makeWire([
+      smlib.makeArcEdge(at(0), at(Math.PI / 2), at(Math.PI)),
+      smlib.makeLineEdge(at(Math.PI), at(0)),
     ])
-    const face = brepkit.makeFace(w)
-    expect(brepkit.meshShape(face).triangleCount).toBeGreaterThan(0)
-    expect(brepkit.getVolume(brepkit.extrude(face, 0, 0, 5)))
+    const face = smlib.makeFace(w)
+    expect(smlib.meshShape(face).triangleCount).toBeGreaterThan(0)
+    expect(smlib.getVolume(smlib.extrude(face, 0, 0, 5)))
       .toBeCloseTo((Math.PI * R * R / 2) * 5, 0)
   })
 
-  it('CONSEQUENCE: a closed wire of EXACTLY two half-arcs is now exact (brepkit fixed 2026-10-13)', async () => {
-    // History: 2026-09-30 (brepkit arc-defect fix day) a closed wire of exactly
+  it('CONSEQUENCE: a closed wire of EXACTLY two half-arcs is now exact (smlib fixed 2026-10-13)', async () => {
+    // History: 2026-09-30 (smlib arc-defect fix day) a closed wire of exactly
     // two `makeArcEdge` halves made `makeFaceFromWire` cover only 1/3 of the disc
     // (extrude volume 523.6 vs πr²·5 = 1570.8), so `liftCurve2dToPlane` emits one
     // closed `makeCircleEdge` for a full circle (GOTCHA recorded there).
@@ -266,40 +266,40 @@ describe('brepkit arcs: fixed — spans and full-circle faces are exact', () => 
     // full cylinder (1570.7963267948971 vs πr²·5 = 1570.7963267948967). The
     // kernel limitation is gone; the lift still emits a single `makeCircleEdge`
     // (one edge, one seam — a deliberate implementation choice, not a
-    // workaround). If a future brepkit regresses to the 1/3 behaviour, this
+    // workaround). If a future smlib regresses to the 1/3 behaviour, this
     // assertion turns red again — that is what it is for.
-    const brepkit = await useEngine(registerBrepkitBrepEngine)
-    const twoArc = brepkit.makeFace(brepkit.makeWire([
-      brepkit.makeArcEdge(at(0), at(Math.PI / 2), at(Math.PI)),
-      brepkit.makeArcEdge(at(Math.PI), at((3 * Math.PI) / 2), at(2 * Math.PI)),
+    const smlib = await useEngine(registerSmlibBrepEngine)
+    const twoArc = smlib.makeFace(smlib.makeWire([
+      smlib.makeArcEdge(at(0), at(Math.PI / 2), at(Math.PI)),
+      smlib.makeArcEdge(at(Math.PI), at((3 * Math.PI) / 2), at(2 * Math.PI)),
     ]))
-    expect(brepkit.getVolume(brepkit.extrude(twoArc, 0, 0, 5)))
+    expect(smlib.getVolume(smlib.extrude(twoArc, 0, 0, 5)))
       .toBeCloseTo(Math.PI * R * R * 5, 0)
-    const fourArc = brepkit.makeFace(brepkit.makeWire([
-      brepkit.makeArcEdge(at(0), at(Math.PI / 4), at(Math.PI / 2)),
-      brepkit.makeArcEdge(at(Math.PI / 2), at((3 * Math.PI) / 4), at(Math.PI)),
-      brepkit.makeArcEdge(at(Math.PI), at((5 * Math.PI) / 4), at((3 * Math.PI) / 2)),
-      brepkit.makeArcEdge(at((3 * Math.PI) / 2), at((7 * Math.PI) / 4), at(2 * Math.PI)),
+    const fourArc = smlib.makeFace(smlib.makeWire([
+      smlib.makeArcEdge(at(0), at(Math.PI / 4), at(Math.PI / 2)),
+      smlib.makeArcEdge(at(Math.PI / 2), at((3 * Math.PI) / 4), at(Math.PI)),
+      smlib.makeArcEdge(at(Math.PI), at((5 * Math.PI) / 4), at((3 * Math.PI) / 2)),
+      smlib.makeArcEdge(at((3 * Math.PI) / 2), at((7 * Math.PI) / 4), at(2 * Math.PI)),
     ]))
-    expect(brepkit.getVolume(brepkit.extrude(fourArc, 0, 0, 5)))
+    expect(smlib.getVolume(smlib.extrude(fourArc, 0, 0, 5)))
       .toBeCloseTo(Math.PI * R * R * 5, 0)
   })
 })
 
 // ─────────────────────────────────────────────────────────────────────────────
-// brepkit — measurement traps that make a naive test mislead.
+// smlib — measurement traps that make a naive test mislead.
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('brepkit measurement traps', () => {
+describe('smlib measurement traps', () => {
   beforeAll(async () => {
-    await useEngine(registerBrepkitBrepEngine)
+    await useEngine(registerSmlibBrepEngine)
   }, 120000)
 
   it('getSurfaceArea on a face returns the face area (2026-10-13：不再是 solid-only)', async () => {
-    // 缺陷留档（修复前的行为）：brepkit 的 surfaceArea 是 **solid-only**，传 face
+    // 缺陷留档（修复前的行为）：smlib 的 surfaceArea 是 **solid-only**，传 face
     // 报 `invalid solid handle: index 0 is out of bounds` —— 而 L1 的语义锚（occt
     // getSurfaceArea）也吃 face，gears / fasteners 大量对面调它。
-    // 修复：brepkit 适配器对 face 走原生 faceArea(face, deflection)。
+    // 修复：smlib 适配器对 face 走原生 faceArea(face, deflection)。
     // 本用例由「应当抛错」翻转为「应当给出正面积」，防止回退。
     const shape = await sketchFaces(LINES, [], { solver })
     const area = api.getSurfaceArea(brepOf(shape) as never)
@@ -346,7 +346,7 @@ describe('brepkit measurement traps', () => {
 // Which pipeline methods an engine really provides — measured, not declared.
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('pipeline kernel methods: occt vs brepkit', () => {
+describe('pipeline kernel methods: occt vs smlib', () => {
   /** Kernel methods the sketch/face pipeline actually calls. */
   const REQUIRED = [
     'makeLineEdge',
@@ -415,8 +415,8 @@ describe('pipeline kernel methods: occt vs brepkit', () => {
     expect(failures).toEqual([])
   }, 120000)
 
-  it('brepkit: every kernel method the pipeline needs really runs (no stub)', async () => {
-    const { failures, covered } = await unavailableMethods(registerBrepkitBrepEngine)
+  it('smlib: every kernel method the pipeline needs really runs (no stub)', async () => {
+    const { failures, covered } = await unavailableMethods(registerSmlibBrepEngine)
     expect([...covered].sort()).toEqual([...REQUIRED].sort())
     expect(failures).toEqual([])
   }, 120000)
@@ -426,9 +426,9 @@ describe('pipeline kernel methods: occt vs brepkit', () => {
     // because the implementation behind the name was proven correct. A
     // presence-only probe (declared name, or a call that merely returns) would
     // pass while the centre was wrong, so this test pins the geometry itself.
-    const brepkit = await useEngine(registerBrepkitBrepEngine)
+    const smlib = await useEngine(registerSmlibBrepEngine)
 
-    expect(brepkit.curveLength(brepkit.makeArcEdge(at(0), at(Math.PI / 4), at(Math.PI / 2))))
+    expect(smlib.curveLength(smlib.makeArcEdge(at(0), at(Math.PI / 4), at(Math.PI / 2))))
       .toBeCloseTo((Math.PI / 2) * R, 6)
   }, 120000)
 })

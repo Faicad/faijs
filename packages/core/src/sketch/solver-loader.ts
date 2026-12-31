@@ -2,7 +2,7 @@
  * solver-loader — planegcs solver loading, aligned with core's wasm pattern.
  *
  * Mirrors `setOcctWasmInitFn` / `initOcctWasm` (occt) and
- * `setBrepkitWasmInitFn` / `initBrepkitWasm` (brepkit):
+ * `setSmlibWasmInitFn` / `initSmlibWasm` (smlib):
  *
  * 1. `setSketchSolverInitFn(fn | null)` — host injects a solver factory
  *    (browser/weapp pass a factory that knows the wasm URL).
@@ -11,7 +11,7 @@
  *    ② Node auto: `createNodePlanegcsSolver()` (resolves wasm from node_modules);
  *    ③ throw "no init function set and not in Node environment".
  * 3. globalThis sharing: the factory is stored on `globalThis['__faijs_sketch_solver__']`
- *    so CDN-externalized multi-instance works (same as occt/brepkit).
+ *    so CDN-externalized multi-instance works (same as occt/smlib).
  *
  * `installSketchSolver` is retained as a deprecated alias of
  * `setSketchSolverInitFn` for one release to avoid breaking too many
@@ -55,7 +55,7 @@ export function setSketchSolverInitFn(fn: SolverFactory | null): void {
  * Initialize and return the planegcs solver (idempotent — the factory is
  * called once; subsequent calls return the same promise).
  *
- * Three-stage (aligned with occt/brepkit):
+ * Three-stage (aligned with occt/smlib):
  * ① custom init fn (host-injected via `setSketchSolverInitFn`);
  * ② Node auto: `createNodePlanegcsSolver()`;
  * ③ throw "no init function set and not in Node environment".

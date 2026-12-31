@@ -34,7 +34,7 @@
  *
  * ── 边界（对外表述必须守住）──
  *
- * 已确认：缺陷在「occt 原生 GTrsf 路径 × 已三角化输入」这个组合上；brepkit 无此问题
+ * 已确认：缺陷在「occt 原生 GTrsf 路径 × 已三角化输入」这个组合上；smlib 无此问题
  * （它的 `generalTransform` 是 `cloneAndTransform`，先克隆再仿射，不存在"搬旧缓存 +
  * 留位置"这个配对）；`transform` / `located` 路径无此问题。
  * **未**下钻 wasm/C++，未区分责任落在三角化搬迁还是 `BRepTransform` 自身。

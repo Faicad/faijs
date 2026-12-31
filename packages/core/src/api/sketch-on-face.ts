@@ -4,7 +4,7 @@
  *
  * 2026-10-09 split: `sketchOnFace` now owns the *planar* case only and carries
  * **no `kernel` restriction** — it is a common op, available on the OCCT BREP
- * engine and the brepkit BREP engine. The
+ * engine and the smlib BREP engine. The
  * curved / UV-conform capability (map into the face's `(u,v)` domain + snap to
  * the surface via `fixWireOnFace`, which needs OCCT) moved to
  * `cad.sketchOnSurface` (`kernel: 'occt'`).
@@ -39,7 +39,7 @@ import { profileSegToCurve, type ProfileSegLike } from '../geometry2d/adapt'
 import { ensureClosedBlueprints } from './internal/contour-closure'
 import { assertProfileParams, type ProfileLoop } from './profile'
 import { contoursDimSpec } from '../sketch/dim-spec.js'
-import { BrepUnsupportedError, getCurrentStmt, getBackends } from '../runtime-state'
+import { BrepUnsupportedError, getCurrentStmt } from '../runtime-state'
 import { FaijsError } from './faijs-error'
 
 /** A face selector on a target solid: a face `EntityRef`, a face `Selection`,
@@ -150,18 +150,6 @@ export function buildSketchOnFaceWith(kernel: BrepEngineApi, params: SketchOnFac
       'sketchOnFace 只支持平面：曲面或非平面请改用 cad.sketchOnSurface。',
     )
   }
-  // brepkit planar faces expose an infinite (±1e6) UV domain, so only the
-  // identity 'original' scale mode is meaningful there; OCCT planar faces keep
-  // full scaleMode support.
-  const engineId = getBackends().config.brepEngineId
-  if (engineId === 'brepkit' && mode !== 'original') {
-    throw new BrepUnsupportedError(
-      `E_BREP_UNSUPPORTED: cad.sketchOnFace on a brepkit planar face only supports scaleMode 'original' ` +
-      "(brepkit planar faces have no finite UV domain) — use the default 'original'.",
-      getCurrentStmt(),
-      "brepkit 的平面面没有有限 UV 域，sketchOnFace 只支持 scaleMode 'original'：去掉自定义 scaleMode，或切换到 OCCT 引擎。",
-    )
-  }
 
   let blueprints = params.contours.map(
     (loop) => new Blueprint(loop.segments.map((s) => profileSegToCurve(s as ProfileSegLike))),
@@ -199,7 +187,7 @@ export function buildSketchOnFaceWith(kernel: BrepEngineApi, params: SketchOnFac
 /**
  * `cad.sketchOnFace`: place 2D contours on a **planar** face of a solid and
  * construct a Shape. Engine-neutral (no `kernel` restriction): works on the
- * OCCT BREP engine and the brepkit BREP engine.
+ * OCCT BREP engine and the smlib BREP engine.
  *
  * **产物与消费**：缺省产物是 `face`，`as:'wire'` 是 `wire`；`on` 实体是只读宿主，**不被消费**
  * （面是 2D 产物，R6）。产物同样永不被消费，喂进体积型语句后按 R7 隐式隐藏

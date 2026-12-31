@@ -10,8 +10,8 @@ import { torus, ellipsoid, rotate, mirror, clone, applyMatrix, locate, childShap
 export { torus, ellipsoid, rotate, mirror, clone, applyMatrix, locate, childShapes, split, offset, heal, simplify, isValid, isSameShape, autoHeal, fixShape, healSolid, fixSelfIntersection } from './topology'
 import { inspectMassProps, area, length, volume, centerOfMass, bounds3D, faceCount, edgeCount, vertexCount, isSolid, shapeType } from './measurement'
 export { inspectMassProps, area, length, volume, centerOfMass, bounds3D, faceCount, edgeCount, vertexCount, isSolid, shapeType } from './measurement'
-import { viewCamera, projectView, projectSheet } from './view'
-export { viewCamera, projectView, projectSheet } from './view'
+import { viewCamera, projectView, projectViewCurves, projectSheet } from './view'
+export { viewCamera, projectView, projectViewCurves, projectSheet } from './view'
 import { complexExtrude, twistExtrude, linearPattern, circularPattern, gridPattern, roof, drill, pocket, boss, mirrorJoin, rectangularPattern, thread, convexHull } from './operations'
 export { complexExtrude, twistExtrude, linearPattern, circularPattern, gridPattern, roof, drill, pocket, boss, mirrorJoin, rectangularPattern, thread, convexHull } from './operations'
 import { makeBaseBox } from './sketching'
@@ -33,6 +33,7 @@ export const scriptFaceOps = {
   shapeType,
   viewCamera,
   projectView,
+  projectViewCurves,
   projectSheet,
   complexExtrude,
   twistExtrude,

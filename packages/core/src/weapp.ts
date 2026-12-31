@@ -4,18 +4,18 @@
  * 小程序（无 OCCT 环境）宿主的最小导出面：smlib wasm 装载注入点 + smlib BREP
  * 引擎注册 + 环境无关执行栈。全部为 re-export，零新实现。
  *
- * 2026-10-27（weapp 引擎更换）：weapp 专属 BREP 引擎由 brepkit 换为 smlib——
+ * 2026-10-27（weapp 引擎更换）：weapp 专属 BREP 引擎改为 smlib——
  * 装载注入点/引擎注册/默认引擎全部指向 smlib（3d_editor 侧 faijs.worker.ts 同步
  * 迁移，设计见 3d_editor 仓 2026-10-27 的「weapp smlib 引擎切换」计划）。
  * STL/STEP IO 走 smlib 内核桥（importStl/importStep/exportStep，wasm 0.45.6+
  * 内置 SmApiImportStlEx/ImportStepEx/ExportStepEx）——`cad.load` 的 STL/STEP 直构
  * 真 B-rep、`cad.export` 的 STEP 逐实体 AP203；3MF 仍走 faijs TS 解析路径（内核
- * 无 import3mf）。因此本入口不再导出网格实体后端注册（原 ensureBrepkitMeshBackend）。
- * faijs 核心库仍保留 occt/brepkit/smlib 三引擎（多引擎设计），brepkit 由其他
+ * 无 import3mf）。因此本入口不再导出网格实体后端注册（原 ensureSmlibMeshBackend）。
+ * faijs 核心库保留 occt / smlib 两个 BREP 内核（另有测试用 brep_mock），smlib 由其他
  * 入口/测试继续使用。
  *
- * 为什么独立成入口：browser umbrella 曾 re-export brepkit 符号，导致 web 端模块图
- * 包含 brepkitWasm.js（其 node 分支 import('brepkit-wasm') 被 vite 静态解析而报错）。
+ * 为什么独立成入口：browser umbrella 曾 re-export smlib 符号，导致 web 端模块图
+ * 包含 smlibWasm.js（其 node 分支 import('smlib-wasm') 被 vite 静态解析而报错）。
  * 宿主边界必须由静态入口声明，而不是靠构建脚本事后 stub 剔除。
  *
  * 导出面受 entry-boundary.test.ts 白名单守卫约束——新增导出必须同步更新白名单。

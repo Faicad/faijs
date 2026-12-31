@@ -4,7 +4,7 @@
  * Every dimensioned value in faijs is stored in the **base unit** of its
  * dimension, and units are pure scale factors relative to that base. This
  * module is a zero-dependency leaf: it must not import `lang/`, any op
- * registry, `occt-kernel/*` or `brepkit-kernel/*`, because it feeds the
+ * registry, `occt-kernel/*` or `smlib-kernel/*`, because it feeds the
  * serialization pipeline (codegen), platform-neutral imports, and static
  * dimension checks without dragging in a WASM chain.
  *

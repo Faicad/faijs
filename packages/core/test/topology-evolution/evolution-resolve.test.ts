@@ -556,7 +556,7 @@ describe('cad.created 与 cad.evolution 边界与脚本面', () => {
 })
 
 describe('EVOLUTION_CAPABILITY 表一致性（每个 true 有正向核验，false/vertex 有 E_EVOLUTION_UNAVAILABLE）', () => {
-  it('brepkit/smlib 全 false，带输入 vertex 全 false，OCCT face/edge true 集合与本文件正向核验集合严格相等', () => {
+  it('smlib/smlib 全 false，带输入 vertex 全 false，OCCT face/edge true 集合与本文件正向核验集合严格相等', () => {
     // 本文件已在上方为下列 (op, kind) 写了正向几何核验（shell face 正向、edge 由 box/刚体链与 fillet 覆盖核验后见下）：
     const verifiedTrue: Record<string, readonly EntityKind[]> = {
       fillet: ['face', 'edge'],
@@ -571,7 +571,6 @@ describe('EVOLUTION_CAPABILITY 表一致性（每个 true 有正向核验，fals
       mirror: ['face', 'edge'],
     }
     for (const [op, byEngine] of Object.entries(EVOLUTION_CAPABILITY)) {
-      expect(byEngine.brepkit).toEqual({ face: false, edge: false, vertex: false })
       expect(byEngine.smlib).toEqual({ face: false, edge: false, vertex: false })
       expect(byEngine.occt!.vertex).toBe(false)
       const expectedTrue = verifiedTrue[op] ?? []

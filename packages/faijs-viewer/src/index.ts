@@ -15,8 +15,8 @@
  * ```
  *
  * The two wasm URLs are both mandatory: the engine's BREP chain depends on
- * OCCT and its mesh/CSG path depends on manifold. brepkit is not part of the
- * viewer surface — hosts must not ship or fetch a brepkit wasm. In a browser
+ * OCCT and its mesh/CSG path depends on manifold. smlib is not part of the
+ * viewer surface — hosts must not ship or fetch a smlib wasm. In a browser
  * each kernel loads its wasm from the given URL; in a Node/worker runner the
  * same URLs are validated and the local engines auto-load their bundled wasm.
  */

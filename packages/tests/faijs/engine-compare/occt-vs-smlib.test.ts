@@ -2,7 +2,7 @@
  * occt-vs-smlib — 全 faijs 脚本语料双引擎比对（用户验收判据）
  *
  * 对 packages/tests/faijs/ 下全部已知现有 .faijs（剔除 compat-e2e 第三方库通道）：
- *   1. 用 occt（brepkit wasm）执行 → 度量（体积/面积/包围盒/面组数/三角数/执行状态）
+ *   1. 用 occt（smlib wasm）执行 → 度量（体积/面积/包围盒/面组数/三角数/执行状态）
  *   2. 重置注册表 → 用 smlib 执行 → 同度量
  *   3. 逐脚本比对：执行状态一致 + 度量 1% 相对容差
  *

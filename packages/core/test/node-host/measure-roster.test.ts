@@ -2,7 +2,7 @@
  * 测量名册（F5）单测：格式稳定性 + BREP/mesh 两条口径 + 隐藏终端剔除。
  *
  * 这里不启真内核（单位测试只问「名册怎么算/怎么印」），内核契约已由
- * `test/api/measurement/measurement-script.test.ts` 在真 occt / brepkit 上验过。
+ * `test/api/measurement/measurement-script.test.ts` 在真 occt / smlib 上验过。
  */
 import { describe, expect, it } from 'vitest'
 import { formatMeasurementRoster, measureTerminals, measurementRosterNotes } from '../../src/measurement/measure-roster'

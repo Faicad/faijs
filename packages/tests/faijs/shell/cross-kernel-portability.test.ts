@@ -5,7 +5,7 @@
  *
  * 规则三（R4 硬切后）：面身份是运行时 `TopoKey{kind, origin, role}`（结构化 Role），
  * **数字面号不可能跨内核**。本测试把小程序端产出的、用户真机实测的那段代码**逐字**
- * 拿来，在 occt 与 brepkit 上各跑一次，断言：
+ * 拿来，在 occt 与 smlib 上各跑一次，断言：
  * 1) 两边都能执行（无 E_TOPO_NOT_FOUND）——身份机制本身是可移植的；
  * 2) 移除的确实是同一张几何面（+X，x=10 处只剩 184 的边界环）；
  * 3) 同一几何面在两内核上产出的 role 逐字相同（'right'）。
@@ -17,7 +17,7 @@
 import { describe, it, expect } from 'vitest'
 import { createRuntime } from '@faicad/faijs'
 import { createNodePorts } from '@faicad/faijs/node'
-import { registerBrepkitBrepEngine, BREPKIT_BREP_ENGINE_ID } from '@faicad/faijs/brep/engine/adapters/brepkit'
+import { registerSmlibBrepEngine, SMLIB_BREP_ENGINE_ID } from '@faicad/faijs/brep/engine/adapters/smlib'
 import { registerOcctBrepEngine, OCCT_BREP_ENGINE_ID } from '@faicad/faijs/brep/engine/adapters/occt'
 import { __resetEngineRegistriesForTests } from '../../../core/test/support/engine-registry-reset'
 import { asPartName } from '@faicad/faijs/identity'
@@ -71,10 +71,10 @@ describe('跨内核：抽壳代码 + 当前态 EntityRef 面引用', () => {
     expect(c.cx0).toBeCloseTo(600, 0) // −X 面完整
   }, 120000)
 
-  it(`brepkit（${BREPKIT_BREP_ENGINE_ID}）：同代码同几何面，role 逐字相同`, async () => {
+  it(`smlib（${SMLIB_BREP_ENGINE_ID}）：同代码同几何面，role 逐字相同`, async () => {
     __resetEngineRegistriesForTests()
-    await registerBrepkitBrepEngine()
-    const c = await kernelCase('brepkit')
+    await registerSmlibBrepEngine()
+    const c = await kernelCase('smlib')
     expect(c.cx10).toBeCloseTo(184, 0)
     expect(c.cx0).toBeCloseTo(600, 0)
   }, 120000)

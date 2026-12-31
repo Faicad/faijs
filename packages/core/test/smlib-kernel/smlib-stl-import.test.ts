@@ -3,7 +3,7 @@
  *
  * smlib-kernel/smlib-stl-import — STL 导入「真 B-rep」路径端到端验证
  *
- * 验证的是方案 §4.2 的实现：把 brepkit `crates/io/src/stl/import.rs`
+ * 验证的是方案 §4.2 的实现：把 smlib `crates/io/src/stl/import.rs`
  * 的算法搬到 smlib 上——顶点焊接 → 逐三角建平面面 → 缝合 → heal，
  * 产出**带面-边邻接的流形实体**，而不是 mesh 路径的产物。
  *

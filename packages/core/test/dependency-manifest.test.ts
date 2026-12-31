@@ -1,10 +1,10 @@
 /**
  * dependency-manifest — pin the published dependency surface of @faicad/faijs.
  *
- * brepkit is an optional engine: the default BREP chain runs on OCCT, and
- * `initBrepkitWasm()` resolves `brepkit-wasm` through a non-literal dynamic
+ * smlib is an optional engine: the default BREP chain runs on OCCT, and
+ * `initSmlibWasm()` resolves `smlib-wasm` through a non-literal dynamic
  * import so a host can inject its own loader. Declaring it in `dependencies`
- * forces every consumer (including hosts that never register a brepkit engine)
+ * forces every consumer (including hosts that never register a smlib engine)
  * to install a wasm package nobody loads. It belongs in devDependencies, where
  * the local test runner and CLI can still use it.
  */
@@ -24,11 +24,11 @@ const manifest = JSON.parse(
 ) as Manifest
 
 describe('@faicad/faijs published dependency surface', () => {
-  it('never forces brepkit-wasm on a consumer install', () => {
-    expect(manifest.dependencies?.['brepkit-wasm']).toBeUndefined()
+  it('never forces smlib-wasm on a consumer install', () => {
+    expect(manifest.dependencies?.['smlib-wasm']).toBeUndefined()
   })
 
-  it('keeps brepkit-wasm for the local test / CLI runner', () => {
-    expect(manifest.devDependencies?.['brepkit-wasm']).toBeDefined()
+  it('keeps smlib-wasm for the local test / CLI runner', () => {
+    expect(manifest.devDependencies?.['smlib-wasm']).toBeDefined()
   })
 })

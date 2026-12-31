@@ -93,6 +93,18 @@ function unionBBox(a: BBox2, b: BBox2): BBox2 {
  * @param views - 视图规格列表（标准视图名 / iso / 方向对象）。
  * @param opts - viewBox 留白选项（缺省 margin=1）。
  */
+function vbNum(v: number): string {
+  const q = Number(v.toFixed(4))
+  return String(q === 0 ? 0 : q)
+}
+
+/**
+ * Project an assembly of parts into per-part polylines.
+ * @param parts - assembly parts to project.
+ * @param views - view specifications.
+ * @param opts - projection options.
+ * @returns combined projection result.
+ */
 export function projectPartsPolylines(
   parts: readonly ShapeLike[],
   views: readonly ViewSpec[],
@@ -123,7 +135,7 @@ export function projectPartsPolylines(
     const height = bbox[3] - bbox[1] + 2 * margin
     return {
       view: viewLabelOf(view),
-      viewBox: `${bbox[0] - margin} ${bbox[1] - margin} ${width} ${height}`,
+      viewBox: `${vbNum(bbox[0] - margin)} ${vbNum(bbox[1] - margin)} ${vbNum(width)} ${vbNum(height)}`,
       bbox,
       visible,
       hidden,

@@ -4,7 +4,7 @@
 # the window. Security updates bypass cooldown entirely, so CVE fixes are never
 # delayed.
 #
-# There is no Cargo.lock here, so the cargo ecosystem that brepkit2 monitors is
+# There is no Cargo.lock here, so the cargo ecosystem that smlib2 monitors is
 # absent. npm is checked at the workspace root: package-lock.json is hoisted
 # across all packages/* workspaces.
 

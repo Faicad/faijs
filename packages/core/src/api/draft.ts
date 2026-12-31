@@ -2,14 +2,14 @@
  * api draft — 拔模：对选定面施加拔模斜度（手写**平台** op，Phase 5）
  *
  * `kernel: 'occt'` —— 但**不是平台依赖**（实现只经 L1 契约面 `getOcctBrepApi()`，
- * 见下选面口径），而是**实证收窄**：brepkit 的 L1 `draft` 实测产出错误几何，
+ * 见下选面口径），而是**实证收窄**：smlib 的 L1 `draft` 实测产出错误几何，
  * 必须让静态门在执行前拒绝（红线：BREP 链可用性执行前静态判定，不允许
  * 「门说能、内核说不能」；也不允许静默产出错几何）。
  *
  * 实证（同脚本、box(20,20,10)、angleRad=3，两引擎同一次运行）：
  * - occt：4 个侧面（面 ordinal 0–3）**都给一致 delta = −52.4078**
  *   —— 对称输入 ⇒ 对称输出，几何自洽；⊥ pull 的端面由内核报 KERNEL_ERROR。
- * - brepkit：ordinal 1–5 给 +60.29 / 0 / 0 / +17.47 / 0 —— **对称性被破坏**
+ * - smlib：ordinal 1–5 给 +60.29 / 0 / 0 / +17.47 / 0 —— **对称性被破坏**
  *   （对称 box 上对单个侧面拔模，四个侧面不可能给出不同结果），其中三个是
  *   **静默无操作**（体积与 bbox 均不变），而 ⊥ pull 的端面反而把 x/y 凸包各撑大
  *   0.524（= 10·tan 3°）。序号错配不能解释：破坏对称性与序号无关。
@@ -18,7 +18,7 @@
  * （面 `EntityRef` / face `Selection` / 非空选择器字符串 / 数组），空集抛 `E_SELECTION_EMPTY`。
  * `neutral` 用 `{point, normal}` 平面参数——不给 face 引用（方案 §7 建议 2）。
  *
- * 回归守卫：`api/feature-family.test.ts` 的「brepkit 下 draft 静态拒绝」用例。
+ * 回归守卫：`api/feature-family.test.ts` 的「smlib 下 draft 静态拒绝」用例。
  */
 
 import type { Shape } from '../shape/types'
@@ -127,7 +127,7 @@ function draftBrep(input: Shape, params: DraftParams): Shape {
  * @qual ok
  * @name draft
  * @note **occt-only**（`kernel: 'occt'`；实证收窄，非平台依赖——见文件头实证：
- *       brepkit 破坏对称性且部分 ordinal 静默无操作）。`neutral` 是任意位置与法向的中性平面
+ *       smlib 破坏对称性且部分 ordinal 静默无操作）。`neutral` 是任意位置与法向的中性平面
  *       `{ point, normal? }`：`normal` 缺省取归一化后的 `pull`，省略 `neutral` 等价于过原点的
  *       XY 平面。多面拔模在一次内核调用中完成（早先结果的面会被内核拒绝）。仅 BREP 可用
  *       （mesh 输入执行前报错）。
@@ -143,7 +143,7 @@ function draftBrep(input: Shape, params: DraftParams): Shape {
  * const d2 = cad.draft(part0, { faces: "|Z", angleRad: DEGREE(3) })
  */
 export const draft = defineOp({
-  // 实证收窄（2026-09-24）：brepkit 的 L1 draft 产出错误几何（破坏对称性 / 静默无操作），
+  // 实证收窄（2026-09-24）：smlib 的 L1 draft 产出错误几何（破坏对称性 / 静默无操作），
   // 声明 occt 白名单让静态门在执行前拒绝（引擎身份是 op 侧唯一的收窄轴）。
   kernel: 'occt',
   brep(input: Shape, params: DraftParams) {

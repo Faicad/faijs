@@ -251,9 +251,9 @@ export function isSimilarityAffine(m12: readonly number[]): boolean {
  *
  * GOTCHA（2026-10-07）：occt 的 `generalTransform` 在**已经三角化过**的形状上会
  * 重复计入被平移面的 TopLoc（精确 z∈[0,5]，网格顶盖却落在 z=10；非等比 z×2.5 时
- * 12.5 vs 17.5）。该缺陷是 **occt 专属**（brepkit 的 GTrsf 路径干净），因此绕过
+ * 12.5 vs 17.5）。该缺陷是 **occt 专属**（smlib 的 GTrsf 路径干净），因此绕过
  * **不在本层**——本层是引擎中立分派，让每个引擎都为 occt 的毛病多付一次句柄分配
- * 是错的（还会扰动 brepkit 的 `cut` bbox，见 multi-engine-op-parity）。
+ * 是错的（还会扰动 smlib 的 `cut` bbox，见 multi-engine-op-parity）。
  * 绕过落在 occt 适配层：`occt-kernel/occt-primitives.ts` 的 `generalTransform`
  * 先 `copy` 再变换。`kernel.transform` 无此问题，故相似矩阵不付这份深拷贝成本。
  *
@@ -767,7 +767,7 @@ export function extrudeBrep(
   const sectionWireSource: BrepHandle[] = []
   let sectionEdges: BrepHandle | null = null
   if (getActiveBrepEngineId() !== 'smlib') {
-    // occt / brepkit：构建大矩形切割平面 + 原生 section 交线。
+    // occt / smlib：构建大矩形切割平面 + 原生 section 交线。
     const bbox = getSolidBoundingBox(kernel, solid)
     const zAxis = new Vec3C(0, 0, 1)
     const quat = new Quat().setFromUnitVectors(zAxis, normal)

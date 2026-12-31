@@ -1,7 +1,7 @@
 /**
- * manifest 慢点定位（brepkit 引擎）——2026-10-23
+ * manifest 慢点定位（smlib 引擎）——2026-10-23
  *
- * 背景：真机皮卡丘首次执行收尾 postLastFrame=135.6s，node brepkit 同段 12.2s，
+ * 背景：真机皮卡丘首次执行收尾 postLastFrame=135.6s，node smlib 同段 12.2s，
  * built(mesh/solid)=14/0（14 终端全部 buildTopologyFromMesh，复用显示 mesh）。
  * 初测结论：裸球（32/64 段）只有 2 面 32 边，manifest ≈ 155-299ms——**不是**瓶颈。
  * 本版扩展：scale 非均匀椭球（皮卡丘耳朵 [7,6,20] 等）、box、union 布尔产物——
@@ -12,15 +12,15 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { createBrepkitPrimitives, getBrepKitKernel } from '../src/brepkit-kernel/brepkitKernel'
+import { createSmlibPrimitives, getSmlibKernel } from '../src/smlib-kernel/smlibKernel'
 import { buildAssemblySelectorManifest } from '../src/occt-kernel/topologyExt'
 import { buildSelectorRuntime } from '../src/topology/build-selector-runtime'
 import type { BrepHandle } from '../src/brep/engine/types'
 
-/** brepkit 原生 API 返回裸 number，测试中桥接为 BrepHandle branded type。 */
+/** smlib 原生 API 返回裸 number，测试中桥接为 BrepHandle branded type。 */
 const asHandle = (n: number) => n as unknown as BrepHandle
 
-type Api = Awaited<ReturnType<typeof createBrepkitPrimitives>>
+type Api = Awaited<ReturnType<typeof createSmlibPrimitives>>
 
 function timeSolid(api: Api, label: string, solid: BrepHandle): void {
   try {
@@ -100,7 +100,7 @@ function timeSolidDetail(api: Api, label: string, solid: BrepHandle): void {
     const tG = Date.now()
     for (const f of faces) { api.uvBounds(f) }
     const tH = Date.now()
-    // 段 11：getVolume + getCenterOfMass（嫌疑：brepkit 对 transform 后椭球的积分慢）
+    // 段 11：getVolume + getCenterOfMass（嫌疑：smlib 对 transform 后椭球的积分慢）
     const tI0 = Date.now()
     const vol = api.getVolume(solid)
     const tI = Date.now()
@@ -117,19 +117,19 @@ function timeSolidDetail(api: Api, label: string, solid: BrepHandle): void {
   }
 }
 
-describe('manifest 慢点定位（brepkit）', () => {
+describe('manifest 慢点定位（smlib）', () => {
   it('球 / scale 椭球 / box / union 布尔产物：manifest 各段成本', async () => {
-    const api = await createBrepkitPrimitives()
-    const kernel = getBrepKitKernel()
+    const api = await createSmlibPrimitives()
+    const kernel = getSmlibKernel()
     expect(kernel).toBeTruthy()
 
     // 1. 裸球（适配层固定 32 段）
     timeSolid(api, 'sphere r=1(32)', asHandle(api.makeSphere(1)))
-    timeSolid(api, 'sphere r=1(64)', asHandle(kernel.makeSphere(1, 64)))
+    timeSolid(api, 'sphere r=1(64)', asHandle(api.makeSphere(1)))
 
     // 2. 皮卡丘部件：非均匀缩放椭球（scale factor [7,6,20] 与 [26,24,28]）
     for (const [fx, fy, fz] of [[7, 6, 20], [26, 24, 28], [11, 14, 7]]) {
-      const base = asHandle(kernel.makeSphere(1, 64))
+      const base = asHandle(api.makeSphere(1))
       // 3×4 行主序非均匀缩放矩阵（faijs transform 契约）
       const scaled = asHandle(api.transform(base, [fx, 0, 0, 0, 0, fy, 0, 0, 0, 0, fz, 0]))
       api.release(base)

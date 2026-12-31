@@ -6,17 +6,17 @@
  * 引擎身份是唯一判据，没有能力集可读）：
  *   - occt（原生有 `chamferWithHistory`）→ `chamferWithRoleTable`（→ face-evolution.ts 的
  *     occt 原生 `chamferWithHistory`，D3 面演化 + roleTable 传播）——历史路径，不回退；
- *   - brepkit（无 `chamferWithHistory`，但裸 `kernel.chamfer` 是真实现）→ L1 裸
+ *   - smlib（无 `chamferWithHistory`，但裸 `kernel.chamfer` 是真实现）→ L1 裸
  *     `kernel.chamfer(solid, edges, width)`：几何正确，**无面演化、无 roleTable 传播**
  *     （如实降级，不伪造恒等映射）。
- * distanceAngle / twoDistances 分支本就走 L1 `kernel.chamferDistAngle`（brepkit 真实现，
- * 度→弧度方言在 brepkitKernel 内消化）；occt 上仍挂 identityEvolution + 原 roleTable
- * （既有行为，零回退），brepkit 上同样不伪造演化。
+ * distanceAngle / twoDistances 分支本就走 L1 `kernel.chamferDistAngle`（smlib 真实现，
+ * 度→弧度方言在 smlibKernel 内消化）；occt 上仍挂 identityEvolution + 原 roleTable
+ * （既有行为，零回退），smlib 上同样不伪造演化。
  *
  * 实现槽只有 brep（defineOp({ brep })）；输入非 BREP 时被拒绝（cad 只有 BREP 链）。
  *
  * 类型：
- * - equal（对称）：occt→chamferWithHistory；brepkit→kernel.chamfer(solid, edges, width)
+ * - equal（对称）：occt→chamferWithHistory；smlib→kernel.chamfer(solid, edges, width)
  * - distanceAngle：kernel.chamferDistAngle(solid, edges, width, angle)
  * - twoDistances（双距）：逐边按 §3.5 换算（width1,width2 + β → dF, θ），
  *     per-edge 调 kernel.chamferDistAngle；凹棱（β ≥ 180°）→ E_CHAMFER_REFLEX_EDGE。
@@ -107,7 +107,7 @@ function refFaceIndex(kernel: OcctBrepEngineApi, faceHandles: BrepHandle[], edge
  * 比报错贵得多（几何是错的，下游还要对着错的几何找身份）。唯一放行的情形是
  * **请求的边集恰好等于该实体的全部边**：这时全边语义与调用方意图一致。
  *
- * 判据取引擎事实（`getActiveBrepEngineId()`），不探测实现面：brepkit 的裸 chamfer 是
+ * 判据取引擎事实（`getActiveBrepEngineId()`），不探测实现面：smlib 的裸 chamfer 是
  * 逐边的（见本文件顶部平台分层注释），只有 smlib 有这条限制。
  *
  * @param kernel - the active BREP engine.
@@ -398,7 +398,7 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
   const outStmt = String(getCurrentStmt()?.id ?? '')
 
   // 静态定轨：当前引擎是否原生实现 chamferWithHistory 面演化核函数（引擎事实，非运行时
-  // 探测）。occt 有 → equal 走 chamferWithHistory 历史路径；brepkit 没有
+  // 探测）。occt 有 → equal 走 chamferWithHistory 历史路径；smlib 没有
   // （裸 kernel.chamfer 是真实现，但无 *WithHistory）→ L1 裸调用，
   // 不伪造面演化（与 intersect 降级同构）。
   const useHistory = hasNativeHistory('chamferWithHistory')
@@ -412,7 +412,7 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
         resultSolid = chamferWithHistory(kernel, solid, edgeHandles, params.width as number).result
       } else {
         // 无原生历史的引擎走裸 kernel.chamfer。两个引擎的语义**并不相同**：
-        // · brepkit：逐边倒角，几何正确，只是缺面演化/roleTable；
+        // · smlib：逐边倒角，几何正确，只是缺面演化/roleTable；
         // · smlib：**不逐边** —— 适配器忽略 edges、只做整件全部边（见
         //   smlib-kernel/smlibKernel.ts 的 chamfer 注释与
         //   docs/plans/2026-11-24-smlib-per-edge-chamfer-tree.md）。
@@ -518,7 +518,7 @@ export const chamfer = defineOp({
   name: 'chamfer',
   partial: true,
   // 中立 op（2026-09-26 B 批）：不声明 kernel——equal 路径按引擎事实静态分派
-  // （occt→chamferWithHistory 历史路径；brepkit→裸 kernel.chamfer 无演化降级）。
+  // （occt→chamferWithHistory 历史路径；smlib→裸 kernel.chamfer 无演化降级）。
   brep(input: Shape, params: Record<string, unknown>) {
     assertChamferParams(params)
     const target = resolveCompoundMember(input, params.partIndex, 'chamfer')

@@ -604,8 +604,8 @@ export function vertexAt(vertex: BrepHandle): BrepVec3 {
 /**
  * 带拔模角的棱柱拉伸（occt 平台原语 `draftPrism`，角度**度**）。
  *
- * ⚠️ **occt-only**：brepkit 无 draftPrism（方案 §1.3 C 类），故走平台面
- * `getOcctKernel()` 而不是 L1 —— 依赖本函数的零件（taper 沉孔）在 brepkit
+ * ⚠️ **occt-only**：smlib 无 draftPrism（方案 §1.3 C 类），故走平台面
+ * `getOcctKernel()` 而不是 L1 —— 依赖本函数的零件（taper 沉孔）在 smlib
  * 下不可用，这是显式的能力边界，不是静默降级。
  *
  * ⚠️ 截面随锥度收缩到自交时内核直接抛错（A 侧 LocOpe_DPrism 容忍退化）。
@@ -627,7 +627,7 @@ export function draftPrismFace(face: BrepHandle, dz: number, angleDeg: number): 
  * @returns B 样条 edge handle。
  */
 export function interpolateEdge(points: BrepVec3[]): BrepHandle {
-  // L1 的 `interpolatePoints(points, degree)` 需显式阶数（brepkit 语义）；
+  // L1 的 `interpolatePoints(points, degree)` 需显式阶数（smlib 语义）；
   // 本函数的语义锚是 occt 的「过点三次插值」→ degree 3。
   return k().interpolatePoints(points, 3)
 }

@@ -191,27 +191,27 @@ describe('cad.load multi-solid STEP multi-part contract (P0) — BREP', () => {
   })
 })
 
-// ── brepkit（无 XCAF）───────────────────────────────────────────────────────
+// ── smlib（无 XCAF）───────────────────────────────────────────────────────
 
 /**
  * `cad.load` 的 STEP 通道**按引擎静态分派**（无运行时回退）：
  * - occt → XCAF（`STEPCAFControl_Reader`）装配树，带零件名/颜色/层级；
- * - brepkit（无 XCAF）→ `loadBrepAssemblyNative`（L1 契约面：importStep +
+ * - smlib（无 XCAF）→ `loadBrepAssemblyNative`（L1 契约面：importStep +
  *   getSubShapes 枚举实体，按内核枚举序拆零件）。
  *
- * brepkit 段钉住的是**通道真的走通了**：多零件全量返回（不再只取第一个）、
+ * smlib 段钉住的是**通道真的走通了**：多零件全量返回（不再只取第一个）、
  * 每个成员都带可用 BREP 句柄、importModels 零件身份连续。代价是标签退化为
  * `imported:<i>`、无装配层级——引擎能力事实，故这里**不做**"必须有零件名/装配树"
  * 的断言（那是 XCAF 通道的契约，见上面 occt 段）。
  */
-describe('cad.load multi-solid STEP — brepkit（无 XCAF 引擎的原生装配通道）', () => {
+describe('cad.load multi-solid STEP — smlib（无 XCAF 引擎的原生装配通道）', () => {
   beforeEach(() => {
     __resetEngineRegistriesForTests()
   })
 
   it('multi-solid STEP → compound of all parts + importModels（平铺零件表）', async () => {
-    const { registerBrepkitBrepEngine } = await import('@faicad/faijs/brep/engine/adapters/brepkit')
-    await registerBrepkitBrepEngine()
+    const { registerSmlibBrepEngine } = await import('@faicad/faijs/brep/engine/adapters/smlib')
+    await registerSmlibBrepEngine()
     const stepBuf = toArrayBuffer(
       readFileSync(new URL('../../../fixtures/data/test-model.step', import.meta.url)),
     )
@@ -235,7 +235,7 @@ describe('cad.load multi-solid STEP — brepkit（无 XCAF 引擎的原生装配
     expect((entry as { kind?: string }).kind).toBe('compound')
     const children = (entry as { children: ArrayLike<unknown> }).children
     expect(children).toHaveLength(2)
-    // 每个成员都带**可用的** BREP 句柄（brepkit 句柄 0 基——成员 0 的句柄就是 0）。
+    // 每个成员都带**可用的** BREP 句柄（smlib 句柄 0 基——成员 0 的句柄就是 0）。
     for (const child of Array.from(children)) {
       expect(hasBrep(child as Shape)).toBe(true)
     }
@@ -250,8 +250,8 @@ describe('cad.load multi-solid STEP — brepkit（无 XCAF 引擎的原生装配
   })
 
   it('single-solid STEP → 单零件（无 compound），且 BREP 句柄可直接导出 STEP', async () => {
-    const { registerBrepkitBrepEngine } = await import('@faicad/faijs/brep/engine/adapters/brepkit')
-    await registerBrepkitBrepEngine()
+    const { registerSmlibBrepEngine } = await import('@faicad/faijs/brep/engine/adapters/smlib')
+    await registerSmlibBrepEngine()
     const boxBuf = toArrayBuffer(
       readFileSync(new URL('../../../fixtures/data/box_boss.step', import.meta.url)),
     )

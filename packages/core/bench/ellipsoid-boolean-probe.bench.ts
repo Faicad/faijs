@@ -2,13 +2,13 @@
  * 椭球 vs scale(sphere) 布尔探针（性能实验，非 CI 常驻断言）。
  *
  * 背景：face.faijs 里 head/eye/mouth/ear 都是 `scale(sphere)` 产物。scale
- * 非等比走 generalTransform（brepkit = copySolid + transformSolid），把解析球面
+ * 非等比走 generalTransform（smlib = copySolid + transformSolid），把解析球面
  * 变成 NURBS，布尔求交走数值路径 → subtract 一次 ~14s、union 一次 ~14s（占端侧
- * execute 31.9s 的 ~88%）。brepkit 4.1.49 有原生 `makeEllipsoid(rx,ry,rz)` ——
+ * execute 31.9s 的 ~88%）。smlib 4.1.49 有原生 `makeEllipsoid(rx,ry,rz)` ——
  * 椭球 = scale(sphere) 的**精确**解析等价物（几何逐点相等），若布尔走解析
  * 求交，可能快一个数量级。
  *
- * 本探针直接对比（同一内核 brepkit、同一 subtract 三体）：
+ * 本探针直接对比（同一内核 smlib、同一 subtract 三体）：
  *   A. 现状：makeSphere × 3 → generalTransform(非等比) → cut × 2
  *   B. 提议：makeEllipsoid × 3 → cut × 2
  * 测量每次 cut / meshShape 耗时与结果顶点数，验证「椭球路径更快」且几何等价。
@@ -28,7 +28,7 @@ function time<T>(fn: () => T): { ms: number; r: T } {
   return { ms: performance.now() - t0, r }
 }
 
-describe('椭球 vs scale(sphere) 布尔探针（brepkit，perf 专用）', () => {
+describe('椭球 vs scale(sphere) 布尔探针（smlib，perf 专用）', () => {
   it('subtract 三体：NURBS 缩放路径 vs 原生椭球路径', async () => {
     const api = (await getActiveBrepEngine()).primitives as OcctBrepEngineApi
 
