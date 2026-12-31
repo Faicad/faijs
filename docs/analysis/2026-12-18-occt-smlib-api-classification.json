@@ -1314,6 +1314,11 @@
       "category": "not-exposed"
     },
     {
+      "name": "projectHlr",
+      "category": "not-exposed",
+      "reason": "内部 HLR 投影实现，由 smlibKernel.projectCurves wrapper 消费；脚本面经 cad.projectView 暴露"
+    },
+    {
       "name": "probeEh",
       "category": "not-exposed"
     },

@@ -108,6 +108,7 @@ const CAD_OCCT_ONLY = [
   'subShapeCount', 'iterShapes', 'curveIsPeriodic', 'exportBrep',
   'filletVariable', 'ellipsoid', 'defeature', 'unifySameDomain', 'sew',
   'sewAndSolidify', 'removeHolesFromFace', 'convexHull',
+  'pcurves', 'segmentCurve', 'segmentBSplineSurface',
 ]
 const CAD_PARTIAL = ['chamfer', 'loft']
 

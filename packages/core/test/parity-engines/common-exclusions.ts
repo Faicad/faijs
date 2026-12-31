@@ -66,5 +66,7 @@ export const COMMON_EXCLUSIONS: Readonly<Record<CommonExclusionCategory, readonl
     'fai_drill_tapper', 'fixShape', 'group', 'healSolid',
     'setBooleanOperandValidation', 'setUnits',
   ],
-  'topology-entity-selection': ['created', 'face', 'select', 'sharedEdge', 'sharedEdges', 'vertex'],
+  'topology-entity-selection': [
+    'created', 'face', 'select', 'selectionGeometry', 'sharedEdge', 'sharedEdges', 'vertex',
+  ],
 })
