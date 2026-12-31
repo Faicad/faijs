@@ -29,7 +29,7 @@
  */
 
 import { beforeAll, describe, expect, it } from 'vitest'
-import { createRuntime, registerSmlibBrepEngine } from '@faicad/faijs'
+import { createRuntime } from '@faicad/faijs'
 import { registerSmlibBrepEngine } from '../../core/src/brep/engine/adapters/smlib'
 import { createNodePorts } from '@faicad/faijs/node'
 import { withCliLibLoader } from '../../core/src/node-host/cli'
