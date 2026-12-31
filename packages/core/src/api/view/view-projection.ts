@@ -123,11 +123,13 @@ function frameOfCamera(cam: Camera): ProjectionFrame {
 }
 
 /**
- * 2D 视图投影（**保留内核原生曲线类型**）。
+ * 2D 视图投影（**保留内核原生曲线类型**）：返回 `ProjectedViewCurves`，
+ * 每条曲线为 line / circle / ellipse / bezier / bspline / 双曲线 / 抛物线 / offset，
+ * 不做折线近似；SVG 近似只在导出器内发生。
  *
- * @param shape - input value.
- * @param view - input value.
- * @returns - result value.
+ * @param shape - 目标几何（必须带 BREP 句柄；mesh-only 抛 E_BREP_ONLY_INPUT）。
+ * @param view - 视图规格（标准视图名 / iso / 轴对平面 / 方向对象）。
+ * @returns 带类型 2D 曲线的投影结果（含 bbox 与曲线列表）。
  */export function projectViewCurves(shape: Shape, view: ViewSpec): ProjectedViewCurves {
   const cam = resolveCamera(view) as unknown as Camera
   const solid = brepOf(shape) as BrepHandle | undefined
@@ -200,10 +202,10 @@ function parseViewBox(vb: string): [number, number, number, number] | undefined 
  *
  * 折线由带类型的投影曲线采样而来（直线 2 点；圆/椭圆弧按 ≤5° 步长；自由曲线
  * 自适应弦高采样），点为 4dp 量化后的 `[x, y]`。
- * @param shape - input value.
- * @param view - input value.
- * @param opts - input value.
- * @returns - result value.
+ * @param shape - 目标几何（必须带 BREP 槽；mesh-only 输入抛 E_BREP_ONLY_INPUT）。
+ * @param view - 视图规格（标准视图 / iso / 轴对平面 / 方向对象）。
+ * @param opts - viewBox 留白选项（缺省 margin=1，只影响 viewBox 不改折线）。
+ * @returns 数值投影（viewBox / bbox / 可见与隐藏折线），折线点为 4dp 量化后的 [x,y] 元组。
  */export function projectViewPolylines(
   shape: Shape,
   view: ViewSpec,
@@ -239,10 +241,10 @@ function viewKeyOf(view: ViewSpec): string {
 /**
  * 单视图投影（结构化结果）。
  *
- * @param shape - input value.
- * @param view - input value.
- * @param opts - input value.
- * @returns - result value.
+ * @param shape - 待投影的 faijs Shape（必须带 BREP 槽；mesh-only 输入抛 E_BREP_ONLY_INPUT）。
+ * @param view - 视图规格（标准视图 / iso / 轴对平面 / 方向对象）。
+ * @param opts - 序列化选项（线宽/虚线/留白/curveTolerance/PMI 图层开关）。
+ * @returns 结构化投影结果（svg/viewBox/paths/尺寸/PMI 统计）。
  */export function projectViewSvg(shape: Shape, view: ViewSpec, opts: ProjectViewOptions = {}): ProjectionSvg {
   const cam = resolveCamera(view) as unknown as Camera
   const projected = projectViewCurves(shape, view)
@@ -330,25 +332,21 @@ function viewKeyOf(view: ViewSpec): string {
  * @async false
  * @qual ok
  * @name projectView
-
-
-
-
-
-
-
-
-
-
-
+ * @returns SVG 字符串（<svg viewBox="…"> + 可见实线 <path> + 隐藏虚线 <path>）。直线/圆/椭圆/多项式 Bezier 精确输出（L/Q/C/A），SVG 不支持的曲线按 curveTolerance 近似。裸调用 cad.projectView(part0, 'front') 不消费 part0，part 仍留在 canvas。
+ * @param shape - 目标几何（必须有 BREP 槽；mesh-only 抛 E_BREP_ONLY_INPUT）。type:Shape required:true
+ * @param view - 视图规格（同 viewCamera：标准视图名 / iso / 轴对平面 / 方向对象）。type:string|{dir,xAxis?} required:true
+ * @param opts.strokeWidth - 可见线宽（stroke-width）。type:number 默认 1
+ * @param opts.dash - 隐藏线虚线样式（stroke-dasharray）。type:string 默认 '4,4'
+ * @param opts.hiddenOpacity - 隐藏线透明度。type:number 默认 0.6
+ * @param opts.margin - viewBox 外扩边距。type:number 默认 1
+ * @param opts.width - 输出宽度（缺省 = viewBox 宽度）。type:number
+ * @param opts.height - 输出高度（缺省 = viewBox 高度）。type:number
+ * @param opts.curveTolerance - SVG 近似容差（mm，仅作用于 SVG 无法精确表达的曲线）。type:number 默认 0.001
+ * @param opts.pmi - PMI 图层：true/缺省自动渲染 shape 上的 PMI 标注（独立 <g> 图层，自动摆放），false 关闭，对象可定制字号/颜色/背面标注/全局块。type:boolean|object 默认 true
  * @example
  * const svg = cad.projectView(part0, 'front')
  * const svg = cad.projectView(part0, 'iso', { strokeWidth: 1, dash: '4,4', hiddenOpacity: 0.6 })
  * const svg = cad.projectView(part0, 'front', { pmi: { fontSize: 9, showHiddenTargets: false } })
- * @param shape - input value.
- * @param view - input value.
- * @param opts - input value.
- * @returns - result value.
  */export function projectView(shape: Shape, view: ViewSpec, opts?: ProjectViewOptions): string {
   return projectViewSvg(shape, view, opts).svg
 }

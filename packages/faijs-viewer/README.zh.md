@@ -99,7 +99,7 @@ const result = await openFaiZip(bytes, {
 - **occt-wasm** — BREP 链引擎（默认必选）。
 - **manifold** — mesh/CSG 引擎（也用于 BREP 输出的三角化）。
 
-viewer 的 BREP 链只跑 OCCT。**不要依赖 `smlib-wasm`**：本包从不注册 smlib 内核，宿主打包或拉取的 smlib wasm 完全是死重。
+viewer 的 BREP 链只跑 OCCT。**本包不注册其它 BREP 内核**：宿主打包或拉取的其它 BREP wasm 完全是死重。
 
 自托管这两个文件（不要依赖上游 CDN 的可用性），并把 url 传给 `openFaiZip`：
 

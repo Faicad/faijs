@@ -215,7 +215,7 @@ export const buildThread = defineOp({
 })
 ```
 
-**The effective kernel is the op's `kernel` (`'common' | 'occt' | 'smlib'`), with optional `partial: true` for partially supported ops.** Execution decides partial support: no error means supported. The legacy `engines` field is rejected;
+**The effective kernel is the op's `kernel` (`'common' | 'occt' | 'smlib'`), with optional `partial: true` for partially supported ops.** Execution decides partial support: no error means supported. The legacy `engines` field is rejected.
 
 Two consequences worth knowing before you declare:
 
@@ -231,11 +231,11 @@ Both questions a caller can have are answered from the same single declaration, 
 | `runtime.describeLib(binding)` | the library's `{ role, conformsTo, platform }` plus per-function `{ kernel, partial, outputs }` |
 | `runtime.libsUnder(engineId)` | given an engine, which functions are callable and which are statically rejected, each rejection carrying its reason |
 
-The built-in `cad` face is a registered binding, so both queries cover it too — `runtime.libsUnder('smlib')` answers which built-in ops an smlib host can call; (`docs/api-contract.md` §7.12).
+The built-in `cad` face is a registered binding, so both queries cover it too — `runtime.libsUnder('smlib')` answers which built-in ops an smlib host can call (`docs/api-contract.md` §7.12).
 
 #### Prohibited in library code
 
-1. `import 'occt-wasm'` / `import 'smlib-wasm'`, and calling `initOcctWasm()` / `setOcctWasmInitFn()`. Booting a kernel belongs to the Host (§3.1.1); a library that does it creates a second kernel instance that collides with the Host's. A host-role package's own `test-setup.ts` is the sole exception.
+1. `import 'occt-wasm'` / `import '@faicad/smlib-wasm'`, and calling `initOcctWasm()` / `setOcctWasmInitFn()` / `initSmlibWasm()` / `setSmlibWasmInitFn()`. Booting a kernel belongs to the Host (§3.1.1); a library that does it creates a second kernel instance that collides with the Host's. A host-role package's own `test-setup.ts` is the sole exception.
 2. Reading `getBackends().kernel.*`. That slot is `@internal` and holds whatever the current engine put there — take the common face (`getBrepApi()`) or an engine namespace (`occt.<method>` / `smlib.<method>`) instead.
 3. Resolving an engine yourself with `getBrepEngine(id)` / `getActiveBrepEngine()`. Those are assembly-time and diagnostic APIs; a library states its engine requirement through a declaration and lets the Host resolve it.
 

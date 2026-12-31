@@ -492,7 +492,7 @@ kernel 门禁与命名空间门禁还会抛出以下不属于 `TopoErrorCode` �
 - mesh 几何没有拓扑身份：`cad_mesh` 形状、STL 与 3MF 导入不携带实体引用、lineage 或拓扑行。
 - ordinal 与显示 `ReferenceId` 是快照地址，不是可移植身份，永不进入跨内核或持久化契约。
 - 带输入顶点演化不可用，因为 OCCT 历史通道只覆盖面与边；0 输入顶点的 `generated` 集合可全量枚举。
-- `smlib` 支持同快照选择与直接 `EntityRef` 解析，但所有带输入演化映射为 `unavailable`；在这些引擎上做跨 Shape 演化抛 `E_EVOLUTION_UNAVAILABLE`。
+- `smlib` 支持同快照选择与直接 `EntityRef` 解析，但所有带输入演化映射为 `unavailable`；在该引擎上做跨 Shape 演化抛 `E_EVOLUTION_UNAVAILABLE`。
 - 分裂实体一律抛 `E_ENTITY_SPLIT`，没有 `expandSplit` 选项。派生路径歧义一律抛 `E_ENTITY_AMBIGUOUS_PATH`，没有多路径合并启发式。
 - 不存在跨执行保留某个中间特征实体的持久化描述；持久化只保存选择器。
 - lineage、显示映射、`Selection` 与 `EntityRef` 从不序列化；跨存储边界的只有 `.faijs` 脚本与 `SelectorSpec` JSON。

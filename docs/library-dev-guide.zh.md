@@ -235,7 +235,7 @@ op 在 `defineOp` 中声明内核；裸函数也可在函数对象上携带同�
 
 #### 库代码里禁止做的事
 
-1. `import 'occt-wasm'` / `import 'smlib-wasm'`，以及调用 `initOcctWasm()` / `setOcctWasmInitFn()`。启动内核是 Host 的职责（§3.1.1）；库自己启动会造出第二个内核实例，与 Host 的实例冲突。唯一例外是宿主角色包自己的 `test-setup.ts`。
+1. `import 'occt-wasm'` / `import '@faicad/smlib-wasm'`，以及调用 `initOcctWasm()` / `setOcctWasmInitFn()` / `initSmlibWasm()` / `setSmlibWasmInitFn()`。启动内核是 Host 的职责（§3.1.1）；库自己启动会造出第二个内核实例，与 Host 的实例冲突。唯一例外是宿主角色包自己的 `test-setup.ts`。
 2. 读 `getBackends().kernel.*`。那个槽位是 `@internal`，里面是当前引擎放进去的东西——要取就取公共面（`getBrepApi()`）或引擎命名空间（`occt.<method>` / `smlib.<method>`）。
 3. 自己用 `getBrepEngine(id)` / `getActiveBrepEngine()` 解析引擎。那些是装配期与诊断用的 API；库应该用声明说明自己需要哪个引擎，由 Host 去解析。
 

@@ -227,9 +227,9 @@ function exportStepInternal(
  * const asm = cad.exportStep(asm1, { unit: 'inch' })
  */
 export function exportStep(shape: Shape | CompoundShape, options?: ExportStepOptions): string | undefined {
-  // Fixed gate order: host gate before touching any handle. Engine gate removed
-  // (docs/plans/2026-10-11-smlib-step-io.md): the channel dispatches per engine
-  // on the lib face — smlib -> native kernel channel, occt -> XCAF assembly.
+  // Fixed gate order: host gate before touching any handle. No engine gate:
+  // the channel dispatches per engine on the lib face — smlib -> native kernel
+  // channel, occt -> XCAF assembly.
   if (hostGate('exportStep', ['node']) === 'skip') return undefined
   const r = exportStepInternal(shape, options)
   emitExportWarnings(r.warnings, r.meshMembers)

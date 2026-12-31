@@ -492,7 +492,7 @@ Related non-`TopoErrorCode` codes raised by the kernel/namespace gates (thrown v
 - Mesh geometry has no topology identity: `cad_mesh` shapes, STL and 3MF imports carry no entity references, lineage, or topology rows.
 - Ordinals and display `ReferenceId`s are snapshot addresses, not portable identity and never part of a cross-kernel or persisted contract.
 - With-input vertex evolution is unavailable because the OCCT history channels cover faces and edges only; zero-input vertex `generated` sets are fully enumerated.
-- `smlib` supports same-snapshot selection and direct `EntityRef` resolution, but all with-input evolution maps are `unavailable`; cross-Shape evolution on those engines raises `E_EVOLUTION_UNAVAILABLE`.
+- `smlib` supports same-snapshot selection and direct `EntityRef` resolution, but all with-input evolution maps are `unavailable`; cross-Shape evolution on that engine raises `E_EVOLUTION_UNAVAILABLE`.
 - Split entities always raise `E_ENTITY_SPLIT`; there is no `expandSplit` option. Ambiguous derivation paths always raise `E_ENTITY_AMBIGUOUS_PATH`; there is no multi-path merge heuristic.
 - There is no cross-run retention descriptor for a particular intermediate feature entity; persistence stores selectors only.
 - Lineage, display mappings, `Selection`, and `EntityRef` are never serialized; only the `.faijs` script and `SelectorSpec` JSON cross storage boundaries.

@@ -18,7 +18,7 @@
 
 为什么存在：`defineOp` 要求实现直接返回 Shape 产物，而 brepjs 形态的库函数收内核句柄、返回 `Result`。compatOp 是这个形态函数的唯一适配入口。（`cad` 只有 BREP 链，网格运算在独立的 `cad_mesh` 命名空间；`defineOp` 没有 mesh 槽。）
 
-内核引擎：机制本身是内核中立的。适配器经 `getBrepApi()`（引擎中立的 L1 契约 `BrepEngineApi`）调用，已注册的引擎有 `occt`（默认）、`smlib`、`brep_mock`（见 `brep/engine/types.ts` 的 `BREP_ENGINE_IDS`）。是否限定内核只由 `spec.kernel` 声明（`'common' | 'occt' | 'smlib'`，可带 `partial: true`；非 `'common'` 即"平台 op"）：`'common'` 在任何引擎上都能跑；`'occt'` / `'smlib'` 要求对应内核，已删除的 `engines` 字段会在声明期（以及 `assertLibConforms` / 库装配期）被明确报迁移错误并指向 `kernel`。内核不匹配时会在执行前静态报 `E_BREP_UNSUPPORTED`，没有运行时回退。
+内核引擎：机制本身是内核中立的。适配器经 `getBrepApi()`（引擎中立的 L1 契约 `BrepEngineApi`）调用，已注册的引擎有 `occt`（默认）、`smlib`、`brep_mock`（见 `brep/engine/types.ts` 的 `BREP_ENGINE_IDS`）。是否限定内核只由 `spec.kernel` 声明（`'common' | 'occt' | 'smlib'`，可带 `partial: true`；非 `'common'` 即"平台 op"）：`'common'` 在任何引擎上都能跑；`'occt'` / `'smlib'` 要求对应内核。已删除的 `engines` 字段会在声明期（以及 `assertLibConforms` / 库装配期）被明确报迁移错误并指向 `kernel`。内核不匹配时会在执行前静态报 `E_BREP_UNSUPPORTED`，没有运行时回退。
 
 它只做两件事（其余机制全归 `defineOp` 所有）：
 

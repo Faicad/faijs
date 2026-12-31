@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   npm run verify-translation-pairing --write packages/faijs-viewer/README.md
-README.md: bed5b3b8f0823f21ef27caedec2f9fa30c839b51
-README.zh.md: 5dce1b2e1a76efb6656ba37bdbebd334df2ad14b
+README.md: caa269e9f81ac5155f302b4b6cb3e6fcae8f9954
+README.zh.md: c452a70807300f30bf6ef12275281ed42ab7e250

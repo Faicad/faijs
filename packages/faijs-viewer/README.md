@@ -99,7 +99,7 @@ A `.fai` has **no baked mesh** — models execute at runtime, which requires the
 - **occt-wasm** — BREP-chain engine (default-required).
 - **manifold** — mesh/CSG engine (also used for the tessellation of BREP output).
 
-The viewer's BREP chain runs on OCCT only. **Do not depend on `smlib-wasm`**: this package never registers a smlib kernel, so a smlib wasm shipped or fetched by a host is dead weight.
+The viewer's BREP chain runs on OCCT only. **It registers no other BREP kernel**: any other BREP wasm shipped or fetched by a host is dead weight.
 
 Self-host the two files (do not rely on an upstream CDN's uptime) and pass their urls to `openFaiZip`:
 
