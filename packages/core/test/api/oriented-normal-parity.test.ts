@@ -38,8 +38,8 @@ interface Fixture {
   script: string
   /** Fixtures 1-4 must construct on both engines (smlib gap is a test failure). */
   requiredOnSmlib: boolean
-  /** Fixture 6 may be unavailable on an engine; skips must carry an explicit reason. */
-  allowSkipReason?: string
+  /** OCCT-only op: on smlib the script must be statically rejected with this code. */
+  smlibRejection?: string
 }
 
 const SQUARE_PROFILE =
@@ -83,7 +83,7 @@ const FIXTURES: readonly Fixture[] = [
     name: 'reverseSurfaceU-face',
     script: `${SQUARE_PROFILE}let part = cad.reverseSurfaceU(f0)\n`,
     requiredOnSmlib: false,
-    allowSkipReason: 'reverseSurfaceU is OCCT-only',
+    smlibRejection: 'E_BREP_UNSUPPORTED',
   },
 ]
 
@@ -124,6 +124,17 @@ interface FaceNormalRow {
   actual: Vec3Like
 }
 
+async function executeFixture(engine: EngineId, fixture: Fixture) {
+  await activateEngine(engine)
+  const runtime = new CadRuntime(ports(), { cad: createApiNamespaceWithEditorOps() })
+  try {
+    return await runtime.execute(fixture.script)
+  } finally {
+    runtime.dispose()
+    __resetEngineRegistriesForTests()
+  }
+}
+
 async function observeFixture(engine: EngineId, fixture: Fixture): Promise<FaceNormalRow[]> {
   await activateEngine(engine)
   const runtime = new CadRuntime(ports(), { cad: createApiNamespaceWithEditorOps() })
@@ -160,17 +171,16 @@ afterAll(() => {
 describe('orientedFaceNormal P0 parity matrix', () => {
   for (const engine of ENGINES) {
     for (const fixture of FIXTURES) {
-      it(`${engine}: ${fixture.name}`, async (ctx) => {
-        let rows: FaceNormalRow[]
-        try {
-          rows = await observeFixture(engine, fixture)
-        } catch (err) {
-          const required = engine === 'occt' || fixture.requiredOnSmlib
-          if (required) throw err
-          const reason = fixture.allowSkipReason ?? 'fixture could not be constructed on this engine'
-          ctx.skip(`${reason}: ${err instanceof Error ? err.message : String(err)}`)
+      it(`${engine}: ${fixture.name}`, async () => {
+        if (engine === 'smlib' && fixture.smlibRejection) {
+          // OCCT-only op is rejected statically on smlib; assert the rejection
+          // instead of skipping (the repo skip ledger budget is zero).
+          const outcome = await executeFixture(engine, fixture)
+          expect(outcome.failedAt?.code).toBe(fixture.smlibRejection)
+          expect(outcome.outputs.has(asPartName('part'))).toBe(false)
           return
         }
+        const rows = await observeFixture(engine, fixture)
         expect(rows.length).toBeGreaterThan(0)
         for (const row of rows) {
           const { reference: ref, actual: act } = row

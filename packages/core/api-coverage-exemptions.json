@@ -471,12 +471,6 @@
     },
     {
       "kind": "l1",
-      "name": "explainSelectionObject",
-      "category": "advanced-api",
-      "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
-    },
-    {
-      "kind": "l1",
       "name": "exportModel",
       "category": "internal-bridge",
       "reason": "低层宿主/内核/zip/版本桥接辅助导出，供适配层调用；端到端行为由集成套件覆盖。"
@@ -1009,20 +1003,6 @@
     },
     {
       "kind": "l2",
-      "name": "boxBrep",
-      "param": "nRad",
-      "category": "optional-option",
-      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
-    },
-    {
-      "kind": "l2",
-      "name": "boxBrep",
-      "param": "segments",
-      "category": "optional-option",
-      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
-    },
-    {
-      "kind": "l2",
       "name": "buildAssemblySelectorManifest",
       "param": "cadPath",
       "category": "optional-option",
@@ -1305,13 +1285,6 @@
       "kind": "l2",
       "name": "compareStepPair",
       "param": "solidDetails",
-      "category": "optional-option",
-      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
-    },
-    {
-      "kind": "l2",
-      "name": "compound",
-      "param": "name",
       "category": "optional-option",
       "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
     },
@@ -1753,20 +1726,6 @@
       "kind": "l2",
       "name": "extractMetadata",
       "param": "nsNames",
-      "category": "optional-option",
-      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
-    },
-    {
-      "kind": "l2",
-      "name": "faceOnSurface",
-      "param": "hostFace",
-      "category": "optional-option",
-      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
-    },
-    {
-      "kind": "l2",
-      "name": "faceOnSurface",
-      "param": "wire",
       "category": "optional-option",
       "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
     },
@@ -2390,6 +2349,62 @@
       "kind": "l2",
       "name": "screw",
       "param": "pitchCustom",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "segmentBSplineSurface",
+      "param": "bspline",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "segmentBSplineSurface",
+      "param": "u0",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "segmentBSplineSurface",
+      "param": "u1",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "segmentBSplineSurface",
+      "param": "v0",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "segmentBSplineSurface",
+      "param": "v1",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "segmentCurve",
+      "param": "curveOrParams",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "segmentCurve",
+      "param": "first",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "segmentCurve",
+      "param": "last",
       "category": "optional-option",
       "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
     },
@@ -3120,62 +3135,6 @@
       "param": "level",
       "category": "optional-option",
       "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
-    },
-    {
-      "kind": "l2",
-      "name": "segmentCurve",
-      "param": "curveOrParams",
-      "category": "optional-option",
-      "reason": "位置参数（非选项对象键）；该 API 已被单测直接按位置实参调用，无法作为对象字面量属性被 L2 扫描器采集。"
-    },
-    {
-      "kind": "l2",
-      "name": "segmentCurve",
-      "param": "first",
-      "category": "optional-option",
-      "reason": "位置参数（非选项对象键）；该 API 已被单测直接按位置实参调用，无法作为对象字面量属性被 L2 扫描器采集。"
-    },
-    {
-      "kind": "l2",
-      "name": "segmentCurve",
-      "param": "last",
-      "category": "optional-option",
-      "reason": "位置参数（非选项对象键）；该 API 已被单测直接按位置实参调用，无法作为对象字面量属性被 L2 扫描器采集。"
-    },
-    {
-      "kind": "l2",
-      "name": "segmentBSplineSurface",
-      "param": "bspline",
-      "category": "optional-option",
-      "reason": "位置参数（非选项对象键）；该 API 已被单测直接按位置实参调用，无法作为对象字面量属性被 L2 扫描器采集。"
-    },
-    {
-      "kind": "l2",
-      "name": "segmentBSplineSurface",
-      "param": "u0",
-      "category": "optional-option",
-      "reason": "位置参数（非选项对象键）；该 API 已被单测直接按位置实参调用，无法作为对象字面量属性被 L2 扫描器采集。"
-    },
-    {
-      "kind": "l2",
-      "name": "segmentBSplineSurface",
-      "param": "u1",
-      "category": "optional-option",
-      "reason": "位置参数（非选项对象键）；该 API 已被单测直接按位置实参调用，无法作为对象字面量属性被 L2 扫描器采集。"
-    },
-    {
-      "kind": "l2",
-      "name": "segmentBSplineSurface",
-      "param": "v0",
-      "category": "optional-option",
-      "reason": "位置参数（非选项对象键）；该 API 已被单测直接按位置实参调用，无法作为对象字面量属性被 L2 扫描器采集。"
-    },
-    {
-      "kind": "l2",
-      "name": "segmentBSplineSurface",
-      "param": "v1",
-      "category": "optional-option",
-      "reason": "位置参数（非选项对象键）；该 API 已被单测直接按位置实参调用，无法作为对象字面量属性被 L2 扫描器采集。"
     }
   ]
 }

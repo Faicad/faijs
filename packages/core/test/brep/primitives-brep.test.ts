@@ -77,7 +77,7 @@ function shapeBoundingBox(s: Shape): { min: [number, number, number]; max: [numb
 
 describe('BREP primitives: basic validity', () => {
   it('boxBrep: returns valid Shape with positions and indices', async () => {
-    const s = await brepPrimitives.boxBrep({ width: 20, depth: 20, height: 20, pnt: [-10, -10, -10] })
+    const s = await brepPrimitives.boxBrep({ width: 20, depth: 20, height: 20, pnt: [-10, -10, -10], segments: 12, nRad: 12 })
     expect(s.positions).toBeInstanceOf(Float32Array)
     expect(s.indices).toBeInstanceOf(Uint32Array)
     expect(shapeVertexCount(s)).toBeGreaterThan(0)

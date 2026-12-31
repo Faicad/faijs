@@ -565,6 +565,9 @@
       "@faicad/faijs/api/sections/segments": [
         "./packages/core/src/api/sections/segments.ts"
       ],
+      "@faicad/faijs/api/selection-geometry": [
+        "./packages/core/src/api/selection-geometry.ts"
+      ],
       "@faicad/faijs/api/selection-shape": [
         "./packages/core/src/api/selection-shape.ts"
       ],

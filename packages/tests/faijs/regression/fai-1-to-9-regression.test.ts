@@ -12,7 +12,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import { compareStepFiles } from '@faicad/faijs/node'
-import { scanSource } from '@faicad/faijs/lang/security-scanner'
+import { scanSource } from '../../../core/src/lang/security-scanner'
 import {
   runFai, activeText, measured, strictFailures,
   writeTempStep, assertNoFail, faceDetailsOf,

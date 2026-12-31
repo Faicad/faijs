@@ -4,7 +4,7 @@
   "asUnknownAsInSrc": 443,
   "apiCoverageExemptionsMax": {
     "core": {
-      "l1": 157,
+      "l1": 155,
       "l2Params": 315
     },
     "mesh": {

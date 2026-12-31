@@ -58,7 +58,7 @@ describe('compound: brep path (fake kernel)', () => {
 
     const a = fromBrep(cubeMesh(2), { solid: 11 as unknown as BrepHandle })
     const b = fromBrep(cubeMesh(2), { solid: 22 as unknown as BrepHandle })
-    const out = compound({ members: [a, b] })
+    const out = compound({ members: [a, b], name: 'pair' })
 
     expect(hasBrep(out)).toBe(true)
     expect(brepOf(out)).toBe(909)
