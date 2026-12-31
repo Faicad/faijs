@@ -20,7 +20,7 @@ import { brepOf } from '../../shape'
 import { getBrepApi } from '../../brep/handle-bridge'
 import type { BrepHandle } from '../../brep/engine/types'
 import { faceGeom } from '../cadquery-selectors/entity'
-import { isSelection } from '../selection'
+import { isSelection, selectionRefsOf } from '../selection'
 import type { EntityRef, AssemblyVec3, AssemblyTopoSelector } from './types'
 import { FaijsError } from '../faijs-error'
 
@@ -80,7 +80,7 @@ function selectorToEntity(
     if (target.count === 0) {
       throw topoError('E_SELECTION_EMPTY', `${what}: ${kind} Selection is empty`)
     }
-    return target.first()
+    return selectionRefsOf(target)[0]!
   }
   if (!isSelectorSpec(target)) {
     throw topoError('E_SELECTION_BAD_INPUT', `${what}: expected { kind, selector }, EntityRef or Selection`)

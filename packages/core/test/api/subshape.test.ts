@@ -1,5 +1,5 @@
 /**
- * api/subshape — cad.edgeN / cad.faceN / cad.vertexN 脚本面子形状入口单测
+ * api/subshape — occt.edgeN / occt.faceN / occt.vertexN 脚本面子形状入口与 TS 具名导出单测
  *
  * 序号语义：1 起始，与 FreeCAD 的 `EdgeN` / `FaceN` / `VertexN` 同序号
  * （`getSubShapes(handle, kind)[n - 1]`）。
@@ -13,10 +13,14 @@
 import { describe, it, expect, beforeAll } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { CadRuntime } from '../../src/cad-runtime/runtime'
+import { createRuntime } from '../../src/cad-runtime/runtime'
 import type { HostPorts } from '../../src/cad-runtime/ports'
 import { asPartName } from '../../src/identity'
 import { edgeN, faceN, vertexN } from '../../src/api/subshape'
+import { edgeN as apiEdgeN, faceN as apiFaceN, vertexN as apiVertexN } from '../../src/api/index'
+import { createApiNamespace } from '../../src/api/api-namespace'
+import { createOcctNamespace, OCCT_NAMESPACE_METHOD_NAMES } from '../../src/api/engine-namespaces'
+import { cadKernelOf } from '../../src/api/cad-kernel-map'
 import { solid, fromBrep, brepOf } from '../../src/shape'
 import { initOcctWasm, getOcctKernel } from '../../src/occt-kernel/occtKernel'
 import type { BrepEngineApi } from '../../src/brep/engine/primitives'
@@ -24,7 +28,6 @@ import type { Shape } from '../../src/shape/types'
 import type { BrepHandle } from '../../src/brep/engine/types'
 import { loadBrep } from '../../src/brep/brep-ops'
 import { getBrepApi } from '../../src/brep/handle-bridge'
-import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
 import SYMBOL_TABLE from '../../src/lang/symbol-table.generated'
 
 /** FreeCAD 1.1 `Part.read(boss-solid.brp).Edges` 真值（顺序 = FreeCAD EdgeN−1）。 */
@@ -51,7 +54,7 @@ function defaultPorts(): HostPorts {
 }
 
 async function runCode(code: string, part?: string): Promise<{ shape?: Shape; failedAt?: { code?: string; message?: string } }> {
-  const rt = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
+  const rt = createRuntime(defaultPorts())
   const result = await rt.execute(code)
   if (result.failedAt) return { failedAt: result.failedAt as { code?: string; message?: string } }
   if (part === undefined) return {}
@@ -72,11 +75,20 @@ function fixtureSolid(name: string): Shape {
   return fromBrep(mesh, { solid: handle }) as unknown as Shape
 }
 
-describe('cad.edgeN / faceN / vertexN — script surface', () => {
-  it('are present in the script symbol table alongside current-state entity selection ops', () => {
-    expect(SYMBOL_TABLE).toHaveProperty('edgeN')
-    expect(SYMBOL_TABLE).toHaveProperty('faceN')
-    expect(SYMBOL_TABLE).toHaveProperty('vertexN')
+describe('occt.edgeN / faceN / vertexN — script surface', () => {
+  it('moved out of cad symbol table into occt namespace; TS named exports remain available', () => {
+    const cadNs = createApiNamespace() as Record<string, unknown>
+    const occtNs = createOcctNamespace() as Record<string, unknown>
+    for (const name of ['edgeN', 'faceN', 'vertexN']) {
+      expect(SYMBOL_TABLE).not.toHaveProperty(name)
+      expect(cadNs).not.toHaveProperty(name)
+      expect(cadKernelOf(name)).toBeUndefined()
+      expect(typeof occtNs[name]).toBe('function')
+      expect(OCCT_NAMESPACE_METHOD_NAMES).toContain(name)
+    }
+    expect(apiEdgeN).toBe(edgeN)
+    expect(apiFaceN).toBe(faceN)
+    expect(apiVertexN).toBe(vertexN)
     expect(SYMBOL_TABLE).toHaveProperty('face')
     expect(SYMBOL_TABLE).toHaveProperty('edge')
     expect(SYMBOL_TABLE).toHaveProperty('vertex')
@@ -86,13 +98,32 @@ describe('cad.edgeN / faceN / vertexN — script surface', () => {
     expect(SYMBOL_TABLE).not.toHaveProperty('faceRef')
   })
 
+  it('cad.edgeN / cad.faceN / cad.vertexN fail with E_UNKNOWN_MEMBER in createRuntime scripts', async () => {
+    for (const name of ['edgeN', 'faceN', 'vertexN']) {
+      const { failedAt } = await runCode(`let b = cad.box(10, 10, 10)\nlet x = cad.${name}(b, 1)\n`)
+      expect(failedAt?.code).toBe('E_UNKNOWN_MEMBER')
+    }
+  }, 120_000)
+
+  it('occt namespace functions return identical handles to TS subshape functions', async () => {
+    const { shape: box, failedAt } = await runCode(`let b = cad.box(10, 20, 30)\n`, 'b')
+    expect(failedAt).toBeUndefined()
+    const occtNs = createOcctNamespace() as Record<string, (s: Shape, n: number) => Shape>
+    const k = getBrepApi()
+    for (const name of ['edgeN', 'faceN', 'vertexN']) {
+      const viaOcct = occtNs[name]!(box!, 1)
+      const viaTs = name === 'edgeN' ? edgeN(box!, 1) : name === 'faceN' ? faceN(box!, 1) : vertexN(box!, 1)
+      expect(k.isSame(brepOf(viaOcct) as BrepHandle, brepOf(viaTs) as BrepHandle)).toBe(true)
+    }
+  })
+
   it('edgeN feeds geometry Shape slots (wireFromEdges) while fillet uses EntityRef; vertexN is a vertex kind', async () => {
     const code = `
       let b = cad.box(10, 20, 30)
-      let e1 = cad.edgeN(b, 1)
+      let e1 = occt.edgeN(b, 1)
       let w = cad.wireFromEdges([e1])
-      let f1 = cad.fillet(b, { edges: [cad.edges(b).nth(0), cad.edges(b).nth(1)], radius: 1 })
-      let v = cad.vertexN(b, 1)
+      let f1 = cad.fillet(b, { edges: [cad.edges(b).nth(0, { kernel: 'occt' }), cad.edges(b).nth(1, { kernel: 'occt' })], radius: 1 })
+      let v = occt.vertexN(b, 1)
     `
     const { failedAt } = await runCode(code)
     expect(failedAt).toBeUndefined()
@@ -145,13 +176,13 @@ describe('cad.edgeN / faceN / vertexN — script surface', () => {
   }, 120_000)
 
   it('script execution surfaces the structured failure code', async () => {
-    const { failedAt } = await runCode(`let b = cad.box(10, 10, 10)\nlet e = cad.edgeN(b, 0)\n`)
+    const { failedAt } = await runCode(`let b = cad.box(10, 10, 10)\nlet e = occt.edgeN(b, 0)\n`)
     expect(failedAt).toBeDefined()
     expect(failedAt?.code).toBe('E_SUBSHAPE_BAD_ORDINAL')
   }, 120_000)
 })
 
-describe('cad.edgeN / faceN / vertexN — FreeCAD .brp ordinal parity', () => {
+describe('edgeN / faceN / vertexN — FreeCAD .brp ordinal parity', () => {
   it('1st / middle / last edges match FreeCAD shape.Edges[i-1] (type, endpoints, length)', () => {
     const shape = fixtureSolid('boss-solid.brp')
     const k = getBrepApi()

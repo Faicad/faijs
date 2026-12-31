@@ -23,7 +23,6 @@ export type CommonExclusionCategory =
   | 'assembly-kinematics'
   | 'io-conversion'
   | 'host-structure'
-  | 'scalar-count-queries'
   | 'topology-entity-selection'
 
 /** 各类别的验收口径说明。 */
@@ -35,7 +34,6 @@ export const COMMON_EXCLUSION_REASONS: Readonly<Record<CommonExclusionCategory, 
   'assembly-kinematics': '装配/机构运动学/装配 placement 求解（纯数据或需多零件上下文，不是单实体几何 op）',
   'io-conversion': '导入导出/网格转换/视图投影/资源加载（文件、文本、SVG、STEP 输出，不是实体）',
   'host-structure': '画布结构/全局配置开关/维护或特殊加工 op（语义不属于通用实体对拍语料，由各自专项测试覆盖）',
-  'scalar-count-queries': '拓扑子形状计数查询（edgeN/faceN/vertexN，标量计数），由 subshape 专项测试覆盖',
   'topology-entity-selection': '当前态实体选择/关系与新生实体集合（返回 EntityRef/Selection 而非实体或标量），由 topology-entity 与 topology-evolution 专项测试覆盖',
 })
 
@@ -68,6 +66,5 @@ export const COMMON_EXCLUSIONS: Readonly<Record<CommonExclusionCategory, readonl
     'fai_drill_tapper', 'fixShape', 'group', 'healSolid',
     'setBooleanOperandValidation', 'setUnits',
   ],
-  'scalar-count-queries': ['edgeN', 'faceN', 'vertexN'],
   'topology-entity-selection': ['created', 'face', 'select', 'sharedEdge', 'sharedEdges', 'vertex'],
 })

@@ -139,7 +139,6 @@ import { filletVariable } from './fillet-variable'
 import { splitByPlane } from './split-by-plane'
 import { sectionByPlane } from './section-by-plane'
 import { faceNormal, bboxCenter, bboxMin, bboxMax } from './geom'
-import { edgeN, faceN, vertexN } from './subshape'
 import { jointTrajectory, inverseKinematics, mechanismDOF } from './assembly'
 import { asset } from './asset'
 import { import_brep } from './import-brep'
@@ -282,9 +281,6 @@ export function createApiNamespace(): LibNamespace {
     boolean: booleanWithOptions,
     alignTo,
     faceNormal, bboxCenter, bboxMin, bboxMax,
-    edgeN,
-    faceN,
-    vertexN,
     jointTrajectory, inverseKinematics, mechanismDOF,
     asset,
     // 平台几何 op（H11，方案 §4）：FCStd 迁移自此不再借用编辑器 op

@@ -15,8 +15,8 @@
  *    不会搬两次 —— S2 实测 800（= 16 × 50），与 occt 完全一致；
  * 2. **smlib 吃多边路径、闭合路径、带孔截面**（S4 400 / K2 1005.31 / S6 3015.93），
  *    而且**平面 G0 折角内核自己就斜接**（P0f/P0g 实测 320 精确 + bbox 不多不少）；
- * 3. **smlib 的唯一策略级硬缺口是「空间 G0 折角」**（P0i 实测 V=0、非流形）——
- *    平面性事实（`SpineFacts.planar`）就是为了在扫掠前拦这一条；
+ * 3. **smlib 的唯一策略级硬缺口是「空间 G0 折角」**（P0i 实测单次内核扫掠直接报 ErrKernel）——
+ *    平面性事实（`SpineFacts.planar`）让策略层在扫掠前分流到自补斜接；
  * 4. **brepkit 的 `shapeType` 只报 solid/face/compound**（0.47.1 起小写归一），wire 一律 compound
  *    （brepkitKernel.ts:1478）⇒ 脊柱判据必须用结构判（有边且无面），按类型字符串判
  *    会把 brepkit 上所有合法脊柱误杀成 `E_SWEEP_SPINE_NOT_WIRE`。
@@ -149,7 +149,7 @@ describe('smlib — single / miter / segments / closed（P0 放宽后全开）',
     expect(volumeOfPart2(await runOn('smlib', S5))).toBeCloseTo(320, 2)
   })
   it('S7 空间折角（两处折角）→ 480：策略层自补斜接补上内核缺口', async () => {
-    // 内核单次扫掠这条路在 smlib 上是废的（P0i：V=0、非流形）。现在 `sweep.ts` 改走
+    // 内核单次扫掠这条路在 smlib 上不成立（P0i：内核直接抛 ErrKernel）。`sweep.ts` 走
     // 「逐段过量延伸 + 角平分面裁剪 + fuse」（P0j / P0k），两处折角一起补。
     const v = volumeOfPart2(await runOn('smlib', S7))
     expect(Math.abs(v - 16 * 30)).toBeLessThan(0.1)
@@ -440,7 +440,7 @@ describe('smlib 内核级：P0 天花板（钉住内核边界）', () => {
     expect(f).toBeCloseTo(a + b, 2)
   })
 
-  it('P0i 空间 G0 折角 → 内核吐退化碎片（V=0、非流形）：必须在扫掠前拦', async () => {
+  it('P0i 空间 G0 折角 → 单次内核扫掠直接抛 ErrKernel 拒绝：op 层必须策略层自补斜接', async () => {
     const prim = await createSmlibPrimitives()
     const section = squareFace(prim) as never
     const d = Math.hypot(1, 1)
@@ -448,12 +448,9 @@ describe('smlib 内核级：P0 天花板（钉住内核边界）', () => {
       prim.makeLineEdge(p(0, 0, 0), p(0, 0, 10)),
       prim.makeLineEdge(p(0, 0, 10), p((10 / d) * 1, (10 / d) * 1, 10)),
     ]) as never
-    const solid = prim.sweep(section, path)
-    const v = prim.getVolume(solid)
-    console.log(`[P0i] 3D corner | V=${v} manifold=${prim.isSolid(solid)} (expected 16 × 20 = 320)`)
-    // 这就是 `sweep.ts#assertEngineCan` 里那条 smlib 专属拒绝的实测依据。
-    expect(v).toBeCloseTo(0, 6)
-    expect(prim.isSolid(solid)).toBe(false)
+    // smlib-wasm 0.1.2 对空间 G0 折角单次扫掠显式报错，不再交回 V=0、非流形碎片；
+    // 所以 `sweep.ts` 不能把它喂给内核单次扫掠，而由 `sweepWithBuiltJoints` 自补斜接（S7/S10 实测 480）。
+    expectSmlibSweepRejected(() => prim.sweep(section, path))
   })
 
   /**
@@ -558,7 +555,7 @@ describe('smlib 内核级：P0 天花板（钉住内核边界）', () => {
   })
 
   /**
-   * P0l：**两条边接成 wire 时，弧的参数方向必须与走向一致** —— smlib 的 sweep 不校验这件事。
+   * P0l：**两条边接成 wire 时，弧的参数方向必须与走向一致** —— 首尾相接才有体。
    *
    * 几何：R10 圆在 y=0 平面，θ∈[0°,90°]，起点 (10,0,0) 切向 +Z、终点（折点）(0,0,10)
    * 切向 −X；折角 90°（直腿沿 +X 的反向延长线，即「弧 + 直段」这条带折点的线），4×4 截面。
@@ -568,13 +565,12 @@ describe('smlib 内核级：P0 天花板（钉住内核边界）', () => {
    * - `reversed`：弧按 90°→0° 参数化（几何不变），直段仍从 90° 端继续 ——
    *   按 wire 顺序第 0 条边的终点是 0° 端，接不上第 1 条边的起点。
    *
-   * 结论（这就是 `sweepWithBuiltJoints` 里那条窄门禁的由来）：smlib 的 `makeWire` 不校验
-   * 首尾相接，`sweep` 也不报错 —— `reversed` 直接扫出**空体**（V=0），后续 `splitByPlane`
-   * 两半都是 0、`fuse` 报 `boolean failed`。op 层曾经踩的就是这个坑：`cad.circleArc`
-   * 的弧在 smlib 上参数方向与几何走向相反（已知差异），再在它后面接一条切向直段，
-   * 拼出来的就是 `reversed` 那种 wire —— 所以「沿同一圆续弧」（单边、无拼接）才是正解。
+   * 结论：smlib 的 `makeWire` 不校验首尾相接；smlib-wasm 0.1.2 的 `sweep` 对 `reversed`
+   * 显式抛 `ErrKernel`（`smw_sweep_planar_path failed`）。op 层「沿同一圆续弧」（单边、
+   * 无拼接）避开参数方向相反的弧与切向直段拼接，而 `sweepWithBuiltJoints` 仍保留
+   * `E_SWEEP_EMPTY_PIECE` 空体守卫以兜住任何返回退化空体的输入。
    */
-  it('P0l 弧 + 直段拼 wire：参数方向一致才有体，反了 smlib 静默交空体', async () => {
+  it('P0l 弧 + 直段拼 wire：参数方向一致才有体，反了 smlib 抛 ErrKernel', async () => {
     const prim = await createSmlibPrimitives()
     const section = squareFace(prim) as never
     const R = 10
@@ -587,26 +583,38 @@ describe('smlib 内核级：P0 天花板（钉住内核边界）', () => {
     const DELTA = 2.1
     const far = p(corner.x - DELTA, 0, corner.z)
 
-    const wires: [string, unknown][] = [
-      ['forward', prim.makeWire([prim.makeArcEdge(at(0), at(45), at(90)), prim.makeLineEdge(corner as never, far as never)])],
-      ['reversed', prim.makeWire([prim.makeArcEdge(at(90), at(45), at(0)), prim.makeLineEdge(corner as never, far as never)])],
-    ]
-    for (const [label, wire] of wires) {
-      const body = prim.sweep(section, wire as never)
-      const v = prim.getVolume(body) as number
-      const cut = prim.splitByPlane(body as never, corner as never, n as never)
-      const kept = prim.getVolume(cut.negative) as number
-      console.log(
-        `[P0l] ${label} | wireLength=${prim.getLength(wire as never).toFixed(3)} body=${v.toFixed(3)} kept(-n)=${kept.toFixed(3)}`,
-      )
-      if (label === 'forward') {
-        // 首尾相接：正常体（16 × (弧长 15.708 + 越界 2.1) ≈ 284.9），斜接面裁出自己那一半。
-        expect(v).toBeGreaterThan(280)
-        expect(kept).toBeGreaterThan(240)
-      } else {
-        // 参数方向反了：**线长读 0**，于是体积守卫（expected = 面积 × 0）被绕过，静默空体。
-        expect(v).toBeLessThan(1e-6)
-      }
-    }
+    const fwdWire = prim.makeWire([
+      prim.makeArcEdge(at(0), at(45), at(90)),
+      prim.makeLineEdge(corner as never, far as never),
+    ])
+    const fwdBody = prim.sweep(section, fwdWire as never)
+    const v = prim.getVolume(fwdBody) as number
+    const cut = prim.splitByPlane(fwdBody as never, corner as never, n as never)
+    const kept = prim.getVolume(cut.negative) as number
+    console.log(
+      `[P0l] forward | wireLength=${prim.getLength(fwdWire as never).toFixed(3)} body=${v.toFixed(3)} kept(-n)=${kept.toFixed(3)}`,
+    )
+    // 首尾相接：正常体（16 × (弧长 15.708 + 越界 2.1) ≈ 284.9），斜接面裁出自己那一半。
+    expect(v).toBeGreaterThan(280)
+    expect(kept).toBeGreaterThan(240)
+
+    const revWire = prim.makeWire([
+      prim.makeArcEdge(at(90), at(45), at(0)),
+      prim.makeLineEdge(corner as never, far as never),
+    ])
+    expectSmlibSweepRejected(() => prim.sweep(section, revWire as never))
   })
 })
+
+function expectSmlibSweepRejected(fn: () => unknown): void {
+  let caught: unknown
+  try {
+    fn()
+  } catch (e) {
+    caught = e
+  }
+  expect(caught, 'expected smlib sweep to reject').toBeTruthy()
+  const err = caught as { statusName?: unknown; message?: unknown }
+  expect(err.statusName).toBe('ErrKernel')
+  expect(String(err.message)).toContain('smw_sweep_planar_path failed')
+}

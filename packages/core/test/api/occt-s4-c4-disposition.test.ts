@@ -273,8 +273,8 @@ describe('C4-3. chamferAsymmetric ⇒ chamfer(type:"twoDistances")', () => {
     const r = await exec(
       'brep',
       `let part0 = cad.box(10,10,10, { pnt: [0, 0, 0] })\n` +
-        // edges 用当前态 cad.edges(part0).nth(0) 的 EntityRef（与 C1/C2 里 edges[0] 同次序口径）。
-        `let part1 = cad.chamfer(part0, { edges: [cad.edges(part0).nth(0)], ` +
+        // edges 用当前态显式 OCCT 位置访问 cad.edges(part0).nth(0, { kernel: 'occt' }) 的 EntityRef（与 C1/C2 里 edges[0] 同次序口径）。
+        `let part1 = cad.chamfer(part0, { edges: [cad.edges(part0).nth(0, { kernel: 'occt' })], ` +
         `type:'twoDistances', width1:1, width2:2 })\n`,
     )
     expect(r.failedAt).toBeUndefined()

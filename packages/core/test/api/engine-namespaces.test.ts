@@ -77,8 +77,12 @@ describe('engine-unique namespaces', () => {
     expect(occt.releaseAll).toBeUndefined()
     expect(occt.checkpoint).toBeUndefined()
     expect(occt.getRawKernel).toBeUndefined()
-    // occt-wasm 5.29.0: 126 occt-only + 15 exempt + 2 XCAF
-    expect(OCCT_NAMESPACE_METHOD_NAMES.length).toBe(143)
+    // 143 个 occt-wasm 原生独有方法 + 3 个 faijs Shape 级序号查询（edgeN/faceN/vertexN）
+    expect(OCCT_NAMESPACE_METHOD_NAMES.length).toBe(146)
+    for (const name of ['edgeN', 'faceN', 'vertexN']) {
+      expect(typeof occt[name as 'edgeN']).toBe('function')
+      expect(OCCT_NAMESPACE_METHOD_NAMES).toContain(name)
+    }
     expect(OCCT_NAMESPACE_METHOD_NAMES).not.toContain('makeBox')
     expect(OCCT_NAMESPACE_METHOD_NAMES).not.toContain('release')
   })

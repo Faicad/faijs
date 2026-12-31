@@ -81,9 +81,9 @@ export interface SpineFacts {
   /**
    * 整条脊柱是否落在**单一平面**内（容差见 `PLANAR_RELATIVE_TOL`）。
    *
-   * 为什么要这个事实：smlib 只有 `SmApiCreateSweepAlongPlanarPath`，空间 G0 折角进去
-   * 会退化成体积 0、非流形的碎片（实测 P0i：V=0 / manifold=false / 10 面）。这条事实
-   * 让「引擎能不能做这个折角」在**扫掠之前**就被判掉，而不是先扫再发现。
+   * 为什么要这个事实：smlib 只有 `SmApiCreateSweepAlongPlanarPath`，空间 G0 折角不能一次
+   * 内核扫掠（P0i 实测内核抛 ErrKernel）。这条事实让策略层在**扫掠之前**分流到自补斜接，
+   * 而不是先喂给内核再失败。
    */
   planar: boolean
   /** 边长 < DEGENERATE_LENGTH 的边下标。 */

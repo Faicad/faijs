@@ -13,6 +13,7 @@
  * @param of - 目标几何（BREP 实体）。type:Shape required:true
  * @param kind - 要选择的子实体类型：'face' | 'edge' | 'vertex'。type:string required:true
  * @param selector - 字符串选择器，如 '>Z[k]' / '>>Z[-1]' / 'top' / '|Z and %PLANE'。type:string required:true
+ * @param options - 可选内核声明（OCCT-only 类型原子须显式传 `{ kernel: 'occt' }`）。type:object required:false
  * @note 当前态纯几何诊断；mesh 输入主动抛 E_TOPO_MESH_UNSUPPORTED。
  * @example
  * const diag = cad.explainSelector(part, 'edge', '>>Z[-4]')
@@ -21,6 +22,7 @@
 import type { Shape } from '../shape/types'
 import type { EntityKind } from '../topology/entity/types'
 import { evaluateSelectorOrdinals } from '../topology/selection'
+import type { SelectorKernelOptions } from '../topology/selection/selector-kernel'
 import {
   Selection,
   explainSelectionObject,
@@ -36,10 +38,16 @@ export type { SelectorExplanation, SelectedEntitySummary }
  * @param of - owner Shape snapshot.
  * @param kind - entity kind.
  * @param selector - selector expression.
+ * @param options - optional kernel options (`{ kernel: 'occt' }` for OCCT-only selectors).
  * @returns explanation with selected entities and trace.
  */
-export function explainSelector(of: Shape, kind: EntityKind, selector: string): SelectorExplanation {
-  const { ordinals, step } = evaluateSelectorOrdinals(of, kind, selector)
+export function explainSelector(
+  of: Shape,
+  kind: EntityKind,
+  selector: string,
+  options?: SelectorKernelOptions,
+): SelectorExplanation {
+  const { ordinals, step } = evaluateSelectorOrdinals(of, kind, selector, undefined, options)
   const sel = new Selection(of, kind, ordinals, [{
     kind: step.kind,
     selector: step.selector,

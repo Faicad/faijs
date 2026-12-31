@@ -12,8 +12,9 @@ import type { EntityKind, EntityRef, SelectorSpec } from '../topology/entity/typ
 import { entityRefOf, isEntityRef, subHandlesOf, handlesToOwnerOrdinals } from '../topology/entity/ref'
 import { topoError } from '../topology/entity/errors'
 import { requireBrepOwner, requireEntityKind } from '../topology/selection'
+import type { SelectorKernelOptions } from '../topology/selection/selector-kernel'
 import { lineageOfShape } from '../topology/evolution/lineage'
-import { Selection, isSelection, selectionFromOwner } from './selection'
+import { Selection, isSelection, selectionFromOwner, selectionRefsOf } from './selection'
 import { edge as curveEdge } from './curve-sketch'
 
 function selectorArg(selector: string | undefined): string {
@@ -24,6 +25,7 @@ function selectorArg(selector: string | undefined): string {
  * 当前态面单选（selector 缺省/空白时要求全部面中唯一）。
  * @param shape - BREP Shape 快照。
  * @param selector - 选择器表达式（如 'top'）。
+ * @param options - 可选内核声明（OCCT-only 选择器传 `{ kernel: 'occt' }`）。
  * @returns 唯一命中的面 EntityRef。
  * @group 查询
  * @inputs 1
@@ -33,8 +35,8 @@ function selectorArg(selector: string | undefined): string {
  * @example
  * const topFace = cad.face(part, 'top')
  */
-export function face(shape: Shape, selector?: string): EntityRef {
-  return selectionFromOwner(shape, 'face', selectorArg(selector)).unique()
+export function face(shape: Shape, selector?: string, options?: SelectorKernelOptions): EntityRef {
+  return selectionFromOwner(shape, 'face', selectorArg(selector), options).unique()
 }
 
 /**
@@ -42,6 +44,7 @@ export function face(shape: Shape, selector?: string): EntityRef {
  * 脚本面 `cad.edge` 同时兼容两顶点构造直线边 `cad.edge(v1, v2)` 的调用形式。
  * @param shape - BREP Shape 快照。
  * @param selector - 选择器表达式。
+ * @param options - 可选内核声明（OCCT-only 选择器传 `{ kernel: 'occt' }`）。
  * @returns 唯一命中的边 EntityRef。
  * @group 查询
  * @inputs 1
@@ -51,8 +54,8 @@ export function face(shape: Shape, selector?: string): EntityRef {
  * @example
  * const topEdge = cad.edge(part, '>Z and |X')
  */
-export function edge(shape: Shape, selector?: string): EntityRef {
-  return selectionFromOwner(shape, 'edge', selectorArg(selector)).unique()
+export function edge(shape: Shape, selector?: string, options?: SelectorKernelOptions): EntityRef {
+  return selectionFromOwner(shape, 'edge', selectorArg(selector), options).unique()
 }
 
 /**
@@ -60,11 +63,15 @@ export function edge(shape: Shape, selector?: string): EntityRef {
  * 这样保留既有 `cad.edge([0,0,0], [10,0,0])` 曲线脚本而不与单选查询冲突。
  * @param a - Shape（查询）或顶点 Shape/Vec3（曲线构造）。
  * @param b - 选择器字符串或第二顶点。
+ * @param options - 可选内核声明（仅查询分支可用，曲线构造分支传 options 抛 E_SELECTOR_BAD_INPUT）。
  * @returns 边 EntityRef 或曲线 Shape。
  */
-export function edgeEntityOrCurve(a: unknown, b?: unknown): unknown {
+export function edgeEntityOrCurve(a: unknown, b?: unknown, options?: SelectorKernelOptions): unknown {
   if (isShape(a) && (b === undefined || typeof b === 'string')) {
-    return edge(a, b)
+    return edge(a, b, options)
+  }
+  if (options !== undefined) {
+    throw topoError('E_SELECTOR_BAD_INPUT', 'cad.edge(v1, v2): curve construction does not accept selector kernel options')
   }
   return curveEdge(a as Shape, b as Shape)
 }
@@ -73,6 +80,7 @@ export function edgeEntityOrCurve(a: unknown, b?: unknown): unknown {
  * 当前态顶点单选（selector 缺省/空白时要求全部顶点中唯一）。
  * @param shape - BREP Shape 快照。
  * @param selector - 选择器表达式。
+ * @param options - 可选内核声明（OCCT-only 选择器传 `{ kernel: 'occt' }`）。
  * @returns 唯一命中的顶点 EntityRef。
  * @group 查询
  * @inputs 1
@@ -82,14 +90,15 @@ export function edgeEntityOrCurve(a: unknown, b?: unknown): unknown {
  * @example
  * const v = cad.vertex(part, '>Z and >X')
  */
-export function vertex(shape: Shape, selector?: string): EntityRef {
-  return selectionFromOwner(shape, 'vertex', selectorArg(selector)).unique()
+export function vertex(shape: Shape, selector?: string, options?: SelectorKernelOptions): EntityRef {
+  return selectionFromOwner(shape, 'vertex', selectorArg(selector), options).unique()
 }
 
 /**
  * 按 `{ kind, selector }` 在当前 Shape 上通用求值；0 匹配返回空 Selection（不抛错）。
  * @param shape - BREP Shape 快照。
  * @param spec - 选择器描述 `{ kind, selector }`（selector 必须是字符串，`''` 表示全部）。
+ * @param options - 可选内核声明（OCCT-only 选择器传 `{ kernel: 'occt' }`）。
  * @returns 当前态 Selection。
  * @group 查询
  * @inputs 1
@@ -99,7 +108,7 @@ export function vertex(shape: Shape, selector?: string): EntityRef {
  * @example
  * const top = cad.select(part, { kind: 'face', selector: 'top' }).unique()
  */
-export function select(shape: Shape, spec: SelectorSpec): Selection {
+export function select(shape: Shape, spec: SelectorSpec, options?: SelectorKernelOptions): Selection {
   requireBrepOwner(shape, 'cad.select')
   if (spec === null || typeof spec !== 'object' || Array.isArray(spec)) {
     throw topoError('E_SELECTION_BAD_INPUT', 'cad.select: spec must be an object { kind, selector }')
@@ -110,7 +119,7 @@ export function select(shape: Shape, spec: SelectorSpec): Selection {
   if (typeof sel !== 'string') {
     throw topoError('E_SELECTOR_BAD_INPUT', 'cad.select: spec.selector must be a string (use "" for all entities of the kind)')
   }
-  return selectionFromOwner(shape, validKind, sel)
+  return selectionFromOwner(shape, validKind, sel, options)
 }
 
 /**
@@ -232,7 +241,7 @@ function expandFaceArg(v: unknown, what: string): EntityRef[] {
     if (v.count === 0) {
       throw topoError('E_SELECTION_EMPTY', `${what}: face Selection is empty`)
     }
-    return [...v.items()]
+    return [...selectionRefsOf(v)]
   }
   if (isEntityRef(v)) {
     if (v.kind !== 'face') {

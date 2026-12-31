@@ -5,11 +5,13 @@
  * @platform smlib
  *
  * Each namespace exposes ONLY the engine-unique methods from the generated
- * tables (`engine-namespaces.generated.ts`). Common modelling capabilities are
+ * tables (`engine-namespaces.generated.ts`), plus (on `occt`) three OCCT-only
+ * FreeCAD ordinal query functions (`edgeN` / `faceN` / `vertexN`) that take and
+ * return faijs `Shape` values directly. Common modelling capabilities are
  * deliberately absent: callers must use `cad.<op>` so that scripts stay
  * portable and the kernel tag stays explicit.
  *
- * Shape arguments are converted to native handles on entry (via `brepOf`) and
+ * Native method shape arguments are converted to native handles on entry (via `brepOf`) and
  * shape-like return values are wrapped back through `fromHandle` (which adopts
  * the handle into the faijs topology/slot system). Lifecycle methods
  * (`release`/`scope`/`checkpoint`/...) are never exposed — faijs owns handle
@@ -28,6 +30,8 @@ import {
   type EngineMethodSpec,
 } from './engine-namespaces.generated'
 import { FaijsError, faijsError } from './faijs-error'
+import type { Shape } from '../shape/types'
+import { edgeN, faceN, vertexN } from './subshape'
 
 const SHARED_METHODS = new Set(ENGINE_SHARED_METHODS)
 
@@ -67,10 +71,13 @@ function wrapProduct(v: unknown, spec: EngineMethodSpec): unknown {
   return v
 }
 
+const OCCT_SHAPE_QUERY_METHOD_NAMES = ['edgeN', 'faceN', 'vertexN'] as const
+
 function buildNamespace(
   engine: 'occt' | 'smlib',
   specs: readonly EngineMethodSpec[],
   getKernelImpl: () => unknown,
+  localMethods?: Record<string, (...args: unknown[]) => unknown>,
 ): Record<string, unknown> {
   const ns: Record<string, unknown> = {}
   for (const spec of specs) {
@@ -88,6 +95,7 @@ function buildNamespace(
       return wrapProduct(result, spec)
     }
   }
+  if (localMethods) Object.assign(ns, localMethods)
   // Anti-abuse gate: a portable capability reached through the engine namespace
   // must say "use cad" instead of failing as an unhelpful "not a function".
   return new Proxy(ns, {
@@ -104,12 +112,24 @@ function buildNamespace(
 }
 
 /**
- * Build the `occt` namespace (OCCT-unique methods only).
+ * Build the `occt` namespace (OCCT-unique native methods plus OCCT-only `Shape` ordinal queries).
  *
- * @returns a namespace object whose keys are exactly the OCCT-unique method names.
+ * @returns a namespace object whose keys are the OCCT-unique method names and ordinal query names.
  */
 export function createOcctNamespace(): Record<string, unknown> {
-  return buildNamespace('occt', OCCT_NAMESPACE_METHODS, getKernel)
+  const fns: Record<(typeof OCCT_SHAPE_QUERY_METHOD_NAMES)[number], (shape: Shape, n: number) => unknown> = {
+    edgeN,
+    faceN,
+    vertexN,
+  }
+  const localMethods: Record<string, (...args: unknown[]) => unknown> = {}
+  for (const name of OCCT_SHAPE_QUERY_METHOD_NAMES) {
+    localMethods[name] = (a, b) => {
+      requireEngine('occt', 'occt', name)
+      return fns[name](a as Shape, b as number)
+    }
+  }
+  return buildNamespace('occt', OCCT_NAMESPACE_METHODS, getKernel, localMethods)
 }
 
 /**
@@ -122,9 +142,10 @@ export function createSmlibNamespace(): Record<string, unknown> {
 }
 
 /** Method names exposed by the `occt` namespace (for docs / tests). */
-export const OCCT_NAMESPACE_METHOD_NAMES: readonly string[] = Object.freeze(
-  OCCT_NAMESPACE_METHODS.map((m) => m.name),
-)
+export const OCCT_NAMESPACE_METHOD_NAMES: readonly string[] = Object.freeze([
+  ...OCCT_NAMESPACE_METHODS.map((m) => m.name),
+  ...OCCT_SHAPE_QUERY_METHOD_NAMES,
+])
 
 /** Method names exposed by the `smlib` namespace (for docs / tests). */
 export const SMLIB_NAMESPACE_METHOD_NAMES: readonly string[] = Object.freeze(

@@ -131,8 +131,8 @@ function curveEndsOf(handle: BrepHandle): [Vec3, Vec3] {
  * 是因为 occt 的零点由 `gp_Circ` 自己的放置决定、不透明且随法向变：2026-11-16 实测
  * `circleArc([0,0,10],[0,1,0],10,0,90)` 在 occt 上从 (0,0,0) 走到 (10,0,10)、在 smlib 上
  * 从 (10,0,10) 走到 (0,0,0) —— 同一条弧、方向相反。后果不是"看着别扭"：在弧后再接一条
- * 切向直段，拼出来的 wire 边不首尾相接，smlib 会**静默**扫出空体（P0l 实测 V=0 而
- * `getLength` 仍报 17.808），错误最后以 `fuse`／体积对账的名义出现在别处。
+ * 切向直段，拼出来的 wire 边不首尾相接，扫不出有效体（P0l：`getLength` 报 17.808 而
+ * smlib-wasm 0.1.2 扫掠直接抛 ErrKernel），op 层因此改用沿同一圆续弧避免这种拼接。
  */
 function circleFrame(n: Vec3): { u: Vec3; v: Vec3 } {
   const ref: Vec3 = Math.abs(n[0]) < 0.999 ? [1, 0, 0] : [0, 1, 0]

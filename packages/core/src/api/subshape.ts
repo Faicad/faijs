@@ -1,9 +1,11 @@
 /**
- * api subshape — 脚本面拓扑子形状入口：按 FreeCAD 同名拓扑序号取单条边 / 单张面 / 单个顶点
+ * api subshape — OCCT-only FreeCAD 序号子形状查询：按 FreeCAD 同名拓扑序号取单条边 / 单张面 / 单个顶点
  *
+ * 脚本面通过 OCCT 专属命名空间调用（`occt.faceN(shape, n)` / `occt.edgeN(shape, n)` / `occt.vertexN(shape, n)`），
+ * TS 库面从 `@faicad/faijs/api` 具名导入（`faceN` / `edgeN` / `vertexN`）。
  * 本模块返回独立的几何子 `Shape`（空 mesh 载荷 + 子句柄），供接收几何 Shape 形参的算子
  * （如 `fillSurface` 的 `supportFace`）使用。建模 op 的拓扑实体槽（`fillet`/`chamfer`/
- * `shell`/`draft` 等）不接受独立几何子 Shape，请改用 `cad.faces/edges/vertices(shape).nth(n-1)`。
+ * `shell`/`draft` 等）不接受独立几何子 Shape，请改用选择器字符串或 `cad.edge` / `cad.face` / `cad.faces` 返回的 `EntityRef` / `Selection`。
  *
  * 序号语义：1 起始，与 FreeCAD 的 `EdgeN` / `FaceN` / `VertexN` 同序号——
  * 即 `getSubShapes(handle, kind)[n - 1]`，由内核（OCCT `TopExp::MapShapes`）枚举序权威决定，
@@ -55,16 +57,13 @@ function nthSubShape(shape: Shape, n: number, kind: SubShapeKind, op: string): B
 }
 
 /**
- * 返回 shape 的第 n 条边（1 起始；n 与 FreeCAD 的 `EdgeN` 同序号）。
+ * 返回 shape 的第 n 条边（1 起始；n 与 FreeCAD 的 `EdgeN` 同序号）。仅支持 OCCT 内核；脚本面调用形态为 `occt.edgeN(shape, n)`。
  *
  * @param shape - 携带 BREP 句柄的 faijs Shape。
  * @param n - 边序号（1 起始，等于 FreeCAD 的 `EdgeN`）。
- * @returns 该边的几何 Edge Shape（空 mesh 载荷 + 子句柄），供几何形参用途；拓扑槽请用 `cad.edges(shape).nth(n-1)`。
- * @group 查询
- * @inputs 2
- * @async false
- * @qual ok
- * @name edgeN
+ * @returns 该边的几何 Edge Shape（空 mesh 载荷 + 子句柄），供几何形参用途；拓扑槽请用选择器字符串或 `EntityRef` / `Selection`。
+ * @example
+ * const edgeShape = occt.edgeN(part, 1)
  */
 export function edgeN(shape: Shape, n: number): CurveShape {
   const sub = nthSubShape(shape, n, 'edge', 'edgeN')
@@ -72,16 +71,13 @@ export function edgeN(shape: Shape, n: number): CurveShape {
 }
 
 /**
- * 返回 shape 的第 n 张面（1 起始；n 与 FreeCAD 的 `FaceN` 同序号）。
+ * 返回 shape 的第 n 张面（1 起始；n 与 FreeCAD 的 `FaceN` 同序号）。仅支持 OCCT 内核；脚本面调用形态为 `occt.faceN(shape, n)`。
  *
  * @param shape - 携带 BREP 句柄的 faijs Shape。
  * @param n - 面序号（1 起始，等于 FreeCAD 的 `FaceN`）。
- * @returns 该面的 Face Shape（空 mesh 载荷 + 子句柄），可作 `fillSurface` 的 `supportFace` 等用途。
- * @group 查询
- * @inputs 2
- * @async false
- * @qual ok
- * @name faceN
+ * @returns 该面的 Face Shape（空 mesh 载荷 + 子句柄），可作 `fillSurface` 的 `supportFace` 等几何形参用途。
+ * @example
+ * const faceShape = occt.faceN(part, 1)
  */
 export function faceN(shape: Shape, n: number): Shape {
   const sub = nthSubShape(shape, n, 'face', 'faceN')
@@ -89,16 +85,13 @@ export function faceN(shape: Shape, n: number): Shape {
 }
 
 /**
- * 返回 shape 的第 n 个顶点（1 起始；n 与 FreeCAD 的 `VertexN` 同序号）。
+ * 返回 shape 的第 n 个顶点（1 起始；n 与 FreeCAD 的 `VertexN` 同序号）。仅支持 OCCT 内核；脚本面调用形态为 `occt.vertexN(shape, n)`。
  *
  * @param shape - 携带 BREP 句柄的 faijs Shape。
  * @param n - 顶点序号（1 起始，等于 FreeCAD 的 `VertexN`）。
- * @returns 该顶点的 Vertex Shape（空 mesh 载荷 + 子句柄）。
- * @group 查询
- * @inputs 2
- * @async false
- * @qual ok
- * @name vertexN
+ * @returns 该顶点的 Vertex Shape（空 mesh 载荷 + 子句柄），供几何形参用途。
+ * @example
+ * const vertexShape = occt.vertexN(part, 1)
  */
 export function vertexN(shape: Shape, n: number): Shape {
   const sub = nthSubShape(shape, n, 'vertex', 'vertexN')

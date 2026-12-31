@@ -64,7 +64,7 @@ try {
 // 横截面积 1·1/2 = 0.5，棱长长 10 → 切去 ≈ 5 体积 ⇒ volume ≈ 995；整体 bbox 不变 ≈10。
 const CHAMFER_CODE =
   'const box = cad.box(10, 10, 10, { pnt: [0, 0, 0] })\n' +
-  'const e = cad.edges(box).nth(0)\n' +
+  'const e = cad.edges(box, \'|Z and >X and >Y\')\n' +
   'const c = cad.chamfer(box, { edges: [e], type: \'equal\', width: 1 })\n'
 
 // 四面体 4 顶点（沿坐标轴），凸包 = 四面体，体积 = 10³/6 ≈ 166.67，bbox = 10×10×10。

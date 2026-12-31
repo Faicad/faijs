@@ -61,7 +61,7 @@ One modeling step flows through the system as follows.
 1. A modeling op runs inside its `defineOp` capture frame; BREP input Shapes are collected from the normalized call arguments and pushed with the op name.
 2. Op implementations that use kernel `*WithHistory` helpers deliver raw `BrepEvolutionData` and ordered `trackedInputs` through `recordRawHistory`; geometry execution is never repeated for capture.
 3. At finalize, `defineOp` writes a `ShapeLineage` via WeakMap for every BREP output Shape: zero-input outputs enumerate `generated` for all kinds, outputs with inputs get one `EvolutionEdge` per input slot with decoded `kindMaps`.
-4. Scripts obtain an `EntityRef` from `cad.face/edge/vertex`, `cad.faces/edges/vertices(...).first()/nth()/unique()`, or `cad.sharedEdge`, and may store it in a variable.
+4. Scripts obtain an `EntityRef` from `cad.face/edge/vertex`, `cad.faces/edges/vertices(...).unique()`, or `cad.sharedEdge`, and may store it in a variable. Positional extraction (`.first()`/`.nth()`/`.items()`) is an OCCT-only option and must be explicitly declared as `{ kernel: 'occt' }`.
 5. When that reference is passed to an op whose target Shape is a derived Shape, the unified slot parser calls `resolveEntity(ref, targetShape, kind)`, walking the unique lineage path and applying each step's map.
 6. Hosts read hint-only `ExecutionResult.naming` rows, convert picks through the view bridge, and use `cad.created` / `cad.evolution` for diagnostics.
 
@@ -82,7 +82,7 @@ interface EntityRef {
 
 interface SelectorSpec {
   readonly kind: EntityKind
-  readonly selector: string   // selector expression; '' = all entities of the kind
+  readonly selector: string   // selector expression; '' = all entities of the kind; never carries kernel options
 }
 
 interface EntityLocatorDTO {
@@ -92,6 +92,7 @@ interface EntityLocatorDTO {
 }
 ```
 
+- `SelectorSpec` is persisted pure data (`{ kind, selector }`) and never carries a `kernel` field; kernel declarations are passed only as the optional trailing `options` argument of query entry points (type `SelectorKernelOptions`, i.e. `{ readonly kernel?: 'occt' }`).
 - `entityRefOf(shape, kind, ordinal)` validates in order: `kind` (invalid raises `E_SELECTOR_BAD_KIND`), BREP presence (`E_TOPO_MESH_UNSUPPORTED`), then `ordinal` is an integer in `[0, count)` (otherwise `E_ENTITY_STALE`); it returns a frozen `EntityRef`.
 - `isEntityRef(v)` is structural only: a non-null non-array object whose `shape` satisfies `isShape`, whose `kind` is one of the three kinds, and whose `ordinal` is a non-negative integer. It does not require a live BREP handle or an in-range ordinal; use-site resolution raises the matching code (`E_TOPO_MESH_UNSUPPORTED`, `E_ENTITY_STALE`).
 - `sameEntityRef(a, b)` compares `shape` object identity, `kind`, and `ordinal` (I3).
@@ -108,16 +109,18 @@ interface EntityLocatorDTO {
 | `shape` | Owner Shape snapshot; always the original snapshot, including after chained narrowing |
 | `kind` | Current entity kind |
 | `count` | Number of selected entities |
-| `items()` | New array of frozen `EntityRef` values in ascending ordinal order |
-| `first()` | Smallest-ordinal `EntityRef`; empty selection raises `E_SELECTION_EMPTY` |
-| `nth(index)` | 0-based index; non-integer, negative, or `>= count` raises `E_SELECTION_OUT_OF_RANGE` |
-| `unique()` | Requires exactly one match; 0 raises `E_SELECTION_EMPTY`, more than 1 raises `E_SELECTION_NOT_UNIQUE` |
-| `faces(selector?)`, `edges(selector?)`, `vertices(selector?)` | Chained narrowing (see below) |
+| `items(options?)` | Positional access (`kernel: 'occt'` required): new array of frozen `EntityRef` values in ascending ordinal order |
+| `first(options?)` | Positional access (`kernel: 'occt'` required): smallest-ordinal `EntityRef`; empty selection raises `E_SELECTION_EMPTY` after the kernel gate |
+| `nth(index, options?)` | Positional access (`kernel: 'occt'` required): 0-based index; non-integer, negative, or `>= count` raises `E_SELECTION_OUT_OF_RANGE` after the kernel gate |
+| `unique()` | Requires exactly one match; 0 raises `E_SELECTION_EMPTY`, more than 1 raises `E_SELECTION_NOT_UNIQUE`; kernel-agnostic |
+| `faces(selector?, options?)`, `edges(selector?, options?)`, `vertices(selector?, options?)` | Chained narrowing (see below); accepts `SelectorKernelOptions` for OCCT-only selectors |
 | `explain()` | `SelectorExplanation` with all steps and selected entity summaries |
 
 - The constructor validates `shape` is an object (`E_SELECTION_BAD_INPUT`), validates `kind` (`E_SELECTOR_BAD_KIND`), rejects non-integer or negative ordinals (`E_ENTITY_STALE`), and stores ordinals deduplicated and ascending.
 - Chained narrowing (`selection.edges('|X')`): collects sub-entities of the requested kind from the currently selected entities, maps them back to ordinals of the original `Selection.shape` via `isSame`, then evaluates the selector over that candidate ordinal subset. The result is still owned by the original Shape snapshot. A collected sub-entity outside the owner's enumeration raises `E_ENTITY_STALE`.
-- `Selection` and `EntityRef` are ephemeral script-run values: no `toJSON`, no persistence entry, not valid identity after serialization.
+- Positional methods (`items`/`first`/`nth`) depend on the engine's sub-shape enumeration order. Without `{ kernel: 'occt' }` (including omitted options or `{}`) they raise `E_SELECTOR_KERNEL_REQUIRED` on every engine; with a malformed options value (such as `{ kernel: 'smlib' }`, a non-object, or an array) they raise `E_SELECTOR_BAD_INPUT`; with `{ kernel: 'occt' }` on a non-OCCT engine they raise `E_BREP_UNSUPPORTED`. The kernel gate always runs before empty-set or index-range checks. `unique()`, `count`, and `explain()` carry no positional gate.
+- Framework-internal consumers (chained selection, op slot parsing, `sharedEdges`, PMI target resolution, assembly references, and `explain`) read ordinals through the ungated internal accessor `selectionRefsOf`, so they never trigger `E_SELECTOR_KERNEL_REQUIRED` on SMLib.
+- `Selection` and `EntityRef` are ephemeral script-run values: no `toJSON`, no persistence entry, not valid identity after serialization, and no iterable `[Symbol.iterator]` interface.
 
 ### 3.3 ShapeLineage, EvolutionEdge, and KindEvolutionMap
 
@@ -154,10 +157,24 @@ interface ShapeLineage {
 
 Selector expressions are a hand-written recursive-descent grammar that mirrors the CadQuery selector grammar, with faijs Z-up named views.
 
-- **Atoms:** bare axis `X`/`Y`/`Z`/`XY`/`XZ`/`YZ`; named views `front`/`back`/`left`/`right`/`top`/`bottom`; type filter `%TYPE` (`PLANE`, `CYLINDER`, `CONE`, `SPHERE`, `TORUS`, `BEZIER`, `BSPLINE`, `REVOLUTION`, `EXTRUSION`, `OFFSET`, `OTHER`, `LINE`, `CIRCLE`, `ELLIPSE`, `HYPERBOLA`, `PARABOLA`); direction operators `>A`/`<A` (extremes by projection), `>>A`/`<<A` (center-nth), `|A` (parallel), `#A` (perpendicular), `+A`/`-A` (signed alignment); optional `[k]` index suffix on direction atoms.
+- **Atoms:** bare axis `X`/`Y`/`Z`/`XY`/`XZ`/`YZ`; named views `front`/`back`/`left`/`right`/`top`/`bottom`; type filter `%TYPE` (16 names, split into cross-kernel `common` and `occt-only` groups below); direction operators `>A`/`<A` (extremes by projection), `>>A`/`<<A` (center-nth), `|A` (parallel), `#A` (perpendicular), `+A`/`-A` (signed alignment); optional `[k]` index suffix on direction atoms.
+
+`%TYPE` type atoms are classified by static kernel support (the gate inspects only selector AST type atoms and `options.kernel` plus the active BREP engine id, never runtime geometry):
+
+- **Cross-kernel `common` (6 types):** `PLANE`, `CYLINDER`, `CONE`, `SPHERE`, `TORUS` (faces) and `LINE` (edges). They run without `options` on both OCCT and SMLib and select identical geometric sets on fixtures with matching candidate topology. Cylinder lateral surfaces (including fillet cylinders, even when internally represented as zero-semi-angle cones) classify as `%CYLINDER`, not `%CONE`.
+- **OCCT-only (10 types):** `BEZIER`, `BSPLINE`, `REVOLUTION`, `EXTRUSION`, `OFFSET`, `OTHER` (surface/curve types whose cross-kernel classification diverges or has no stable counterpart), and `CIRCLE`, `ELLIPSE`, `HYPERBOLA`, `PARABOLA` (curve types whose enumeration/classification differs between OCCT `GeomAbs` and SMLib, e.g. circles classified inside BSpline by SMLib vs native circles in OCCT). Using any of these atoms — in upper- or lower-case (`%BEZIER` / `%bezier`) and anywhere inside `not`/`and`/`or`/`exc` compounds — without `{ kernel: 'occt' }` raises `E_SELECTOR_KERNEL_REQUIRED` on every engine (including OCCT itself). With `{ kernel: 'occt' }` they run on OCCT and raise `E_BREP_UNSUPPORTED` on SMLib.
+- **Explicit `options` declaration rule:** passing `{ kernel: 'occt' }` on a non-empty selector (even a `common` one) pins execution to OCCT: it works on OCCT and raises `E_BREP_UNSUPPORTED` on SMLib. Passing `{ kernel: 'smlib' }` or any non-`'occt'` value raises `E_SELECTOR_BAD_INPUT`. An empty or whitespace selector only validates `options` itself and skips engine pinning.
+
+```ts
+interface SelectorKernelOptions {
+  readonly kernel?: 'occt'  // omit for cross-kernel selectors; pass 'occt' only for OCCT-only execution
+}
+```
+
+`SelectorKernelOptions` is accepted as the optional trailing `options` parameter by `cad.faces`/`edges`/`vertices`/`face`/`edge`/`vertex`/`select`/`explainSelector`, by `shape.faces`/`edges`/`vertices`, by `Selection.faces`/`edges`/`vertices`, and on `Selection.nth`/`first`/`items` (where `{ kernel: 'occt' }` is mandatory). Modeling op topology slots and `SelectorSpec` take no `options` parameter: passing an OCCT-only selector string to an op slot (e.g. `edges: '%BEZIER'` or `openFaces: '%BEZIER'`) raises `E_SELECTOR_KERNEL_REQUIRED`, so build a `Selection` on OCCT first if you need OCCT-only selection for a slot.
 - **Precedence (lowest to highest):** `and` < `or` < `exc`/`except` < `not`. `not` binds tightest; `and` is the root of the tree.
 - **Case:** named views, logical connectives, `%TYPE` names, and axis names are case-insensitive; the trace records named views in lowercase.
-- **Index suffix:** `[k]` must be an integer literal, optionally signed. Non-integer or malformed forms such as `[1.5]`, `[1.2.3]`, and `[]` are syntax errors; on a non-empty candidate list an out-of-range cluster index is also rejected. Both normalize to `E_SELECTOR_BAD_INPUT`.
+- **Index suffix:** legal forms are `>A[k]`, `<A[k]`, `>>A[k]`, and `<<A[k]` (where `k` is an integer literal such as `0` or `-1`, negative meaning Python-style indexing from the end). `[k]` is invalid on `+A`/`-A`/`|A`/`#A` (for example `+Z[0]` is a syntax error). Non-integer or malformed forms such as `[1.5]`, `[1.2.3]`, and `[]` are syntax errors; on a non-empty prefiltered candidate list an out-of-range cluster index is also rejected. Both normalize to `E_SELECTOR_BAD_INPUT`.
 - **Empty selector:** `''` or a whitespace-only selector means "no filter, all candidates" in multi-select entries (`cad.faces/edges/vertices`, `Selection.faces/edges/vertices`, `cad.select`). Modeling op slots reject an empty or whitespace selector with `E_SELECTOR_BAD_INPUT`.
 - **Error mapping:** syntax errors, unknown `%TYPE` or direction words, non-integer `[k]`, and out-of-range cluster indexes normalize to `E_SELECTOR_BAD_INPUT`; an invalid `kind` raises `E_SELECTOR_BAD_KIND`; a non-string selector raises `E_SELECTOR_BAD_INPUT`. When an atom is evaluated over an empty candidate list it produces the empty set instead of aborting, so nested expressions such as `>Z or <Z` and `not >Z` evaluate normally.
 
@@ -174,6 +191,12 @@ Selector expressions are a hand-written recursive-descent grammar that mirrors t
 
 Named views follow faijs Z-up semantics and deliberately override the CadQuery named-view coordinate mapping; the borrowed part is the expression syntax only.
 
+Cross-kernel numeric envelope for projection selectors:
+
+- Projection sorting, `NTH_TOLERANCE = 1e-4` clustering, and `[k]` evaluation share one implementation (`cadquery-selectors/resolve.ts`): identical input projection keys always yield identical clusters. Cross-kernel divergence comes from input numeric envelopes, not from different clustering code.
+- SMLib face centers come from area-weighted integration whose native relative tolerance is clamped to `[1e-4, 1e-1]`. On a full torus (`makeTorus(20, 5)`, one face on both engines) OCCT's surface center of mass is within `1e-9` mm of the origin while SMLib deviates by about `2.81e-4` mm in modulus (z-component about `1.23e-4` mm), which is above `NTH_TOLERANCE`. Treat **`3e-3` mm** as the conservative cross-kernel boundary: selectors are cross-kernel deterministic when adjacent cluster projection gaps clearly exceed `3e-3` mm (including single-cluster extremes such as a single-face torus). Near-tie clusters spaced within that envelope are numerically sensitive and carry no cross-kernel set-identity guarantee. This envelope is expected to tighten only as kernel integration precision improves, never relaxed by fiat.
+- Cross-kernel consistency also presupposes matching input candidate topology. Boolean outputs may partition faces differently across engines (for example an unmerged coplanar split after `cut`), and a sphere's edge list differs natively (OCCT includes 2 zero-length degenerate pole edges plus 1 meridian seam edge = 3 edges, whereas SMLib enumerates 1 seam edge, so non-prefiltered `>>Z[0]` / `<<Z[0]` on sphere edges hit different candidate edges). Matrix parity tests pin candidate counts and geometric sets only on fixtures with matching candidate topology, and explicitly pin known candidate-difference cases.
+
 Exact evaluation:
 
 1. A named view is an ordinary selector atom (`{ kind: 'namedView' }`) that can participate in `and`/`or`/`exc`/`not`.
@@ -189,7 +212,9 @@ Example: after `cad.rotate(box, DEGREE(90), { axis: [1, 0, 0] })`, `cad.face(rot
 
 - **Multi-select** (`cad.faces/edges/vertices`, `cad.select`, `Selection.faces/edges/vertices`) accepts a legal selector with zero matches and returns an empty `Selection` (`count === 0`); non-BREP target raises `E_TOPO_MESH_UNSUPPORTED`; selector type/syntax/index problems raise `E_SELECTOR_BAD_INPUT`; invalid kind raises `E_SELECTOR_BAD_KIND`.
 - **Single-value** (`cad.face/edge/vertex`, `Selection.first()/unique()`, `cad.sharedEdge`) raises `E_SELECTION_EMPTY` on zero matches and `E_SELECTION_NOT_UNIQUE` on more than one; `Selection.nth(index)` raises `E_SELECTION_OUT_OF_RANGE`.
-- **Evaluate order:** target is BREP (`E_TOPO_MESH_UNSUPPORTED`) → kind is valid (`E_SELECTOR_BAD_KIND`) → selector type and syntax/index legality (`E_SELECTOR_BAD_INPUT`) → evaluation (empty-candidate atoms yield empty sets; out-of-range cluster index on non-empty input is `E_SELECTOR_BAD_INPUT`) → multi-select returns (may be empty), single-value checks empty/unique.
+- **Evaluate order:** target is BREP (`E_TOPO_MESH_UNSUPPORTED`) → kind is valid (`E_SELECTOR_BAD_KIND`) → selector type and syntax/index legality (`E_SELECTOR_BAD_INPUT`) → kernel gate (malformed `options` `E_SELECTOR_BAD_INPUT` → undeclared OCCT-only AST `E_SELECTOR_KERNEL_REQUIRED` → declared `{ kernel: 'occt' }` on a non-OCCT engine `E_BREP_UNSUPPORTED`) → enumeration and evaluation (empty-candidate atoms yield empty sets; out-of-range cluster index on non-empty prefiltered input is `E_SELECTOR_BAD_INPUT`) → multi-select returns (may be empty), single-value checks empty/unique.
+- **`SelectorSpec` and op slots:** persistent `{ kind, selector }` specs and string inputs to modeling op slots have no `options` channel, so OCCT-only type atoms in them always raise `E_SELECTOR_KERNEL_REQUIRED`. A `Selection` produced earlier on OCCT with `{ kernel: 'occt' }` can be passed to op slots without re-triggering selector kernel errors (empty sets follow normal slot `allowEmpty` rules).
+- **Index / [k] vs Selection positional gates:** `>A[k]`/`>>A[k]` cluster selectors are shared cross-kernel logic and do not by themselves require `{ kernel: 'occt' }` (only `[k]` syntax errors raise `E_SELECTOR_BAD_INPUT`); it is `Selection.nth`/`first`/`items` that depend on engine enumeration order and always require `{ kernel: 'occt' }` before any empty/range check.
 - **Seam and degenerate edges:** the rule "an edge adjacent to only one face is a seam or degenerate edge" applies only to op slots that declare `rejectSeamOrDegenerate: true` (for example `fillet.edges` and `chamfer.edges`). Normal multi-select queries such as `cad.edges(cyl)` include the cylinder seam edge.
 - **Non-BREP inputs:** every topology entry (including `shape.faces/edges/vertices`) raises `E_TOPO_MESH_UNSUPPORTED`.
 
@@ -274,20 +299,21 @@ interface ShapeEvolution {
 
 | API | Signature | Behavior |
 |---|---|---|
-| `cad.faces(target, selector?)` | `→ Selection` | Current-state face multi-select; `target` is a Shape or parent `Selection`; empty/omitted selector = all faces; zero matches returns an empty `Selection` |
-| `cad.edges(target, selector?)` | `→ Selection` | Edge multi-select; keeps seam edges |
-| `cad.vertices(target, selector?)` | `→ Selection` | Vertex multi-select |
-| `cad.face(shape, selector?)` | `→ EntityRef` | Single-value face query; empty selector requires the Shape to have exactly one face; delegates to `Selection.unique()` |
-| `cad.edge(shape, selector?)` | `→ EntityRef` | Single-value edge query; when the first argument is not a Shape, dispatches to the curve-edge constructor `cad.edge(v1, v2)` |
-| `cad.vertex(shape, selector?)` | `→ EntityRef` | Single-value vertex query |
-| `cad.select(shape, spec)` | `→ Selection` | Evaluates `SelectorSpec { kind, selector }`; non-object spec `E_SELECTION_BAD_INPUT`, invalid kind `E_SELECTOR_BAD_KIND`, non-string selector `E_SELECTOR_BAD_INPUT`; `selector: ''` means all; zero matches returns an empty `Selection` |
+| `cad.faces(target, selector?, options?)` | `→ Selection` | Current-state face multi-select; `target` is a Shape or parent `Selection`; empty/omitted selector = all faces; `options?: SelectorKernelOptions` for OCCT-only selectors; zero matches returns an empty `Selection` |
+| `cad.edges(target, selector?, options?)` | `→ Selection` | Edge multi-select; keeps seam edges |
+| `cad.vertices(target, selector?, options?)` | `→ Selection` | Vertex multi-select |
+| `cad.face(shape, selector?, options?)` | `→ EntityRef` | Single-value face query; empty selector requires the Shape to have exactly one face; delegates to `Selection.unique()` |
+| `cad.edge(shape, selector?, options?)` | `→ EntityRef` | Single-value edge query (`options` applies to the Shape query form); when the first argument is not a Shape, dispatches to the curve-edge constructor `cad.edge(v1, v2)` (passing `options` to that constructor form raises `E_SELECTOR_BAD_INPUT`) |
+| `cad.vertex(shape, selector?, options?)` | `→ EntityRef` | Single-value vertex query |
+| `cad.select(shape, spec, options?)` | `→ Selection` | Evaluates `SelectorSpec { kind, selector }` (`spec` itself never carries `kernel`); non-object spec `E_SELECTION_BAD_INPUT`, invalid kind `E_SELECTOR_BAD_KIND`, non-string selector `E_SELECTOR_BAD_INPUT`; `selector: ''` means all; zero matches returns an empty `Selection` |
 | `cad.sharedEdge(faceA, faceB)` | `→ EntityRef` | Shared edge of two faces on the same snapshot (section 4.4) |
 | `cad.sharedEdges(faceA, faceB)` | `→ Selection` | Union of shared edges for face `EntityRef` or face `Selection` arguments; may be empty |
 | `cad.created(shape, kind)` | `→ Selection` | Entities newly created by the op that produced `shape`; may be empty; unknown set raises `E_EVOLUTION_UNAVAILABLE` |
 | `cad.evolution(shape)` | `→ ShapeEvolution` | Read-only lineage diagnostic (section 5.3) |
-| `cad.explainSelector(shape, kind, selector)` | `→ SelectorExplanation` | Single-step diagnostic using the same evaluator; zero matches returns `selectedCount: 0` without throwing |
-| `cad.explainSelection(selection)` | `→ SelectorExplanation` | Chained selection diagnostic; non-`Selection` input raises `E_SELECTION_BAD_INPUT` |
-| `shape.faces(selector?)`, `shape.edges(selector?)`, `shape.vertices(selector?)` | `→ Selection` | Shape instance methods, equivalent to `cad.faces(shape, selector)` etc.; non-BREP raises `E_TOPO_MESH_UNSUPPORTED` |
+| `cad.explainSelector(shape, kind, selector, options?)` | `→ SelectorExplanation` | Single-step diagnostic using the same evaluator and kernel gate; zero matches returns `selectedCount: 0` without throwing |
+| `cad.explainSelection(selection)` | `→ SelectorExplanation` | Chained selection diagnostic; non-`Selection` input raises `E_SELECTION_BAD_INPUT`; ungated |
+| `shape.faces(selector?, options?)`, `shape.edges(selector?, options?)`, `shape.vertices(selector?, options?)` | `→ Selection` | Shape instance methods, equivalent to `cad.faces(shape, selector, options)` etc.; non-BREP raises `E_TOPO_MESH_UNSUPPORTED` |
+| `occt.faceN(shape, n)`, `occt.edgeN(shape, n)`, `occt.vertexN(shape, n)` | `→ Shape` | OCCT-only script entry returning a geometric sub-Shape at 1-based ordinal `n` (same indexing as FreeCAD `FaceN`/`EdgeN`/`VertexN`); on SMLib raises `E_ENGINE_MISMATCH` (before ordinal checks, even for `n = 0`). Not members of `cad`: `cad.faceN(...)` in scripts raises `E_UNKNOWN_MEMBER`. In TypeScript they are named imports from `@faicad/faijs/api` (`import { faceN, edgeN, vertexN } from '@faicad/faijs/api'`) |
 
 ### 6.2 Examples
 
@@ -308,20 +334,29 @@ let rightFace = cad.face(base, 'right')
 let edge0 = cad.sharedEdge(frontFace, rightFace)
 cad.fillet(base, { edges: [edge0], type: 'equal', radius: MM(4) })
 
-// Keep one edge as an EntityRef and reuse it on a derived Shape
-let e = cad.edges(part0, '|X').first()
+// Keep one uniquely selected edge as an EntityRef and reuse it on a derived Shape
+let e = cad.edges(part0, '|X and >Z and >Y').unique()
 let part3 = cad.fillet(part0, { edges: cad.edges(part0, '|Y'), type: 'equal', radius: MM(2) })
 let part4 = cad.chamfer(part3, { edges: [e], width: MM(1) })
 
-// New entities created by the fillet step
+// New entities created by the fillet step: use .count or narrow to one match
 let roundFaces = cad.created(part3, 'face')
-let roundFace0 = roundFaces.first()
+let roundFaceCount = roundFaces.count
 
 // Re-evaluate a persisted selector on the current Shape
 let top3 = cad.select(part1, { kind: 'face', selector: 'top' }).unique()
 ```
 
-`part0` has four edges parallel to X, so `cad.edges(part0, '|X').first()` takes the smallest-ordinal edge; use a narrower selector with `.unique()` when exactly one match is required.
+`part0` has four edges parallel to X, so `|X` alone matches multiple edges: refine with more predicates and call `.unique()` when exactly one match is expected, so the script stays portable across kernels. Positional selection and OCCT-only type atoms are OCCT-only patterns:
+
+```js
+// OCCT-only script pattern (requires active occt BREP engine)
+let occtEdge0 = cad.edges(part0, '|X').nth(0, { kernel: 'occt' })
+let circleEdges = cad.edges(part0, '%CIRCLE', { kernel: 'occt' })
+let rawEdge = occt.edgeN(part0, 1)
+```
+
+`cad.edges(part0, '|X').first({ kernel: 'occt' })` (or `.nth(0, { kernel: 'occt' })`) returns the smallest-ordinal match in OCCT's enumeration order and is valid only on the OCCT engine. `occt.faceN`/`occt.edgeN`/`occt.vertexN` return standalone geometric sub-Shapes for geometric Shape parameters, not topology-slot inputs.
 
 ### 6.3 Modeling op entity slots
 
@@ -372,7 +407,7 @@ Slot map:
 | `fai_drill.face` | face | `input` (the machined solid) | must resolve to exactly one face |
 
 - Topology slots no longer accept bare ordinal numbers, standalone Edge/Face `Shape` values, or legacy key objects; they raise `E_SELECTION_BAD_INPUT`.
-- Geometric Shape parameters are distinct from topology slots: `fillSurface.supportFace`, loft/sweep profiles, and similar inputs still take geometric Face/Edge/Wire Shapes. `cad.edgeN(shape, n)`, `cad.faceN(shape, n)`, and `cad.vertexN(shape, n)` return geometric sub-Shapes with 1-based ordinals for such geometric parameters; for topology selection use `cad.faces(shape).nth(n - 1)`, `cad.edges(shape).nth(n - 1)`, or `cad.vertices(shape).nth(n - 1)` (0-based `nth`).
+- Geometric Shape parameters are distinct from topology slots: `fillSurface.supportFace`, loft/sweep profiles, and similar inputs still take geometric Face/Edge/Wire Shapes. In OCCT scripts `occt.edgeN(shape, n)`, `occt.faceN(shape, n)`, and `occt.vertexN(shape, n)` return geometric sub-Shapes with 1-based ordinals for such geometric parameters (TypeScript code imports `edgeN`/`faceN`/`vertexN` from `@faicad/faijs/api`). Topology slots never take standalone sub-Shapes or bare ordinals; pass a selector string or an `EntityRef`/`Selection` obtained from `cad.faces`/`edges`/`vertices` (cross-kernel `.unique()` or an exact selector string).
 
 ### 6.4 Assignment, recompute, and caching
 
@@ -433,10 +468,11 @@ All topology errors are thrown through `faijsError` as `FaijsError` values carry
 | Code | When it is raised | What to do |
 |---|---|---|
 | `E_SELECTION_EMPTY` | Single-value query (`cad.face/edge/vertex`, `first`, `unique`) matched 0; `sharedEdge` found 0 common edges or identical faces; an op slot without `allowEmpty` resolved to an empty list (including all edges filtered as seam/degenerate) | Use a selector/list with at least one match, or re-check the target Shape |
-| `E_SELECTION_NOT_UNIQUE` | Single-value query or `unique()` matched more than 1; `sharedEdge` found more than 1 common edge; single-face slot resolved more than 1 face | Narrow the selector or pick one item with `nth` |
+| `E_SELECTION_NOT_UNIQUE` | Single-value query or `unique()` matched more than 1; `sharedEdge` found more than 1 common edge; single-face slot resolved more than 1 face | Narrow the selector so `.unique()` matches exactly 1; on OCCT only, `.nth(i, { kernel: 'occt' })` is allowed |
 | `E_SELECTION_BAD_INPUT` | Non-`Selection` passed to selection utility; `EntityInput` contains an unsupported value (number, boolean, null, plain object, standalone Edge/Face Shape); `cad.select` spec is not an object; `resolveEntity` received a malformed ref; `sharedEdges` argument is neither face `EntityRef` nor face `Selection` | Pass `EntityRef`, `Selection`, a non-empty selector string, or an array of those |
-| `E_SELECTION_OUT_OF_RANGE` | `Selection.nth(index)` with non-integer, negative, or out-of-range index | Pass a 0-based integer index below `count` |
-| `E_SELECTOR_BAD_INPUT` | Selector is not a string; syntax error, unknown `%TYPE` or direction word, non-integer or malformed `[k]`; out-of-range cluster index on non-empty input; empty/whitespace selector in an op slot; `'all'` in a slot without `allowAll` | Fix the selector expression or use a supported slot form |
+| `E_SELECTION_OUT_OF_RANGE` | `Selection.nth(index, { kernel: 'occt' })` on OCCT with non-integer, negative, or out-of-range index (raised only after the positional kernel gate passes) | Pass a 0-based integer index below `count`, or avoid positional access |
+| `E_SELECTOR_KERNEL_REQUIRED` | OCCT-only `%TYPE` atom used without `{ kernel: 'occt' }` (in any entry point, compound AST, or op slot string), or `Selection.nth`/`first`/`items` called without `{ kernel: 'occt' }` | For cross-kernel code use `common` types or selector predicates; for OCCT-only code pass `{ kernel: 'occt' }` explicitly to the query entry |
+| `E_SELECTOR_BAD_INPUT` | Selector is not a string; syntax error (including `+Z[0]`), unknown `%TYPE` or direction word, non-integer or malformed `[k]`; out-of-range cluster index on non-empty prefiltered input; malformed `options` (for example `{ kernel: 'smlib' }` or a non-object); `options` passed to `cad.edge(v1, v2)` curve construction; empty/whitespace selector in an op slot; `'all'` in a slot without `allowAll` | Fix the selector expression, pass `{ kernel: 'occt' }` or omit `options`, or use a supported slot form |
 | `E_SELECTOR_BAD_KIND` | `kind` is not `face`, `edge`, or `vertex` in `cad.select`, `cad.created`, `explainSelector`, `entityRefOf`, or `resolveEntity` `expectedKind` | Pass one of the three kinds |
 | `E_ENTITY_KIND_MISMATCH` | `EntityRef` or `Selection` kind differs from the slot kind, `expectedKind`, or the face requirement of `sharedEdge(s)` | Pass an entity of the required kind |
 | `E_ENTITY_FOREIGN_SHAPE` | Target Shape is not a derivation descendant of `ref.shape`; `sharedEdge(s)` arguments are not on the same Shape object; a slot with `allowCrossShapeEvolution: false` receives a foreign reference | Select on the target Shape, or pass a reference derived from it |
@@ -448,6 +484,8 @@ All topology errors are thrown through `faijsError` as `FaijsError` values carry
 | `E_TOPO_MESH_UNSUPPORTED` | Any topology, selection, relation, evolution, or view-entity entry received a non-BREP Shape | Topology is BREP-only; keep mesh shapes on `cad_mesh` |
 | `E_TOPO_FACE_MESH_MISMATCH` | Topology face table and display mesh face groups or triangle ranges disagree | Fail fast; report a faijs bug instead of recomputing a mapping in the host |
 | `E_VIEW_BRIDGE_RPC_INVALID` | View bridge RPC request structure, `op`, `kind`, or `ordinal` type is invalid (returned in the RPC response, not thrown) | Send the documented plain DTO fields |
+
+Related non-`TopoErrorCode` codes raised by the kernel/namespace gates (thrown via `faijsError` or namespace `requireEngine`): `E_BREP_UNSUPPORTED` — `{ kernel: 'occt' }` was declared (for an OCCT-only atom or explicitly pinned common selector) while the active BREP engine is not OCCT; switch to the OCCT engine or rewrite with cross-kernel selectors. `E_ENGINE_MISMATCH` — an `occt.*` namespace method such as `occt.faceN` was called while the active engine is not OCCT. `E_UNKNOWN_MEMBER` — a script called a non-existent `cad` member such as `cad.faceN`/`cad.edgeN`/`cad.vertexN`; use `occt.faceN` etc. on OCCT or `cad.faces`/`edges`/`vertices` for cross-kernel queries.
 
 ## 9. Boundaries and non-goals
 

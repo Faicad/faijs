@@ -53,7 +53,7 @@ describe('fillet e2e (BREP/OCCT)', () => {
   it('T-F1 equal radius=2: 面数 6→7, 体积减少 ≈(4-π)·r²·L/4, BREP 未断链', async () => {
     const code = `
       const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
-      const part1 = cad.fillet(part0, { edges: [cad.edges(part0).nth(0)], radius: 2 })
+      const part1 = cad.fillet(part0, { edges: [cad.edge(part0, '|Z and >X and >Y')], radius: 2 })
     `
     const result = await runtime.execute(code, { topology: 'auto' })
     expect(result.failedAt).toBeUndefined()
@@ -68,7 +68,7 @@ describe('fillet e2e (BREP/OCCT)', () => {
   it('T-F2 roleTable 传播：圆角后 faceNaming.role 非空', async () => {
     const code = `
       const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
-      const part1 = cad.fillet(part0, { edges: [cad.edges(part0).nth(0)], radius: 2 })
+      const part1 = cad.fillet(part0, { edges: [cad.edge(part0, '|Z and >X and >Y')], radius: 2 })
     `
     const result = await runtime.execute(code, { topology: 'auto' })
     expect(result.failedAt).toBeUndefined()
@@ -127,7 +127,7 @@ describe('fillet e2e (BREP/OCCT)', () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const code = `
       const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
-      const part1 = cad.fillet(part0, { edges: [cad.edges(part0).nth(0)], radius: 0 })
+      const part1 = cad.fillet(part0, { edges: [cad.edge(part0, '|Z and >X and >Y')], radius: 0 })
     `
     try {
       const result = await runtime.execute(code, { topology: 'auto' })
@@ -146,7 +146,7 @@ describe('fillet e2e (BREP/OCCT)', () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const code = `
       const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
-      const part1 = cad.fillet(part0, { edges: [cad.edges(part0).nth(0)], radius: 100 })
+      const part1 = cad.fillet(part0, { edges: [cad.edge(part0, '|Z and >X and >Y')], radius: 100 })
     `
     try {
       const result = await runtime.execute(code, { topology: 'auto' })
@@ -173,7 +173,7 @@ describe('fillet e2e (BREP/OCCT)', () => {
     // 必须可解析可执行（与裸数字 T-F1 同结果）。
     const code = `
       const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
-      const part1 = cad.fillet(part0, { edges: [cad.edges(part0).nth(0)], radius: 2 * MM })
+      const part1 = cad.fillet(part0, { edges: [cad.edge(part0, '|Z and >X and >Y')], radius: 2 * MM })
     `
     const result = await runtime.execute(code, { topology: 'auto' })
     expect(result.failedAt).toBeUndefined()

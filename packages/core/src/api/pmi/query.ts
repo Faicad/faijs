@@ -17,7 +17,7 @@ import type { Shape } from '../../shape/types'
 import type { EntityKind } from '../../topology/entity/types'
 import type { PmiTopologyTarget } from './types'
 import { isEntityRef } from '../../topology/entity/ref'
-import { isSelection } from '../selection'
+import { isSelection, selectionRefsOf } from '../selection'
 import { evaluateSelectorOrdinals } from '../../topology/selection'
 import type {
   PmiItem, PmiDatum, PmiItemKind, PmiGeneralNote, PmiThreadHole,
@@ -86,7 +86,7 @@ type ResolvedTarget =
 
 function resolveTargets(t: PmiTopologyTarget, shape: Shape): ResolvedTarget[] {
   if (isSelection(t)) {
-    return t.items().map((r) => ({ kind: r.kind, ordinal: r.ordinal }))
+    return selectionRefsOf(t).map((r) => ({ kind: r.kind, ordinal: r.ordinal }))
   }
   if (isEntityRef(t)) {
     return [{ kind: t.kind, ordinal: t.ordinal }]

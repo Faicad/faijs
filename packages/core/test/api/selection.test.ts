@@ -66,7 +66,7 @@ describe('shape.faces/edges/vertices chain', () => {
   })
 
   it('empty selection propagates and keeps trace', () => {
-    const empty = cube.edges('%CIRCLE')
+    const empty = cube.edges('%CIRCLE', { kernel: 'occt' })
     expect(empty.count).toBe(0)
     const next = empty.vertices('>Z')
     expect(next.count).toBe(0)

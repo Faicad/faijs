@@ -93,7 +93,7 @@ import { getBrepApi } from '../../brep/handle-bridge'
 import { isEntityRef, subHandlesOf } from '../../topology/entity/ref'
 import { resolveEntity } from '../../topology/evolution/resolve'
 import { evaluateSelectorOrdinals } from '../../topology/selection'
-import { isSelection } from '../selection'
+import { isSelection, selectionRefsOf } from '../selection'
 import { brepOf } from '../../shape'
 import { edgeGeom, faceGeom } from '../cadquery-selectors/entity'
 
@@ -424,8 +424,8 @@ function visibleFor(surfaceType: string | undefined, n: V3 | undefined, cam: Cam
 /** Resolve a PMI target to concrete EntityRefs on the queried shape. */
 function targetEntityRefs(target: PmiTopologyTarget, shape: Shape): readonly EntityRef[] {
   if (isSelection(target)) {
-    if (target.shape === shape) return target.items()
-    return target.items().flatMap((ref) => {
+    if (target.shape === shape) return selectionRefsOf(target)
+    return selectionRefsOf(target).flatMap((ref) => {
       try {
         return [resolveEntity(ref, shape)]
       } catch {

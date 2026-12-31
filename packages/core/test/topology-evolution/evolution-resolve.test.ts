@@ -237,7 +237,7 @@ describe('局部修饰与抽壳 op 的几何核验', () => {
     expect(cr.shape).toBe(f)
     expect(cr.kind).toBe('face')
     expect(cr.count).toBe(4)
-    const createdOrdinals = cr.items().map((it) => it.ordinal)
+    const createdOrdinals = cr.items({ kernel: 'occt' }).map((it) => it.ordinal)
     for (const o of createdOrdinals) {
       expect(resolvedFaceOrdinals.has(o)).toBe(false)
       expect(faceGeomTypeOf(f, o)).toBe('CYLINDER')
@@ -280,7 +280,7 @@ describe('局部修饰与抽壳 op 的几何核验', () => {
     }
     const cr = created(c, 'face')
     expect(cr.count).toBe(4)
-      for (const it of cr.items()) {
+      for (const it of cr.items({ kernel: 'occt' })) {
       expect(kept.has(it.ordinal)).toBe(false)
       expect(faceGeomTypeOf(c, it.ordinal)).toBe('PLANE')
     }
@@ -524,7 +524,7 @@ describe('cad.created 与 cad.evolution 边界与脚本面', () => {
     expect(created(boxB, 'face').count).toBe(6)
     expect(created(boxB, 'edge').count).toBe(12)
     expect(created(boxB, 'vertex').count).toBe(8)
-    expect(created(boxB, 'face').items().map((r) => r.ordinal)).toEqual([0, 1, 2, 3, 4, 5])
+    expect(created(boxB, 'face').items({ kernel: 'occt' }).map((r) => r.ordinal)).toEqual([0, 1, 2, 3, 4, 5])
     expectCode(() => created(boxB, 'nope' as EntityKind), 'E_SELECTOR_BAD_KIND')
     // 非 BREP Shape（浅拷贝对象不携带 runtime slot）
     const nonBrep: Shape = { ...boxB }

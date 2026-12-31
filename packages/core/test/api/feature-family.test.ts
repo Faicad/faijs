@@ -177,7 +177,7 @@ describe('shell — 抽壳（中立 op，无引擎门）', () => {
     await useOcct()
     const sh = await shapeOf(
       'brep',
-      `const p0 = cad.box(20,20,10, { pnt: [0, 0, 0] })\nlet part1 = cad.shell(p0, { openFaces: [cad.faces(p0).nth(0)], thickness: 2 })\n`,
+      `const p0 = cad.box(20,20,10, { pnt: [0, 0, 0] })\nlet part1 = cad.shell(p0, { openFaces: [cad.faces(p0).nth(0, { kernel: 'occt' })], thickness: 2 })\n`,
       'part1',
     )
     expectSameBBox(bboxOf(sh), { xmin: 0, xmax: 20, ymin: 0, ymax: 20, zmin: 0, zmax: 10 })
@@ -189,7 +189,7 @@ describe('shell — 抽壳（中立 op，无引擎门）', () => {
 
   it('两引擎 parity：bbox 一致且两侧都确实成薄壁（不断言体积数值相等，见 GOTCHA-4）', async () => {
     const code =
-      `const p0 = cad.box(20,20,10, { pnt: [0, 0, 0] })\nlet part1 = cad.shell(p0, { openFaces: [cad.faces(p0).nth(0)], thickness: 2 })\n`
+      `const p0 = cad.box(20,20,10, { pnt: [0, 0, 0] })\nlet part1 = cad.shell(p0, { openFaces: "top", thickness: 2 })\n`
     // ⚠️ GOTCHA-5：BREP 句柄只在**创建它的内核实例**内有效。跨引擎比对必须在切引擎
     // 之前先把该引擎的量测值取出来 —— 否则切到 brepkit 后再对 occt 产物调
     // getBoundingBox 会用 brepkit 内核去解析 occt 的 arena id，报
@@ -238,7 +238,7 @@ describe('shell — 抽壳（中立 op，无引擎门）', () => {
     for (let k = 1; k <= 6; k++) {
       const refShape = await shapeOf(
         'brep',
-        `const p0 = cad.box(20,20,10, { pnt: [0, 0, 0] })\nlet part1 = cad.shell(p0, { openFaces: [cad.faces(p0).nth(${k - 1})], thickness: 2 })\n`,
+        `const p0 = cad.box(20,20,10, { pnt: [0, 0, 0] })\nlet part1 = cad.shell(p0, { openFaces: [cad.faces(p0).nth(${k - 1}, { kernel: 'occt' })], thickness: 2 })\n`,
         'part1',
       )
       if (Math.abs(volOf(refShape) - selVol) < 1e-6) {
@@ -264,7 +264,7 @@ describe('shell — 抽壳（中立 op，无引擎门）', () => {
     for (let k = 1; k <= 6; k++) {
       const one = await shapeOf(
         'brep',
-        `const p0 = cad.box(20,20,10, { pnt: [0, 0, 0] })\nlet part1 = cad.shell(p0, { openFaces: [cad.faces(p0).nth(${k - 1})], thickness: 2 })\n`,
+        `const p0 = cad.box(20,20,10, { pnt: [0, 0, 0] })\nlet part1 = cad.shell(p0, { openFaces: [cad.faces(p0).nth(${k - 1}, { kernel: 'occt' })], thickness: 2 })\n`,
         'part1',
       )
       singleVol = Math.min(singleVol, volOf(one))
@@ -287,7 +287,7 @@ describe('draft — 拔模（中立 op；GOTCHA-1 回归守卫）', () => {
     await useOcct()
     const d = await shapeOf(
       'brep',
-      `const p0 = cad.box(20,20,10, { pnt: [0, 0, 0] })\nlet part1 = cad.draft(p0, { faces: [cad.faces(p0).nth(0)], angleRad: 3 * DEGREE })\n`,
+      `const p0 = cad.box(20,20,10, { pnt: [0, 0, 0] })\nlet part1 = cad.draft(p0, { faces: [cad.faces(p0).nth(0, { kernel: 'occt' })], angleRad: 3 * DEGREE })\n`,
       'part1',
     )
     expectSameBBox(bboxOf(d), { xmin: 0, xmax: 20, ymin: 0, ymax: 20, zmin: 0, zmax: 10 })
@@ -304,7 +304,7 @@ describe('draft — 拔模（中立 op；GOTCHA-1 回归守卫）', () => {
     for (const ord of [0, 1, 2, 3]) {
       const s = await shapeOf(
         'brep',
-        `const p0 = cad.box(20,20,10, { pnt: [0, 0, 0] })\nconst sides = cad.faces(p0, 'not top and not bottom')\nlet part1 = cad.draft(p0, { faces: sides.nth(${ord}), angleRad: 3 * DEGREE })\n`,
+        `const p0 = cad.box(20,20,10, { pnt: [0, 0, 0] })\nconst sides = cad.faces(p0, 'not top and not bottom')\nlet part1 = cad.draft(p0, { faces: sides.nth(${ord}, { kernel: 'occt' }), angleRad: 3 * DEGREE })\n`,
         'part1',
       )
       vols.push(volOf(s))
@@ -321,7 +321,7 @@ describe('draft — 拔模（中立 op；GOTCHA-1 回归守卫）', () => {
     await useOcct()
     const bad = await exec(
       'brep',
-      `const p0 = cad.box(10,10,10, { pnt: [0, 0, 0] })\nlet part1 = cad.draft(p0, { faces: [cad.faces(p0).nth(0)], angleRad: 0 })\n`,
+      `const p0 = cad.box(10,10,10, { pnt: [0, 0, 0] })\nlet part1 = cad.draft(p0, { faces: [cad.faces(p0).nth(0, { kernel: 'occt' })], angleRad: 0 })\n`,
     )
     expect(bad.failedAt).toBeDefined()
     expect(bad.failedAt!.message).toMatch(/E_DRAFT_BAD_ANGLE/)
@@ -332,7 +332,7 @@ describe('draft — 拔模（中立 op；GOTCHA-1 回归守卫）', () => {
     const d = await shapeOf(
       'brep',
       `const p0 = cad.box(10,10,10, { pnt: [0, 0, 0] })
-let part1 = cad.draft(p0, { faces: [cad.faces(p0).nth(0)], angleRad: 3 * DEGREE, neutral: { point: [0,0,0], normal: [0,0,1] } })
+let part1 = cad.draft(p0, { faces: [cad.faces(p0).nth(0, { kernel: 'occt' })], angleRad: 3 * DEGREE, neutral: { point: [0,0,0], normal: [0,0,1] } })
 `,
       'part1',
     )
@@ -345,7 +345,7 @@ let part1 = cad.draft(p0, { faces: [cad.faces(p0).nth(0)], angleRad: 3 * DEGREE,
     const d = await shapeOf(
       'brep',
       `const p0 = cad.box(10,10,10, { pnt: [0, 0, 0] })
-let part1 = cad.draft(p0, { faces: [cad.faces(p0).nth(0)], angleRad: 3 * DEGREE, neutral: { point: [0,0,5] } })
+let part1 = cad.draft(p0, { faces: [cad.faces(p0).nth(0, { kernel: 'occt' })], angleRad: 3 * DEGREE, neutral: { point: [0,0,5] } })
 `,
       'part1',
     )
@@ -358,14 +358,14 @@ let part1 = cad.draft(p0, { faces: [cad.faces(p0).nth(0)], angleRad: 3 * DEGREE,
     const a = await shapeOf(
       'brep',
       `const p0 = cad.box(10,10,10, { pnt: [0, 0, 0] })
-let part1 = cad.draft(p0, { faces: [cad.faces(p0).nth(0)], angleRad: 3 * DEGREE, neutral: { point: [0,0,0], normal: [0,0,1] } })
+let part1 = cad.draft(p0, { faces: [cad.faces(p0).nth(0, { kernel: 'occt' })], angleRad: 3 * DEGREE, neutral: { point: [0,0,0], normal: [0,0,1] } })
 `,
       'part1',
     )
     const b = await shapeOf(
       'brep',
       `const p0 = cad.box(10,10,10, { pnt: [0, 0, 0] })
-let part1 = cad.draft(p0, { faces: [cad.faces(p0).nth(0)], angleRad: 3 * DEGREE, neutral: { origin: [0,0,0], direction: [0,0,1] } })
+let part1 = cad.draft(p0, { faces: [cad.faces(p0).nth(0, { kernel: 'occt' })], angleRad: 3 * DEGREE, neutral: { origin: [0,0,0], direction: [0,0,1] } })
 `,
       'part1',
     )
@@ -375,7 +375,7 @@ let part1 = cad.draft(p0, { faces: [cad.faces(p0).nth(0)], angleRad: 3 * DEGREE,
     await useSmlib()
     const r = await exec(
       'brep',
-      `const p0 = cad.box(20,20,10, { pnt: [0, 0, 0] })\nlet part1 = cad.draft(p0, { faces: [cad.faces(p0).nth(0)], angleRad: 3 * DEGREE })\n`,
+      `const p0 = cad.box(20,20,10, { pnt: [0, 0, 0] })\nlet part1 = cad.draft(p0, { faces: ">X", angleRad: 3 * DEGREE })\n`,
     )
     expect(r.failedAt).toBeDefined()
     expect(r.failedAt!.callee).toBe('draft')
@@ -388,7 +388,7 @@ let part1 = cad.draft(p0, { faces: [cad.faces(p0).nth(0)], angleRad: 3 * DEGREE,
     await useBrepMock()
     const r = await exec(
       'brep',
-      `const p0 = cad.box(20,20,10, { pnt: [0, 0, 0] })\nlet part1 = cad.draft(p0, { faces: [cad.faces(p0).nth(0)], angleRad: 3 * DEGREE })\n`,
+      `const p0 = cad.box(20,20,10, { pnt: [0, 0, 0] })\nlet part1 = cad.draft(p0, { faces: [cad.faces(p0).nth(0, { kernel: 'occt' })], angleRad: 3 * DEGREE })\n`,
     )
     // 只断言「不是被引擎门拦下的」；mock 内核能不能真拔模不在本用例范围。
     expect(JSON.stringify(r.failedAt ?? {})).not.toMatch(/requires kernel occt/)
@@ -400,12 +400,12 @@ describe('filletVariable — 变半径圆角（方案 §5.6：r1 == r2 与 fille
     await useOcct()
     const v = await shapeOf(
       'brep',
-      `const p0 = cad.box(10,10,10, { pnt: [0, 0, 0] })\nlet part1 = cad.filletVariable(p0, cad.edges(p0).nth(0), 2, 2)\n`,
+      `const p0 = cad.box(10,10,10, { pnt: [0, 0, 0] })\nlet part1 = cad.filletVariable(p0, cad.edges(p0).nth(0, { kernel: 'occt' }), 2, 2)\n`,
       'part1',
     )
     const u = await shapeOf(
       'brep',
-      `const p0 = cad.box(10,10,10, { pnt: [0, 0, 0] })\nlet part2 = cad.fillet(p0, { edges: [cad.edges(p0).nth(0)], radius: 2 })\n`,
+      `const p0 = cad.box(10,10,10, { pnt: [0, 0, 0] })\nlet part2 = cad.fillet(p0, { edges: [cad.edges(p0).nth(0, { kernel: 'occt' })], radius: 2 })\n`,
       'part2',
     )
     // 实测两者 vol 均为 991.4159，bbox 均为 [0,10]^3
@@ -419,7 +419,7 @@ describe('filletVariable — 变半径圆角（方案 §5.6：r1 == r2 与 fille
     await useOcct()
     const bad = await exec(
       'brep',
-      `const p0 = cad.box(10,10,10, { pnt: [0, 0, 0] })\nlet part1 = cad.filletVariable(p0, cad.edges(p0).nth(0), -1, 2)\n`,
+      `const p0 = cad.box(10,10,10, { pnt: [0, 0, 0] })\nlet part1 = cad.filletVariable(p0, cad.edges(p0).nth(0, { kernel: 'occt' }), -1, 2)\n`,
     )
     expect(bad.failedAt).toBeDefined()
     expect(bad.failedAt!.message).toMatch(/E_FILLETVAR_BAD_RADIUS/)
@@ -561,7 +561,7 @@ describe('P2 — 选择器字符串接入（fillet / chamfer / filletVariable / 
     for (let k = 1; k <= 6; k++) {
       const one = await shapeOf(
         'brep',
-        `const p0 = cad.box(20,20,10, { pnt: [0, 0, 0] })\nlet part1 = cad.draft(p0, { faces: [cad.faces(p0).nth(${k - 1})], angleRad: 3 * DEGREE })\n`,
+        `const p0 = cad.box(20,20,10, { pnt: [0, 0, 0] })\nlet part1 = cad.draft(p0, { faces: [cad.faces(p0).nth(${k - 1}, { kernel: 'occt' })], angleRad: 3 * DEGREE })\n`,
         'part1',
       )
       if (Math.abs(volOf(one) - selVol) < 1e-6) {

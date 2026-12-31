@@ -116,7 +116,7 @@ describe('EntityInput 槽位解析：分派顺序与错误码（§2.5 / §5-8）
     expectCode(() => resolveEntityInput(faceSel, edgeSpec()), 'E_ENTITY_KIND_MISMATCH')
     const edgeSel = cadEdges(box, '|Z')
     const resolved = resolveEntityInput(edgeSel, edgeSpec())
-    expect(resolved.map((r) => r.ordinal)).toEqual(edgeSel.items().map((r) => r.ordinal))
+    expect(resolved.map((r) => r.ordinal)).toEqual(edgeSel.items({ kernel: 'occt' }).map((r) => r.ordinal))
     const emptySel = cadEdges(box, '>X and <X')
     expect(emptySel.count).toBe(0)
     expectCode(() => resolveEntityInput(emptySel, edgeSpec()), 'E_SELECTION_EMPTY')
@@ -126,8 +126,8 @@ describe('EntityInput 槽位解析：分派顺序与错误码（§2.5 / §5-8）
   it('EntityRef 分支：kind 不符抛 E_ENTITY_KIND_MISMATCH；递归数组合并后按 ordinal 去重升序', () => {
     const faceRef = cadFace(box, 'top')
     expectCode(() => resolveEntityInput(faceRef, edgeSpec()), 'E_ENTITY_KIND_MISMATCH')
-    const e2 = cadEdges(box).nth(2)
-    const e0 = cadEdges(box).nth(0)
+    const e2 = cadEdges(box).nth(2, { kernel: 'occt' })
+    const e0 = cadEdges(box).nth(0, { kernel: 'occt' })
     const res = resolveEntityInput([[e2, e0], e2, [e0]], edgeSpec())
     expect(res.map((r) => r.ordinal)).toEqual([e0.ordinal, e2.ordinal])
     expect(res.every((r) => Object.isFrozen(r) && r.shape === box)).toBe(true)
@@ -186,7 +186,7 @@ describe('EntityInput 槽位解析：分派顺序与错误码（§2.5 / §5-8）
   })
 
   it('跨 Shape 演化开关：false 时异快照直接 E_ENTITY_FOREIGN_SHAPE；允许时无 lineage 同样 FOREIGN，有 lineage 按映射解析', async () => {
-    const srcRef = cadEdges(box).nth(1)
+    const srcRef = cadEdges(box).nth(1, { kernel: 'occt' })
     expectCode(
       () =>
         resolveEntityInput(srcRef, {
@@ -254,7 +254,7 @@ describe('建模 op 拓扑槽位集成（§5-8）', () => {
     const ok = await executeScript(
       [
         'let b = cad.box(MM(10), MM(10), MM(10))',
-        'let f1 = cad.fillet(b, { edges: cad.edges(b).nth(0), radius: MM(1) })',
+        'let f1 = cad.fillet(b, { edges: cad.edges(b).nth(0, { kernel: "occt" }), radius: MM(1) })',
         'let f2 = cad.chamfer(b, { edges: cad.edges(b, "|Z"), type: "equal", width: MM(1) })',
       ].join('\n'),
       { includeOutputs: true },
@@ -266,7 +266,7 @@ describe('建模 op 拓扑槽位集成（§5-8）', () => {
     )
     expect(bad1.failedAt?.code).toBe('E_SELECTION_BAD_INPUT')
     const bad2 = await executeScript(
-      `let b = cad.box(MM(10), MM(10), MM(10))\nlet f = cad.chamfer(b, { edges: cad.edgeN(b, 1), width: MM(1) })`,
+      `let b = cad.box(MM(10), MM(10), MM(10))\nlet f = cad.chamfer(b, { edges: occt.edgeN(b, 1), width: MM(1) })`,
       {},
     )
     expect(bad2.failedAt?.code).toBe('E_SELECTION_BAD_INPUT')
@@ -341,7 +341,7 @@ describe('公开 barrel 别名与 CadQuery 子路径导出（api-coverage L1）'
     const front = selectFace(box, 'front')
     const shared = sharedEntityEdges(top, front)
     expect(shared.count).toBe(1)
-    expect(shared.items()[0]!.kind).toBe('edge')
+    expect(shared.unique().kind).toBe('edge')
 
     const same = resolveEntity(top, box, 'face')
     expect(same.shape).toBe(box)

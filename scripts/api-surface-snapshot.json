@@ -1724,7 +1724,7 @@
         },
         "CompoundShape": {
           "kind": "type",
-          "sig": "interface {appearance?: PbrAppearance | undefined; children: Shape[]; edges?: ((selector?: string) => Selection) | undefined; faces?: ((selector?: string) => Selection) | undefined; getAppearance() => Readonly<PbrAppearance> | undefined; kind: \"compound\"; meta?: ShapeMeta | undefined; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; vertices?: ((selector?: string) => Selection) | undefined}"
+          "sig": "interface {appearance?: PbrAppearance | undefined; children: Shape[]; edges?: ((selector?: string, options?: import(\"./topology/selection/selector-kernel\").SelectorKernelOptions) => Selection) | undefined; faces?: ((selector?: string, options?: import(\"./topology/selection/selector-kernel\").SelectorKernelOptions) => Selection) | undefined; getAppearance() => Readonly<PbrAppearance> | undefined; kind: \"compound\"; meta?: ShapeMeta | undefined; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; vertices?: ((selector?: string, options?: import(\"./topology/selection/selector-kernel\").SelectorKernelOptions) => Selection) | undefined}"
         },
         "ConcentricConstraint": {
           "kind": "type",
@@ -3000,7 +3000,7 @@
         },
         "Selection": {
           "kind": "value+type",
-          "sig": "class ctor((shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection) static{construct (shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection} instance{_itemAt(index: number) => EntityRef; _ordinals: number[]; _steps: SelectionStepExplanation[]; count: number; edges(selector?: string | undefined) => Selection; explain() => SelectorExplanation; faces(selector?: string | undefined) => Selection; first() => EntityRef; items() => readonly EntityRef[]; kind: \"edge\" | \"face\" | \"vertex\"; nth(index: number) => EntityRef; shape: Shape; unique() => EntityRef; vertices(selector?: string | undefined) => Selection} ; decl: Selection"
+          "sig": "class ctor((shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection) static{construct (shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection} instance{_itemAt(index: number) => EntityRef; _ordinals: number[]; _steps: SelectionStepExplanation[]; count: number; edges(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection; explain() => SelectorExplanation; faces(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection; first(options?: SelectorKernelOptions | undefined) => EntityRef; items(options?: SelectorKernelOptions | undefined) => readonly EntityRef[]; kind: \"edge\" | \"face\" | \"vertex\"; nth(index: number, options?: SelectorKernelOptions | undefined) => EntityRef; shape: Shape; unique() => EntityRef; vertices(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection} ; decl: Selection"
         },
         "SelectionStepExplanation": {
           "kind": "type",
@@ -3136,7 +3136,7 @@
         },
         "SolidShape": {
           "kind": "type",
-          "sig": "interface {__@AUTHORED_LEAF@<ID>?: true | undefined; __@BREP_HANDLE_TESS@<ID>?: unknown; __@BREP_LAZY_TESS@<ID>?: unknown; __@BREP_TESS@<ID>?: unknown; __@DISPLAY_CROSSWALK@<ID>?: unknown; addDatum(datum: Omit<PmiDatum, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addDimension(dim: Omit<PmiDimension, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addFeatureDesignation(f: Omit<PmiFeatureDesignation, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGdt(gdt: Omit<PmiGdt, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGeneralNote(n: Omit<PmiGeneralNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGeneralSurfaceTexture(st: Omit<PmiGeneralSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addLocalNote(local: Omit<PmiLocalNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addLocalSurfaceTexture(st: Omit<PmiLocalSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addThreadHole(th: Omit<PmiThreadHole, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; appearance?: PbrAppearance | undefined; chamfer(params: Record<string, unknown>) => Promise<SolidShape>; clearPmi() => import(\"<ROOT>/packages/core/src/shape\").SolidShape; cut(...tools: Shape[]) => Promise<SolidShape>; edges(selector?: string | undefined) => Selection; faceRanges?: { start: number; count: number; }[] | undefined; faces(selector?: string | undefined) => Selection; fillet(params: Record<string, unknown>) => Promise<SolidShape>; getAppearance() => Readonly<PbrAppearance> | undefined; getMeta() => Readonly<ShapeMeta> | undefined; getPmi() => PmiSet; hole(options: Record<string, unknown>) => Promise<SolidShape>; indices: Uint32Array<ArrayBufferLike>; intersect(...others: Shape[]) => Promise<SolidShape>; join(...others: Shape[]) => Promise<SolidShape>; kind: \"solid\"; materialGroups?: { start: number; count: number; appearance: PbrAppearance; }[] | undefined; mesh?: import(\"<ROOT>/packages/core/src/index\").KernelHandle | undefined; meta?: ShapeMeta | undefined; normals?: Float32Array<ArrayBufferLike> | undefined; pmi?: PmiSet | undefined; pocket(options: Record<string, unknown>) => Promise<SolidShape>; positions: Float32Array<ArrayBufferLike>; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setDescription(description: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMeta(spec: ShapeMeta) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMetaField(key: string, value: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setName(name: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setPartNumber(partNumber: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; shell(params: ShellParams) => Promise<SolidShape>; transform?: ShapeTransform | undefined; vertexColors?: Float32Array<ArrayBufferLike> | undefined; vertices(selector?: string | undefined) => Selection}"
+          "sig": "interface {__@AUTHORED_LEAF@<ID>?: true | undefined; __@BREP_HANDLE_TESS@<ID>?: unknown; __@BREP_LAZY_TESS@<ID>?: unknown; __@BREP_TESS@<ID>?: unknown; __@DISPLAY_CROSSWALK@<ID>?: unknown; addDatum(datum: Omit<PmiDatum, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addDimension(dim: Omit<PmiDimension, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addFeatureDesignation(f: Omit<PmiFeatureDesignation, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGdt(gdt: Omit<PmiGdt, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGeneralNote(n: Omit<PmiGeneralNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGeneralSurfaceTexture(st: Omit<PmiGeneralSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addLocalNote(local: Omit<PmiLocalNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addLocalSurfaceTexture(st: Omit<PmiLocalSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addThreadHole(th: Omit<PmiThreadHole, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; appearance?: PbrAppearance | undefined; chamfer(params: Record<string, unknown>) => Promise<SolidShape>; clearPmi() => import(\"<ROOT>/packages/core/src/shape\").SolidShape; cut(...tools: Shape[]) => Promise<SolidShape>; edges(selector?: string | undefined, options?: import(\"<ROOT>/packages/core/src/topology/selection/selector-kernel\").SelectorKernelOptions | undefined) => Selection; faceRanges?: { start: number; count: number; }[] | undefined; faces(selector?: string | undefined, options?: import(\"<ROOT>/packages/core/src/topology/selection/selector-kernel\").SelectorKernelOptions | undefined) => Selection; fillet(params: Record<string, unknown>) => Promise<SolidShape>; getAppearance() => Readonly<PbrAppearance> | undefined; getMeta() => Readonly<ShapeMeta> | undefined; getPmi() => PmiSet; hole(options: Record<string, unknown>) => Promise<SolidShape>; indices: Uint32Array<ArrayBufferLike>; intersect(...others: Shape[]) => Promise<SolidShape>; join(...others: Shape[]) => Promise<SolidShape>; kind: \"solid\"; materialGroups?: { start: number; count: number; appearance: PbrAppearance; }[] | undefined; mesh?: import(\"<ROOT>/packages/core/src/index\").KernelHandle | undefined; meta?: ShapeMeta | undefined; normals?: Float32Array<ArrayBufferLike> | undefined; pmi?: PmiSet | undefined; pocket(options: Record<string, unknown>) => Promise<SolidShape>; positions: Float32Array<ArrayBufferLike>; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setDescription(description: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMeta(spec: ShapeMeta) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMetaField(key: string, value: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setName(name: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setPartNumber(partNumber: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; shell(params: ShellParams) => Promise<SolidShape>; transform?: ShapeTransform | undefined; vertexColors?: Float32Array<ArrayBufferLike> | undefined; vertices(selector?: string | undefined, options?: import(\"<ROOT>/packages/core/src/topology/selection/selector-kernel\").SelectorKernelOptions | undefined) => Selection}"
         },
         "SolidTopologyResult": {
           "kind": "type",
@@ -3400,7 +3400,7 @@
         },
         "TopoErrorCode": {
           "kind": "type",
-          "sig": "type = \"E_ENTITY_AMBIGUOUS_PATH\" | \"E_ENTITY_DELETED\" | \"E_ENTITY_FOREIGN_SHAPE\" | \"E_ENTITY_KIND_MISMATCH\" | \"E_ENTITY_SPLIT\" | \"E_ENTITY_STALE\" | \"E_EVOLUTION_UNAVAILABLE\" | \"E_SELECTION_BAD_INPUT\" | \"E_SELECTION_EMPTY\" | \"E_SELECTION_NOT_UNIQUE\" | \"E_SELECTION_OUT_OF_RANGE\" | \"E_SELECTOR_BAD_INPUT\" | \"E_SELECTOR_BAD_KIND\" | \"E_TOPO_FACE_MESH_MISMATCH\" | \"E_TOPO_MESH_UNSUPPORTED\" | \"E_VIEW_BRIDGE_RPC_INVALID\""
+          "sig": "type = \"E_ENTITY_AMBIGUOUS_PATH\" | \"E_ENTITY_DELETED\" | \"E_ENTITY_FOREIGN_SHAPE\" | \"E_ENTITY_KIND_MISMATCH\" | \"E_ENTITY_SPLIT\" | \"E_ENTITY_STALE\" | \"E_EVOLUTION_UNAVAILABLE\" | \"E_SELECTION_BAD_INPUT\" | \"E_SELECTION_EMPTY\" | \"E_SELECTION_NOT_UNIQUE\" | \"E_SELECTION_OUT_OF_RANGE\" | \"E_SELECTOR_BAD_INPUT\" | \"E_SELECTOR_BAD_KIND\" | \"E_SELECTOR_KERNEL_REQUIRED\" | \"E_TOPO_FACE_MESH_MISMATCH\" | \"E_TOPO_MESH_UNSUPPORTED\" | \"E_VIEW_BRIDGE_RPC_INVALID\""
         },
         "TopologyAdjacency": {
           "kind": "type",
@@ -4008,7 +4008,7 @@
         },
         "edges": {
           "kind": "value",
-          "sig": "fn: (target: Shape | Selection, selector?: string | undefined) => Selection"
+          "sig": "fn: (target: Shape | Selection, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection"
         },
         "ellipseArc": {
           "kind": "value",
@@ -4052,7 +4052,7 @@
         },
         "evaluateHandlesTrace": {
           "kind": "value",
-          "sig": "fn: (owner: BrepHandle | null, kind: EntityKind, handles: BrepHandle[], sel: string) => StepTrace"
+          "sig": "fn: (owner: BrepHandle | null, kind: EntityKind, handles: BrepHandle[], sel: string, expr?: SelectorExpr | undefined) => StepTrace"
         },
         "evolutionOf": {
           "kind": "value",
@@ -4064,7 +4064,7 @@
         },
         "explainOwnerSelection": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, kind: EntityKind, selector: string) => SelectorExplanation"
+          "sig": "fn: (shape: Shape, kind: EntityKind, selector: string, options?: SelectorKernelOptions | undefined) => SelectorExplanation"
         },
         "explainSelection": {
           "kind": "value",
@@ -4076,7 +4076,7 @@
         },
         "explainSelector": {
           "kind": "value",
-          "sig": "fn: (of: Shape, kind: EntityKind, selector: string) => SelectorExplanation"
+          "sig": "fn: (of: Shape, kind: EntityKind, selector: string, options?: SelectorKernelOptions | undefined) => SelectorExplanation"
         },
         "explainStepSelection": {
           "kind": "value",
@@ -4180,7 +4180,7 @@
         },
         "faces": {
           "kind": "value",
-          "sig": "fn: (target: Shape | Selection, selector?: string | undefined) => Selection"
+          "sig": "fn: (target: Shape | Selection, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection"
         },
         "faijsError": {
           "kind": "value",
@@ -5092,27 +5092,27 @@
         },
         "selectEdgeEntity": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, selector?: string | undefined) => EntityRef"
+          "sig": "fn: (shape: Shape, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => EntityRef"
         },
         "selectEntities": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, spec: SelectorSpec) => Selection"
+          "sig": "fn: (shape: Shape, spec: SelectorSpec, options?: SelectorKernelOptions | undefined) => Selection"
         },
         "selectFace": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, selector?: string | undefined) => EntityRef"
+          "sig": "fn: (shape: Shape, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => EntityRef"
         },
         "selectFromSelection": {
           "kind": "value",
-          "sig": "fn: (parent: Selection, kind: EntityKind, selector?: string) => Selection"
+          "sig": "fn: (parent: Selection, kind: EntityKind, selector?: string, options?: SelectorKernelOptions | undefined) => Selection"
         },
         "selectVertex": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, selector?: string | undefined) => EntityRef"
+          "sig": "fn: (shape: Shape, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => EntityRef"
         },
         "selectionFromOwner": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, kind: EntityKind, selector?: string) => Selection"
+          "sig": "fn: (shape: Shape, kind: EntityKind, selector?: string, options?: SelectorKernelOptions | undefined) => Selection"
         },
         "selectionHandles": {
           "kind": "value",
@@ -5472,7 +5472,7 @@
         },
         "vertices": {
           "kind": "value",
-          "sig": "fn: (target: Shape | Selection, selector?: string | undefined) => Selection"
+          "sig": "fn: (target: Shape | Selection, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection"
         },
         "volumeCenterOfMass": {
           "kind": "value",
@@ -6184,7 +6184,7 @@
         },
         "CompoundShape": {
           "kind": "type",
-          "sig": "interface {appearance?: PbrAppearance | undefined; children: Shape[]; edges?: ((selector?: string) => Selection) | undefined; faces?: ((selector?: string) => Selection) | undefined; getAppearance() => Readonly<PbrAppearance> | undefined; kind: \"compound\"; meta?: ShapeMeta | undefined; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; vertices?: ((selector?: string) => Selection) | undefined}"
+          "sig": "interface {appearance?: PbrAppearance | undefined; children: Shape[]; edges?: ((selector?: string, options?: import(\"./topology/selection/selector-kernel\").SelectorKernelOptions) => Selection) | undefined; faces?: ((selector?: string, options?: import(\"./topology/selection/selector-kernel\").SelectorKernelOptions) => Selection) | undefined; getAppearance() => Readonly<PbrAppearance> | undefined; kind: \"compound\"; meta?: ShapeMeta | undefined; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; vertices?: ((selector?: string, options?: import(\"./topology/selection/selector-kernel\").SelectorKernelOptions) => Selection) | undefined}"
         },
         "ConcentricConstraint": {
           "kind": "type",
@@ -6676,7 +6676,7 @@
         },
         "Selection": {
           "kind": "value+type",
-          "sig": "class ctor((shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection) static{construct (shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection} instance{_itemAt(index: number) => EntityRef; _ordinals: number[]; _steps: SelectionStepExplanation[]; count: number; edges(selector?: string | undefined) => Selection; explain() => SelectorExplanation; faces(selector?: string | undefined) => Selection; first() => EntityRef; items() => readonly EntityRef[]; kind: \"edge\" | \"face\" | \"vertex\"; nth(index: number) => EntityRef; shape: Shape; unique() => EntityRef; vertices(selector?: string | undefined) => Selection} ; decl: Selection"
+          "sig": "class ctor((shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection) static{construct (shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection} instance{_itemAt(index: number) => EntityRef; _ordinals: number[]; _steps: SelectionStepExplanation[]; count: number; edges(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection; explain() => SelectorExplanation; faces(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection; first(options?: SelectorKernelOptions | undefined) => EntityRef; items(options?: SelectorKernelOptions | undefined) => readonly EntityRef[]; kind: \"edge\" | \"face\" | \"vertex\"; nth(index: number, options?: SelectorKernelOptions | undefined) => EntityRef; shape: Shape; unique() => EntityRef; vertices(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection} ; decl: Selection"
         },
         "SelectionStepExplanation": {
           "kind": "type",
@@ -6764,7 +6764,7 @@
         },
         "SolidShape": {
           "kind": "type",
-          "sig": "interface {__@AUTHORED_LEAF@<ID>?: true | undefined; __@BREP_HANDLE_TESS@<ID>?: unknown; __@BREP_LAZY_TESS@<ID>?: unknown; __@BREP_TESS@<ID>?: unknown; __@DISPLAY_CROSSWALK@<ID>?: unknown; addDatum(datum: Omit<PmiDatum, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addDimension(dim: Omit<PmiDimension, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addFeatureDesignation(f: Omit<PmiFeatureDesignation, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGdt(gdt: Omit<PmiGdt, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGeneralNote(n: Omit<PmiGeneralNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGeneralSurfaceTexture(st: Omit<PmiGeneralSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addLocalNote(local: Omit<PmiLocalNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addLocalSurfaceTexture(st: Omit<PmiLocalSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addThreadHole(th: Omit<PmiThreadHole, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; appearance?: PbrAppearance | undefined; chamfer(params: Record<string, unknown>) => Promise<SolidShape>; clearPmi() => import(\"<ROOT>/packages/core/src/shape\").SolidShape; cut(...tools: Shape[]) => Promise<SolidShape>; edges(selector?: string | undefined) => Selection; faceRanges?: { start: number; count: number; }[] | undefined; faces(selector?: string | undefined) => Selection; fillet(params: Record<string, unknown>) => Promise<SolidShape>; getAppearance() => Readonly<PbrAppearance> | undefined; getMeta() => Readonly<ShapeMeta> | undefined; getPmi() => PmiSet; hole(options: Record<string, unknown>) => Promise<SolidShape>; indices: Uint32Array<ArrayBufferLike>; intersect(...others: Shape[]) => Promise<SolidShape>; join(...others: Shape[]) => Promise<SolidShape>; kind: \"solid\"; materialGroups?: { start: number; count: number; appearance: PbrAppearance; }[] | undefined; mesh?: import(\"<ROOT>/packages/core/src/index\").KernelHandle | undefined; meta?: ShapeMeta | undefined; normals?: Float32Array<ArrayBufferLike> | undefined; pmi?: PmiSet | undefined; pocket(options: Record<string, unknown>) => Promise<SolidShape>; positions: Float32Array<ArrayBufferLike>; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setDescription(description: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMeta(spec: ShapeMeta) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMetaField(key: string, value: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setName(name: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setPartNumber(partNumber: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; shell(params: ShellParams) => Promise<SolidShape>; transform?: ShapeTransform | undefined; vertexColors?: Float32Array<ArrayBufferLike> | undefined; vertices(selector?: string | undefined) => Selection}"
+          "sig": "interface {__@AUTHORED_LEAF@<ID>?: true | undefined; __@BREP_HANDLE_TESS@<ID>?: unknown; __@BREP_LAZY_TESS@<ID>?: unknown; __@BREP_TESS@<ID>?: unknown; __@DISPLAY_CROSSWALK@<ID>?: unknown; addDatum(datum: Omit<PmiDatum, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addDimension(dim: Omit<PmiDimension, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addFeatureDesignation(f: Omit<PmiFeatureDesignation, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGdt(gdt: Omit<PmiGdt, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGeneralNote(n: Omit<PmiGeneralNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGeneralSurfaceTexture(st: Omit<PmiGeneralSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addLocalNote(local: Omit<PmiLocalNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addLocalSurfaceTexture(st: Omit<PmiLocalSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addThreadHole(th: Omit<PmiThreadHole, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; appearance?: PbrAppearance | undefined; chamfer(params: Record<string, unknown>) => Promise<SolidShape>; clearPmi() => import(\"<ROOT>/packages/core/src/shape\").SolidShape; cut(...tools: Shape[]) => Promise<SolidShape>; edges(selector?: string | undefined, options?: import(\"<ROOT>/packages/core/src/topology/selection/selector-kernel\").SelectorKernelOptions | undefined) => Selection; faceRanges?: { start: number; count: number; }[] | undefined; faces(selector?: string | undefined, options?: import(\"<ROOT>/packages/core/src/topology/selection/selector-kernel\").SelectorKernelOptions | undefined) => Selection; fillet(params: Record<string, unknown>) => Promise<SolidShape>; getAppearance() => Readonly<PbrAppearance> | undefined; getMeta() => Readonly<ShapeMeta> | undefined; getPmi() => PmiSet; hole(options: Record<string, unknown>) => Promise<SolidShape>; indices: Uint32Array<ArrayBufferLike>; intersect(...others: Shape[]) => Promise<SolidShape>; join(...others: Shape[]) => Promise<SolidShape>; kind: \"solid\"; materialGroups?: { start: number; count: number; appearance: PbrAppearance; }[] | undefined; mesh?: import(\"<ROOT>/packages/core/src/index\").KernelHandle | undefined; meta?: ShapeMeta | undefined; normals?: Float32Array<ArrayBufferLike> | undefined; pmi?: PmiSet | undefined; pocket(options: Record<string, unknown>) => Promise<SolidShape>; positions: Float32Array<ArrayBufferLike>; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setDescription(description: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMeta(spec: ShapeMeta) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMetaField(key: string, value: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setName(name: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setPartNumber(partNumber: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; shell(params: ShellParams) => Promise<SolidShape>; transform?: ShapeTransform | undefined; vertexColors?: Float32Array<ArrayBufferLike> | undefined; vertices(selector?: string | undefined, options?: import(\"<ROOT>/packages/core/src/topology/selection/selector-kernel\").SelectorKernelOptions | undefined) => Selection}"
         },
         "SolverPose": {
           "kind": "type",
@@ -7080,7 +7080,7 @@
         },
         "edges": {
           "kind": "value",
-          "sig": "fn: (target: Shape | Selection, selector?: string | undefined) => Selection"
+          "sig": "fn: (target: Shape | Selection, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection"
         },
         "ellipseArc": {
           "kind": "value",
@@ -7112,11 +7112,11 @@
         },
         "evaluateHandlesTrace": {
           "kind": "value",
-          "sig": "fn: (owner: BrepHandle | null, kind: EntityKind, handles: BrepHandle[], sel: string) => StepTrace"
+          "sig": "fn: (owner: BrepHandle | null, kind: EntityKind, handles: BrepHandle[], sel: string, expr?: SelectorExpr | undefined) => StepTrace"
         },
         "explainOwnerSelection": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, kind: EntityKind, selector: string) => SelectorExplanation"
+          "sig": "fn: (shape: Shape, kind: EntityKind, selector: string, options?: SelectorKernelOptions | undefined) => SelectorExplanation"
         },
         "explainSelection": {
           "kind": "value",
@@ -7128,7 +7128,7 @@
         },
         "explainSelector": {
           "kind": "value",
-          "sig": "fn: (of: Shape, kind: EntityKind, selector: string) => SelectorExplanation"
+          "sig": "fn: (of: Shape, kind: EntityKind, selector: string, options?: SelectorKernelOptions | undefined) => SelectorExplanation"
         },
         "explainStepSelection": {
           "kind": "value",
@@ -7192,7 +7192,7 @@
         },
         "faces": {
           "kind": "value",
-          "sig": "fn: (target: Shape | Selection, selector?: string | undefined) => Selection"
+          "sig": "fn: (target: Shape | Selection, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection"
         },
         "faijsError": {
           "kind": "value",
@@ -7732,27 +7732,27 @@
         },
         "selectEdgeEntity": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, selector?: string | undefined) => EntityRef"
+          "sig": "fn: (shape: Shape, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => EntityRef"
         },
         "selectEntities": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, spec: SelectorSpec) => Selection"
+          "sig": "fn: (shape: Shape, spec: SelectorSpec, options?: SelectorKernelOptions | undefined) => Selection"
         },
         "selectFace": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, selector?: string | undefined) => EntityRef"
+          "sig": "fn: (shape: Shape, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => EntityRef"
         },
         "selectFromSelection": {
           "kind": "value",
-          "sig": "fn: (parent: Selection, kind: EntityKind, selector?: string) => Selection"
+          "sig": "fn: (parent: Selection, kind: EntityKind, selector?: string, options?: SelectorKernelOptions | undefined) => Selection"
         },
         "selectVertex": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, selector?: string | undefined) => EntityRef"
+          "sig": "fn: (shape: Shape, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => EntityRef"
         },
         "selectionFromOwner": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, kind: EntityKind, selector?: string) => Selection"
+          "sig": "fn: (shape: Shape, kind: EntityKind, selector?: string, options?: SelectorKernelOptions | undefined) => Selection"
         },
         "selectionHandles": {
           "kind": "value",
@@ -7972,7 +7972,7 @@
         },
         "vertices": {
           "kind": "value",
-          "sig": "fn: (target: Shape | Selection, selector?: string | undefined) => Selection"
+          "sig": "fn: (target: Shape | Selection, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection"
         },
         "volumeCenterOfMass": {
           "kind": "value",
@@ -10501,7 +10501,7 @@
         },
         "evaluateHandlesTrace": {
           "kind": "value",
-          "sig": "fn: (owner: BrepHandle | null, kind: EntityKind, handles: BrepHandle[], sel: string) => StepTrace"
+          "sig": "fn: (owner: BrepHandle | null, kind: EntityKind, handles: BrepHandle[], sel: string, expr?: SelectorExpr | undefined) => StepTrace"
         },
         "explainStepSelection": {
           "kind": "value",
@@ -10895,7 +10895,7 @@
         },
         "evaluateHandlesTrace": {
           "kind": "value",
-          "sig": "fn: (owner: BrepHandle | null, kind: EntityKind, handles: BrepHandle[], sel: string) => StepTrace"
+          "sig": "fn: (owner: BrepHandle | null, kind: EntityKind, handles: BrepHandle[], sel: string, expr?: SelectorExpr | undefined) => StepTrace"
         },
         "explainStepSelection": {
           "kind": "value",
@@ -11080,7 +11080,7 @@
         },
         "evaluateHandlesTrace": {
           "kind": "value",
-          "sig": "fn: (owner: BrepHandle | null, kind: EntityKind, handles: BrepHandle[], sel: string) => StepTrace"
+          "sig": "fn: (owner: BrepHandle | null, kind: EntityKind, handles: BrepHandle[], sel: string, expr?: SelectorExpr | undefined) => StepTrace"
         },
         "explainStepSelection": {
           "kind": "value",
@@ -11387,19 +11387,19 @@
         },
         "edge": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, selector?: string | undefined) => EntityRef"
+          "sig": "fn: (shape: Shape, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => EntityRef"
         },
         "edgeEntityOrCurve": {
           "kind": "value",
-          "sig": "fn: (a: unknown, b?: unknown) => unknown"
+          "sig": "fn: (a: unknown, b?: unknown, options?: SelectorKernelOptions | undefined) => unknown"
         },
         "face": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, selector?: string | undefined) => EntityRef"
+          "sig": "fn: (shape: Shape, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => EntityRef"
         },
         "select": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, spec: SelectorSpec) => Selection"
+          "sig": "fn: (shape: Shape, spec: SelectorSpec, options?: SelectorKernelOptions | undefined) => Selection"
         },
         "sharedEdge": {
           "kind": "value",
@@ -11411,7 +11411,7 @@
         },
         "vertex": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, selector?: string | undefined) => EntityRef"
+          "sig": "fn: (shape: Shape, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => EntityRef"
         }
       }
     },
@@ -11452,7 +11452,7 @@
         },
         "explainSelector": {
           "kind": "value",
-          "sig": "fn: (of: Shape, kind: EntityKind, selector: string) => SelectorExplanation"
+          "sig": "fn: (of: Shape, kind: EntityKind, selector: string, options?: SelectorKernelOptions | undefined) => SelectorExplanation"
         }
       }
     },
@@ -13515,7 +13515,7 @@
         },
         "CompoundShape": {
           "kind": "type",
-          "sig": "interface {appearance?: PbrAppearance | undefined; children: Shape[]; edges?: ((selector?: string) => Selection) | undefined; faces?: ((selector?: string) => Selection) | undefined; getAppearance() => Readonly<PbrAppearance> | undefined; kind: \"compound\"; meta?: ShapeMeta | undefined; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; vertices?: ((selector?: string) => Selection) | undefined}"
+          "sig": "interface {appearance?: PbrAppearance | undefined; children: Shape[]; edges?: ((selector?: string, options?: import(\"./topology/selection/selector-kernel\").SelectorKernelOptions) => Selection) | undefined; faces?: ((selector?: string, options?: import(\"./topology/selection/selector-kernel\").SelectorKernelOptions) => Selection) | undefined; getAppearance() => Readonly<PbrAppearance> | undefined; kind: \"compound\"; meta?: ShapeMeta | undefined; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; vertices?: ((selector?: string, options?: import(\"./topology/selection/selector-kernel\").SelectorKernelOptions) => Selection) | undefined}"
         },
         "ConcentricConstraint": {
           "kind": "type",
@@ -14007,7 +14007,7 @@
         },
         "Selection": {
           "kind": "value+type",
-          "sig": "class ctor((shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection) static{construct (shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection} instance{_itemAt(index: number) => EntityRef; _ordinals: number[]; _steps: SelectionStepExplanation[]; count: number; edges(selector?: string | undefined) => Selection; explain() => SelectorExplanation; faces(selector?: string | undefined) => Selection; first() => EntityRef; items() => readonly EntityRef[]; kind: \"edge\" | \"face\" | \"vertex\"; nth(index: number) => EntityRef; shape: Shape; unique() => EntityRef; vertices(selector?: string | undefined) => Selection} ; decl: Selection"
+          "sig": "class ctor((shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection) static{construct (shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection} instance{_itemAt(index: number) => EntityRef; _ordinals: number[]; _steps: SelectionStepExplanation[]; count: number; edges(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection; explain() => SelectorExplanation; faces(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection; first(options?: SelectorKernelOptions | undefined) => EntityRef; items(options?: SelectorKernelOptions | undefined) => readonly EntityRef[]; kind: \"edge\" | \"face\" | \"vertex\"; nth(index: number, options?: SelectorKernelOptions | undefined) => EntityRef; shape: Shape; unique() => EntityRef; vertices(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection} ; decl: Selection"
         },
         "SelectionStepExplanation": {
           "kind": "type",
@@ -14095,7 +14095,7 @@
         },
         "SolidShape": {
           "kind": "type",
-          "sig": "interface {__@AUTHORED_LEAF@<ID>?: true | undefined; __@BREP_HANDLE_TESS@<ID>?: unknown; __@BREP_LAZY_TESS@<ID>?: unknown; __@BREP_TESS@<ID>?: unknown; __@DISPLAY_CROSSWALK@<ID>?: unknown; addDatum(datum: Omit<PmiDatum, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addDimension(dim: Omit<PmiDimension, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addFeatureDesignation(f: Omit<PmiFeatureDesignation, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGdt(gdt: Omit<PmiGdt, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGeneralNote(n: Omit<PmiGeneralNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGeneralSurfaceTexture(st: Omit<PmiGeneralSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addLocalNote(local: Omit<PmiLocalNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addLocalSurfaceTexture(st: Omit<PmiLocalSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addThreadHole(th: Omit<PmiThreadHole, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; appearance?: PbrAppearance | undefined; chamfer(params: Record<string, unknown>) => Promise<SolidShape>; clearPmi() => import(\"<ROOT>/packages/core/src/shape\").SolidShape; cut(...tools: Shape[]) => Promise<SolidShape>; edges(selector?: string | undefined) => Selection; faceRanges?: { start: number; count: number; }[] | undefined; faces(selector?: string | undefined) => Selection; fillet(params: Record<string, unknown>) => Promise<SolidShape>; getAppearance() => Readonly<PbrAppearance> | undefined; getMeta() => Readonly<ShapeMeta> | undefined; getPmi() => PmiSet; hole(options: Record<string, unknown>) => Promise<SolidShape>; indices: Uint32Array<ArrayBufferLike>; intersect(...others: Shape[]) => Promise<SolidShape>; join(...others: Shape[]) => Promise<SolidShape>; kind: \"solid\"; materialGroups?: { start: number; count: number; appearance: PbrAppearance; }[] | undefined; mesh?: import(\"<ROOT>/packages/core/src/index\").KernelHandle | undefined; meta?: ShapeMeta | undefined; normals?: Float32Array<ArrayBufferLike> | undefined; pmi?: PmiSet | undefined; pocket(options: Record<string, unknown>) => Promise<SolidShape>; positions: Float32Array<ArrayBufferLike>; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setDescription(description: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMeta(spec: ShapeMeta) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMetaField(key: string, value: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setName(name: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setPartNumber(partNumber: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; shell(params: ShellParams) => Promise<SolidShape>; transform?: ShapeTransform | undefined; vertexColors?: Float32Array<ArrayBufferLike> | undefined; vertices(selector?: string | undefined) => Selection}"
+          "sig": "interface {__@AUTHORED_LEAF@<ID>?: true | undefined; __@BREP_HANDLE_TESS@<ID>?: unknown; __@BREP_LAZY_TESS@<ID>?: unknown; __@BREP_TESS@<ID>?: unknown; __@DISPLAY_CROSSWALK@<ID>?: unknown; addDatum(datum: Omit<PmiDatum, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addDimension(dim: Omit<PmiDimension, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addFeatureDesignation(f: Omit<PmiFeatureDesignation, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGdt(gdt: Omit<PmiGdt, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGeneralNote(n: Omit<PmiGeneralNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGeneralSurfaceTexture(st: Omit<PmiGeneralSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addLocalNote(local: Omit<PmiLocalNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addLocalSurfaceTexture(st: Omit<PmiLocalSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addThreadHole(th: Omit<PmiThreadHole, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; appearance?: PbrAppearance | undefined; chamfer(params: Record<string, unknown>) => Promise<SolidShape>; clearPmi() => import(\"<ROOT>/packages/core/src/shape\").SolidShape; cut(...tools: Shape[]) => Promise<SolidShape>; edges(selector?: string | undefined, options?: import(\"<ROOT>/packages/core/src/topology/selection/selector-kernel\").SelectorKernelOptions | undefined) => Selection; faceRanges?: { start: number; count: number; }[] | undefined; faces(selector?: string | undefined, options?: import(\"<ROOT>/packages/core/src/topology/selection/selector-kernel\").SelectorKernelOptions | undefined) => Selection; fillet(params: Record<string, unknown>) => Promise<SolidShape>; getAppearance() => Readonly<PbrAppearance> | undefined; getMeta() => Readonly<ShapeMeta> | undefined; getPmi() => PmiSet; hole(options: Record<string, unknown>) => Promise<SolidShape>; indices: Uint32Array<ArrayBufferLike>; intersect(...others: Shape[]) => Promise<SolidShape>; join(...others: Shape[]) => Promise<SolidShape>; kind: \"solid\"; materialGroups?: { start: number; count: number; appearance: PbrAppearance; }[] | undefined; mesh?: import(\"<ROOT>/packages/core/src/index\").KernelHandle | undefined; meta?: ShapeMeta | undefined; normals?: Float32Array<ArrayBufferLike> | undefined; pmi?: PmiSet | undefined; pocket(options: Record<string, unknown>) => Promise<SolidShape>; positions: Float32Array<ArrayBufferLike>; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setDescription(description: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMeta(spec: ShapeMeta) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMetaField(key: string, value: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setName(name: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setPartNumber(partNumber: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; shell(params: ShellParams) => Promise<SolidShape>; transform?: ShapeTransform | undefined; vertexColors?: Float32Array<ArrayBufferLike> | undefined; vertices(selector?: string | undefined, options?: import(\"<ROOT>/packages/core/src/topology/selection/selector-kernel\").SelectorKernelOptions | undefined) => Selection}"
         },
         "SolverPose": {
           "kind": "type",
@@ -14411,7 +14411,7 @@
         },
         "edges": {
           "kind": "value",
-          "sig": "fn: (target: Shape | Selection, selector?: string | undefined) => Selection"
+          "sig": "fn: (target: Shape | Selection, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection"
         },
         "ellipseArc": {
           "kind": "value",
@@ -14443,11 +14443,11 @@
         },
         "evaluateHandlesTrace": {
           "kind": "value",
-          "sig": "fn: (owner: BrepHandle | null, kind: EntityKind, handles: BrepHandle[], sel: string) => StepTrace"
+          "sig": "fn: (owner: BrepHandle | null, kind: EntityKind, handles: BrepHandle[], sel: string, expr?: SelectorExpr | undefined) => StepTrace"
         },
         "explainOwnerSelection": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, kind: EntityKind, selector: string) => SelectorExplanation"
+          "sig": "fn: (shape: Shape, kind: EntityKind, selector: string, options?: SelectorKernelOptions | undefined) => SelectorExplanation"
         },
         "explainSelection": {
           "kind": "value",
@@ -14459,7 +14459,7 @@
         },
         "explainSelector": {
           "kind": "value",
-          "sig": "fn: (of: Shape, kind: EntityKind, selector: string) => SelectorExplanation"
+          "sig": "fn: (of: Shape, kind: EntityKind, selector: string, options?: SelectorKernelOptions | undefined) => SelectorExplanation"
         },
         "explainStepSelection": {
           "kind": "value",
@@ -14523,7 +14523,7 @@
         },
         "faces": {
           "kind": "value",
-          "sig": "fn: (target: Shape | Selection, selector?: string | undefined) => Selection"
+          "sig": "fn: (target: Shape | Selection, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection"
         },
         "faijsError": {
           "kind": "value",
@@ -15063,27 +15063,27 @@
         },
         "selectEdgeEntity": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, selector?: string | undefined) => EntityRef"
+          "sig": "fn: (shape: Shape, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => EntityRef"
         },
         "selectEntities": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, spec: SelectorSpec) => Selection"
+          "sig": "fn: (shape: Shape, spec: SelectorSpec, options?: SelectorKernelOptions | undefined) => Selection"
         },
         "selectFace": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, selector?: string | undefined) => EntityRef"
+          "sig": "fn: (shape: Shape, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => EntityRef"
         },
         "selectFromSelection": {
           "kind": "value",
-          "sig": "fn: (parent: Selection, kind: EntityKind, selector?: string) => Selection"
+          "sig": "fn: (parent: Selection, kind: EntityKind, selector?: string, options?: SelectorKernelOptions | undefined) => Selection"
         },
         "selectVertex": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, selector?: string | undefined) => EntityRef"
+          "sig": "fn: (shape: Shape, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => EntityRef"
         },
         "selectionFromOwner": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, kind: EntityKind, selector?: string) => Selection"
+          "sig": "fn: (shape: Shape, kind: EntityKind, selector?: string, options?: SelectorKernelOptions | undefined) => Selection"
         },
         "selectionHandles": {
           "kind": "value",
@@ -15303,7 +15303,7 @@
         },
         "vertices": {
           "kind": "value",
-          "sig": "fn: (target: Shape | Selection, selector?: string | undefined) => Selection"
+          "sig": "fn: (target: Shape | Selection, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection"
         },
         "volumeCenterOfMass": {
           "kind": "value",
@@ -16223,11 +16223,11 @@
       "signatures": {
         "SelectionFromOwner": {
           "kind": "type",
-          "sig": "type = (shape: Shape, kind: EntityKind, selector?: string) => Selection"
+          "sig": "type = (shape: Shape, kind: EntityKind, selector?: string, options?: SelectorKernelOptions) => Selection"
         },
         "applySelectionFromOwner": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, kind: EntityKind, selector?: string | undefined) => Selection"
+          "sig": "fn: (shape: Shape, kind: EntityKind, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection"
         },
         "setSelectionFromOwner": {
           "kind": "value",
@@ -18793,7 +18793,8 @@
         "isSelection",
         "selectFromSelection",
         "selectionFromOwner",
-        "selectionHandles"
+        "selectionHandles",
+        "selectionRefsOf"
       ],
       "typeExports": [
         "AtomTrace",
@@ -18823,7 +18824,7 @@
         },
         "Selection": {
           "kind": "value+type",
-          "sig": "class ctor((shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection) static{construct (shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection} instance{_itemAt(index: number) => EntityRef; _ordinals: number[]; _steps: SelectionStepExplanation[]; count: number; edges(selector?: string | undefined) => Selection; explain() => SelectorExplanation; faces(selector?: string | undefined) => Selection; first() => EntityRef; items() => readonly EntityRef[]; kind: \"edge\" | \"face\" | \"vertex\"; nth(index: number) => EntityRef; shape: Shape; unique() => EntityRef; vertices(selector?: string | undefined) => Selection} ; decl: Selection"
+          "sig": "class ctor((shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection) static{construct (shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection} instance{_itemAt(index: number) => EntityRef; _ordinals: number[]; _steps: SelectionStepExplanation[]; count: number; edges(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection; explain() => SelectorExplanation; faces(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection; first(options?: SelectorKernelOptions | undefined) => EntityRef; items(options?: SelectorKernelOptions | undefined) => readonly EntityRef[]; kind: \"edge\" | \"face\" | \"vertex\"; nth(index: number, options?: SelectorKernelOptions | undefined) => EntityRef; shape: Shape; unique() => EntityRef; vertices(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection} ; decl: Selection"
         },
         "SelectionStepExplanation": {
           "kind": "type",
@@ -18839,7 +18840,7 @@
         },
         "explainOwnerSelection": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, kind: EntityKind, selector: string) => SelectorExplanation"
+          "sig": "fn: (shape: Shape, kind: EntityKind, selector: string, options?: SelectorKernelOptions | undefined) => SelectorExplanation"
         },
         "explainSelectionObject": {
           "kind": "value",
@@ -18851,15 +18852,19 @@
         },
         "selectFromSelection": {
           "kind": "value",
-          "sig": "fn: (parent: Selection, kind: EntityKind, selector?: string) => Selection"
+          "sig": "fn: (parent: Selection, kind: EntityKind, selector?: string, options?: SelectorKernelOptions | undefined) => Selection"
         },
         "selectionFromOwner": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, kind: EntityKind, selector?: string) => Selection"
+          "sig": "fn: (shape: Shape, kind: EntityKind, selector?: string, options?: SelectorKernelOptions | undefined) => Selection"
         },
         "selectionHandles": {
           "kind": "value",
           "sig": "fn: (sel: Selection) => readonly BrepHandle[]"
+        },
+        "selectionRefsOf": {
+          "kind": "value",
+          "sig": "fn: (sel: Selection) => readonly EntityRef[]"
         }
       }
     },
@@ -18874,7 +18879,7 @@
       "signatures": {
         "edges": {
           "kind": "value",
-          "sig": "fn: (target: Shape | Selection, selector?: string | undefined) => Selection"
+          "sig": "fn: (target: Shape | Selection, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection"
         },
         "explainSelection": {
           "kind": "value",
@@ -18882,11 +18887,11 @@
         },
         "faces": {
           "kind": "value",
-          "sig": "fn: (target: Shape | Selection, selector?: string | undefined) => Selection"
+          "sig": "fn: (target: Shape | Selection, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection"
         },
         "vertices": {
           "kind": "value",
-          "sig": "fn: (target: Shape | Selection, selector?: string | undefined) => Selection"
+          "sig": "fn: (target: Shape | Selection, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection"
         }
       }
     },
@@ -22889,7 +22894,7 @@
         },
         "CompoundShape": {
           "kind": "type",
-          "sig": "interface {appearance?: PbrAppearance | undefined; children: Shape[]; edges?: ((selector?: string) => Selection) | undefined; faces?: ((selector?: string) => Selection) | undefined; getAppearance() => Readonly<PbrAppearance> | undefined; kind: \"compound\"; meta?: ShapeMeta | undefined; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; vertices?: ((selector?: string) => Selection) | undefined}"
+          "sig": "interface {appearance?: PbrAppearance | undefined; children: Shape[]; edges?: ((selector?: string, options?: import(\"./topology/selection/selector-kernel\").SelectorKernelOptions) => Selection) | undefined; faces?: ((selector?: string, options?: import(\"./topology/selection/selector-kernel\").SelectorKernelOptions) => Selection) | undefined; getAppearance() => Readonly<PbrAppearance> | undefined; kind: \"compound\"; meta?: ShapeMeta | undefined; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; vertices?: ((selector?: string, options?: import(\"./topology/selection/selector-kernel\").SelectorKernelOptions) => Selection) | undefined}"
         },
         "ConcentricConstraint": {
           "kind": "type",
@@ -24009,7 +24014,7 @@
         },
         "Selection": {
           "kind": "value+type",
-          "sig": "class ctor((shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection) static{construct (shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection} instance{_itemAt(index: number) => EntityRef; _ordinals: number[]; _steps: SelectionStepExplanation[]; count: number; edges(selector?: string | undefined) => Selection; explain() => SelectorExplanation; faces(selector?: string | undefined) => Selection; first() => EntityRef; items() => readonly EntityRef[]; kind: \"edge\" | \"face\" | \"vertex\"; nth(index: number) => EntityRef; shape: Shape; unique() => EntityRef; vertices(selector?: string | undefined) => Selection} ; decl: Selection"
+          "sig": "class ctor((shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection) static{construct (shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection} instance{_itemAt(index: number) => EntityRef; _ordinals: number[]; _steps: SelectionStepExplanation[]; count: number; edges(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection; explain() => SelectorExplanation; faces(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection; first(options?: SelectorKernelOptions | undefined) => EntityRef; items(options?: SelectorKernelOptions | undefined) => readonly EntityRef[]; kind: \"edge\" | \"face\" | \"vertex\"; nth(index: number, options?: SelectorKernelOptions | undefined) => EntityRef; shape: Shape; unique() => EntityRef; vertices(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection} ; decl: Selection"
         },
         "SelectionStepExplanation": {
           "kind": "type",
@@ -24133,7 +24138,7 @@
         },
         "SolidShape": {
           "kind": "type",
-          "sig": "interface {__@AUTHORED_LEAF@<ID>?: true | undefined; __@BREP_HANDLE_TESS@<ID>?: unknown; __@BREP_LAZY_TESS@<ID>?: unknown; __@BREP_TESS@<ID>?: unknown; __@DISPLAY_CROSSWALK@<ID>?: unknown; addDatum(datum: Omit<PmiDatum, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addDimension(dim: Omit<PmiDimension, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addFeatureDesignation(f: Omit<PmiFeatureDesignation, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGdt(gdt: Omit<PmiGdt, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGeneralNote(n: Omit<PmiGeneralNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGeneralSurfaceTexture(st: Omit<PmiGeneralSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addLocalNote(local: Omit<PmiLocalNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addLocalSurfaceTexture(st: Omit<PmiLocalSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addThreadHole(th: Omit<PmiThreadHole, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; appearance?: PbrAppearance | undefined; chamfer(params: Record<string, unknown>) => Promise<SolidShape>; clearPmi() => import(\"<ROOT>/packages/core/src/shape\").SolidShape; cut(...tools: Shape[]) => Promise<SolidShape>; edges(selector?: string | undefined) => Selection; faceRanges?: { start: number; count: number; }[] | undefined; faces(selector?: string | undefined) => Selection; fillet(params: Record<string, unknown>) => Promise<SolidShape>; getAppearance() => Readonly<PbrAppearance> | undefined; getMeta() => Readonly<ShapeMeta> | undefined; getPmi() => PmiSet; hole(options: Record<string, unknown>) => Promise<SolidShape>; indices: Uint32Array<ArrayBufferLike>; intersect(...others: Shape[]) => Promise<SolidShape>; join(...others: Shape[]) => Promise<SolidShape>; kind: \"solid\"; materialGroups?: { start: number; count: number; appearance: PbrAppearance; }[] | undefined; mesh?: import(\"<ROOT>/packages/core/src/index\").KernelHandle | undefined; meta?: ShapeMeta | undefined; normals?: Float32Array<ArrayBufferLike> | undefined; pmi?: PmiSet | undefined; pocket(options: Record<string, unknown>) => Promise<SolidShape>; positions: Float32Array<ArrayBufferLike>; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setDescription(description: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMeta(spec: ShapeMeta) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMetaField(key: string, value: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setName(name: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setPartNumber(partNumber: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; shell(params: ShellParams) => Promise<SolidShape>; transform?: ShapeTransform | undefined; vertexColors?: Float32Array<ArrayBufferLike> | undefined; vertices(selector?: string | undefined) => Selection}"
+          "sig": "interface {__@AUTHORED_LEAF@<ID>?: true | undefined; __@BREP_HANDLE_TESS@<ID>?: unknown; __@BREP_LAZY_TESS@<ID>?: unknown; __@BREP_TESS@<ID>?: unknown; __@DISPLAY_CROSSWALK@<ID>?: unknown; addDatum(datum: Omit<PmiDatum, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addDimension(dim: Omit<PmiDimension, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addFeatureDesignation(f: Omit<PmiFeatureDesignation, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGdt(gdt: Omit<PmiGdt, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGeneralNote(n: Omit<PmiGeneralNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGeneralSurfaceTexture(st: Omit<PmiGeneralSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addLocalNote(local: Omit<PmiLocalNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addLocalSurfaceTexture(st: Omit<PmiLocalSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addThreadHole(th: Omit<PmiThreadHole, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; appearance?: PbrAppearance | undefined; chamfer(params: Record<string, unknown>) => Promise<SolidShape>; clearPmi() => import(\"<ROOT>/packages/core/src/shape\").SolidShape; cut(...tools: Shape[]) => Promise<SolidShape>; edges(selector?: string | undefined, options?: import(\"<ROOT>/packages/core/src/topology/selection/selector-kernel\").SelectorKernelOptions | undefined) => Selection; faceRanges?: { start: number; count: number; }[] | undefined; faces(selector?: string | undefined, options?: import(\"<ROOT>/packages/core/src/topology/selection/selector-kernel\").SelectorKernelOptions | undefined) => Selection; fillet(params: Record<string, unknown>) => Promise<SolidShape>; getAppearance() => Readonly<PbrAppearance> | undefined; getMeta() => Readonly<ShapeMeta> | undefined; getPmi() => PmiSet; hole(options: Record<string, unknown>) => Promise<SolidShape>; indices: Uint32Array<ArrayBufferLike>; intersect(...others: Shape[]) => Promise<SolidShape>; join(...others: Shape[]) => Promise<SolidShape>; kind: \"solid\"; materialGroups?: { start: number; count: number; appearance: PbrAppearance; }[] | undefined; mesh?: import(\"<ROOT>/packages/core/src/index\").KernelHandle | undefined; meta?: ShapeMeta | undefined; normals?: Float32Array<ArrayBufferLike> | undefined; pmi?: PmiSet | undefined; pocket(options: Record<string, unknown>) => Promise<SolidShape>; positions: Float32Array<ArrayBufferLike>; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setDescription(description: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMeta(spec: ShapeMeta) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMetaField(key: string, value: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setName(name: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setPartNumber(partNumber: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; shell(params: ShellParams) => Promise<SolidShape>; transform?: ShapeTransform | undefined; vertexColors?: Float32Array<ArrayBufferLike> | undefined; vertices(selector?: string | undefined, options?: import(\"<ROOT>/packages/core/src/topology/selection/selector-kernel\").SelectorKernelOptions | undefined) => Selection}"
         },
         "SolidTopologyResult": {
           "kind": "type",
@@ -24957,7 +24962,7 @@
         },
         "edges": {
           "kind": "value",
-          "sig": "fn: (target: Shape | Selection, selector?: string | undefined) => Selection"
+          "sig": "fn: (target: Shape | Selection, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection"
         },
         "ellipseArc": {
           "kind": "value",
@@ -25001,7 +25006,7 @@
         },
         "evaluateHandlesTrace": {
           "kind": "value",
-          "sig": "fn: (owner: BrepHandle | null, kind: EntityKind, handles: BrepHandle[], sel: string) => StepTrace"
+          "sig": "fn: (owner: BrepHandle | null, kind: EntityKind, handles: BrepHandle[], sel: string, expr?: SelectorExpr | undefined) => StepTrace"
         },
         "expandChains": {
           "kind": "value",
@@ -25009,7 +25014,7 @@
         },
         "explainOwnerSelection": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, kind: EntityKind, selector: string) => SelectorExplanation"
+          "sig": "fn: (shape: Shape, kind: EntityKind, selector: string, options?: SelectorKernelOptions | undefined) => SelectorExplanation"
         },
         "explainSelection": {
           "kind": "value",
@@ -25021,7 +25026,7 @@
         },
         "explainSelector": {
           "kind": "value",
-          "sig": "fn: (of: Shape, kind: EntityKind, selector: string) => SelectorExplanation"
+          "sig": "fn: (of: Shape, kind: EntityKind, selector: string, options?: SelectorKernelOptions | undefined) => SelectorExplanation"
         },
         "explainStepSelection": {
           "kind": "value",
@@ -25125,7 +25130,7 @@
         },
         "faces": {
           "kind": "value",
-          "sig": "fn: (target: Shape | Selection, selector?: string | undefined) => Selection"
+          "sig": "fn: (target: Shape | Selection, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection"
         },
         "faijsError": {
           "kind": "value",
@@ -25953,27 +25958,27 @@
         },
         "selectEdgeEntity": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, selector?: string | undefined) => EntityRef"
+          "sig": "fn: (shape: Shape, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => EntityRef"
         },
         "selectEntities": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, spec: SelectorSpec) => Selection"
+          "sig": "fn: (shape: Shape, spec: SelectorSpec, options?: SelectorKernelOptions | undefined) => Selection"
         },
         "selectFace": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, selector?: string | undefined) => EntityRef"
+          "sig": "fn: (shape: Shape, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => EntityRef"
         },
         "selectFromSelection": {
           "kind": "value",
-          "sig": "fn: (parent: Selection, kind: EntityKind, selector?: string) => Selection"
+          "sig": "fn: (parent: Selection, kind: EntityKind, selector?: string, options?: SelectorKernelOptions | undefined) => Selection"
         },
         "selectVertex": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, selector?: string | undefined) => EntityRef"
+          "sig": "fn: (shape: Shape, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => EntityRef"
         },
         "selectionFromOwner": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, kind: EntityKind, selector?: string) => Selection"
+          "sig": "fn: (shape: Shape, kind: EntityKind, selector?: string, options?: SelectorKernelOptions | undefined) => Selection"
         },
         "selectionHandles": {
           "kind": "value",
@@ -26313,7 +26318,7 @@
         },
         "vertices": {
           "kind": "value",
-          "sig": "fn: (target: Shape | Selection, selector?: string | undefined) => Selection"
+          "sig": "fn: (target: Shape | Selection, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection"
         },
         "volumeCenterOfMass": {
           "kind": "value",
@@ -31168,7 +31173,7 @@
         },
         "CompoundShape": {
           "kind": "type",
-          "sig": "interface {appearance?: PbrAppearance | undefined; children: Shape[]; edges?: ((selector?: string) => Selection) | undefined; faces?: ((selector?: string) => Selection) | undefined; getAppearance() => Readonly<PbrAppearance> | undefined; kind: \"compound\"; meta?: ShapeMeta | undefined; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; vertices?: ((selector?: string) => Selection) | undefined}"
+          "sig": "interface {appearance?: PbrAppearance | undefined; children: Shape[]; edges?: ((selector?: string, options?: import(\"./topology/selection/selector-kernel\").SelectorKernelOptions) => Selection) | undefined; faces?: ((selector?: string, options?: import(\"./topology/selection/selector-kernel\").SelectorKernelOptions) => Selection) | undefined; getAppearance() => Readonly<PbrAppearance> | undefined; kind: \"compound\"; meta?: ShapeMeta | undefined; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; vertices?: ((selector?: string, options?: import(\"./topology/selection/selector-kernel\").SelectorKernelOptions) => Selection) | undefined}"
         },
         "ConcentricConstraint": {
           "kind": "type",
@@ -32480,7 +32485,7 @@
         },
         "Selection": {
           "kind": "value+type",
-          "sig": "class ctor((shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection) static{construct (shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection} instance{_itemAt(index: number) => EntityRef; _ordinals: number[]; _steps: SelectionStepExplanation[]; count: number; edges(selector?: string | undefined) => Selection; explain() => SelectorExplanation; faces(selector?: string | undefined) => Selection; first() => EntityRef; items() => readonly EntityRef[]; kind: \"edge\" | \"face\" | \"vertex\"; nth(index: number) => EntityRef; shape: Shape; unique() => EntityRef; vertices(selector?: string | undefined) => Selection} ; decl: Selection"
+          "sig": "class ctor((shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection) static{construct (shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection} instance{_itemAt(index: number) => EntityRef; _ordinals: number[]; _steps: SelectionStepExplanation[]; count: number; edges(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection; explain() => SelectorExplanation; faces(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection; first(options?: SelectorKernelOptions | undefined) => EntityRef; items(options?: SelectorKernelOptions | undefined) => readonly EntityRef[]; kind: \"edge\" | \"face\" | \"vertex\"; nth(index: number, options?: SelectorKernelOptions | undefined) => EntityRef; shape: Shape; unique() => EntityRef; vertices(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection} ; decl: Selection"
         },
         "SelectionStepExplanation": {
           "kind": "type",
@@ -32620,7 +32625,7 @@
         },
         "SolidShape": {
           "kind": "type",
-          "sig": "interface {__@AUTHORED_LEAF@<ID>?: true | undefined; __@BREP_HANDLE_TESS@<ID>?: unknown; __@BREP_LAZY_TESS@<ID>?: unknown; __@BREP_TESS@<ID>?: unknown; __@DISPLAY_CROSSWALK@<ID>?: unknown; addDatum(datum: Omit<PmiDatum, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addDimension(dim: Omit<PmiDimension, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addFeatureDesignation(f: Omit<PmiFeatureDesignation, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGdt(gdt: Omit<PmiGdt, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGeneralNote(n: Omit<PmiGeneralNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGeneralSurfaceTexture(st: Omit<PmiGeneralSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addLocalNote(local: Omit<PmiLocalNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addLocalSurfaceTexture(st: Omit<PmiLocalSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addThreadHole(th: Omit<PmiThreadHole, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; appearance?: PbrAppearance | undefined; chamfer(params: Record<string, unknown>) => Promise<SolidShape>; clearPmi() => import(\"<ROOT>/packages/core/src/shape\").SolidShape; cut(...tools: Shape[]) => Promise<SolidShape>; edges(selector?: string | undefined) => Selection; faceRanges?: { start: number; count: number; }[] | undefined; faces(selector?: string | undefined) => Selection; fillet(params: Record<string, unknown>) => Promise<SolidShape>; getAppearance() => Readonly<PbrAppearance> | undefined; getMeta() => Readonly<ShapeMeta> | undefined; getPmi() => PmiSet; hole(options: Record<string, unknown>) => Promise<SolidShape>; indices: Uint32Array<ArrayBufferLike>; intersect(...others: Shape[]) => Promise<SolidShape>; join(...others: Shape[]) => Promise<SolidShape>; kind: \"solid\"; materialGroups?: { start: number; count: number; appearance: PbrAppearance; }[] | undefined; mesh?: import(\"<ROOT>/packages/core/src/index\").KernelHandle | undefined; meta?: ShapeMeta | undefined; normals?: Float32Array<ArrayBufferLike> | undefined; pmi?: PmiSet | undefined; pocket(options: Record<string, unknown>) => Promise<SolidShape>; positions: Float32Array<ArrayBufferLike>; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setDescription(description: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMeta(spec: ShapeMeta) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMetaField(key: string, value: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setName(name: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setPartNumber(partNumber: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; shell(params: ShellParams) => Promise<SolidShape>; transform?: ShapeTransform | undefined; vertexColors?: Float32Array<ArrayBufferLike> | undefined; vertices(selector?: string | undefined) => Selection}"
+          "sig": "interface {__@AUTHORED_LEAF@<ID>?: true | undefined; __@BREP_HANDLE_TESS@<ID>?: unknown; __@BREP_LAZY_TESS@<ID>?: unknown; __@BREP_TESS@<ID>?: unknown; __@DISPLAY_CROSSWALK@<ID>?: unknown; addDatum(datum: Omit<PmiDatum, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addDimension(dim: Omit<PmiDimension, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addFeatureDesignation(f: Omit<PmiFeatureDesignation, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGdt(gdt: Omit<PmiGdt, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGeneralNote(n: Omit<PmiGeneralNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGeneralSurfaceTexture(st: Omit<PmiGeneralSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addLocalNote(local: Omit<PmiLocalNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addLocalSurfaceTexture(st: Omit<PmiLocalSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addThreadHole(th: Omit<PmiThreadHole, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; appearance?: PbrAppearance | undefined; chamfer(params: Record<string, unknown>) => Promise<SolidShape>; clearPmi() => import(\"<ROOT>/packages/core/src/shape\").SolidShape; cut(...tools: Shape[]) => Promise<SolidShape>; edges(selector?: string | undefined, options?: import(\"<ROOT>/packages/core/src/topology/selection/selector-kernel\").SelectorKernelOptions | undefined) => Selection; faceRanges?: { start: number; count: number; }[] | undefined; faces(selector?: string | undefined, options?: import(\"<ROOT>/packages/core/src/topology/selection/selector-kernel\").SelectorKernelOptions | undefined) => Selection; fillet(params: Record<string, unknown>) => Promise<SolidShape>; getAppearance() => Readonly<PbrAppearance> | undefined; getMeta() => Readonly<ShapeMeta> | undefined; getPmi() => PmiSet; hole(options: Record<string, unknown>) => Promise<SolidShape>; indices: Uint32Array<ArrayBufferLike>; intersect(...others: Shape[]) => Promise<SolidShape>; join(...others: Shape[]) => Promise<SolidShape>; kind: \"solid\"; materialGroups?: { start: number; count: number; appearance: PbrAppearance; }[] | undefined; mesh?: import(\"<ROOT>/packages/core/src/index\").KernelHandle | undefined; meta?: ShapeMeta | undefined; normals?: Float32Array<ArrayBufferLike> | undefined; pmi?: PmiSet | undefined; pocket(options: Record<string, unknown>) => Promise<SolidShape>; positions: Float32Array<ArrayBufferLike>; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setDescription(description: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMeta(spec: ShapeMeta) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMetaField(key: string, value: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setName(name: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setPartNumber(partNumber: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; shell(params: ShellParams) => Promise<SolidShape>; transform?: ShapeTransform | undefined; vertexColors?: Float32Array<ArrayBufferLike> | undefined; vertices(selector?: string | undefined, options?: import(\"<ROOT>/packages/core/src/topology/selection/selector-kernel\").SelectorKernelOptions | undefined) => Selection}"
         },
         "SolidTopologyResult": {
           "kind": "type",
@@ -32892,7 +32897,7 @@
         },
         "TopoErrorCode": {
           "kind": "type",
-          "sig": "type = \"E_ENTITY_AMBIGUOUS_PATH\" | \"E_ENTITY_DELETED\" | \"E_ENTITY_FOREIGN_SHAPE\" | \"E_ENTITY_KIND_MISMATCH\" | \"E_ENTITY_SPLIT\" | \"E_ENTITY_STALE\" | \"E_EVOLUTION_UNAVAILABLE\" | \"E_SELECTION_BAD_INPUT\" | \"E_SELECTION_EMPTY\" | \"E_SELECTION_NOT_UNIQUE\" | \"E_SELECTION_OUT_OF_RANGE\" | \"E_SELECTOR_BAD_INPUT\" | \"E_SELECTOR_BAD_KIND\" | \"E_TOPO_FACE_MESH_MISMATCH\" | \"E_TOPO_MESH_UNSUPPORTED\" | \"E_VIEW_BRIDGE_RPC_INVALID\""
+          "sig": "type = \"E_ENTITY_AMBIGUOUS_PATH\" | \"E_ENTITY_DELETED\" | \"E_ENTITY_FOREIGN_SHAPE\" | \"E_ENTITY_KIND_MISMATCH\" | \"E_ENTITY_SPLIT\" | \"E_ENTITY_STALE\" | \"E_EVOLUTION_UNAVAILABLE\" | \"E_SELECTION_BAD_INPUT\" | \"E_SELECTION_EMPTY\" | \"E_SELECTION_NOT_UNIQUE\" | \"E_SELECTION_OUT_OF_RANGE\" | \"E_SELECTOR_BAD_INPUT\" | \"E_SELECTOR_BAD_KIND\" | \"E_SELECTOR_KERNEL_REQUIRED\" | \"E_TOPO_FACE_MESH_MISMATCH\" | \"E_TOPO_MESH_UNSUPPORTED\" | \"E_VIEW_BRIDGE_RPC_INVALID\""
         },
         "TopologyAdjacency": {
           "kind": "type",
@@ -33532,7 +33537,7 @@
         },
         "edges": {
           "kind": "value",
-          "sig": "fn: (target: Shape | Selection, selector?: string | undefined) => Selection"
+          "sig": "fn: (target: Shape | Selection, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection"
         },
         "ellipseArc": {
           "kind": "value",
@@ -33576,7 +33581,7 @@
         },
         "evaluateHandlesTrace": {
           "kind": "value",
-          "sig": "fn: (owner: BrepHandle | null, kind: EntityKind, handles: BrepHandle[], sel: string) => StepTrace"
+          "sig": "fn: (owner: BrepHandle | null, kind: EntityKind, handles: BrepHandle[], sel: string, expr?: SelectorExpr | undefined) => StepTrace"
         },
         "evolutionOf": {
           "kind": "value",
@@ -33592,7 +33597,7 @@
         },
         "explainOwnerSelection": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, kind: EntityKind, selector: string) => SelectorExplanation"
+          "sig": "fn: (shape: Shape, kind: EntityKind, selector: string, options?: SelectorKernelOptions | undefined) => SelectorExplanation"
         },
         "explainSelection": {
           "kind": "value",
@@ -33604,7 +33609,7 @@
         },
         "explainSelector": {
           "kind": "value",
-          "sig": "fn: (of: Shape, kind: EntityKind, selector: string) => SelectorExplanation"
+          "sig": "fn: (of: Shape, kind: EntityKind, selector: string, options?: SelectorKernelOptions | undefined) => SelectorExplanation"
         },
         "explainStepSelection": {
           "kind": "value",
@@ -33708,7 +33713,7 @@
         },
         "faces": {
           "kind": "value",
-          "sig": "fn: (target: Shape | Selection, selector?: string | undefined) => Selection"
+          "sig": "fn: (target: Shape | Selection, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection"
         },
         "faijsError": {
           "kind": "value",
@@ -34656,27 +34661,27 @@
         },
         "selectEdgeEntity": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, selector?: string | undefined) => EntityRef"
+          "sig": "fn: (shape: Shape, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => EntityRef"
         },
         "selectEntities": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, spec: SelectorSpec) => Selection"
+          "sig": "fn: (shape: Shape, spec: SelectorSpec, options?: SelectorKernelOptions | undefined) => Selection"
         },
         "selectFace": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, selector?: string | undefined) => EntityRef"
+          "sig": "fn: (shape: Shape, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => EntityRef"
         },
         "selectFromSelection": {
           "kind": "value",
-          "sig": "fn: (parent: Selection, kind: EntityKind, selector?: string) => Selection"
+          "sig": "fn: (parent: Selection, kind: EntityKind, selector?: string, options?: SelectorKernelOptions | undefined) => Selection"
         },
         "selectVertex": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, selector?: string | undefined) => EntityRef"
+          "sig": "fn: (shape: Shape, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => EntityRef"
         },
         "selectionFromOwner": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, kind: EntityKind, selector?: string) => Selection"
+          "sig": "fn: (shape: Shape, kind: EntityKind, selector?: string, options?: SelectorKernelOptions | undefined) => Selection"
         },
         "selectionHandles": {
           "kind": "value",
@@ -35036,7 +35041,7 @@
         },
         "vertices": {
           "kind": "value",
-          "sig": "fn: (target: Shape | Selection, selector?: string | undefined) => Selection"
+          "sig": "fn: (target: Shape | Selection, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection"
         },
         "volumeCenterOfMass": {
           "kind": "value",
@@ -36353,7 +36358,7 @@
         },
         "CompoundShape": {
           "kind": "type",
-          "sig": "interface {appearance?: PbrAppearance | undefined; children: Shape[]; edges?: ((selector?: string) => Selection) | undefined; faces?: ((selector?: string) => Selection) | undefined; getAppearance() => Readonly<PbrAppearance> | undefined; kind: \"compound\"; meta?: ShapeMeta | undefined; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; vertices?: ((selector?: string) => Selection) | undefined}"
+          "sig": "interface {appearance?: PbrAppearance | undefined; children: Shape[]; edges?: ((selector?: string, options?: import(\"./topology/selection/selector-kernel\").SelectorKernelOptions) => Selection) | undefined; faces?: ((selector?: string, options?: import(\"./topology/selection/selector-kernel\").SelectorKernelOptions) => Selection) | undefined; getAppearance() => Readonly<PbrAppearance> | undefined; kind: \"compound\"; meta?: ShapeMeta | undefined; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; vertices?: ((selector?: string, options?: import(\"./topology/selection/selector-kernel\").SelectorKernelOptions) => Selection) | undefined}"
         },
         "DEGREE": {
           "kind": "value",
@@ -36433,7 +36438,7 @@
         },
         "SolidShape": {
           "kind": "type",
-          "sig": "interface {__@AUTHORED_LEAF@<ID>?: true | undefined; __@BREP_HANDLE_TESS@<ID>?: unknown; __@BREP_LAZY_TESS@<ID>?: unknown; __@BREP_TESS@<ID>?: unknown; __@DISPLAY_CROSSWALK@<ID>?: unknown; addDatum(datum: Omit<PmiDatum, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addDimension(dim: Omit<PmiDimension, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addFeatureDesignation(f: Omit<PmiFeatureDesignation, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGdt(gdt: Omit<PmiGdt, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGeneralNote(n: Omit<PmiGeneralNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGeneralSurfaceTexture(st: Omit<PmiGeneralSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addLocalNote(local: Omit<PmiLocalNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addLocalSurfaceTexture(st: Omit<PmiLocalSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addThreadHole(th: Omit<PmiThreadHole, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; appearance?: PbrAppearance | undefined; chamfer(params: Record<string, unknown>) => Promise<SolidShape>; clearPmi() => import(\"<ROOT>/packages/core/src/shape\").SolidShape; cut(...tools: Shape[]) => Promise<SolidShape>; edges(selector?: string | undefined) => Selection; faceRanges?: { start: number; count: number; }[] | undefined; faces(selector?: string | undefined) => Selection; fillet(params: Record<string, unknown>) => Promise<SolidShape>; getAppearance() => Readonly<PbrAppearance> | undefined; getMeta() => Readonly<ShapeMeta> | undefined; getPmi() => PmiSet; hole(options: Record<string, unknown>) => Promise<SolidShape>; indices: Uint32Array<ArrayBufferLike>; intersect(...others: Shape[]) => Promise<SolidShape>; join(...others: Shape[]) => Promise<SolidShape>; kind: \"solid\"; materialGroups?: { start: number; count: number; appearance: PbrAppearance; }[] | undefined; mesh?: import(\"<ROOT>/packages/core/src/index\").KernelHandle | undefined; meta?: ShapeMeta | undefined; normals?: Float32Array<ArrayBufferLike> | undefined; pmi?: PmiSet | undefined; pocket(options: Record<string, unknown>) => Promise<SolidShape>; positions: Float32Array<ArrayBufferLike>; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setDescription(description: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMeta(spec: ShapeMeta) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMetaField(key: string, value: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setName(name: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setPartNumber(partNumber: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; shell(params: ShellParams) => Promise<SolidShape>; transform?: ShapeTransform | undefined; vertexColors?: Float32Array<ArrayBufferLike> | undefined; vertices(selector?: string | undefined) => Selection}"
+          "sig": "interface {__@AUTHORED_LEAF@<ID>?: true | undefined; __@BREP_HANDLE_TESS@<ID>?: unknown; __@BREP_LAZY_TESS@<ID>?: unknown; __@BREP_TESS@<ID>?: unknown; __@DISPLAY_CROSSWALK@<ID>?: unknown; addDatum(datum: Omit<PmiDatum, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addDimension(dim: Omit<PmiDimension, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addFeatureDesignation(f: Omit<PmiFeatureDesignation, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGdt(gdt: Omit<PmiGdt, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGeneralNote(n: Omit<PmiGeneralNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGeneralSurfaceTexture(st: Omit<PmiGeneralSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addLocalNote(local: Omit<PmiLocalNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addLocalSurfaceTexture(st: Omit<PmiLocalSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addThreadHole(th: Omit<PmiThreadHole, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; appearance?: PbrAppearance | undefined; chamfer(params: Record<string, unknown>) => Promise<SolidShape>; clearPmi() => import(\"<ROOT>/packages/core/src/shape\").SolidShape; cut(...tools: Shape[]) => Promise<SolidShape>; edges(selector?: string | undefined, options?: import(\"<ROOT>/packages/core/src/topology/selection/selector-kernel\").SelectorKernelOptions | undefined) => Selection; faceRanges?: { start: number; count: number; }[] | undefined; faces(selector?: string | undefined, options?: import(\"<ROOT>/packages/core/src/topology/selection/selector-kernel\").SelectorKernelOptions | undefined) => Selection; fillet(params: Record<string, unknown>) => Promise<SolidShape>; getAppearance() => Readonly<PbrAppearance> | undefined; getMeta() => Readonly<ShapeMeta> | undefined; getPmi() => PmiSet; hole(options: Record<string, unknown>) => Promise<SolidShape>; indices: Uint32Array<ArrayBufferLike>; intersect(...others: Shape[]) => Promise<SolidShape>; join(...others: Shape[]) => Promise<SolidShape>; kind: \"solid\"; materialGroups?: { start: number; count: number; appearance: PbrAppearance; }[] | undefined; mesh?: import(\"<ROOT>/packages/core/src/index\").KernelHandle | undefined; meta?: ShapeMeta | undefined; normals?: Float32Array<ArrayBufferLike> | undefined; pmi?: PmiSet | undefined; pocket(options: Record<string, unknown>) => Promise<SolidShape>; positions: Float32Array<ArrayBufferLike>; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setDescription(description: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMeta(spec: ShapeMeta) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMetaField(key: string, value: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setName(name: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setPartNumber(partNumber: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; shell(params: ShellParams) => Promise<SolidShape>; transform?: ShapeTransform | undefined; vertexColors?: Float32Array<ArrayBufferLike> | undefined; vertices(selector?: string | undefined, options?: import(\"<ROOT>/packages/core/src/topology/selection/selector-kernel\").SelectorKernelOptions | undefined) => Selection}"
         },
         "StdShape": {
           "kind": "type",
@@ -36584,7 +36589,7 @@
         },
         "CompoundShape": {
           "kind": "type",
-          "sig": "interface {appearance?: PbrAppearance | undefined; children: Shape[]; edges?: ((selector?: string) => Selection) | undefined; faces?: ((selector?: string) => Selection) | undefined; getAppearance() => Readonly<PbrAppearance> | undefined; kind: \"compound\"; meta?: ShapeMeta | undefined; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; vertices?: ((selector?: string) => Selection) | undefined}"
+          "sig": "interface {appearance?: PbrAppearance | undefined; children: Shape[]; edges?: ((selector?: string, options?: import(\"./topology/selection/selector-kernel\").SelectorKernelOptions) => Selection) | undefined; faces?: ((selector?: string, options?: import(\"./topology/selection/selector-kernel\").SelectorKernelOptions) => Selection) | undefined; getAppearance() => Readonly<PbrAppearance> | undefined; kind: \"compound\"; meta?: ShapeMeta | undefined; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; vertices?: ((selector?: string, options?: import(\"./topology/selection/selector-kernel\").SelectorKernelOptions) => Selection) | undefined}"
         },
         "CurveShape": {
           "kind": "type",
@@ -36592,11 +36597,11 @@
         },
         "EdgeShape": {
           "kind": "type",
-          "sig": "interface {__@AUTHORED_LEAF@<ID>?: true | undefined; __@BREP_HANDLE_TESS@<ID>?: unknown; __@BREP_LAZY_TESS@<ID>?: unknown; __@BREP_TESS@<ID>?: unknown; __@DISPLAY_CROSSWALK@<ID>?: unknown; addDatum(datum: Omit<PmiDatum, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; addDimension(dim: Omit<PmiDimension, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; addFeatureDesignation(f: Omit<PmiFeatureDesignation, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; addGdt(gdt: Omit<PmiGdt, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; addGeneralNote(n: Omit<PmiGeneralNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; addGeneralSurfaceTexture(st: Omit<PmiGeneralSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; addLocalNote(local: Omit<PmiLocalNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; addLocalSurfaceTexture(st: Omit<PmiLocalSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; addThreadHole(th: Omit<PmiThreadHole, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; appearance?: PbrAppearance | undefined; clearPmi() => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; edges(selector?: string | undefined) => Selection; faceRanges?: { start: number; count: number; }[] | undefined; faces(selector?: string | undefined) => Selection; getAppearance() => Readonly<PbrAppearance> | undefined; getMeta() => Readonly<ShapeMeta> | undefined; getPmi() => PmiSet; indices: Uint32Array<ArrayBufferLike>; kind: \"edge\"; materialGroups?: { start: number; count: number; appearance: PbrAppearance; }[] | undefined; mesh?: import(\"<ROOT>/packages/core/src/index\").KernelHandle | undefined; meta?: ShapeMeta | undefined; normals?: Float32Array<ArrayBufferLike> | undefined; pmi?: PmiSet | undefined; positions: Float32Array<ArrayBufferLike>; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; setDescription(description: string) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; setMeta(spec: ShapeMeta) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; setMetaField(key: string, value: string) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; setName(name: string) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; setPartNumber(partNumber: string) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; transform?: ShapeTransform | undefined; vertexColors?: Float32Array<ArrayBufferLike> | undefined; vertices(selector?: string | undefined) => Selection}"
+          "sig": "interface {__@AUTHORED_LEAF@<ID>?: true | undefined; __@BREP_HANDLE_TESS@<ID>?: unknown; __@BREP_LAZY_TESS@<ID>?: unknown; __@BREP_TESS@<ID>?: unknown; __@DISPLAY_CROSSWALK@<ID>?: unknown; addDatum(datum: Omit<PmiDatum, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; addDimension(dim: Omit<PmiDimension, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; addFeatureDesignation(f: Omit<PmiFeatureDesignation, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; addGdt(gdt: Omit<PmiGdt, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; addGeneralNote(n: Omit<PmiGeneralNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; addGeneralSurfaceTexture(st: Omit<PmiGeneralSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; addLocalNote(local: Omit<PmiLocalNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; addLocalSurfaceTexture(st: Omit<PmiLocalSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; addThreadHole(th: Omit<PmiThreadHole, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; appearance?: PbrAppearance | undefined; clearPmi() => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; edges(selector?: string | undefined, options?: import(\"<ROOT>/packages/core/src/topology/selection/selector-kernel\").SelectorKernelOptions | undefined) => Selection; faceRanges?: { start: number; count: number; }[] | undefined; faces(selector?: string | undefined, options?: import(\"<ROOT>/packages/core/src/topology/selection/selector-kernel\").SelectorKernelOptions | undefined) => Selection; getAppearance() => Readonly<PbrAppearance> | undefined; getMeta() => Readonly<ShapeMeta> | undefined; getPmi() => PmiSet; indices: Uint32Array<ArrayBufferLike>; kind: \"edge\"; materialGroups?: { start: number; count: number; appearance: PbrAppearance; }[] | undefined; mesh?: import(\"<ROOT>/packages/core/src/index\").KernelHandle | undefined; meta?: ShapeMeta | undefined; normals?: Float32Array<ArrayBufferLike> | undefined; pmi?: PmiSet | undefined; positions: Float32Array<ArrayBufferLike>; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; setDescription(description: string) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; setMeta(spec: ShapeMeta) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; setMetaField(key: string, value: string) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; setName(name: string) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; setPartNumber(partNumber: string) => import(\"<ROOT>/packages/core/src/shape\").EdgeShape; transform?: ShapeTransform | undefined; vertexColors?: Float32Array<ArrayBufferLike> | undefined; vertices(selector?: string | undefined, options?: import(\"<ROOT>/packages/core/src/topology/selection/selector-kernel\").SelectorKernelOptions | undefined) => Selection}"
         },
         "FaceShape": {
           "kind": "type",
-          "sig": "interface {__@AUTHORED_LEAF@<ID>?: true | undefined; __@BREP_HANDLE_TESS@<ID>?: unknown; __@BREP_LAZY_TESS@<ID>?: unknown; __@BREP_TESS@<ID>?: unknown; __@DISPLAY_CROSSWALK@<ID>?: unknown; addDatum(datum: Omit<PmiDatum, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; addDimension(dim: Omit<PmiDimension, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; addFeatureDesignation(f: Omit<PmiFeatureDesignation, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; addGdt(gdt: Omit<PmiGdt, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; addGeneralNote(n: Omit<PmiGeneralNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; addGeneralSurfaceTexture(st: Omit<PmiGeneralSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; addLocalNote(local: Omit<PmiLocalNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; addLocalSurfaceTexture(st: Omit<PmiLocalSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; addThreadHole(th: Omit<PmiThreadHole, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; appearance?: PbrAppearance | undefined; clearPmi() => import(\"<ROOT>/packages/core/src/shape\").FaceShape; edges(selector?: string | undefined) => Selection; faceRanges?: { start: number; count: number; }[] | undefined; faces(selector?: string | undefined) => Selection; getAppearance() => Readonly<PbrAppearance> | undefined; getMeta() => Readonly<ShapeMeta> | undefined; getPmi() => PmiSet; indices: Uint32Array<ArrayBufferLike>; kind: \"face\"; materialGroups?: { start: number; count: number; appearance: PbrAppearance; }[] | undefined; mesh?: import(\"<ROOT>/packages/core/src/index\").KernelHandle | undefined; meta?: ShapeMeta | undefined; normals?: Float32Array<ArrayBufferLike> | undefined; pmi?: PmiSet | undefined; positions: Float32Array<ArrayBufferLike>; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; setDescription(description: string) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; setMeta(spec: ShapeMeta) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; setMetaField(key: string, value: string) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; setName(name: string) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; setPartNumber(partNumber: string) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; transform?: ShapeTransform | undefined; vertexColors?: Float32Array<ArrayBufferLike> | undefined; vertices(selector?: string | undefined) => Selection}"
+          "sig": "interface {__@AUTHORED_LEAF@<ID>?: true | undefined; __@BREP_HANDLE_TESS@<ID>?: unknown; __@BREP_LAZY_TESS@<ID>?: unknown; __@BREP_TESS@<ID>?: unknown; __@DISPLAY_CROSSWALK@<ID>?: unknown; addDatum(datum: Omit<PmiDatum, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; addDimension(dim: Omit<PmiDimension, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; addFeatureDesignation(f: Omit<PmiFeatureDesignation, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; addGdt(gdt: Omit<PmiGdt, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; addGeneralNote(n: Omit<PmiGeneralNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; addGeneralSurfaceTexture(st: Omit<PmiGeneralSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; addLocalNote(local: Omit<PmiLocalNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; addLocalSurfaceTexture(st: Omit<PmiLocalSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; addThreadHole(th: Omit<PmiThreadHole, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; appearance?: PbrAppearance | undefined; clearPmi() => import(\"<ROOT>/packages/core/src/shape\").FaceShape; edges(selector?: string | undefined, options?: import(\"<ROOT>/packages/core/src/topology/selection/selector-kernel\").SelectorKernelOptions | undefined) => Selection; faceRanges?: { start: number; count: number; }[] | undefined; faces(selector?: string | undefined, options?: import(\"<ROOT>/packages/core/src/topology/selection/selector-kernel\").SelectorKernelOptions | undefined) => Selection; getAppearance() => Readonly<PbrAppearance> | undefined; getMeta() => Readonly<ShapeMeta> | undefined; getPmi() => PmiSet; indices: Uint32Array<ArrayBufferLike>; kind: \"face\"; materialGroups?: { start: number; count: number; appearance: PbrAppearance; }[] | undefined; mesh?: import(\"<ROOT>/packages/core/src/index\").KernelHandle | undefined; meta?: ShapeMeta | undefined; normals?: Float32Array<ArrayBufferLike> | undefined; pmi?: PmiSet | undefined; positions: Float32Array<ArrayBufferLike>; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; setDescription(description: string) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; setMeta(spec: ShapeMeta) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; setMetaField(key: string, value: string) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; setName(name: string) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; setPartNumber(partNumber: string) => import(\"<ROOT>/packages/core/src/shape\").FaceShape; transform?: ShapeTransform | undefined; vertexColors?: Float32Array<ArrayBufferLike> | undefined; vertices(selector?: string | undefined, options?: import(\"<ROOT>/packages/core/src/topology/selection/selector-kernel\").SelectorKernelOptions | undefined) => Selection}"
         },
         "ShapeKind": {
           "kind": "type",
@@ -36604,7 +36609,7 @@
         },
         "ShapeSelectorMethods": {
           "kind": "type",
-          "sig": "interface {edges(selector?: string | undefined) => Selection; faces(selector?: string | undefined) => Selection; vertices(selector?: string | undefined) => Selection}"
+          "sig": "interface {edges(selector?: string | undefined, options?: import(\"<ROOT>/packages/core/src/topology/selection/selector-kernel\").SelectorKernelOptions | undefined) => Selection; faces(selector?: string | undefined, options?: import(\"<ROOT>/packages/core/src/topology/selection/selector-kernel\").SelectorKernelOptions | undefined) => Selection; vertices(selector?: string | undefined, options?: import(\"<ROOT>/packages/core/src/topology/selection/selector-kernel\").SelectorKernelOptions | undefined) => Selection}"
         },
         "ShapeSlot": {
           "kind": "type",
@@ -36612,7 +36617,7 @@
         },
         "SolidShape": {
           "kind": "type",
-          "sig": "interface {__@AUTHORED_LEAF@<ID>?: true | undefined; __@BREP_HANDLE_TESS@<ID>?: unknown; __@BREP_LAZY_TESS@<ID>?: unknown; __@BREP_TESS@<ID>?: unknown; __@DISPLAY_CROSSWALK@<ID>?: unknown; addDatum(datum: Omit<PmiDatum, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addDimension(dim: Omit<PmiDimension, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addFeatureDesignation(f: Omit<PmiFeatureDesignation, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGdt(gdt: Omit<PmiGdt, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGeneralNote(n: Omit<PmiGeneralNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGeneralSurfaceTexture(st: Omit<PmiGeneralSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addLocalNote(local: Omit<PmiLocalNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addLocalSurfaceTexture(st: Omit<PmiLocalSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addThreadHole(th: Omit<PmiThreadHole, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; appearance?: PbrAppearance | undefined; chamfer(params: Record<string, unknown>) => Promise<SolidShape>; clearPmi() => import(\"<ROOT>/packages/core/src/shape\").SolidShape; cut(...tools: Shape[]) => Promise<SolidShape>; edges(selector?: string | undefined) => Selection; faceRanges?: { start: number; count: number; }[] | undefined; faces(selector?: string | undefined) => Selection; fillet(params: Record<string, unknown>) => Promise<SolidShape>; getAppearance() => Readonly<PbrAppearance> | undefined; getMeta() => Readonly<ShapeMeta> | undefined; getPmi() => PmiSet; hole(options: Record<string, unknown>) => Promise<SolidShape>; indices: Uint32Array<ArrayBufferLike>; intersect(...others: Shape[]) => Promise<SolidShape>; join(...others: Shape[]) => Promise<SolidShape>; kind: \"solid\"; materialGroups?: { start: number; count: number; appearance: PbrAppearance; }[] | undefined; mesh?: import(\"<ROOT>/packages/core/src/index\").KernelHandle | undefined; meta?: ShapeMeta | undefined; normals?: Float32Array<ArrayBufferLike> | undefined; pmi?: PmiSet | undefined; pocket(options: Record<string, unknown>) => Promise<SolidShape>; positions: Float32Array<ArrayBufferLike>; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setDescription(description: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMeta(spec: ShapeMeta) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMetaField(key: string, value: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setName(name: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setPartNumber(partNumber: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; shell(params: ShellParams) => Promise<SolidShape>; transform?: ShapeTransform | undefined; vertexColors?: Float32Array<ArrayBufferLike> | undefined; vertices(selector?: string | undefined) => Selection}"
+          "sig": "interface {__@AUTHORED_LEAF@<ID>?: true | undefined; __@BREP_HANDLE_TESS@<ID>?: unknown; __@BREP_LAZY_TESS@<ID>?: unknown; __@BREP_TESS@<ID>?: unknown; __@DISPLAY_CROSSWALK@<ID>?: unknown; addDatum(datum: Omit<PmiDatum, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addDimension(dim: Omit<PmiDimension, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addFeatureDesignation(f: Omit<PmiFeatureDesignation, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGdt(gdt: Omit<PmiGdt, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGeneralNote(n: Omit<PmiGeneralNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addGeneralSurfaceTexture(st: Omit<PmiGeneralSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addLocalNote(local: Omit<PmiLocalNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addLocalSurfaceTexture(st: Omit<PmiLocalSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; addThreadHole(th: Omit<PmiThreadHole, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; appearance?: PbrAppearance | undefined; chamfer(params: Record<string, unknown>) => Promise<SolidShape>; clearPmi() => import(\"<ROOT>/packages/core/src/shape\").SolidShape; cut(...tools: Shape[]) => Promise<SolidShape>; edges(selector?: string | undefined, options?: import(\"<ROOT>/packages/core/src/topology/selection/selector-kernel\").SelectorKernelOptions | undefined) => Selection; faceRanges?: { start: number; count: number; }[] | undefined; faces(selector?: string | undefined, options?: import(\"<ROOT>/packages/core/src/topology/selection/selector-kernel\").SelectorKernelOptions | undefined) => Selection; fillet(params: Record<string, unknown>) => Promise<SolidShape>; getAppearance() => Readonly<PbrAppearance> | undefined; getMeta() => Readonly<ShapeMeta> | undefined; getPmi() => PmiSet; hole(options: Record<string, unknown>) => Promise<SolidShape>; indices: Uint32Array<ArrayBufferLike>; intersect(...others: Shape[]) => Promise<SolidShape>; join(...others: Shape[]) => Promise<SolidShape>; kind: \"solid\"; materialGroups?: { start: number; count: number; appearance: PbrAppearance; }[] | undefined; mesh?: import(\"<ROOT>/packages/core/src/index\").KernelHandle | undefined; meta?: ShapeMeta | undefined; normals?: Float32Array<ArrayBufferLike> | undefined; pmi?: PmiSet | undefined; pocket(options: Record<string, unknown>) => Promise<SolidShape>; positions: Float32Array<ArrayBufferLike>; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setDescription(description: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMeta(spec: ShapeMeta) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setMetaField(key: string, value: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setName(name: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; setPartNumber(partNumber: string) => import(\"<ROOT>/packages/core/src/shape\").SolidShape; shell(params: ShellParams) => Promise<SolidShape>; transform?: ShapeTransform | undefined; vertexColors?: Float32Array<ArrayBufferLike> | undefined; vertices(selector?: string | undefined, options?: import(\"<ROOT>/packages/core/src/topology/selection/selector-kernel\").SelectorKernelOptions | undefined) => Selection}"
         },
         "StdShape": {
           "kind": "type",
@@ -36620,11 +36625,11 @@
         },
         "WireLikeShape": {
           "kind": "type",
-          "sig": "interface {__@AUTHORED_LEAF@<ID>?: true | undefined; __@BREP_HANDLE_TESS@<ID>?: unknown; __@BREP_LAZY_TESS@<ID>?: unknown; __@BREP_TESS@<ID>?: unknown; __@DISPLAY_CROSSWALK@<ID>?: unknown; addDatum(datum: Omit<PmiDatum, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; addDimension(dim: Omit<PmiDimension, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; addFeatureDesignation(f: Omit<PmiFeatureDesignation, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; addGdt(gdt: Omit<PmiGdt, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; addGeneralNote(n: Omit<PmiGeneralNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; addGeneralSurfaceTexture(st: Omit<PmiGeneralSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; addLocalNote(local: Omit<PmiLocalNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; addLocalSurfaceTexture(st: Omit<PmiLocalSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; addThreadHole(th: Omit<PmiThreadHole, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; appearance?: PbrAppearance | undefined; clearPmi() => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; edges(selector?: string | undefined) => Selection; faceRanges?: { start: number; count: number; }[] | undefined; faces(selector?: string | undefined) => Selection; getAppearance() => Readonly<PbrAppearance> | undefined; getMeta() => Readonly<ShapeMeta> | undefined; getPmi() => PmiSet; indices: Uint32Array<ArrayBufferLike>; kind: \"edge\" | \"wire\"; materialGroups?: { start: number; count: number; appearance: PbrAppearance; }[] | undefined; mesh?: import(\"<ROOT>/packages/core/src/index\").KernelHandle | undefined; meta?: ShapeMeta | undefined; normals?: Float32Array<ArrayBufferLike> | undefined; pmi?: PmiSet | undefined; positions: Float32Array<ArrayBufferLike>; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; setDescription(description: string) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; setMeta(spec: ShapeMeta) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; setMetaField(key: string, value: string) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; setName(name: string) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; setPartNumber(partNumber: string) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; transform?: ShapeTransform | undefined; vertexColors?: Float32Array<ArrayBufferLike> | undefined; vertices(selector?: string | undefined) => Selection}"
+          "sig": "interface {__@AUTHORED_LEAF@<ID>?: true | undefined; __@BREP_HANDLE_TESS@<ID>?: unknown; __@BREP_LAZY_TESS@<ID>?: unknown; __@BREP_TESS@<ID>?: unknown; __@DISPLAY_CROSSWALK@<ID>?: unknown; addDatum(datum: Omit<PmiDatum, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; addDimension(dim: Omit<PmiDimension, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; addFeatureDesignation(f: Omit<PmiFeatureDesignation, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; addGdt(gdt: Omit<PmiGdt, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; addGeneralNote(n: Omit<PmiGeneralNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; addGeneralSurfaceTexture(st: Omit<PmiGeneralSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; addLocalNote(local: Omit<PmiLocalNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; addLocalSurfaceTexture(st: Omit<PmiLocalSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; addThreadHole(th: Omit<PmiThreadHole, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; appearance?: PbrAppearance | undefined; clearPmi() => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; edges(selector?: string | undefined, options?: import(\"<ROOT>/packages/core/src/topology/selection/selector-kernel\").SelectorKernelOptions | undefined) => Selection; faceRanges?: { start: number; count: number; }[] | undefined; faces(selector?: string | undefined, options?: import(\"<ROOT>/packages/core/src/topology/selection/selector-kernel\").SelectorKernelOptions | undefined) => Selection; getAppearance() => Readonly<PbrAppearance> | undefined; getMeta() => Readonly<ShapeMeta> | undefined; getPmi() => PmiSet; indices: Uint32Array<ArrayBufferLike>; kind: \"edge\" | \"wire\"; materialGroups?: { start: number; count: number; appearance: PbrAppearance; }[] | undefined; mesh?: import(\"<ROOT>/packages/core/src/index\").KernelHandle | undefined; meta?: ShapeMeta | undefined; normals?: Float32Array<ArrayBufferLike> | undefined; pmi?: PmiSet | undefined; positions: Float32Array<ArrayBufferLike>; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; setDescription(description: string) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; setMeta(spec: ShapeMeta) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; setMetaField(key: string, value: string) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; setName(name: string) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; setPartNumber(partNumber: string) => import(\"<ROOT>/packages/core/src/shape\").WireLikeShape; transform?: ShapeTransform | undefined; vertexColors?: Float32Array<ArrayBufferLike> | undefined; vertices(selector?: string | undefined, options?: import(\"<ROOT>/packages/core/src/topology/selection/selector-kernel\").SelectorKernelOptions | undefined) => Selection}"
         },
         "WireShape": {
           "kind": "type",
-          "sig": "interface {__@AUTHORED_LEAF@<ID>?: true | undefined; __@BREP_HANDLE_TESS@<ID>?: unknown; __@BREP_LAZY_TESS@<ID>?: unknown; __@BREP_TESS@<ID>?: unknown; __@DISPLAY_CROSSWALK@<ID>?: unknown; addDatum(datum: Omit<PmiDatum, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").WireShape; addDimension(dim: Omit<PmiDimension, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").WireShape; addFeatureDesignation(f: Omit<PmiFeatureDesignation, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").WireShape; addGdt(gdt: Omit<PmiGdt, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").WireShape; addGeneralNote(n: Omit<PmiGeneralNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").WireShape; addGeneralSurfaceTexture(st: Omit<PmiGeneralSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").WireShape; addLocalNote(local: Omit<PmiLocalNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").WireShape; addLocalSurfaceTexture(st: Omit<PmiLocalSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").WireShape; addThreadHole(th: Omit<PmiThreadHole, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").WireShape; appearance?: PbrAppearance | undefined; clearPmi() => import(\"<ROOT>/packages/core/src/shape\").WireShape; edges(selector?: string | undefined) => Selection; faceRanges?: { start: number; count: number; }[] | undefined; faces(selector?: string | undefined) => Selection; getAppearance() => Readonly<PbrAppearance> | undefined; getMeta() => Readonly<ShapeMeta> | undefined; getPmi() => PmiSet; indices: Uint32Array<ArrayBufferLike>; kind: \"wire\"; materialGroups?: { start: number; count: number; appearance: PbrAppearance; }[] | undefined; mesh?: import(\"<ROOT>/packages/core/src/index\").KernelHandle | undefined; meta?: ShapeMeta | undefined; normals?: Float32Array<ArrayBufferLike> | undefined; pmi?: PmiSet | undefined; positions: Float32Array<ArrayBufferLike>; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").WireShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").WireShape; setDescription(description: string) => import(\"<ROOT>/packages/core/src/shape\").WireShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").WireShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").WireShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").WireShape; setMeta(spec: ShapeMeta) => import(\"<ROOT>/packages/core/src/shape\").WireShape; setMetaField(key: string, value: string) => import(\"<ROOT>/packages/core/src/shape\").WireShape; setName(name: string) => import(\"<ROOT>/packages/core/src/shape\").WireShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").WireShape; setPartNumber(partNumber: string) => import(\"<ROOT>/packages/core/src/shape\").WireShape; transform?: ShapeTransform | undefined; vertexColors?: Float32Array<ArrayBufferLike> | undefined; vertices(selector?: string | undefined) => Selection}"
+          "sig": "interface {__@AUTHORED_LEAF@<ID>?: true | undefined; __@BREP_HANDLE_TESS@<ID>?: unknown; __@BREP_LAZY_TESS@<ID>?: unknown; __@BREP_TESS@<ID>?: unknown; __@DISPLAY_CROSSWALK@<ID>?: unknown; addDatum(datum: Omit<PmiDatum, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").WireShape; addDimension(dim: Omit<PmiDimension, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").WireShape; addFeatureDesignation(f: Omit<PmiFeatureDesignation, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").WireShape; addGdt(gdt: Omit<PmiGdt, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").WireShape; addGeneralNote(n: Omit<PmiGeneralNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").WireShape; addGeneralSurfaceTexture(st: Omit<PmiGeneralSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").WireShape; addLocalNote(local: Omit<PmiLocalNote, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").WireShape; addLocalSurfaceTexture(st: Omit<PmiLocalSurfaceTexture, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").WireShape; addThreadHole(th: Omit<PmiThreadHole, \"kind\">) => import(\"<ROOT>/packages/core/src/shape\").WireShape; appearance?: PbrAppearance | undefined; clearPmi() => import(\"<ROOT>/packages/core/src/shape\").WireShape; edges(selector?: string | undefined, options?: import(\"<ROOT>/packages/core/src/topology/selection/selector-kernel\").SelectorKernelOptions | undefined) => Selection; faceRanges?: { start: number; count: number; }[] | undefined; faces(selector?: string | undefined, options?: import(\"<ROOT>/packages/core/src/topology/selection/selector-kernel\").SelectorKernelOptions | undefined) => Selection; getAppearance() => Readonly<PbrAppearance> | undefined; getMeta() => Readonly<ShapeMeta> | undefined; getPmi() => PmiSet; indices: Uint32Array<ArrayBufferLike>; kind: \"wire\"; materialGroups?: { start: number; count: number; appearance: PbrAppearance; }[] | undefined; mesh?: import(\"<ROOT>/packages/core/src/index\").KernelHandle | undefined; meta?: ShapeMeta | undefined; normals?: Float32Array<ArrayBufferLike> | undefined; pmi?: PmiSet | undefined; positions: Float32Array<ArrayBufferLike>; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").WireShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").WireShape; setDescription(description: string) => import(\"<ROOT>/packages/core/src/shape\").WireShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").WireShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").WireShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").WireShape; setMeta(spec: ShapeMeta) => import(\"<ROOT>/packages/core/src/shape\").WireShape; setMetaField(key: string, value: string) => import(\"<ROOT>/packages/core/src/shape\").WireShape; setName(name: string) => import(\"<ROOT>/packages/core/src/shape\").WireShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").WireShape; setPartNumber(partNumber: string) => import(\"<ROOT>/packages/core/src/shape\").WireShape; transform?: ShapeTransform | undefined; vertexColors?: Float32Array<ArrayBufferLike> | undefined; vertices(selector?: string | undefined, options?: import(\"<ROOT>/packages/core/src/topology/selection/selector-kernel\").SelectorKernelOptions | undefined) => Selection}"
         },
         "brepOf": {
           "kind": "value",
@@ -38979,7 +38984,7 @@
         },
         "TopoErrorCode": {
           "kind": "type",
-          "sig": "type = \"E_ENTITY_AMBIGUOUS_PATH\" | \"E_ENTITY_DELETED\" | \"E_ENTITY_FOREIGN_SHAPE\" | \"E_ENTITY_KIND_MISMATCH\" | \"E_ENTITY_SPLIT\" | \"E_ENTITY_STALE\" | \"E_EVOLUTION_UNAVAILABLE\" | \"E_SELECTION_BAD_INPUT\" | \"E_SELECTION_EMPTY\" | \"E_SELECTION_NOT_UNIQUE\" | \"E_SELECTION_OUT_OF_RANGE\" | \"E_SELECTOR_BAD_INPUT\" | \"E_SELECTOR_BAD_KIND\" | \"E_TOPO_FACE_MESH_MISMATCH\" | \"E_TOPO_MESH_UNSUPPORTED\" | \"E_VIEW_BRIDGE_RPC_INVALID\""
+          "sig": "type = \"E_ENTITY_AMBIGUOUS_PATH\" | \"E_ENTITY_DELETED\" | \"E_ENTITY_FOREIGN_SHAPE\" | \"E_ENTITY_KIND_MISMATCH\" | \"E_ENTITY_SPLIT\" | \"E_ENTITY_STALE\" | \"E_EVOLUTION_UNAVAILABLE\" | \"E_SELECTION_BAD_INPUT\" | \"E_SELECTION_EMPTY\" | \"E_SELECTION_NOT_UNIQUE\" | \"E_SELECTION_OUT_OF_RANGE\" | \"E_SELECTOR_BAD_INPUT\" | \"E_SELECTOR_BAD_KIND\" | \"E_SELECTOR_KERNEL_REQUIRED\" | \"E_TOPO_FACE_MESH_MISMATCH\" | \"E_TOPO_MESH_UNSUPPORTED\" | \"E_VIEW_BRIDGE_RPC_INVALID\""
         },
         "entityRefOf": {
           "kind": "value",

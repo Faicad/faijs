@@ -7,6 +7,7 @@
 import type { Shape } from '../shape/types'
 import type { EntityKind } from '../topology/entity/types'
 import { faijsError } from './faijs-error'
+import type { SelectorKernelOptions } from '../topology/selection/selector-kernel'
 import {
   Selection,
   explainSelectionObject,
@@ -16,45 +17,54 @@ import {
   type SelectorExplanation,
 } from './selection'
 
-function select(target: Shape | Selection, kind: EntityKind, selector: string | undefined, what: string): Selection {
+function select(
+  target: Shape | Selection,
+  kind: EntityKind,
+  selector: string | undefined,
+  options: SelectorKernelOptions | undefined,
+  what: string,
+): Selection {
   const sel: unknown = selector === undefined ? '' : selector
   if (typeof sel !== 'string') {
     throw faijsError('E_SELECTOR_BAD_INPUT', `${what}: selector must be a string`, {
       hint: 'pass a selector string such as ">X" or "top", or an empty string for all',
     })
   }
-  if (isSelection(target)) return selectFromSelection(target, kind, sel)
-  return selectionFromOwner(target, kind, sel)
+  if (isSelection(target)) return selectFromSelection(target, kind, sel, options)
+  return selectionFromOwner(target, kind, sel, options)
 }
 
 /**
  * Shape 或 Selection 上的全部面（可选选择器）。
  * @param target - Shape or parent Selection.
  * @param selector - optional selector (Z-up named views such as "top" supported).
+ * @param options - optional kernel options (`{ kernel: 'occt' }` for OCCT-only selectors).
  * @returns face Selection.
  */
-export function faces(target: Shape | Selection, selector?: string): Selection {
-  return select(target, 'face', selector, 'faces')
+export function faces(target: Shape | Selection, selector?: string, options?: SelectorKernelOptions): Selection {
+  return select(target, 'face', selector, options, 'faces')
 }
 
 /**
  * Shape 或 Selection 上的全部边（可选选择器；保留接缝边）。
  * @param target - Shape or parent Selection.
  * @param selector - optional selector.
+ * @param options - optional kernel options (`{ kernel: 'occt' }` for OCCT-only selectors).
  * @returns edge Selection.
  */
-export function edges(target: Shape | Selection, selector?: string): Selection {
-  return select(target, 'edge', selector, 'edges')
+export function edges(target: Shape | Selection, selector?: string, options?: SelectorKernelOptions): Selection {
+  return select(target, 'edge', selector, options, 'edges')
 }
 
 /**
  * Shape 或 Selection 上的全部顶点（可选选择器）。
  * @param target - Shape or parent Selection.
  * @param selector - optional selector.
+ * @param options - optional kernel options (`{ kernel: 'occt' }` for OCCT-only selectors).
  * @returns vertex Selection.
  */
-export function vertices(target: Shape | Selection, selector?: string): Selection {
-  return select(target, 'vertex', selector, 'vertices')
+export function vertices(target: Shape | Selection, selector?: string, options?: SelectorKernelOptions): Selection {
+  return select(target, 'vertex', selector, options, 'vertices')
 }
 
 /**

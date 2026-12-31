@@ -101,7 +101,7 @@ describe('P3: STEP 基座边 chamfer 成功且改参重放下游引用不断裂�
     // 导入 STEP 件同样可按当前态 Selection 取得 EntityRef 并用于倒角。
     const refOk = await runtime.execute(
       `let part0 = cad.load({ file: 'box_boss.step' })\n` +
-        `let e = cad.edges(part0).nth(${edgeOrdinal - 1})\n` +
+        `let e = cad.edges(part0).nth(${edgeOrdinal - 1}, { kernel: 'occt' })\n` +
         `let part1 = cad.chamfer(part0, { edges: [e], type: 'equal', width: 1 })\n`,
     )
     expect(refOk.failedAt).toBeUndefined()

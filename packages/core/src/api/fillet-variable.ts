@@ -72,7 +72,7 @@ function filletVariableBrep(input: Shape, edge: FilletVariableEdge, startRadius:
  *       仅 BREP 可用。
  * @returns Shape 变半径圆角后的几何。
  * @param input - 目标几何。type:Shape required:true
- * @param edge - 目标边：EntityRef（如 `cad.edges(shape).nth(0)`）、Edge Selection 或边选择器字符串（多边命中抛错）。type:EntityInput required:true
+ * @param edge - 目标边：边选择器字符串（如 `'>Z'`）或 EntityRef（如 `cad.edges(shape, '>Z and |X').unique()`）（多边命中抛错）。type:EntityInput required:true
  * @param r1 - 起点半径（mm，>0）。type:number required:true
  * @param r2 - 终点半径（mm，>0）。type:number required:true
  * @example

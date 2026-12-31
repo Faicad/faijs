@@ -56,7 +56,7 @@
  * - smlib：只有 `SmApiCreateSweepAlongPlanarPath`（名字叫 planar，实测**空间 G1 路径**
  *   —— 3D 样条 570.70 = 16 × 35.669、螺旋线 1639.96 = 16 × 102.498 —— 照样成立；
  *   内核自己把截面 bbox 中心搬到路径起点、`capEnds=3` 封端），**平面** G0 折角内核
- *   直接给精确斜接；**空间** G0 折角内核吐 V=0、非流形的碎片（P0i），因此在策略层自补：
+ *   直接给精确斜接；**空间** G0 折角单次内核扫掠不成立（P0i：smlib-wasm 0.1.2 抛 ErrKernel），因此在策略层自补：
  *   逐段过量延伸 + 角平分面裁剪 + `fuse`（P0k：平面 320.000 / 空间 319.988，脚本级
  *   空间折角 480.000 与 occt 同值）。它的另一个边界是「带孔 face 的孔环」（只取外环 ⇒
  *   op 层必须逐环扫 + `cut`）；
@@ -163,7 +163,7 @@ const STRATEGIES_BY_ENGINE: Record<string, readonly SweepStrategy[]> = {
 const ENGINE_GAP: Record<string, string> = {
   smlib:
     'smlib exposes only SmApiCreateSweepAlongPlanarPath: it has no native corner transition (a spatial ' +
-    'G0 corner fed to the kernel yields V=0 and a non-manifold body), so `sweep` builds the miter ' +
+    'G0 corner cannot be swept in one kernel pass), so `sweep` builds the miter ' +
     'itself by per-segment over-extension + bisector trim + fuse; it also has no guide / law / support ' +
     'control surface',
   brepkit:
@@ -531,7 +531,7 @@ function planMiterJoints(facts: SpineFacts, radius: number): JointPlan[] {
  * 逐段扫 + 转角处按角平分面裁剪 + `fuse`：**在策略层自己把斜接造出来**。
  *
  * 为什么需要（实测，`test/api/sweep-engines.test.ts` P0i / P0j / P0k）：
- * - smlib 只有 `SmApiCreateSweepAlongPlanarPath`，**空间** G0 折角喂进去得 V=0、非流形（P0i）；
+ * - smlib 只有 `SmApiCreateSweepAlongPlanarPath`，**空间** G0 折角不能一次内核扫掠（P0i：内核抛 ErrKernel）；
  * - 朴素地「逐段扫 + 直接 fuse」得 V=304（平面） / 305.37（空间），精确值 320 —— 两段在
  *   转角处的重叠被 fuse 吞掉、外侧没有斜接补料（P0j）。体积只差 5%，正好压在 C1 默认容差
  *   界上 ⇒ 守卫兜不住，必须在几何层修；
@@ -620,10 +620,9 @@ function sweepWithBuiltJoints(
       }
 
       // 空体检测：smlib 的 `makeWire` 不校验首尾相接 —— 把一个「参数方向与走向相反」的边
-      // 和它的后继拼在一起，它照样接受，`getLength` 也照样给得出（17.808），但 `sweep`
-      // 交回的是**空体**（P0l 实测：同几何、只把弧的参数方向反过来，body 284.9 → 0.000）。
-      // 而 `sweep-guard` 的 `getLength/getVolume` 读取一抛异常就 `return`，于是这种空体
-      // **静默通过**，最后只在 fuse/体积对账上以别人的名义失败。这里直接判死。
+      // 和它的后继拼在一起，它照样接受、`getLength` 也照样给得出（P0l 线长 17.808），
+      // 而这类 wire 扫不出有效体（0.1.2 内核直接抛 ErrKernel，返回空体的内核则给 V=0）。
+      // `sweep-guard` 的 `getLength/getVolume` 读取异常会静默跳过，这里直接判死（P0l）。
       let pieceVolume: number
       try {
         pieceVolume = api.getVolume(piece)
@@ -688,8 +687,8 @@ function sweepWithBuiltJoints(
     ? 'report this as a missing engine registration'
     : 'run this model on occt, or reduce the spine to what the engine can sweep ' +
       '(single edge / same-kind G1 chain: a true arc beats a sampled polyline)'
-  // 平面性曾是策略之外的**引擎**约束：smlib 的转角过渡只在平面路径上成立，空间 G0 折角
-  // 喂进去得 V=0、非流形（单次内核扫掠，P0i 实测）。现在**不再**在这里拒绝：执行器改走
+  // 平面性不是策略之外的**引擎**约束：smlib 单次内核扫掠做不了空间 G0 折角
+  // （P0i 实测内核抛 ErrKernel），这里不拒绝：执行器改走
   // 「逐段过量延伸 + 角平分面裁剪 + fuse」在策略层把斜接造出来（P0k 实测 320.000 /
   // 319.988），内核只负责单段的直线/弧推动。只有造不出来（折角太密）时才由
   // `planMiterJoints` 抛 `E_SPINE_MITER_SELF_INTERSECT`。
@@ -698,9 +697,9 @@ function sweepWithBuiltJoints(
   // `splitByPlane` 交回自己是空的一半（V=0）、`fuse` 报 `smw_fuse: boolean failed`。
   // 根因不是布尔，是**延伸的写法**：弧段后面接一条切向直段，喂给内核的是一条「弧 + 直线」
   // 的 wire，而 smlib 的 `makeWire` 不校验首尾相接 —— `cad.circleArc` 的弧在 smlib 上参数
-  // 方向与几何走向相反，拼出来那条 wire 的线长读数是 0，扫出的体也是 0（P0l 实测：同几何
-  // 只把参数方向反过来，body 284.9 → 0.000），而体积守卫又被 `expected = 面积 × 0` 绕过。
-  // 改成沿同一圆续弧后是**单边**、无拼接，smlib 的布尔就正常了（S12a 411.98 / S12b 411.30）。
+  // 方向与几何走向相反，拼出来那条 wire 边不首尾相接、扫不出体（P0l：同几何只把弧的
+  // 参数方向反过来，0.1.2 内核直接抛 ErrKernel）。改成沿同一圆续弧后是**单边**、无拼接，
+  // smlib 的扫掠与布尔都正常（S12a 411.98 / S12b 411.30）。
   // 剩下要防的不是「哪个引擎不行」，而是「拼错了的 wire」—— 由执行器里的
   // `E_SWEEP_EMPTY_PIECE` 兜住（任何引擎都适用）。
   if (allowed.includes(strategy)) return
@@ -909,8 +908,8 @@ function sweepBrep(section: Shape, spine: Shape, opts?: SweepOptions): Shape {
  * @throws E_SPINE_MIXED_CORNER（已废弃）—— 混合边 + G0 折角现在能扫（`segments` + 自补斜接），
  *         occt 实测 ×1.0044、smlib ×1.0016（平面）/ ×0.9999（空间）。
  * @throws E_SPINE_MITER_SELF_INTERSECT 折角太密：斜接所需的延伸会越过相邻折点，造不出来。
- * @throws E_SWEEP_EMPTY_PIECE 某一段扫出空体（wire 的边没首尾相接 —— 内核会静默接受，
- *         smlib 实测把参数方向相反的弧和第 0 条后继拼接即得 V=0，见 P0l）。
+ * @throws E_SWEEP_EMPTY_PIECE 某一段扫出空体（wire 的边没首尾相接 —— `makeWire` 会静默接受，
+ *         这类不首尾相接的 wire 扫不出有效体，见 P0l；若内核直接抛错则原样抛出）。
  * @throws E_SWEEP_VOLUME_MISMATCH 体积与「净截面积 × 长度」不符。
  * @throws E_SWEEP_CAP_NORMAL 端面法向与端点切向不符（截面没转；occt + smlib 评）。
  * @throws E_SWEEP_BBOX_MISMATCH 产物没有覆盖整条脊柱。

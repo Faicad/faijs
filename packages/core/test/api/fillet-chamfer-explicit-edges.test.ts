@@ -55,7 +55,7 @@ function isValid(shape: Shape): boolean {
 
 /** box 的 4 条竖直棱对应的 EntityRef（经选择器 `'|Z'` 求得）。 */
 function verticalEdgeRefs(s: Shape): readonly EntityRef[] {
-  const refs = cadEdges(s, '|Z').items()
+  const refs = cadEdges(s, '|Z').items({ kernel: 'occt' })
   expect(refs.length).toBe(4)
   return refs
 }

@@ -20,7 +20,7 @@ import { subHandlesOf, isEntityRef } from '../../topology/entity/ref'
 import { topoError } from '../../topology/entity/errors'
 import { requireBrepOwner, requireEntityKind, evaluateSelectorOrdinals } from '../../topology/selection'
 import { resolveEntity } from '../../topology/evolution/resolve'
-import { Selection, isSelection } from '../selection'
+import { Selection, isSelection, selectionRefsOf } from '../selection'
 
 /** 建模 op 拓扑实体槽位的统一输入类型。 */
 export type EntityInput =
@@ -139,7 +139,7 @@ export function resolveEntityInput(input: unknown, spec: EntitySlotSpec): Entity
         throw topoError('E_ENTITY_KIND_MISMATCH', `${spec.name}: expected ${kind} Selection but got ${value.kind}`)
       }
       if (value.count === 0) return
-      for (const r of value.items()) ordinals.add(resolveSingleRef(r, spec))
+      for (const r of selectionRefsOf(value)) ordinals.add(resolveSingleRef(r, spec))
       return
     }
     if (Array.isArray(value)) {

@@ -153,8 +153,8 @@ describe('brepkit D 批降级：translate / scale（裸路径）+ occt 历史路
         'const a = cad.box(10, 10, 10, { pnt: [0, 0, 0] })\n' +
           'const t = cad.translate(a, { offset: [0, 3, 2] })\n' +
           'const s = cad.scale(a, 2)\n' +
-          'const rt = cad.faces(t).nth(0)\n' +
-          'const rs = cad.faces(s).nth(0)',
+          'const rt = cad.face(t, \'>Z\')\n' +
+          'const rs = cad.face(s, \'>Z\')',
       )
       expect(r.failedAt).toBeUndefined()
     }, 60000)
@@ -205,8 +205,8 @@ describe('brepkit D 批降级：translate / scale（裸路径）+ occt 历史路
           'const a = cad.box(10, 10, 10, { pnt: [0, 0, 0] })\n' +
             'const t = cad.translate(a, { offset: [0, 3, 2] })\n' +
             'const s = cad.scale(a, 2)\n' +
-            'const rt = cad.faces(t).nth(0)\n' +
-            'const rs = cad.faces(s).nth(0)',
+            'const rt = cad.face(t, \'>Z\')\n' +
+            'const rs = cad.face(s, \'>Z\')',
         )
         expect(r.failedAt).toBeUndefined()
       }, 60000)

@@ -110,9 +110,9 @@ describe('sharedEdge / sharedEdges', () => {
     const sideFaces = cadSelect(base, { kind: 'face', selector: '#Z' })
     const topShared = sharedEdges(cadFace(base, 'top'), sideFaces)
     expect(topShared.count).toBe(4)
-    expect(topShared.items().every((r) => r.shape === base)).toBe(true)
+    expect(topShared.items({ kernel: 'occt' }).every((r) => r.shape === base)).toBe(true)
     // 并集顺序升序
-    const ords = topShared.items().map((r) => r.ordinal)
+    const ords = topShared.items({ kernel: 'occt' }).map((r) => r.ordinal)
     expect(ords).toEqual([...ords].sort((a, b) => a - b))
 
     expectCode(() => sharedEdges(new Selection(base, 'face', [], []), sideFaces), 'E_SELECTION_EMPTY')

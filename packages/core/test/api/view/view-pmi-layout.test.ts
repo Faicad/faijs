@@ -31,11 +31,11 @@ import type { Shape } from '../../../src/shape/types'
 /** 一份"什么标注都有"的零件：尺寸 ×2 + 公差框 + 基准 + 粗糙度 + 全局注释 + 螺纹孔。 */
 const FULLY_ANNOTATED = `
 let part0 = cad.box(60, 40, 10, { pnt: [0, 0, 0] })
-part0.addDatum({ identifier: 'A', datumType: 'datumPlane', target: cad.faces(part0).nth(4) })
-part0.addDimension({ dimType: 'linearX', targets: [cad.faces(part0).nth(0), cad.faces(part0).nth(1)], upperTolerance: 0.1, lowerTolerance: -0.1, symmetric: true })
-part0.addDimension({ dimType: 'linearZ', targets: [cad.faces(part0).nth(4), cad.faces(part0).nth(5)] })
-part0.addGdt({ gdtType: 'flatness', target: cad.faces(part0).nth(4), tolerance: 0.02 })
-part0.addLocalSurfaceTexture({ target: cad.faces(part0).nth(5), profile: 'R', parameter: 'Ra', value: 3.2 })
+part0.addDatum({ identifier: 'A', datumType: 'datumPlane', target: cad.faces(part0).nth(4, { kernel: 'occt' }) })
+part0.addDimension({ dimType: 'linearX', targets: [cad.faces(part0).nth(0, { kernel: 'occt' }), cad.faces(part0).nth(1, { kernel: 'occt' })], upperTolerance: 0.1, lowerTolerance: -0.1, symmetric: true })
+part0.addDimension({ dimType: 'linearZ', targets: [cad.faces(part0).nth(4, { kernel: 'occt' }), cad.faces(part0).nth(5, { kernel: 'occt' })] })
+part0.addGdt({ gdtType: 'flatness', target: cad.faces(part0).nth(4, { kernel: 'occt' }), tolerance: 0.02 })
+part0.addLocalSurfaceTexture({ target: cad.faces(part0).nth(5, { kernel: 'occt' }), profile: 'R', parameter: 'Ra', value: 3.2 })
 part0.addGeneralNote({ items: [{ text: '未注公差按 GB/T 1804-m' }] })
 let part1 = cad.fai_drill(part0, { position: [30, 20, 10], direction: 'z', holeType: 'tapped', screwSpecIdx: 5, depth: 16, threadDepth: 14 })
 `

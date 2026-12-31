@@ -61,7 +61,7 @@ flowchart LR
 1. 建模 op 在 `defineOp` 捕获 frame 内执行；从归一化调用实参中收集 BREP 输入 Shape，连同 op 名压栈。
 2. 使用内核 `*WithHistory` 辅助函数的 op 实现通过 `recordRawHistory` 投递原始 `BrepEvolutionData` 与有序 `trackedInputs`；捕获不会重跑几何建模。
 3. finalize 时 `defineOp` 为每个 BREP 输出 Shape 经 WeakMap 写入 `ShapeLineage`：0 输入输出枚举全部 kind 的 `generated`；有输入的输出按输入槽各写一条 `EvolutionEdge`，携带解码后的 `kindMaps`。
-4. 脚本通过 `cad.face/edge/vertex`、`cad.faces/edges/vertices(...).first()/nth()/unique()` 或 `cad.sharedEdge` 取得 `EntityRef`，可存入变量。
+4. 脚本通过 `cad.face/edge/vertex`、`cad.faces/edges/vertices(...).unique()` 或 `cad.sharedEdge` 取得 `EntityRef`，可存入变量。位置取值（`.first()`/`.nth()`/`.items()`）是 OCCT 专属选项，必须显式声明 `{ kernel: 'occt' }`。
 5. 当该引用被传给目标 Shape 是派生 Shape 的 op 时，统一槽位解析器调用 `resolveEntity(ref, targetShape, kind)`，沿唯一边线路径逐步应用映射。
 6. 宿主读取只含 hint 的 `ExecutionResult.naming` 行，经视图桥转换拾取结果，并用 `cad.created`/`cad.evolution` 做诊断。
 
@@ -82,7 +82,7 @@ interface EntityRef {
 
 interface SelectorSpec {
   readonly kind: EntityKind
-  readonly selector: string   // selector expression; '' = all entities of the kind
+  readonly selector: string   // selector expression; '' = all entities of the kind; never carries kernel options
 }
 
 interface EntityLocatorDTO {
@@ -92,6 +92,7 @@ interface EntityLocatorDTO {
 }
 ```
 
+- `SelectorSpec` 是持久化的纯数据 `{ kind, selector }`，绝不携带 `kernel` 字段；kernel 声明只通过查询入口末尾的可选 `options` 参数传入（类型 `SelectorKernelOptions`，即 `{ readonly kernel?: 'occt' }`）。
 - `entityRefOf(shape, kind, ordinal)` 按顺序校验：`kind`（非法抛 `E_SELECTOR_BAD_KIND`）、BREP 存在（`E_TOPO_MESH_UNSUPPORTED`）、`ordinal` 为 `[0, count)` 内的整数（否则 `E_ENTITY_STALE`），返回冻结的 `EntityRef`。
 - `isEntityRef(v)` 只做结构校验：非 null 非数组对象、`shape` 通过 `isShape`、`kind` 属于三种之一、`ordinal` 为非负整数。它不要求 BREP 句柄存活或 ordinal 在范围；使用处解析时才抛对应错误码（`E_TOPO_MESH_UNSUPPORTED`、`E_ENTITY_STALE`）。
 - `sameEntityRef(a, b)` 比较 `shape` 对象身份、`kind`、`ordinal`（I3）。
@@ -108,16 +109,18 @@ interface EntityLocatorDTO {
 | `shape` | owner Shape 快照；链式收窄后仍是原始快照 |
 | `kind` | 当前实体种类 |
 | `count` | 选中实体数量 |
-| `items()` | 按 ordinal 升序返回冻结 `EntityRef` 的新数组 |
-| `first()` | ordinal 最小的 `EntityRef`；空选择抛 `E_SELECTION_EMPTY` |
-| `nth(index)` | 0 基下标；非整数、负数或 `>= count` 抛 `E_SELECTION_OUT_OF_RANGE` |
-| `unique()` | 要求唯一命中；0 条抛 `E_SELECTION_EMPTY`，多于 1 条抛 `E_SELECTION_NOT_UNIQUE` |
-| `faces(selector?)`、`edges(selector?)`、`vertices(selector?)` | 链式收窄（见下） |
+| `items(options?)` | 位置访问（须传 `kernel: 'occt'`）：按 ordinal 升序返回冻结 `EntityRef` 的新数组 |
+| `first(options?)` | 位置访问（须传 `kernel: 'occt'`）：ordinal 最小的 `EntityRef`；通过 kernel 门禁后空选择抛 `E_SELECTION_EMPTY` |
+| `nth(index, options?)` | 位置访问（须传 `kernel: 'occt'`）：0 基下标；通过 kernel 门禁后非整数、负数或 `>= count` 抛 `E_SELECTION_OUT_OF_RANGE` |
+| `unique()` | 要求唯一命中；0 条抛 `E_SELECTION_EMPTY`，多于 1 条抛 `E_SELECTION_NOT_UNIQUE`；无 kernel 门禁 |
+| `faces(selector?, options?)`、`edges(selector?, options?)`、`vertices(selector?, options?)` | 链式收窄（见下）；OCCT 专属选择器可传 `SelectorKernelOptions` |
 | `explain()` | 返回包含全部步骤与选中实体摘要的 `SelectorExplanation` |
 
 - 构造器校验 `shape` 是对象（`E_SELECTION_BAD_INPUT`）、`kind` 合法（`E_SELECTOR_BAD_KIND`）、ordinal 为非负整数（否则 `E_ENTITY_STALE`），并把 ordinal 去重升序存储。
 - 链式收窄（`selection.edges('|X')`）：从当前选中实体收集目标 kind 的子实体，经 `isSame` 映射回原始 `Selection.shape` 的 ordinal，再在该候选 ordinal 子集上求值选择器。结果仍归原始 Shape 快照所有。收集到不属于 owner 枚举的子实体抛 `E_ENTITY_STALE`。
-- `Selection` 与 `EntityRef` 是脚本运行期临时值：不提供 `toJSON`、不提供持久化入口、序列化后不能作为身份恢复。
+- 位置方法（`items`/`first`/`nth`）依赖内核的子形状枚举顺序。未传 `{ kernel: 'occt' }`（含省略 options 或传 `{}`）时在任意引擎上都抛 `E_SELECTOR_KERNEL_REQUIRED`；options 本身非法（如 `{ kernel: 'smlib' }`、非对象或数组）抛 `E_SELECTOR_BAD_INPUT`；传 `{ kernel: 'occt' }` 但当前不是 OCCT 引擎时抛 `E_BREP_UNSUPPORTED`。kernel 门禁永远先于空集或越界检查。`unique()`、`count` 与 `explain()` 无位置门禁。
+- 框架内部消费路径（链式选择、op 槽位解析、`sharedEdges`、PMI target 解析、装配引用与 `explain`）统一通过无门禁的内部 ordinal 访问器 `selectionRefsOf` 读取，不会在 SMLib 上误触发 `E_SELECTOR_KERNEL_REQUIRED`。
+- `Selection` 与 `EntityRef` 是脚本运行期临时值：不提供 `toJSON`、不提供持久化入口、序列化后不能作为身份恢复，也不提供 `[Symbol.iterator]` 可迭代接口。
 
 ### 3.3 ShapeLineage、EvolutionEdge 与 KindEvolutionMap
 
@@ -154,10 +157,24 @@ interface ShapeLineage {
 
 选择器表达式是手写递归下降文法，沿用 CadQuery 选择器语法，命名方向词采用 faijs Z-up 语义。
 
-- **原子：** 裸轴 `X`/`Y`/`Z`/`XY`/`XZ`/`YZ`；命名方向词 `front`/`back`/`left`/`right`/`top`/`bottom`；类型过滤 `%TYPE`（`PLANE`、`CYLINDER`、`CONE`、`SPHERE`、`TORUS`、`BEZIER`、`BSPLINE`、`REVOLUTION`、`EXTRUSION`、`OFFSET`、`OTHER`、`LINE`、`CIRCLE`、`ELLIPSE`、`HYPERBOLA`、`PARABOLA`）；方向运算符 `>A`/`<A`（按投影取极值）、`>>A`/`<<A`（中心第 n）、`|A`（平行）、`#A`（垂直）、`+A`/`-A`（有向对齐）；方向原子后可带 `[k]` 索引后缀。
+- **原子：** 裸轴 `X`/`Y`/`Z`/`XY`/`XZ`/`YZ`；命名方向词 `front`/`back`/`left`/`right`/`top`/`bottom`；类型过滤 `%TYPE`（共 16 个，按下文分为跨核 `common` 与 `occt-only` 两组）；方向运算符 `>A`/`<A`（按投影取极值）、`>>A`/`<<A`（中心第 n）、`|A`（平行）、`#A`（垂直）、`+A`/`-A`（有向对齐）；方向原子后可带 `[k]` 索引后缀。
+
+`%TYPE` 类型原子按静态 kernel 归属归类（门禁只检查选择器 AST 的类型原子、`options.kernel` 与当前活动 BREP 引擎 id，绝不做运行时几何探测）：
+
+- **跨核 `common`（6 个）：** `PLANE`、`CYLINDER`、`CONE`、`SPHERE`、`TORUS`（面）与 `LINE`（边）。不传 `options` 即可在 OCCT 与 SMLib 两核运行；在候选拓扑一致的夹具上选出的几何集合相同。圆柱侧面（含圆角圆柱面，即使内部表示为半角 0 的圆锥类）统一归类为 `%CYLINDER` 而不是 `%CONE`。
+- **OCCT 专属（10 个）：** `BEZIER`、`BSPLINE`、`REVOLUTION`、`EXTRUSION`、`OFFSET`、`OTHER`（两核分类不一致或无稳定对应关系的曲面/曲线类型），以及 `CIRCLE`、`ELLIPSE`、`HYPERBOLA`、`PARABOLA`（曲线类型在 OCCT `GeomAbs` 与 SMLib 的枚举/归类不同，例如圆在 SMLib 中按 BSpline 归类而在 OCCT 中是原生圆）。使用其中任意原子——无论大小写（`%BEZIER` / `%bezier`）或嵌套在 `not`/`and`/`or`/`exc` 复合式中——只要未声明 `{ kernel: 'occt' }`，在两核（包括 OCCT 自身）一律抛 `E_SELECTOR_KERNEL_REQUIRED`。声明 `{ kernel: 'occt' }` 后可在 OCCT 运行，在 SMLib 抛 `E_BREP_UNSUPPORTED`。
+- **显式 `options` 声明规则：** 对非空选择器传 `{ kernel: 'occt' }`（即使是 `common` 选择器）也会把执行钉在 OCCT：OCCT 上正常执行，SMLib 上抛 `E_BREP_UNSUPPORTED`。传 `{ kernel: 'smlib' }` 或其它非 `'occt'` 值抛 `E_SELECTOR_BAD_INPUT`。空串或纯空白选择器只校验 `options` 本身合法性，不触发引擎钉死检查。
+
+```ts
+interface SelectorKernelOptions {
+  readonly kernel?: 'occt'  // omit for cross-kernel selectors; pass 'occt' only for OCCT-only execution
+}
+```
+
+`SelectorKernelOptions` 作为末尾可选 `options` 参数适用于 `cad.faces`/`edges`/`vertices`/`face`/`edge`/`vertex`/`select`/`explainSelector`、`shape.faces`/`edges`/`vertices`、`Selection.faces`/`edges`/`vertices`，以及 `Selection.nth`/`first`/`items`（这三者强制要求 `{ kernel: 'occt' }`）。建模 op 拓扑槽位与 `SelectorSpec` 不接收 `options`：给 op 槽位传 OCCT 专属选择器字符串（如 `edges: '%BEZIER'` 或 `openFaces: '%BEZIER'`）抛 `E_SELECTOR_KERNEL_REQUIRED`；若确需在槽位使用 OCCT 专属选择，先在 OCCT 上构造好 `Selection` 再传入槽位。
 - **优先级（从低到高）：** `and` < `or` < `exc`/`except` < `not`。`not` 绑定最紧，`and` 位于树根。
 - **大小写：** 命名方向词、逻辑连接词、`%TYPE` 名与轴名均大小写不敏感；trace 中命名方向词记录为小写。
-- **索引后缀：** `[k]` 必须是可带符号的整数字面量。`[1.5]`、`[1.2.3]`、`[]` 等非整数或畸形形式是语法错误；在非空候选上簇索引越界同样被拒绝。两者都归一为 `E_SELECTOR_BAD_INPUT`。
+- **索引后缀：** 合法形式为 `>A[k]`、`<A[k]`、`>>A[k]` 与 `<<A[k]`（`k` 为整数字面量，如 `0` 或负整数 `-1`，负数表示从末尾按 Python 风格倒数索引）。`+A`/`-A`/`|A`/`#A` 后不允许跟 `[k]`（例如 `+Z[0]` 是语法错误）。`[1.5]`、`[1.2.3]`、`[]` 等非整数或畸形形式也是语法错误；在非空预过滤候选上簇索引越界同样被拒绝。以上都归一为 `E_SELECTOR_BAD_INPUT`。
 - **空选择器：** `''` 或纯空白在多选入口（`cad.faces/edges/vertices`、`Selection.faces/edges/vertices`、`cad.select`）表示“不过滤、全部候选”。建模 op 槽位对空串或纯空白选择器抛 `E_SELECTOR_BAD_INPUT`。
 - **错误映射：** 语法错误、未知 `%TYPE` 或方向词、非整数 `[k]`、簇索引越界归一为 `E_SELECTOR_BAD_INPUT`；`kind` 非法抛 `E_SELECTOR_BAD_KIND`；selector 非字符串抛 `E_SELECTOR_BAD_INPUT`。原子在空候选列表上求值时得到空集而不中断，因此 `>Z or <Z`、`not >Z` 等嵌套表达式正常求值。
 
@@ -174,6 +191,12 @@ interface ShapeLineage {
 
 命名方向词采用 faijs Z-up 语义，有意覆盖 CadQuery 的命名视图坐标映射；借鉴的只是表达式语法。
 
+投影选择器的跨核数值包线：
+
+- 投影排序、`NTH_TOLERANCE = 1e-4` 聚簇与 `[k]` 求值共享同一份实现（`cadquery-selectors/resolve.ts`）：输入投影键相同时簇划分必然相同。跨核差异来自输入数值包线，而不是两套聚簇算法。
+- SMLib 面中心来自面积加权积分，原生相对积分精度被钳制在 `[1e-4, 1e-1]`。在完整圆环（`makeTorus(20, 5)`，两核均为 1 张面）上，OCCT 曲面质心距原点 `< 1e-9` mm，而 SMLib 质心偏离原点的模长约 `2.81e-4` mm（其中 z 分量约 `1.23e-4` mm），大于 `NTH_TOLERANCE`。跨核使用以 **`3e-3` mm** 作为保守边界：只有当相邻簇的投影间距明显大于 `3e-3` mm（含单面圆环的单簇极值场景）时，跨核选择结果才是确定的。间距落在该包线内的近并列簇属于数值敏感区，不承诺跨核选中集合一致。该包线只随内核积分精度改善而收紧，绝不人为放宽。
+- 跨核一致同样以输入候选拓扑一致为前提。布尔产物在两核的面划分可能不同（如 `cut` 后未合并的共面碎片），球面的边候选原生划分也不同（OCCT 枚举 2 条零长极点退化边加 1 条经线接缝边共 3 条，SMLib 只枚举 1 条接缝边，因此无方向预过滤的 `>>Z[0]` / `<<Z[0]` 作用在球面边上会命中不同候选）。矩阵一致性测试只对候选拓扑一致的夹具强断言几何集合一致，并显式钉住已知的候选差异用例。
+
 精确求值：
 
 1. 命名方向词是普通选择器原子（`{ kind: 'namedView' }`），可参与 `and`/`or`/`exc`/`not`。
@@ -189,7 +212,9 @@ interface ShapeLineage {
 
 - **多选**（`cad.faces/edges/vertices`、`cad.select`、`Selection.faces/edges/vertices`）允许语法合法但 0 匹配，返回空 `Selection`（`count === 0`）；非 BREP 目标抛 `E_TOPO_MESH_UNSUPPORTED`；选择器类型/语法/索引问题抛 `E_SELECTOR_BAD_INPUT`；`kind` 非法抛 `E_SELECTOR_BAD_KIND`。
 - **单值**（`cad.face/edge/vertex`、`Selection.first()/unique()`、`cad.sharedEdge`）0 匹配抛 `E_SELECTION_EMPTY`，多于 1 条抛 `E_SELECTION_NOT_UNIQUE`；`Selection.nth(index)` 越界/非整数/负数抛 `E_SELECTION_OUT_OF_RANGE`。
-- **求值顺序：** 目标是 BREP（`E_TOPO_MESH_UNSUPPORTED`）→ `kind` 合法（`E_SELECTOR_BAD_KIND`）→ selector 类型与语法/索引合法（`E_SELECTOR_BAD_INPUT`）→ 求值（空候选原子得空集；非空输入簇索引越界为 `E_SELECTOR_BAD_INPUT`）→ 多选返回（可空），单值再判空/唯一。
+- **求值顺序：** 目标是 BREP（`E_TOPO_MESH_UNSUPPORTED`）→ `kind` 合法（`E_SELECTOR_BAD_KIND`）→ selector 类型与语法/索引合法（`E_SELECTOR_BAD_INPUT`）→ kernel 门禁（`options` 非法 `E_SELECTOR_BAD_INPUT` → 未声明的 OCCT 专属 AST `E_SELECTOR_KERNEL_REQUIRED` → 在非 OCCT 引擎声明 `{ kernel: 'occt' }` 时 `E_BREP_UNSUPPORTED`）→ 枚举与求值（空候选原子得空集；非空预过滤输入簇索引越界为 `E_SELECTOR_BAD_INPUT`）→ 多选返回（可空），单值再判空/唯一。
+- **`SelectorSpec` 与 op 槽位：** 持久化 `{ kind, selector }` 与传给建模 op 槽位的字符串都没有 `options` 通道，因此其中出现 OCCT 专属类型原子一律抛 `E_SELECTOR_KERNEL_REQUIRED`。先在 OCCT 上用 `{ kernel: 'occt' }` 构造出的 `Selection` 再传给 op 槽位不会重抛选择器 kernel 错误（空集按槽位自身的 `allowEmpty` 规则处理）。
+- **`[k]` 与 `Selection` 位置门禁的区别：** `>A[k]`/`>>A[k]` 簇选择器属于两核共享求值逻辑，本身不要求 `{ kernel: 'occt' }`（只有 `[k]` 语法错误报 `E_SELECTOR_BAD_INPUT`）；依赖内核枚举顺序的是 `Selection.nth`/`first`/`items`，它们在任何空集/越界检查之前就必须声明 `{ kernel: 'occt' }`。
 - **接缝与退化边：** “只邻接 1 张面的边即接缝或退化边”只作用于声明 `rejectSeamOrDegenerate: true` 的 op 槽位（如 `fillet.edges`、`chamfer.edges`）。普通多选查询 `cad.edges(cyl)` 包含圆柱接缝边。
 - **非 BREP 输入：** 所有拓扑入口（含 `shape.faces/edges/vertices`）都抛 `E_TOPO_MESH_UNSUPPORTED`。
 
@@ -274,20 +299,21 @@ interface ShapeEvolution {
 
 | API | 签名 | 行为 |
 |---|---|---|
-| `cad.faces(target, selector?)` | `→ Selection` | 当前态面多选；`target` 为 Shape 或父 `Selection`；省略/空选择器 = 全部面；0 匹配返回空 `Selection` |
-| `cad.edges(target, selector?)` | `→ Selection` | 边多选；保留接缝边 |
-| `cad.vertices(target, selector?)` | `→ Selection` | 顶点多选 |
-| `cad.face(shape, selector?)` | `→ EntityRef` | 面单选；省略选择器时要求该 Shape 恰好只有一张面；委托 `Selection.unique()` |
-| `cad.edge(shape, selector?)` | `→ EntityRef` | 边单选；第一个参数不是 Shape 时分派到曲线边构造 `cad.edge(v1, v2)` |
-| `cad.vertex(shape, selector?)` | `→ EntityRef` | 顶点单选 |
-| `cad.select(shape, spec)` | `→ Selection` | 按 `SelectorSpec { kind, selector }` 求值；spec 非对象 `E_SELECTION_BAD_INPUT`，kind 非法 `E_SELECTOR_BAD_KIND`，selector 非字符串 `E_SELECTION_BAD_INPUT`；`selector: ''` 表示全部；0 匹配返回空 `Selection` |
+| `cad.faces(target, selector?, options?)` | `→ Selection` | 当前态面多选；`target` 为 Shape 或父 `Selection`；省略/空选择器 = 全部面；OCCT 专属选择器传 `options?: SelectorKernelOptions`；0 匹配返回空 `Selection` |
+| `cad.edges(target, selector?, options?)` | `→ Selection` | 边多选；保留接缝边 |
+| `cad.vertices(target, selector?, options?)` | `→ Selection` | 顶点多选 |
+| `cad.face(shape, selector?, options?)` | `→ EntityRef` | 面单选；省略选择器时要求该 Shape 恰好只有一张面；委托 `Selection.unique()` |
+| `cad.edge(shape, selector?, options?)` | `→ EntityRef` | 边单选（`options` 作用于 Shape 查询形式）；第一个参数不是 Shape 时分派到曲线边构造 `cad.edge(v1, v2)`（对构造形式传 `options` 抛 `E_SELECTOR_BAD_INPUT`） |
+| `cad.vertex(shape, selector?, options?)` | `→ EntityRef` | 顶点单选 |
+| `cad.select(shape, spec, options?)` | `→ Selection` | 按 `SelectorSpec { kind, selector }` 求值（`spec` 本身不含 `kernel`）；spec 非对象 `E_SELECTION_BAD_INPUT`，kind 非法 `E_SELECTOR_BAD_KIND`，selector 非字符串 `E_SELECTOR_BAD_INPUT`；`selector: ''` 表示全部；0 匹配返回空 `Selection` |
 | `cad.sharedEdge(faceA, faceB)` | `→ EntityRef` | 同快照两张面的共享边（见 4.4） |
 | `cad.sharedEdges(faceA, faceB)` | `→ Selection` | 面 `EntityRef` 或面 `Selection` 参数的共享边并集；可空 |
 | `cad.created(shape, kind)` | `→ Selection` | 产出 `shape` 的 op 新建的实体；可空；集合不可知抛 `E_EVOLUTION_UNAVAILABLE` |
 | `cad.evolution(shape)` | `→ ShapeEvolution` | 只读 lineage 诊断（见 5.3） |
-| `cad.explainSelector(shape, kind, selector)` | `→ SelectorExplanation` | 使用同一求值器的单步诊断；0 匹配返回 `selectedCount: 0` 不抛错 |
-| `cad.explainSelection(selection)` | `→ SelectorExplanation` | 链式选择诊断；非 `Selection` 输入抛 `E_SELECTION_BAD_INPUT` |
-| `shape.faces(selector?)`、`shape.edges(selector?)`、`shape.vertices(selector?)` | `→ Selection` | Shape 实例方法，等价于 `cad.faces(shape, selector)` 等；非 BREP 抛 `E_TOPO_MESH_UNSUPPORTED` |
+| `cad.explainSelector(shape, kind, selector, options?)` | `→ SelectorExplanation` | 使用同一求值器与 kernel 门禁的单步诊断；0 匹配返回 `selectedCount: 0` 不抛错 |
+| `cad.explainSelection(selection)` | `→ SelectorExplanation` | 链式选择诊断；非 `Selection` 输入抛 `E_SELECTION_BAD_INPUT`；无 kernel 门禁 |
+| `shape.faces(selector?, options?)`、`shape.edges(selector?, options?)`、`shape.vertices(selector?, options?)` | `→ Selection` | Shape 实例方法，等价于 `cad.faces(shape, selector, options)` 等；非 BREP 抛 `E_TOPO_MESH_UNSUPPORTED` |
+| `occt.faceN(shape, n)`、`occt.edgeN(shape, n)`、`occt.vertexN(shape, n)` | `→ Shape` | OCCT 专属脚本入口，按 1 基序号 `n` 返回几何子 Shape（序号与 FreeCAD `FaceN`/`EdgeN`/`VertexN` 一致）；在 SMLib 抛 `E_ENGINE_MISMATCH`（先于序号检查，即使 `n = 0` 也如此）。不属于 `cad`：脚本调用 `cad.faceN(...)` 报 `E_UNKNOWN_MEMBER`。TypeScript 中从 `@faicad/faijs/api` 具名导入（`import { faceN, edgeN, vertexN } from '@faicad/faijs/api'`） |
 
 ### 6.2 示例
 
@@ -308,20 +334,29 @@ let rightFace = cad.face(base, 'right')
 let edge0 = cad.sharedEdge(frontFace, rightFace)
 cad.fillet(base, { edges: [edge0], type: 'equal', radius: MM(4) })
 
-// Keep one edge as an EntityRef and reuse it on a derived Shape
-let e = cad.edges(part0, '|X').first()
+// Keep one uniquely selected edge as an EntityRef and reuse it on a derived Shape
+let e = cad.edges(part0, '|X and >Z and >Y').unique()
 let part3 = cad.fillet(part0, { edges: cad.edges(part0, '|Y'), type: 'equal', radius: MM(2) })
 let part4 = cad.chamfer(part3, { edges: [e], width: MM(1) })
 
-// New entities created by the fillet step
+// New entities created by the fillet step: use .count or narrow to one match
 let roundFaces = cad.created(part3, 'face')
-let roundFace0 = roundFaces.first()
+let roundFaceCount = roundFaces.count
 
 // Re-evaluate a persisted selector on the current Shape
 let top3 = cad.select(part1, { kind: 'face', selector: 'top' }).unique()
 ```
 
-`part0` 有 4 条平行 X 的边，`cad.edges(part0, '|X').first()` 取 ordinal 最小的一条；需要唯一命中时请使用更具体的选择器配合 `.unique()`。
+`part0` 有 4 条平行 X 的边，`|X` 会命中多条：需要唯一命中时请补充谓词收窄后调用 `.unique()`，保证脚本跨核可移植。位置取值与 OCCT 专属类型原子只在 OCCT 引擎下使用：
+
+```js
+// OCCT-only script pattern (requires active occt BREP engine)
+let occtEdge0 = cad.edges(part0, '|X').nth(0, { kernel: 'occt' })
+let circleEdges = cad.edges(part0, '%CIRCLE', { kernel: 'occt' })
+let rawEdge = occt.edgeN(part0, 1)
+```
+
+`cad.edges(part0, '|X').first({ kernel: 'occt' })`（或 `.nth(0, { kernel: 'occt' })`）返回 OCCT 枚举序中 ordinal 最小的匹配项，只在 OCCT 引擎有效。`occt.faceN`/`occt.edgeN`/`occt.vertexN` 返回独立的几何子 Shape 供几何 Shape 形参使用，不能作为拓扑槽位输入。
 
 ### 6.3 建模 op 实体槽位
 
@@ -372,7 +407,7 @@ type EntityInput =
 | `fai_drill.face` | face | `input`（被加工实体） | 必须恰好解析出一张面 |
 
 - 拓扑槽位不再接受裸数字序号、独立 Edge/Face `Shape`、旧 key 对象；传入时抛 `E_SELECTION_BAD_INPUT`。
-- 几何 Shape 形参与拓扑槽位不同：`fillSurface.supportFace`、放样/扫掠轮廓等仍接收几何 Face/Edge/Wire Shape。`cad.edgeN(shape, n)`、`cad.faceN(shape, n)`、`cad.vertexN(shape, n)` 以 1 基序号返回几何子 Shape 供这类几何形参使用；拓扑实体选取改用 `cad.faces(shape).nth(n - 1)`、`cad.edges(shape).nth(n - 1)` 或 `cad.vertices(shape).nth(n - 1)`（`nth` 为 0 基）。
+- 几何 Shape 形参与拓扑槽位不同：`fillSurface.supportFace`、放样/扫掠轮廓等仍接收几何 Face/Edge/Wire Shape。在 OCCT 脚本中 `occt.edgeN(shape, n)`、`occt.faceN(shape, n)` 与 `occt.vertexN(shape, n)` 以 1 基序号返回几何子 Shape 供这类几何形参使用（TypeScript 代码从 `@faicad/faijs/api` 导入 `edgeN`/`faceN`/`vertexN`）。拓扑槽位绝不接受独立子 Shape 或裸序号，请传选择器字符串或经 `cad.faces`/`edges`/`vertices` 获得的 `EntityRef`/`Selection`（跨核用 `.unique()` 或精确选择器字符串）。
 
 ### 6.4 赋值、重算与缓存
 
@@ -433,10 +468,11 @@ interface VertexNaming { readonly hint: VertexHint }
 | 错误码 | 触发条件 | 处理方式 |
 |---|---|---|
 | `E_SELECTION_EMPTY` | 单值查询（`cad.face/edge/vertex`、`first`、`unique`）0 匹配；`sharedEdge` 无公共边或同面；未设 `allowEmpty` 的 op 槽位解析为空（含全部边被剔为接缝/退化边） | 使用至少命中一条的选择器/列表，或检查目标 Shape |
-| `E_SELECTION_NOT_UNIQUE` | 单值查询或 `unique()` 多于 1 条；`sharedEdge` 多于 1 条公共边；单面槽位解析出多张面 | 收窄选择器，或用 `nth` 取单项 |
+| `E_SELECTION_NOT_UNIQUE` | 单值查询或 `unique()` 多于 1 条；`sharedEdge` 多于 1 条公共边；单面槽位解析出多张面 | 收窄选择器使 `.unique()` 恰好命中 1 条；仅在 OCCT 下允许 `.nth(i, { kernel: 'occt' })` |
 | `E_SELECTION_BAD_INPUT` | 选择辅助函数收到非 `Selection`；`EntityInput` 含不支持的值（数字、布尔、null、普通对象、独立 Edge/Face Shape）；`cad.select` spec 非对象；`resolveEntity` 收到畸形 ref；`sharedEdges` 参数既非面 `EntityRef` 也非面 `Selection` | 传 `EntityRef`、`Selection`、非空选择器字符串或它们的数组 |
-| `E_SELECTION_OUT_OF_RANGE` | `Selection.nth(index)` 非整数、负数或越界 | 传 0 基整数下标且小于 `count` |
-| `E_SELECTOR_BAD_INPUT` | selector 非字符串；语法错误、未知 `%TYPE` 或方向词、非整数或畸形 `[k]`；非空输入下簇索引越界；op 槽位传空串/纯空白选择器；槽位不支持 `'all'` 时传 `'all'` | 修正选择器表达式或改用槽位支持的输入形态 |
+| `E_SELECTION_OUT_OF_RANGE` | 在 OCCT 上调用 `Selection.nth(index, { kernel: 'occt' })` 时 index 非整数、负数或越界（位置 kernel 门禁通过后才会触发） | 传小于 `count` 的 0 基整数下标，或改用非位置选择方式 |
+| `E_SELECTOR_KERNEL_REQUIRED` | 未声明 `{ kernel: 'occt' }` 就使用 OCCT 专属 `%TYPE` 原子（任意入口、复合 AST 或 op 槽位字符串），或未声明 `{ kernel: 'occt' }` 调用 `Selection.nth`/`first`/`items` | 跨核代码改用 `common` 类型或方向谓词；OCCT 专属代码在查询入口显式传 `{ kernel: 'occt' }` |
+| `E_SELECTOR_BAD_INPUT` | selector 非字符串；语法错误（含 `+Z[0]`）、未知 `%TYPE` 或方向词、非整数或畸形 `[k]`；非空预过滤输入下簇索引越界；`options` 非法（如 `{ kernel: 'smlib' }` 或非对象）；给曲线构造 `cad.edge(v1, v2)` 传 `options`；op 槽位传空串/纯空白选择器；槽位不支持 `'all'` 时传 `'all'` | 修正选择器表达式，省略 `options` 或改传 `{ kernel: 'occt' }`，或改用槽位支持的输入形态 |
 | `E_SELECTOR_BAD_KIND` | `cad.select`、`cad.created`、`explainSelector`、`entityRefOf` 或 `resolveEntity` 的 `expectedKind` 中 `kind` 不是 `face`/`edge`/`vertex` | 传三种 kind 之一 |
 | `E_ENTITY_KIND_MISMATCH` | `EntityRef`/`Selection` 的 kind 与槽位 kind、`expectedKind` 或 `sharedEdge(s)` 的面要求不符 | 传所需种类的实体 |
 | `E_ENTITY_FOREIGN_SHAPE` | 目标 Shape 不是 `ref.shape` 的派生后代；`sharedEdge(s)` 参数不在同一 Shape 对象；`allowCrossShapeEvolution: false` 的槽位收到异快照引用 | 在目标 Shape 上重新选择，或传由它派生的引用 |
@@ -448,6 +484,8 @@ interface VertexNaming { readonly hint: VertexHint }
 | `E_TOPO_MESH_UNSUPPORTED` | 任何拓扑、选择、关系、演化或视图实体入口收到非 BREP Shape | 拓扑只支持 BREP；mesh 形状请留在 `cad_mesh` |
 | `E_TOPO_FACE_MESH_MISMATCH` | 拓扑面表与显示 mesh 面组或三角形区间不一致 | 快速失败；上报 faijs 缺陷，宿主不要自行重建映射 |
 | `E_VIEW_BRIDGE_RPC_INVALID` | 视图桥 RPC 请求结构、`op`、`kind` 或 `ordinal` 类型非法（在 RPC 响应中返回，不抛出） | 发送文档规定的纯 DTO 字段 |
+
+kernel 门禁与命名空间门禁还会抛出以下不属于 `TopoErrorCode` 的相关错误码（经 `faijsError` 或命名空间 `requireEngine` 抛出）：`E_BREP_UNSUPPORTED` —— 声明了 `{ kernel: 'occt' }`（OCCT 专属原子或被显式钉死的 common 选择器），但当前活动 BREP 引擎不是 OCCT；请切换到 OCCT 引擎或改用跨核选择器。`E_ENGINE_MISMATCH` —— 当前引擎不是 OCCT 时调用了 `occt.*` 命名空间方法（如 `occt.faceN`）。`E_UNKNOWN_MEMBER` —— 脚本访问了 `cad` 上不存在的成员（如 `cad.faceN`/`cad.edgeN`/`cad.vertexN`）；OCCT 下改用 `occt.faceN` 等，跨核查询改用 `cad.faces`/`edges`/`vertices`。
 
 ## 9. 边界与非目标
 

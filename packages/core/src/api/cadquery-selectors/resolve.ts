@@ -508,6 +508,7 @@ export function explainStepSelection(
  * @param kind - entity kind.
  * @param handles - candidate handles.
  * @param sel - CadQuery selector expression.
+ * @param expr - 已解析的选择器 AST（省略时内部调用 `parseSelector(sel)`，避免上层重复解析）。
  * @returns selected handles plus trace.
  */
 export function evaluateHandlesTrace(
@@ -515,13 +516,14 @@ export function evaluateHandlesTrace(
   kind: EntityKind,
   handles: BrepHandle[],
   sel: string,
+  expr?: SelectorExpr,
 ): StepTrace {
   if (sel.trim() === '') {
     return { kind, selector: sel, candidateCount: handles.length, handles, trace: null }
   }
   const items = handles.map((h) => project(h, kind))
   let trace: ExprTrace | null = null
-  const selected = evalExprTraced({ owner, items }, parseSelector(sel), (t) => { trace = t })
+  const selected = evalExprTraced({ owner, items }, expr ?? parseSelector(sel), (t) => { trace = t })
   return {
     kind,
     selector: sel,

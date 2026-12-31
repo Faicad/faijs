@@ -120,7 +120,7 @@ describe('Z-up 当前态命名方向词', () => {
   it('top 要求平面+外法向对齐 +Z；与 >Z 在倾斜面更高时产生不同结果', () => {
     const topSel = cadFaces(fused, 'top')
     expect(topSel.count).toBe(1)
-    const topRef = topSel.first()
+    const topRef = topSel.first({ kernel: 'occt' })
     const n = normalOfFaceRef(topRef)
     expect(n.x).toBeCloseTo(0, 5)
     expect(n.z).toBeCloseTo(1, 5)
@@ -128,8 +128,8 @@ describe('Z-up 当前态命名方向词', () => {
 
     const gtSel = cadFaces(fused, '>Z')
     expect(gtSel.count).toBe(1)
-    expect(gtSel.first().ordinal).not.toBe(topSel.first().ordinal)
-    expect(centerOfHandle(subHandlesOf(fused, 'face', 't')[gtSel.first().ordinal]!, 'face').z).toBeGreaterThan(6)
+    expect(gtSel.first({ kernel: 'occt' }).ordinal).not.toBe(topSel.first({ kernel: 'occt' }).ordinal)
+    expect(centerOfHandle(subHandlesOf(fused, 'face', 't')[gtSel.first({ kernel: 'occt' }).ordinal]!, 'face').z).toBeGreaterThan(6)
   })
 
   it('边与顶点的 top/bottom/front 等价于对应轴最大簇（不做平面法向预过滤）', () => {
@@ -137,10 +137,10 @@ describe('Z-up 当前态命名方向词', () => {
     expect(cadEdges(box, 'bottom').count).toBe(4)
     // front (-Y) 极值簇：位于 y=0 的 4 条边（含 2 条沿 X、2 条沿 Z，非仅平行 Y 的边）
     expect(cadEdges(box, 'front').count).toBe(4)
-    expect(cadEdges(box, 'front').items().every((r) => Math.abs(centerOfHandle(handleOfRef(r), 'edge').y) < 1e-5)).toBe(true)
+    expect(cadEdges(box, 'front').items({ kernel: 'occt' }).every((r) => Math.abs(centerOfHandle(handleOfRef(r), 'edge').y) < 1e-5)).toBe(true)
     expect(cadSelect(box, { kind: 'vertex', selector: 'top' }).count).toBe(4)
     expect(cadSelect(box, { kind: 'vertex', selector: 'left' }).count).toBe(4)
-    expect(cadEdges(box, 'top').items().every((r) => Math.abs(centerOfHandle(handleOfRef(r), 'edge').z - 30) < 1e-5)).toBe(true)
+    expect(cadEdges(box, 'top').items({ kernel: 'occt' }).every((r) => Math.abs(centerOfHandle(handleOfRef(r), 'edge').z - 30) < 1e-5)).toBe(true)
   })
 
   it('集合表达式组合与优先级：top and %PLANE / not top / top or bottom / and < or < exc < not', () => {
@@ -220,31 +220,37 @@ describe('单值 API、Selection 契约与链式 ordinal 映射', () => {
     expectCode(() => cadVertex(box, 'top'), 'E_SELECTION_NOT_UNIQUE')
   })
 
-  it('Selection items/first/nth/unique 边界与排序去重', () => {
+  it('Selection items/first/nth/unique 边界与排序去重（位置访问须声明 { kernel: \'occt\' }）', () => {
+    const occtOpt = { kernel: 'occt' } as const
     const sel = new Selection(box, 'edge', [5, 2, 5, 9], [])
     expect(sel.count).toBe(3)
     expect(sel.shape).toBe(box)
-    expect(sel.items().map((r) => r.ordinal)).toEqual([2, 5, 9])
-    expect(sel.items().every((r) => r.shape === box)).toBe(true)
-    expect(sel.first().ordinal).toBe(2)
-    expect(sel.nth(1).ordinal).toBe(5)
-    expectCode(() => sel.nth(1.5), 'E_SELECTION_OUT_OF_RANGE')
-    expectCode(() => sel.nth(-1), 'E_SELECTION_OUT_OF_RANGE')
-    expectCode(() => sel.nth(3), 'E_SELECTION_OUT_OF_RANGE')
+    expect(sel.items(occtOpt).map((r) => r.ordinal)).toEqual([2, 5, 9])
+    expect(sel.items(occtOpt).every((r) => r.shape === box)).toBe(true)
+    expect(sel.first(occtOpt).ordinal).toBe(2)
+    expect(sel.nth(1, occtOpt).ordinal).toBe(5)
+    expectCode(() => sel.items(), 'E_SELECTOR_KERNEL_REQUIRED')
+    expectCode(() => sel.first(), 'E_SELECTOR_KERNEL_REQUIRED')
+    expectCode(() => sel.nth(0), 'E_SELECTOR_KERNEL_REQUIRED')
+    expectCode(() => sel.nth(1.5, occtOpt), 'E_SELECTION_OUT_OF_RANGE')
+    expectCode(() => sel.nth(-1, occtOpt), 'E_SELECTION_OUT_OF_RANGE')
+    expectCode(() => sel.nth(3, occtOpt), 'E_SELECTION_OUT_OF_RANGE')
     expectCode(() => sel.unique(), 'E_SELECTION_NOT_UNIQUE')
     expect(cadFaces(box, 'top').unique()).toEqual(cadFace(box, 'top'))
     const empty = cadFaces(box, '%CYLINDER')
     expect(empty.count).toBe(0)
-    expectCode(() => empty.first(), 'E_SELECTION_EMPTY')
+    expectCode(() => empty.first(), 'E_SELECTOR_KERNEL_REQUIRED')
+    expectCode(() => empty.first(occtOpt), 'E_SELECTION_EMPTY')
     expectCode(() => empty.unique(), 'E_SELECTION_EMPTY')
   })
 
   it('链式 shape.faces(sel).edges(sel) 与函数式等价且 ordinal 属于原 owner Shape', () => {
+    const occtOpt = { kernel: 'occt' } as const
     const viaMethod = (box as unknown as { faces(s?: string): Selection }).faces('top').edges('|X')
     const viaCad = cadFaces(box, 'top').edges('|X')
     expect(viaMethod.count).toBe(2)
-    expect(viaMethod.items().map((r) => r.ordinal)).toEqual(viaCad.items().map((r) => r.ordinal))
-    for (const r of viaMethod.items()) {
+    expect(viaMethod.items(occtOpt).map((r) => r.ordinal)).toEqual(viaCad.items(occtOpt).map((r) => r.ordinal))
+    for (const r of viaMethod.items(occtOpt)) {
       expect(r.shape).toBe(box)
       // ordinal 必须能在 owner Shape 的边枚举中找到对应句柄
       expect(handleOfRef(r)).toBeDefined()
@@ -252,7 +258,7 @@ describe('单值 API、Selection 契约与链式 ordinal 映射', () => {
     const allOwnerEdges = subHandlesOf(box, 'edge', 't')
     const faceEdges = getBrepApi().getSubShapes(handleOfRef(cadFace(box, 'top')), 'edge')
     const expectedOrdinals = faceEdges.map((fh) => allOwnerEdges.findIndex((eh) => getBrepApi().isSame(eh, fh))).filter((i) => i >= 0)
-    expect(cadFaces(box, 'top').edges('').items().map((r) => r.ordinal)).toEqual(expectedOrdinals.sort((a, b) => a - b))
+    expect(cadFaces(box, 'top').edges('').items(occtOpt).map((r) => r.ordinal)).toEqual(expectedOrdinals.sort((a, b) => a - b))
   })
 
   it('普通多选不剔除圆柱接缝边；非 BREP 的所有入口抛 E_TOPO_MESH_UNSUPPORTED', () => {

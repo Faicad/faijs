@@ -4,7 +4,8 @@
  * 选择器只读取当前 Shape 的子形状枚举与几何谓词，绝不访问 lineage 或任何历史数据。
  * 输出为 owner Shape 的 0 基 ordinal 升序去重列表。
  * 错误判定顺序：BREP（E_TOPO_MESH_UNSUPPORTED）→ kind（E_SELECTOR_BAD_KIND）→
- * selector 类型与语法/簇索引（E_SELECTOR_BAD_INPUT）。
+ * selector 类型与语法（E_SELECTOR_BAD_INPUT）与 kernel 声明（E_SELECTOR_BAD_INPUT /
+ * E_SELECTOR_KERNEL_REQUIRED / E_BREP_UNSUPPORTED）→ 几何枚举与求值（E_SELECTOR_BAD_INPUT / E_ENTITY_STALE）。
  */
 
 import type { Shape } from '../../shape/types'
@@ -14,6 +15,13 @@ import type { BrepHandle } from '../../brep/engine/types'
 import type { EntityKind } from '../entity/types'
 import { isEntityKind, handlesToOwnerOrdinals } from '../entity/ref'
 import { topoError } from '../entity/errors'
+import type { SelectorExpr } from '../../api/cadquery-selectors/types'
+import {
+  assertSelectorAstKernelAllowed,
+  assertSelectorKernelOptions,
+  parseSelectorForKernelCheck,
+  type SelectorKernelOptions,
+} from './selector-kernel'
 import {
   EmptyNthError,
   evaluateHandlesTrace,
@@ -68,6 +76,7 @@ export function requireSelectorString(selector: unknown): string {
  * @param kind - 目标实体种类。
  * @param selector - 选择器表达式（`trim()===''` 表示候选全集不过滤）。
  * @param candidateOrdinals - 可选候选 ordinal 子集（如链式 Selection 映射回的 owner ordinal 集合）；省略为全部。
+ * @param options - 可选内核声明（仅 OCCT 支持的选择器须显式传 `{ kernel: 'occt' }`）。
  * @returns 升序去重的 owner ordinal 与单步 trace。
  */
 export function evaluateSelectorOrdinals(
@@ -75,10 +84,18 @@ export function evaluateSelectorOrdinals(
   kind: EntityKind,
   selector: string,
   candidateOrdinals?: readonly number[],
+  options?: SelectorKernelOptions,
 ): { ordinals: number[]; step: StepTrace } {
   const ownerHandle = requireBrepOwner(shape, 'selection')
   const validKind = requireEntityKind(kind)
   const sel = requireSelectorString(selector)
+  let ast: SelectorExpr | undefined
+  if (sel.trim() !== '') {
+    ast = parseSelectorForKernelCheck(sel)
+    assertSelectorAstKernelAllowed(ast, options)
+  } else {
+    assertSelectorKernelOptions(options)
+  }
 
   let allHandles: BrepHandle[]
   try {
@@ -111,7 +128,7 @@ export function evaluateSelectorOrdinals(
 
   let step: StepTrace
   try {
-    step = evaluateHandlesTrace(ownerHandle, validKind, candHandles, sel)
+    step = evaluateHandlesTrace(ownerHandle, validKind, candHandles, sel, ast)
   } catch (err) {
     if (err instanceof SyntaxError || err instanceof RangeError || err instanceof EmptyNthError) {
       throw topoError(

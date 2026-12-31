@@ -14,10 +14,16 @@
 import type { Shape } from '../../shape/types'
 import type { EntityKind } from '../../topology/entity/types'
 import type { Selection } from '../selection'
+import type { SelectorKernelOptions } from '../../topology/selection/selector-kernel'
 import { FaijsError } from '../faijs-error'
 
 /** Signature of `api/selection.ts#selectionFromOwner`. */
-export type SelectionFromOwner = (shape: Shape, kind: EntityKind, selector?: string) => Selection
+export type SelectionFromOwner = (
+  shape: Shape,
+  kind: EntityKind,
+  selector?: string,
+  options?: SelectorKernelOptions,
+) => Selection
 
 let impl: SelectionFromOwner | undefined
 
@@ -34,9 +40,15 @@ export function setSelectionFromOwner(fn: SelectionFromOwner): void {
  * @param shape - owner Shape snapshot.
  * @param kind - entity kind.
  * @param selector - CadQuery selector.
+ * @param options - optional kernel options.
  * @returns new Selection.
  */
-export function applySelectionFromOwner(shape: Shape, kind: EntityKind, selector?: string): Selection {
+export function applySelectionFromOwner(
+  shape: Shape,
+  kind: EntityKind,
+  selector?: string,
+  options?: SelectorKernelOptions,
+): Selection {
   if (impl === undefined) {
     throw new FaijsError(
       'E_SELECTOR_NOT_INITIALIZED',
@@ -44,5 +56,5 @@ export function applySelectionFromOwner(shape: Shape, kind: EntityKind, selector
       { hint: 'Import the cad namespace (createRuntime / @faicad/faijs) before invoking shape selector methods.' },
     )
   }
-  return impl(shape, kind, selector)
+  return impl(shape, kind, selector, options)
 }

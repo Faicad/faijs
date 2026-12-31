@@ -118,7 +118,7 @@ describe('F7 extrude both + upTo', () => {
   }, 60_000)
 
   it('both + 显式面/选择器/平面目标仍抛 E_EXTRUDE_BAD_OPTIONS', async () => {
-    for (const upTo of [`'>Z'`, `{ plane: { point: [0, 0, 10], normal: [0, 0, 1] } }`, `cad.faces(lower).nth(4)`]) {
+    for (const upTo of [`'>Z'`, `{ plane: { point: [0, 0, 10], normal: [0, 0, 1] } }`, `cad.faces(lower).nth(4, { kernel: 'occt' })`]) {
       const r = await exec(
         `let lower = cad.box(10, 10, 20, { pnt: [-5, -5, -30] })\n` +
         `let base = cad.compound({ members: [lower] })\n` +

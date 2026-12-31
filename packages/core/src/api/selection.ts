@@ -6,6 +6,7 @@
  * 收集目标 kind 的子实体、映射回 owner 快照的 ordinal 后求值。
  *
  * 仅支持 BREP 精度链；mesh 产物在入口主动抛 E_TOPO_MESH_UNSUPPORTED。
+ * `nth`/`first`/`items` 位置访问依赖引擎枚举顺序，必须显式传 `{ kernel: 'occt' }`。
  */
 import type { Shape } from '../shape/types'
 import type { BrepHandle } from '../brep/engine/types'
@@ -13,6 +14,7 @@ import type { EntityKind, EntityRef } from '../topology/entity/types'
 import { handlesToOwnerOrdinals, subHandlesOf } from '../topology/entity/ref'
 import { topoError } from '../topology/entity/errors'
 import { evaluateSelectorOrdinals, requireBrepOwner, requireEntityKind, requireSelectorString } from '../topology/selection'
+import { assertPositionalKernelOptions, type SelectorKernelOptions } from '../topology/selection/selector-kernel'
 import { setSelectionFromOwner } from './internal/selector-attach'
 import {
   edgeGeom,
@@ -76,6 +78,11 @@ function summarizeEntity(kind: EntityKind, handle: BrepHandle, owner: BrepHandle
   }
 }
 
+function ordinalRefsOf(sel: Selection): readonly EntityRef[] {
+  const ordinals = (sel as unknown as { _ordinals: readonly number[] })._ordinals
+  return ordinals.map((o) => Object.freeze({ shape: sel.shape, kind: sel.kind, ordinal: o }))
+}
+
 /**
  * A chainable selection over sub-entities of one BREP owner Shape snapshot.
  *
@@ -115,18 +122,22 @@ export class Selection {
   get count(): number { return this._ordinals.length }
 
   /**
-   * 选中实体的 EntityRef 数组（owner 0 基 ordinal 升序、去重、新数组）。
+   * 选中实体的 EntityRef 数组（依赖引擎枚举顺序，仅允许在 OCCT 下显式声明后使用）。
+   * @param options - 内核声明，位置访问必须传 `{ kernel: 'occt' }`。
    * @returns 新的只读 EntityRef 数组。
    */
-  items(): readonly EntityRef[] {
-    return this._ordinals.map((o) => Object.freeze({ shape: this.shape, kind: this.kind, ordinal: o }))
+  items(options?: SelectorKernelOptions): readonly EntityRef[] {
+    assertPositionalKernelOptions(options)
+    return ordinalRefsOf(this)
   }
 
   /**
-   * 最小 ordinal 的实体引用；空选择抛 E_SELECTION_EMPTY。
+   * 最小 ordinal 的实体引用（仅 OCCT 位置访问；空选择抛 E_SELECTION_EMPTY）。
+   * @param options - 内核声明，位置访问必须传 `{ kernel: 'occt' }`。
    * @returns 第一个 EntityRef。
    */
-  first(): EntityRef {
+  first(options?: SelectorKernelOptions): EntityRef {
+    assertPositionalKernelOptions(options)
     if (this._ordinals.length === 0) {
       throw topoError('E_SELECTION_EMPTY', 'first(): selection is empty')
     }
@@ -134,11 +145,13 @@ export class Selection {
   }
 
   /**
-   * 0 基下标取单个实体引用；非整数、负数或越界抛 E_SELECTION_OUT_OF_RANGE。
+   * 0 基下标取单个实体引用（仅 OCCT 位置访问；非整数、负数或越界抛 E_SELECTION_OUT_OF_RANGE）。
    * @param index - 0 基整数下标。
+   * @param options - 内核声明，位置访问必须传 `{ kernel: 'occt' }`。
    * @returns 对应位置的 EntityRef。
    */
-  nth(index: number): EntityRef {
+  nth(index: number, options?: SelectorKernelOptions): EntityRef {
+    assertPositionalKernelOptions(options)
     if (!Number.isInteger(index) || index < 0 || index >= this._ordinals.length) {
       throw topoError('E_SELECTION_OUT_OF_RANGE', `nth(${index}): index out of range for selection of size ${this._ordinals.length}`)
     }
@@ -162,21 +175,24 @@ export class Selection {
   /**
    * Narrow to faces.
    * @param selector - optional selector.
+   * @param options - optional kernel options (`{ kernel: 'occt' }` for OCCT-only selectors).
    * @returns face Selection.
    */
-  faces(selector?: string): Selection { return selectFromSelection(this, 'face', selector) }
+  faces(selector?: string, options?: SelectorKernelOptions): Selection { return selectFromSelection(this, 'face', selector, options) }
   /**
    * Narrow to edges.
    * @param selector - optional selector.
+   * @param options - optional kernel options (`{ kernel: 'occt' }` for OCCT-only selectors).
    * @returns edge Selection.
    */
-  edges(selector?: string): Selection { return selectFromSelection(this, 'edge', selector) }
+  edges(selector?: string, options?: SelectorKernelOptions): Selection { return selectFromSelection(this, 'edge', selector, options) }
   /**
    * Narrow to vertices.
    * @param selector - optional selector.
+   * @param options - optional kernel options (`{ kernel: 'occt' }` for OCCT-only selectors).
    * @returns vertex Selection.
    */
-  vertices(selector?: string): Selection { return selectFromSelection(this, 'vertex', selector) }
+  vertices(selector?: string, options?: SelectorKernelOptions): Selection { return selectFromSelection(this, 'vertex', selector, options) }
 
   /**
    * Explain every step and the final selected entities.
@@ -195,13 +211,23 @@ export function isSelection(v: unknown): v is Selection {
 }
 
 /**
+ * 内部 ordinal 顺序访问器，不经脚本面 kernel 门禁（供 op 槽位、PMI、装配等内部链路消费已构造的 Selection）。
+ * @internal
+ * @param sel - 已构造的 Selection。
+ * @returns 升序去重的只读 EntityRef 数组（新数组）。
+ */
+export function selectionRefsOf(sel: Selection): readonly EntityRef[] {
+  return ordinalRefsOf(sel)
+}
+
+/**
  * Handles of a Selection's current ordinals on `sel.shape` (helper for legacy op consumption; not an identity carrier).
  * @param sel - selection value.
  * @returns selected BREP handles in ordinal ascending order.
  */
 export function selectionHandles(sel: Selection): readonly BrepHandle[] {
   const all = subHandlesOf(sel.shape, sel.kind, 'selectionHandles')
-  return sel.items().map((r) => {
+  return selectionRefsOf(sel).map((r) => {
     const h = all[r.ordinal]
     if (h === undefined) throw topoError('E_ENTITY_STALE', `Selection ordinal ${r.ordinal} is out of range`)
     return h
@@ -213,14 +239,16 @@ export function selectionHandles(sel: Selection): readonly BrepHandle[] {
  * @param shape - owner Shape snapshot.
  * @param kind - entity kind.
  * @param selector - selector string (empty = all).
+ * @param options - optional kernel options (`{ kernel: 'occt' }` for OCCT-only selectors).
  * @returns new Selection.
  */
 export function selectionFromOwner(
   shape: Shape,
   kind: EntityKind,
   selector = '',
+  options?: SelectorKernelOptions,
 ): Selection {
-  const { ordinals, step } = evaluateSelectorOrdinals(shape, kind, selector)
+  const { ordinals, step } = evaluateSelectorOrdinals(shape, kind, selector, undefined, options)
   return new Selection(shape, kind, ordinals, [toStep(step)])
 }
 
@@ -233,24 +261,26 @@ setSelectionFromOwner(selectionFromOwner)
  * @param parent - parent Selection.
  * @param kind - entity kind.
  * @param selector - selector string.
+ * @param options - optional kernel options (`{ kernel: 'occt' }` for OCCT-only selectors).
  * @returns new Selection.
  */
 export function selectFromSelection(
   parent: Selection,
   kind: EntityKind,
   selector = '',
+  options?: SelectorKernelOptions,
 ): Selection {
   requireEntityKind(kind)
   requireSelectorString(selector)
   const parentOwnerHandles = subHandlesOf(parent.shape, parent.kind, 'Selection chain')
-  const pickedHandles = parent.items().map((r) => {
+  const pickedHandles = selectionRefsOf(parent).map((r) => {
     const h = parentOwnerHandles[r.ordinal]
     if (h === undefined) throw topoError('E_ENTITY_STALE', `Selection ordinal ${r.ordinal} is out of range`)
     return h
   })
   const gathered = gatherSubShapes(pickedHandles, kind)
   const candidateOrdinals = handlesToOwnerOrdinals(parent.shape, kind, gathered)
-  const { ordinals, step } = evaluateSelectorOrdinals(parent.shape, kind, selector, candidateOrdinals)
+  const { ordinals, step } = evaluateSelectorOrdinals(parent.shape, kind, selector, candidateOrdinals, options)
   return new Selection(parent.shape, kind, ordinals, [...parent._steps, toStep(step)])
 }
 
@@ -265,7 +295,7 @@ export function explainSelectionObject(sel: Selection): SelectorExplanation {
   const kind = last?.kind ?? sel.kind
   const ownerHandle = requireBrepOwner(sel.shape, 'explain')
   const ownerKindHandles = subHandlesOf(sel.shape, kind, 'explain')
-  const handles = sel.items().map((r) => {
+  const handles = selectionRefsOf(sel).map((r) => {
     const h = ownerKindHandles[r.ordinal]
     if (h === undefined) throw topoError('E_ENTITY_STALE', `Selection ordinal ${r.ordinal} is out of range`)
     return h
@@ -287,14 +317,16 @@ export function explainSelectionObject(sel: Selection): SelectorExplanation {
  * @param shape - owner Shape snapshot.
  * @param kind - entity kind.
  * @param selector - selector string.
+ * @param options - optional kernel options.
  * @returns selector explanation.
  */
 export function explainOwnerSelection(
   shape: Shape,
   kind: EntityKind,
   selector: string,
+  options?: SelectorKernelOptions,
 ): SelectorExplanation {
-  return explainSelectionObject(selectionFromOwner(shape, kind, selector))
+  return explainSelectionObject(selectionFromOwner(shape, kind, selector, options))
 }
 
 /** Re-export selector types for Shape-level wrapper modules. */

@@ -46,9 +46,9 @@ export type { ShapeKind }
  */
 /** 运行期挂载的选择器实例方法（CadQuery 风格；mesh 调用主动报 E_TOPO_MESH_UNSUPPORTED）。 */
 export interface ShapeSelectorMethods {
-  faces(selector?: string): Selection
-  edges(selector?: string): Selection
-  vertices(selector?: string): Selection
+  faces(selector?: string, options?: import('./topology/selection/selector-kernel').SelectorKernelOptions): Selection
+  edges(selector?: string, options?: import('./topology/selection/selector-kernel').SelectorKernelOptions): Selection
+  vertices(selector?: string, options?: import('./topology/selection/selector-kernel').SelectorKernelOptions): Selection
 }
 
 /**
@@ -66,9 +66,9 @@ function attachSelectorMethods<T extends object>(shape: T): T & ShapeSelectorMet
     }
     return target
   }
-  s.faces = (selector = '') => applySelectionFromOwner(ownerShape('faces'), 'face', selector)
-  s.edges = (selector = '') => applySelectionFromOwner(ownerShape('edges'), 'edge', selector)
-  s.vertices = (selector = '') => applySelectionFromOwner(ownerShape('vertices'), 'vertex', selector)
+  s.faces = (selector = '', options) => applySelectionFromOwner(ownerShape('faces'), 'face', selector, options)
+  s.edges = (selector = '', options) => applySelectionFromOwner(ownerShape('edges'), 'edge', selector, options)
+  s.vertices = (selector = '', options) => applySelectionFromOwner(ownerShape('vertices'), 'vertex', selector, options)
   return s
 }
 
