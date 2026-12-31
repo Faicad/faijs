@@ -38,23 +38,93 @@ function translated(kernel: ReturnType<typeof getOcctBrepApi>, h: BrepHandle, v:
 }
 
 /**
- * Create a torus (brepjs `torus(majorRadius, minorRadius, {at, axis})`).
+ * Create a torus (brepjs `torus(majorRadius, minorRadius, {at, axis, angle, startDir})`).
  *
- * The L1 `makeTorus(major, minor)` builds the ring on the +Z axis at the
+ * The L1 `makeTorus(major, minor)` builds the full ring on the +Z axis at the
  * origin; placement is composed afterwards (`axis` → rotation, `at` →
- * translation).
+ * translation). Partial-angle torus (`angle` in (0, 2π] radians, default 2π)
+ * is built as a circular tube profile in the start meridian plane (radial
+ * direction `startDir` in the local XY plane, default +X) revolved around
+ * local +Z with `revolveVec`; full turn still takes the native `makeTorus`.
  *
- * @param args - Resolved arguments (majorRadius, minorRadius, placement options).
+ * @param args - Resolved arguments (majorRadius, minorRadius, placement/partial-angle options).
  * @returns The torus as a `BrepHandle`.
  */
 export function torusBrep(...args: unknown[]): Result<BrepHandle> {
   const [majorRadius, minorRadius, options] = resolveArgs(args, TORUS_PARAMS)
   assertPositiveNumber(majorRadius, 'majorRadius')
   assertPositiveNumber(minorRadius, 'minorRadius')
-  const opts = (options ?? {}) as { at?: Vec3; axis?: Vec3 }
+  const opts = (options ?? {}) as {
+    at?: Vec3
+    axis?: Vec3
+    angle?: number
+    startDir?: Vec3
+  }
+  const FULL_TURN = 2 * Math.PI
+  const angle = opts.angle ?? FULL_TURN
+  if (typeof angle !== 'number' || !Number.isFinite(angle) || angle <= 0 || angle > FULL_TURN + 1e-12) {
+    return err(
+      kernelError(
+        'ANGLE_OUT_OF_RANGE',
+        `torus: angle must be in (0, 2π] radians (one full turn max), got ${String(opts.angle)}`,
+        undefined,
+        undefined,
+        'torus 的 angle 是弧度，默认 2π；90° 请写 DEGREE(90) 或 Math.PI / 2。',
+      ),
+    )
+  }
+  if ((minorRadius as number) > (majorRadius as number)) {
+    return err(
+      kernelError(
+        'TORUS_FAILED',
+        `torus: minorRadius (${String(minorRadius)}) must not exceed majorRadius (${String(majorRadius)})`,
+        undefined,
+        undefined,
+        '环面的小半径不能大于主半径（否则管截面自交）。',
+      ),
+    )
+  }
   const kernel = getOcctBrepApi()
   try {
-    let h = kernel.makeTorus(majorRadius as number, minorRadius as number)
+    let h: BrepHandle
+    if (angle >= FULL_TURN - 1e-12) {
+      h = kernel.makeTorus(majorRadius as number, minorRadius as number)
+    } else {
+      // Partial torus = circular tube profile in the start meridian plane revolved around local +Z.
+      let ux = 1
+      let uy = 0
+      if (opts.startDir !== undefined) {
+        const d = opts.startDir
+        if (!Array.isArray(d) || d.length !== 3 || d.some((v) => typeof v !== 'number' || !Number.isFinite(v))) {
+          return err(
+            kernelError('TORUS_FAILED', 'torus: startDir must be a finite [x,y,z] vector', undefined, undefined, 'startDir 传起始径向单位向量，如 [1, 0, 0]。'),
+          )
+        }
+        const lenXY = Math.hypot(d[0], d[1])
+        if (!(lenXY > 1e-12)) {
+          return err(
+            kernelError('TORUS_FAILED', 'torus: startDir must have a non-zero radial (XY) component', undefined, undefined, 'startDir 是局部 XY 平面内的起始径向方向，不能平行于 Z 轴。'),
+          )
+        }
+        ux = d[0] / lenXY
+        uy = d[1] / lenXY
+      }
+      const profileCenter = { x: (majorRadius as number) * ux, y: (majorRadius as number) * uy, z: 0 }
+      const profileNormal = { x: -uy, y: ux, z: 0 }
+      let edge: BrepHandle | undefined
+      let wire: BrepHandle | undefined
+      let face: BrepHandle | undefined
+      try {
+        edge = kernel.makeCircleEdge(profileCenter, profileNormal, minorRadius as number)
+        wire = kernel.makeWire([edge])
+        face = kernel.makeFace(wire)
+        h = kernel.revolveVec(face, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }, angle)
+      } finally {
+        if (face !== undefined) kernel.release(face)
+        if (wire !== undefined) kernel.release(wire)
+        if (edge !== undefined) kernel.release(edge)
+      }
+    }
     if (opts.axis && !(opts.axis[0] === 0 && opts.axis[1] === 0 && opts.axis[2] === 1)) {
       const rotated = kernel.generalTransform(h, rotationZTo(opts.axis))
       kernel.release(h)

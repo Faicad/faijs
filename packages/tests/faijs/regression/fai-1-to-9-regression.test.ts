@@ -153,7 +153,7 @@ let wedge = cad.revolve(prof, { axis: [1, 0, 0], axisPoint: [0, 0, 0], angle: 90
     expect(bad.failedAt?.code).toBe('E_ANGLE_OUT_OF_RANGE')
   })
 
-  it.fails('修复目标：cad.torus 支持部分角 angle 与 startDir（90° 环面体积 = 整环面 1/4）', async () => {
+  it('修复目标：cad.torus 支持部分角 angle 与 startDir（90° 环面体积 = 整环面 1/4）', async () => {
     const whole = await runFai('let t = cad.torus(10 * MM, 2 * MM)\n')
     assertNoFail(whole, 'FAI-6 full torus')
     const vWhole = measured(whole, 't')?.volume ?? NaN
@@ -161,6 +161,17 @@ let wedge = cad.revolve(prof, { axis: [1, 0, 0], axisPoint: [0, 0, 0], angle: 90
     const partial = await runFai('let t = cad.torus(10 * MM, 2 * MM, { angle: Math.PI / 2, startDir: [1, 0, 0] })\n')
     assertNoFail(partial, 'FAI-6 partial torus')
     expect(measured(partial, 't')?.volume).toBeCloseTo(vWhole / 4, 2)
+    // STEP round-trip：部分角环面导出再导入体积保持（避免 FAI-1 类裁剪域问题）
+    const exported = await runFai('let t = cad.torus(10 * MM, 2 * MM, { angle: Math.PI / 2, startDir: [1, 0, 0] })\nlet step = cad.exportStep(t)\n')
+    assertNoFail(exported, 'FAI-6 partial torus export')
+    const tmp = writeTempStep(activeText(exported, 'step'), 'fai6-partial-torus')
+    try {
+      const roundTrip = await runFai(`let t = cad.import_step({ path: '${tmp.path}' })\n`)
+      assertNoFail(roundTrip, 'FAI-6 partial torus round-trip')
+      expect(measured(roundTrip, 't')?.volume).toBeCloseTo(vWhole / 4, 2)
+    } finally {
+      tmp.cleanup()
+    }
   })
 })
 

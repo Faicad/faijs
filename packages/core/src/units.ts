@@ -528,6 +528,12 @@ export function isAngle(v: ValueWithUnits): boolean {
 //   保证兼容写法 `59 * DEGREE`、`x * RADIAN` 的物理角度不变（@deprecated，推荐 `DEGREE(x)` / `RADIAN(x)`）。
 // - `toDegrees(rad)` / `toRadians(deg)` 是纯数值换算函数：
 //   `toRadians` 的产物是弧度，可直接进角度槽；`toDegrees` 的产物是度，仅用于显示/输出。
+//
+// 写法对照（避免把 `x * DEGREE` 误当成度→弧度的唯一形式，或把裸数字当度）：
+//   const a = DEGREE(90)        // ✅ 标准调用形式：90 度 → 1.5707963267948966（弧度）
+//   const b = 90 * DEGREE       // ⚠ 兼容旧写法（@deprecated）：DEGREE.valueOf() === π/180，结果同为 1.5707963267948966
+//   const c = Math.PI / 2       // ✅ 直接写弧度（角度槽默认单位是弧度）
+// 长度常量同理：`MM(5)` 标准调用形式；`5 * MM` 为兼容旧写法（valueOf() === 1）。
 
 /**
  * 可在表达式中当旧数值常量使用的脚本角度构造器。

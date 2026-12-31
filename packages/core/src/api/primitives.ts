@@ -480,9 +480,16 @@ export const box = defineOp({
  * @param params.radius - 半径（mm）。type:number required:true
  * @param options.pnt - 尾参选项对象中的球心位置（mm），缺省 [0,0,0]：裸调包围盒为 ±radius。外层写 `{ pnt: [x, y, z] }`。type:[x,y,z] 可选
  * @param options.segments - 预览/显示网格的角向细分度（只影响交互显示三角化，不影响 STEP 导出或 BREP 精确几何；STL 导出网格密度由全局 tessellation 决定）。type:number 默认 64（= brepjs standard 等效）
+ * @note **球冠 / 球扇区推荐构造法**：`cad.sphere` 只构造完整全球；需要局部球冠、球扇区或凹球腔回转刀时，
+ *       推荐用 `cad.revolve` 旋转半圆弧母线（轮廓平面含旋转轴，`angle` 为弧度，例如 `angle: Math.PI / 2`
+ *       或 `angle: DEGREE(90)`）生成，几何精确且 STEP 导出最稳。直接在完整球面上做大跨度/跨缝布尔裁剪
+ *       可能触发 FAI-1 的 STEP 往返裁剪域问题（导出再导入后球面域可能从 3/4 变成互补 1/4），详见
+ *       `docs/2026-12-31-faijs-surface-partial-and-wire-on-improvements.md`。
  * @example
  * const r0 = cad.sphere(10)
  * const r1 = cad.sphere(10, { pnt: [0, 0, 10], segments: 64 })
+ * // 球扇区/球冠推荐用 revolve（半圆弧母线绕直径轴）：
+ * // const cap = cad.revolve(arcProfile, { axis: [0, 1, 0], angle: Math.PI / 2 })
  */
 export const sphere = defineOp({
   name: 'sphere',

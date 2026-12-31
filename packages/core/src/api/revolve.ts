@@ -33,7 +33,7 @@ export interface RevolveOptions {
   axisPoint?: [number, number, number] | { x: number; y: number; z: number }
   /** @deprecated Use `axisPoint`. */
   at?: [number, number, number] | { x: number; y: number; z: number }
-  /** 旋转角，**弧度**（缺省 `2π` = 整周；按度写用 `DEGREE(90)`）。 */
+  /** 旋转角，**弧度（radians），不是度**（缺省 `2π` = 整周；90° 写 `Math.PI / 2` 或 `DEGREE(90)`）。 */
   angle?: number
 }
 
@@ -64,12 +64,14 @@ export interface RevolveOptions {
  * @qual ok
  * @name revolve
  * @param face - 平面轮廓（**所在平面必须含旋转轴**）。type:Shape required:true
- * @param options - 旋转轴/点/角度（弧度）。type:RevolveOptions
+ * @param options - 旋转轴/点/角度。**angle 是弧度（radians），不是度**（缺省 `2π`；90° 写 `Math.PI / 2` 或 `DEGREE(90)`）。type:RevolveOptions
  * @returns Shape 旋转体（带链根 roleTable：bottom/top/wall:i）。
  * @throws E_REVOLVE_ZERO_THICKNESS 截面平面不含轴（旋转退化、无体积）。
  * @throws E_ANGLE_OUT_OF_RANGE 角度绝对值超过一整周（2π）。
  * @example
- * const p1 = cad.revolve(part0, { axis: [0, 0, 1], axisPoint: [0, 0, 0], angle: DEGREE(90) })
+ * // 同一 90° 的两种写法（angle 默认单位是弧度，不是度）：
+ * const p1 = cad.revolve(part0, { axis: [0, 0, 1], axisPoint: [0, 0, 0], angle: Math.PI / 2 })
+ * const p2 = cad.revolve(part0, { axis: [0, 0, 1], axisPoint: [0, 0, 0], angle: DEGREE(90) })
  */
 export const revolve = defineOp({
   brep: async (face: Shape, options?: RevolveOptions) => {
