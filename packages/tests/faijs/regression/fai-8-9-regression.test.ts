@@ -60,41 +60,47 @@ describe('FAI-8: 布尔后置守卫用非最优包围盒误杀合法回转扇体
 })
 
 describe('FAI-9: compareStepFiles 的 bbox 与质心假阴性', () => {
-  it('当前证据（t02）：bbox/体积/拓扑/双向布尔差全过，唯一失败是 centerOfMass 1.44e-4 mm 求积相位差', async () => {
+  it('已修复（t02）：质心 1.44e-4 mm 求积相位差在尺度相关容差内通过，默认判 EQUIVALENT', async () => {
     const r = await compareStepFiles(
       fixturePath('fai9_t02_source.step'),
       fixturePath('fai9_t02_rebuilt.step'),
     )
-    expect(r.equivalent).toBe(false)
+    expect(r.equivalent).toBe(true)
     expect(r.bbox.match).toBe(true)
     expect(r.bbox.maxDiff).toBeLessThan(1e-4)
     expect(r.volume.match).toBe(true)
     expect(r.topology.match).toBe(true)
     expect(r.topology.a).toEqual(r.topology.b)
-    expect(r.centerOfMass.match).toBe(false)
+    expect(r.topology.exactCountsMatch).toBe(true)
+    // 原始绝对差仍大于固定 1e-4 mm（求积相位噪声），现在由尺度相关容差覆盖
     expect(r.centerOfMass.maxDiff).toBeGreaterThan(1e-4)
     expect(r.centerOfMass.maxDiff).toBeLessThan(2e-4)
+    expect(r.centerOfMass.match).toBe(true)
     expect(r.booleanDiff.match).toBe(true)
     expect(r.booleanDiff.aMinusB.volume).toBe(0)
     expect(r.booleanDiff.bMinusA.volume).toBe(0)
+    expect(r.failedChecks).toEqual([])
+    expect(typeof r.summary).toBe('string')
   })
 
-  it('当前证据（t08）：体积/质心/拓扑/双向布尔差全过，唯一失败是 bbox 1.124 mm 非最优盒外扩', async () => {
+  it('已修复（t08）：bbox 1.124 mm 非最优盒外扩由零布尔残差旁路，默认判 EQUIVALENT', async () => {
     const r = await compareStepFiles(
       fixturePath('fai9_t08_source.step'),
       fixturePath('fai9_t08_rebuilt.step'),
     )
-    expect(r.equivalent).toBe(false)
-    expect(r.bbox.match).toBe(false)
+    expect(r.equivalent).toBe(true)
+    expect(r.bbox.match).toBe(true)
     expect(r.bbox.maxDiff).toBeGreaterThan(1)
+    expect((r.bbox as { bypassedByBoolean?: boolean }).bypassedByBoolean).toBe(true)
     expect(r.volume.match).toBe(true)
     expect(r.centerOfMass.match).toBe(true)
     expect(r.booleanDiff.match).toBe(true)
     expect(r.booleanDiff.aMinusB.volume).toBe(0)
     expect(r.booleanDiff.bMinusA.volume).toBe(0)
+    expect(r.failedChecks).toEqual([])
   })
 
-  it.fails('修复目标：默认参数下 t02（质心求积相位差）与 t08（非最优 bbox 外扩）均判 EQUIVALENT', async () => {
+  it('修复目标：默认参数下 t02（质心求积相位差）与 t08（非最优 bbox 外扩）均判 EQUIVALENT', async () => {
     const t02 = await compareStepFiles(fixturePath('fai9_t02_source.step'), fixturePath('fai9_t02_rebuilt.step'))
     expect(t02.equivalent).toBe(true)
     const t08 = await compareStepFiles(fixturePath('fai9_t08_source.step'), fixturePath('fai9_t08_rebuilt.step'))

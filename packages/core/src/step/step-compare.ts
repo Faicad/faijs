@@ -326,7 +326,7 @@ export interface StepCompareResult {
     pairingStrategy: PairingStrategy
     poseMode: 'bitwise' | 'canonical-pose'
   }
-  bbox: MetricResult<BrepBoundingBox> & { maxDiff: number }
+  bbox: MetricResult<BrepBoundingBox> & { maxDiff: number; bypassedByBoolean?: boolean }
   volume: MetricResult<number> & { diff: number; diffPct: number }
   centerOfMass: MetricResult<BrepVec3> & { maxDiff: number }
   /** `match` follows `strictTopology`; `exactCountsMatch` is true only when every count (faces/edges/vertices/solids) is identical. */
@@ -1944,6 +1944,16 @@ async function runCompare(
   const bboxB = kernel.getBoundingBox(shapeB)
   const bboxDiff = bboxMaxDiff(bboxA, bboxB)
   const bboxMatch = bboxDiff <= opts.linearTolerance
+  const bboxDiagonal = Math.hypot(
+    bboxA.xmax - bboxA.xmin,
+    bboxA.ymax - bboxA.ymin,
+    bboxA.zmax - bboxA.zmin,
+  )
+  // Center-of-mass comparison adds a scale-relative floor: BRepGProp Gauss
+  // integration on trimmed non-analytic surfaces (e.g. SURFACE_OF_REVOLUTION vs
+  // SPHERICAL_SURFACE with identical geometry) carries ~1e-4 mm phase noise on
+  // ~100 mm parts, which is quadrature noise rather than a geometric difference.
+  const comTolerance = Math.max(opts.linearTolerance, 1e-6 * bboxDiagonal)
   details.push(`bbox diff: ${bboxDiff.toExponential(3)} mm (tol ${opts.linearTolerance})`)
 
   // 2. Topology (needed to decide whether volume/COM/boolean are meaningful)
@@ -2007,8 +2017,8 @@ async function runCompare(
     comA = kernel.getCenterOfMass(shapeA)
     comB = kernel.getCenterOfMass(shapeB)
     comDiff = comMaxDiff(comA, comB)
-    comMatch = comDiff <= opts.linearTolerance
-    details.push(`center-of-mass diff: ${comDiff.toExponential(3)} mm (tol ${opts.linearTolerance})`)
+    comMatch = comDiff <= comTolerance
+    details.push(`center-of-mass diff: ${comDiff.toExponential(3)} mm (tol ${comTolerance.toExponential(3)}, scale-scaled from bbox diagonal ${bboxDiagonal.toFixed(3)} mm)`)
     emitMetrics()
     opts.onProgress?.('booleanAB')
 
@@ -2597,14 +2607,33 @@ async function runCompare(
   scope.release(shapeA)
   scope.release(shapeB)
 
-  const equivalent = bboxMatch && volMatch && comMatch && topoMatch && boolMatch
+  // Bbox is the weakest gate: a trimmed SURFACE_OF_REVOLUTION and an analytic
+  // SPHERICAL_SURFACE of identical geometry can differ by ~1 mm in the kernel's
+  // tight bbox (AddOptimal cannot tighten trimmed non-analytic surfaces further).
+  // When the bidirectional boolean residual is measured (not 'unavailable' /
+  // degenerate-suspect) and is zero within tolerance, plus volume/com/topology
+  // gates all pass, geometry equivalence is strictly proven — do not let a loose
+  // bbox veto it; record the bypass in `bbox.bypassedByBoolean` + details.
+  let bboxEquivalent = bboxMatch
+  let bboxBypassedByBoolean = false
+  if (!bboxMatch && hasMass && booleanStatus !== 'unavailable' && !booleanDegenerateSuspect &&
+      booleanAttempts > 0 && boolMatch && volMatch && comMatch && topoMatch &&
+      volAB <= booleanGateTolerance && volBA <= booleanGateTolerance) {
+    bboxEquivalent = true
+    bboxBypassedByBoolean = true
+    details.push(
+      `bbox bypass: precise bbox diff ${bboxDiff.toExponential(3)} mm exceeds ${opts.linearTolerance} mm, ` +
+      'but bidirectional boolean residual is zero within tolerance and volume/COM/topology all match — bbox not blocking',
+    )
+  }
+  const equivalent = bboxEquivalent && volMatch && comMatch && topoMatch && boolMatch
   const exactCountsMatch =
     topoA.faces === topoB.faces &&
     topoA.edges === topoB.edges &&
     topoA.vertices === topoB.vertices &&
     topoA.solids === topoB.solids
   const failedChecks: string[] = []
-  if (!bboxMatch) failedChecks.push('bbox')
+  if (!bboxEquivalent) failedChecks.push('bbox')
   if (!volMatch) failedChecks.push('volume')
   if (!comMatch) failedChecks.push('centerOfMass')
   if (!topoMatch) failedChecks.push('topology')
@@ -2612,8 +2641,10 @@ async function runCompare(
   const summaryParts: string[] = [
     `equivalent=${equivalent}`,
     `volume rel diff=${volPct.toExponential(3)}%`,
-    bboxMatch ? 'bbox ok' : `bbox diff=${bboxDiff.toExponential(3)}mm (tol ${opts.linearTolerance})`,
-    comMatch ? 'com ok' : `com diff=${comDiff.toExponential(3)}mm (tol ${opts.linearTolerance})`,
+    bboxEquivalent
+      ? (bboxBypassedByBoolean ? `bbox bypassed (diff=${bboxDiff.toExponential(3)}mm, boolean residual 0)` : 'bbox ok')
+      : `bbox diff=${bboxDiff.toExponential(3)}mm (tol ${opts.linearTolerance})`,
+    comMatch ? 'com ok' : `com diff=${comDiff.toExponential(3)}mm (tol ${comTolerance.toExponential(3)})`,
     topoMatch ? 'topology ok' : 'topology mismatch',
     boolMatch ? 'boolean ok' : `boolean diff A-B=${volAB.toExponential(3)} B-A=${volBA.toExponential(3)}`,
   ]
@@ -2648,7 +2679,7 @@ async function runCompare(
       pairingStrategy: effectivePairingStrategy,
       poseMode: opts.poseMode ?? 'bitwise',
     },
-    bbox: { a: bboxA, b: bboxB, match: bboxMatch, maxDiff: bboxDiff },
+    bbox: { a: bboxA, b: bboxB, match: bboxEquivalent, maxDiff: bboxDiff, ...(bboxBypassedByBoolean ? { bypassedByBoolean: true } : {}) },
     volume: { a: volA, b: volB, match: volMatch, diff: volDiff, diffPct: volPct },
     centerOfMass: { a: comA, b: comB, match: comMatch, maxDiff: comDiff },
     topology: { a: topoA, b: topoB, match: topoMatch, exactCountsMatch },
