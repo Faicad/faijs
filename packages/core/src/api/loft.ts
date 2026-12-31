@@ -15,12 +15,10 @@
 
 import type { Shape } from '../shape/types'
 import { defineOp } from '../sdk'
-import type { Provenance } from '../topology/naming/part-lineage'
 import { getBackends } from '../runtime-state'
 import { getOcctBrepApi } from '../brep/handle-bridge'
 import { BREP_HASH_BOUND, type BrepEvolutionData, type BrepHandle } from '../brep/engine/types'
 import { hasNativeHistory } from '../brep/engine/native-history'
-import { attachNoTracking } from './internal/topo-tracking'
 import type { TrackedSubShapeInput } from '../brep/subshape-evolution'
 import { fromBrep, hasBrep } from '../shape'
 import { assertArray } from './assert'
@@ -213,13 +211,8 @@ export const loft = defineOp({
   name: 'loft',
   partial: true,
   brep(sections: Shape[], opts?: LoftOptions) {
-    const out = loftBrep(sections, opts)
-    // R0 stop-loss: loft has no verified deterministic construction mapping from
-    // section sub-shapes to output ordinals; never fabricate ordinal roles.
-    attachNoTracking(out)
-    return out
+    return loftBrep(sections, opts)
   },
-  naming: { kind: 'unmodeled', reason: 'lofted-body face vocabulary not defined' } as Provenance,
 
   paramDims: {},
 })

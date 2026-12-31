@@ -51,7 +51,6 @@ describe('cad.fromMesh: 入参契约（不依赖网格包）', () => {
     expect(meta?.kind).toBe('dual-op')
     expect(meta?.name).toBe('fromMesh')
     expect(meta?.kernel).toBe('occt')
-    expect(meta?.naming?.kind).toBe('construct')
   })
 
   it('options 类型面：unit / tol / heal 三项', () => {

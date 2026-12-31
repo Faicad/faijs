@@ -4,8 +4,8 @@
  * ## 解决什么
  *
  * `PmiLocalNote.anchor` / `PmiLocalNote.leaderDirection` / `PmiThreadHole.axis` 是**裸世界
- * 坐标**——它们不在 `TopoRef` 体系里（mesh 链没有拓扑身份，也必须能定位孔口）。
- * 而 `TopoRef` 的坐标是"语句级因果坐标"，`translate` / `rotate` / `scale` 之后
+ * 坐标**——它们不在 `EntityRef` 体系里（mesh 链没有拓扑身份，也必须能定位孔口）。
+ * 而 `EntityRef` 的坐标是"语句级因果坐标"，`translate` / `rotate` / `scale` 之后
  * 自己就能解析到新位置；裸坐标不会。
  *
  * 所以 `box → 钻孔 → translate(+100,0,0)` 之后，孔的标注仍留在原位。修法有两种：
@@ -328,8 +328,8 @@ export function applyMatrixPmiRemap(
  * 把一条标注里的**裸世界坐标**按 `a` 重映射（其余种类原样返回）。
  *
  * 只碰两类字段：`localNote.anchor` / `localNote.leaderDirection`（点 + 方向）与
- * `threadHole.axis`（点 + 方向）。`TopoRef` 一律不动——它有自己的坐标系，由
- * `resolveTopoRef` 沿血缘解析，施加外部矩阵会把它算错。
+ * `threadHole.axis`（点 + 方向）。`EntityRef` 一律不动——它有自己的坐标系，由
+ * `resolveEntityRef` 沿血缘解析，施加外部矩阵会把它算错。
  *
  * @param item - the annotation to remap.
  * @param a - the cumulative affine matrix.

@@ -59,7 +59,7 @@ describe('PMI 图层：坐标系与图层结构', () => {
     const p = await part(`${BOX}
 part0.addDimension({
   dimType: 'linearX',
-  targets: [cad.faceRef(part0, 1), cad.faceRef(part0, 2)],
+  targets: [cad.faces(part0).nth(0), cad.faces(part0).nth(1)],
   nominal: 10,
 })`)
     const r = projectViewSvg(p, 'front')
@@ -76,7 +76,7 @@ part0.addDimension({
 
   it('图层是独立 <g>，位于线稿之后（文档顺序 = 堆叠顺序）', async () => {
     const p = await part(`${BOX}
-part0.addDimension({ dimType: 'linearX', targets: [cad.faceRef(part0, 1), cad.faceRef(part0, 2)], nominal: 10 })`)
+part0.addDimension({ dimType: 'linearX', targets: [cad.faces(part0).nth(0), cad.faces(part0).nth(1)], nominal: 10 })`)
     const svg = projectView(p, 'front')
     expect(svg).toContain('xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"')
     // 图层 id = `pmi-<视图>`（文档内唯一）；统一钩子是 data-layer="pmi"
@@ -99,7 +99,7 @@ part0.addDimension({ dimType: 'linearX', targets: [cad.faceRef(part0, 1), cad.fa
 
   it('pmi: false 关闭图层', async () => {
     const p = await part(`${BOX}
-part0.addDimension({ dimType: 'linearX', targets: [cad.faceRef(part0, 1), cad.faceRef(part0, 2)], nominal: 10 })`)
+part0.addDimension({ dimType: 'linearX', targets: [cad.faces(part0).nth(0), cad.faces(part0).nth(1)], nominal: 10 })`)
     const r = projectViewSvg(p, 'front', { pmi: false })
     expect(r.pmi).toBeUndefined()
     expect(r.svg).not.toContain('data-layer="pmi"')
@@ -124,21 +124,21 @@ describe('PMI 图层：可见性与各类标注渲染', () => {
   it('背面标注跳过；侧立面（n·d≈0）照常渲染', async () => {
     // 面3(y=0) 是正面、面4(y=20) 是背面：跨二者的尺寸整条跳过
     const hidden = await part(`${BOX}
-part0.addDimension({ dimType: 'linearY', targets: [cad.faceRef(part0, 3), cad.faceRef(part0, 4)], nominal: 20 })`)
+part0.addDimension({ dimType: 'linearY', targets: [cad.faces(part0).nth(2), cad.faces(part0).nth(3)], nominal: 20 })`)
     const rHidden = projectViewSvg(hidden, 'front')
     expect(rHidden.pmi?.count).toBe(0)
     expect(rHidden.pmi?.skipped).toBe(1)
 
     // 面1/面2 侧立：不算背面 → 渲染
     const side = await part(`${BOX}
-part0.addDimension({ dimType: 'linearX', targets: [cad.faceRef(part0, 1), cad.faceRef(part0, 2)], nominal: 10 })`)
+part0.addDimension({ dimType: 'linearX', targets: [cad.faces(part0).nth(0), cad.faces(part0).nth(1)], nominal: 10 })`)
     expect(projectViewSvg(side, 'front').pmi?.count).toBe(1)
   })
 
   it('showHiddenTargets 可强制渲染背面标注', async () => {
     // 面4(y=20) 法向 +y，front 视向下是背面 → 基准符号默认跳过
     const p = await part(`${BOX}
-part0.addDatum({ identifier: 'C', datumType: 'datumPlane', target: cad.faceRef(part0, 4) })`)
+part0.addDatum({ identifier: 'C', datumType: 'datumPlane', target: cad.faces(part0).nth(3) })`)
     expect(projectViewSvg(p, 'front').pmi?.count).toBe(0)
     const forced = projectViewSvg(p, 'front', { pmi: { showHiddenTargets: true } })
     expect(forced.pmi?.count).toBe(1)
@@ -149,7 +149,7 @@ part0.addDatum({ identifier: 'C', datumType: 'datumPlane', target: cad.faceRef(p
     const p = await part(`${BOX}
 part0.addDimension({
   dimType: 'linearX',
-  targets: [cad.faceRef(part0, 1), cad.faceRef(part0, 2)],
+  targets: [cad.faces(part0).nth(0), cad.faces(part0).nth(1)],
   nominal: 10,
   upperTolerance: 0.021,
   lowerTolerance: 0,
@@ -164,14 +164,14 @@ part0.addDimension({
 
   it('名义值缺省时按几何量出（linearX = 面心 x 差）', async () => {
     const p = await part(`${BOX}
-part0.addDimension({ dimType: 'linearX', targets: [cad.faceRef(part0, 1), cad.faceRef(part0, 2)] })`)
+part0.addDimension({ dimType: 'linearX', targets: [cad.faces(part0).nth(0), cad.faces(part0).nth(1)] })`)
     expect(projectViewSvg(p, 'front').pmi!.markup).toContain('>10<')
   })
 
   it('直径尺寸：从圆柱面拿到半径，渲染 Φ 文本', async () => {
     // cylinder 的面序（实测）：1=侧壁(cylinder, r=5) 2=顶面(z=20) 3=底面(z=0)
     const res = await rt.execute(`let part0 = cad.cylinder(5, 20)
-part0.addDimension({ dimType: 'diameter', targets: [cad.faceRef(part0, 1)] })`)
+part0.addDimension({ dimType: 'diameter', targets: [cad.faces(part0).nth(0)] })`)
     expect(res.failedAt).toBeUndefined()
     const p = res.outputs.get('part0' as never) as Shape
     const r = projectViewSvg(p, 'top')
@@ -182,8 +182,8 @@ part0.addDimension({ dimType: 'diameter', targets: [cad.faceRef(part0, 1)] })`)
 
   it('形位公差：特征控制框（单元格 rect）+ 引线 + 符号', async () => {
     const p = await part(`${BOX}
-part0.addDatum({ identifier: 'A', datumType: 'datumPlane', target: cad.faceRef(part0, 5) })
-part0.addGdt({ gdtType: 'perpendicularity', target: cad.faceRef(part0, 3), tolerance: 0.05, datums: ['A'] })`)
+part0.addDatum({ identifier: 'A', datumType: 'datumPlane', target: cad.faces(part0).nth(4) })
+part0.addGdt({ gdtType: 'perpendicularity', target: cad.faces(part0).nth(2), tolerance: 0.05, datums: ['A'] })`)
     const m = projectViewSvg(p, 'front').pmi!.markup
     expect(m).toContain('data-pmi="gdt-frame"')
     expect(m).toContain('0.05')
@@ -193,7 +193,7 @@ part0.addGdt({ gdtType: 'perpendicularity', target: cad.faceRef(part0, 3), toler
 
   it('基准符号：方框 + 实心三角 + 标识字母', async () => {
     const p = await part(`${BOX}
-part0.addDatum({ identifier: 'B', datumType: 'datumPlane', target: cad.faceRef(part0, 3) })`)
+part0.addDatum({ identifier: 'B', datumType: 'datumPlane', target: cad.faces(part0).nth(2) })`)
     const m = projectViewSvg(p, 'front').pmi!.markup
     expect(m).toContain('data-pmi="datum-box"')
     expect(m).toContain('data-pmi="datum-triangle"')
@@ -202,7 +202,7 @@ part0.addDatum({ identifier: 'B', datumType: 'datumPlane', target: cad.faceRef(p
 
   it('局部表面结构：√ 符号 + Ra 参数', async () => {
     const p = await part(`${BOX}
-part0.addLocalSurfaceTexture({ target: cad.faceRef(part0, 3), profile: 'R', parameter: 'Ra', value: 1.6 })`)
+part0.addLocalSurfaceTexture({ target: cad.faces(part0).nth(2), profile: 'R', parameter: 'Ra', value: 1.6 })`)
     const m = projectViewSvg(p, 'front').pmi!.markup
     expect(m).toContain('data-pmi="finish-symbol"')
     expect(m).toContain('Ra 1.6')
@@ -264,8 +264,8 @@ describe('PMI 图层：多视图图纸', () => {
     // 同时存在；没有任何视图拿到标注时不会凭空产生空图层（见 view-pmi-layout 的
     // 「一条标注只出现一次」）。
     const res = await rt.execute(`${BOX}
-part0.addDimension({ dimType: 'linearX', targets: [cad.faceRef(part0, 1), cad.faceRef(part0, 2)], nominal: 10 })
-part0.addDatum({ identifier: 'A', datumType: 'datumPlane', target: cad.faceRef(part0, 5) })`)
+part0.addDimension({ dimType: 'linearX', targets: [cad.faces(part0).nth(0), cad.faces(part0).nth(1)], nominal: 10 })
+part0.addDatum({ identifier: 'A', datumType: 'datumPlane', target: cad.faces(part0).nth(4) })`)
     const p = res.outputs.get('part0' as never) as Shape
     const sheet = projectSheet(p, ['front', 'top'])
     expect(sheet).toContain('id="pmi-front"')
@@ -278,7 +278,7 @@ part0.addDatum({ identifier: 'A', datumType: 'datumPlane', target: cad.faceRef(p
 
   it('projectSheet + pmi:false 不产生图层', async () => {
     const res = await rt.execute(`${BOX}
-part0.addDimension({ dimType: 'linearX', targets: [cad.faceRef(part0, 1), cad.faceRef(part0, 2)], nominal: 10 })`)
+part0.addDimension({ dimType: 'linearX', targets: [cad.faces(part0).nth(0), cad.faces(part0).nth(1)], nominal: 10 })`)
     const p = res.outputs.get('part0' as never) as Shape
     const sheet = projectSheet(p, ['front', 'top'], { pmi: false })
     expect(sheet).not.toContain('data-layer="pmi"')
@@ -296,7 +296,7 @@ describe('buildPmiLayer：直接调用（宿主自定义摆放的入口）', () 
 
   it('返回 markup/count/skipped/extent，可自行塞进任意 SVG', async () => {
     const res = await rt.execute(`${BOX}
-part0.addDimension({ dimType: 'linearX', targets: [cad.faceRef(part0, 1), cad.faceRef(part0, 2)], nominal: 10 })`)
+part0.addDimension({ dimType: 'linearX', targets: [cad.faces(part0).nth(0), cad.faces(part0).nth(1)], nominal: 10 })`)
     const p = res.outputs.get('part0' as never) as Shape
     const r = buildPmiLayer(p, viewCamera('front'), { minX: 0, minY: 0, maxX: 10, maxY: 30 }, { layerName: '尺寸' })
     expect(r.count).toBe(1)

@@ -11,7 +11,7 @@
  * `triangleCount` (`subShapeHashes(solid,'face',HASH_UPPER_BOUND)`), so hit results agree
  * between handle mode and legacy topology.
  *
- * Limitation: this is NOT a persistent `TopoRef` identity. Rows belong to one mesh
+ * Limitation: this is NOT a persistent `EntityRef` identity. Rows belong to one mesh
  * generation; stale hits (mesh replaced) resolve to `undefined`.
  */
 

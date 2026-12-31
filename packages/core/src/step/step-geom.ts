@@ -84,7 +84,7 @@ export interface StepGeomIndex {
   /** Keyed by both bare curve ids (`LINE`/`CIRCLE`) and `SURFACE_CURVE`/`SEAM_CURVE` wrappers. */
   curves: ReadonlyMap<number, StepGeomCurveEntry>
   edges: ReadonlyMap<number, { v1?: number; v2?: number; curveRef?: number }>
-  orientedEdges: ReadonlyMap<number, { edgeRef?: number; orientation: boolean }>
+  orientedEdges: ReadonlyMap<number, { edgeId?: number; orientation: boolean }>
   loops: ReadonlyMap<number, number[]>
   bounds: ReadonlyMap<number, { loopRef?: number; kind: 'outer' | 'inner' }>
   surfaces: ReadonlyMap<number, StepGeomSurfaceEntry>
@@ -267,7 +267,7 @@ export function buildStepGeomIndex(model: StepTextModel): StepGeomIndex {
   const vectors = new Map<number, { directionRef?: number; magnitude: number }>()
   const curves = new Map<number, StepGeomCurveEntry>()
   const edges = new Map<number, { v1?: number; v2?: number; curveRef?: number }>()
-  const orientedEdges = new Map<number, { edgeRef?: number; orientation: boolean }>()
+  const orientedEdges = new Map<number, { edgeId?: number; orientation: boolean }>()
   const loops = new Map<number, number[]>()
   const bounds = new Map<number, { loopRef?: number; kind: 'outer' | 'inner' }>()
   const surfaces = new Map<number, StepGeomSurfaceEntry>()
@@ -357,7 +357,7 @@ export function buildStepGeomIndex(model: StepTextModel): StepGeomIndex {
           if (p.kind === 'enum' && (p.value === 'T' || p.value === 'F')) orientation = p.value === 'T'
         }
         orientedEdges.set(entity.id, {
-          ...(refs[0] === undefined ? {} : { edgeRef: refs[0] }),
+          ...(refs[0] === undefined ? {} : { edgeId: refs[0] }),
           orientation,
         })
         break
@@ -717,7 +717,7 @@ export function stepChainLoop(
   const items: Item[] = []
   for (const oeId of orientedRefs) {
     const oe = index.orientedEdges.get(oeId)
-    const edgeId = oe?.edgeRef
+    const edgeId = oe?.edgeId
     if (edgeId === undefined) continue
     const edge = index.edges.get(edgeId)
     if (!edge) continue

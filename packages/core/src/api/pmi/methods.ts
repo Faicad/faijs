@@ -54,7 +54,7 @@ import { addPendingPmiItem, addPmiItem, clearPmiOfPart, pmiOf } from './registry
  *
  * 实现上标注归**零件名**所有（`api/pmi/registry.ts`），不挂在 Shape 实例上；
  * 几何 op 产出新 Shape 时既不需要搬运也不会丢，查询时沿血缘图聚合。引用不会失效
- * 的原因：`TopoRef.origin` 是语句级因果坐标，跨 op 稳定。
+ * 的原因：`EntityRef.origin` 是语句级因果坐标，跨 op 稳定。
  *
  * 注意 `fai_drill` 的 `tapped` / `screw` 是「建模即标注」，会在钻孔的同一语句里
  * 自动产出 `PmiThreadHole`——这正是"标注不必在最后"的现实依据。
@@ -67,7 +67,7 @@ export interface ShapePmiMethods {
    * @example
    * part0.addDimension({
    *   dimType: 'diameter',
-   *   targets: [cad.faceBySelector(part0, '>Z')],
+   *   targets: [cad.select(part0, { kind: 'face', selector: '>Z' })],
    *   upperTolerance: 0.021,
    *   lowerTolerance: 0,
    * })

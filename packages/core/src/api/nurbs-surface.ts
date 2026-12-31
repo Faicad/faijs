@@ -17,7 +17,6 @@ import { solidToShape } from '../brep/brep-ops'
 import { getBrepApi } from '../brep/handle-bridge'
 import { fromBrepFace } from '../shape'
 import { defineOp } from '../sdk'
-import type { Provenance } from '../topology/naming/part-lineage'
 import { getOcctKernel } from '../occt-kernel/occtKernel'
 import { FaijsError, faijsError } from './faijs-error'
 
@@ -176,7 +175,6 @@ export const nurbsSurface = defineOp({
     return nurbsSurfaceBrep(opts)
   },
   kernel: 'occt',
-  naming: { kind: 'unmodeled', reason: 'nurbs-surface face vocabulary not defined' } as Provenance,
   paramDims: {
     poles: 'length',
     weights: 'plain',

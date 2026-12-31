@@ -24,7 +24,6 @@ import { solidToShape } from '../../brep/brep-ops'
 import { getBrepApi } from '../../brep/handle-bridge'
 import { brepOf, fromBrepCurve, fromBrepFace, isShape } from '../../shape'
 import { defineOp } from '../../sdk'
-import type { Provenance } from '../../topology/naming/part-lineage'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
 import type {
   FillSurfaceBoundary as KernelFillSurfaceBoundary,
@@ -79,10 +78,6 @@ export const faceOnSurface = defineOp({
     return faceOnSurfaceBrep(hostFace, wire)
   },
   kernel: 'occt',
-  naming: {
-    kind: 'unmodeled',
-    reason: 'face built on a host surface has no source-derived face role vocabulary',
-  } as Provenance,
 
   paramDims: {},
 })
@@ -121,10 +116,6 @@ export const nonPlanarFace = defineOp({
     return nonPlanarFaceBrep(wire)
   },
   kernel: 'occt',
-  naming: {
-    kind: 'unmodeled',
-    reason: 'face from arbitrary non-planar wire has no face role vocabulary',
-  } as Provenance,
 
   paramDims: {},
 })
@@ -162,10 +153,6 @@ export const makeSolid = defineOp({
     return makeSolidBrep(shell)
   },
   kernel: 'occt',
-  naming: {
-    kind: 'unmodeled',
-    reason: 'solid promoted from an arbitrary shell has no face role vocabulary',
-  } as Provenance,
 
   paramDims: {},
 })
@@ -204,10 +191,6 @@ export const reverseSurfaceU = defineOp({
     return reverseSurfaceUBrep(face)
   },
   kernel: 'occt',
-  naming: {
-    kind: 'unmodeled',
-    reason: 'U-reversed face proxy keeps input topology; no new face role vocabulary',
-  } as Provenance,
 
   paramDims: {},
 })
@@ -246,10 +229,6 @@ export const outerWire = defineOp({
     return outerWireBrep(face)
   },
   kernel: 'occt',
-  naming: {
-    kind: 'unmodeled',
-    reason: 'extracted sub-wire has no face role vocabulary',
-  } as Provenance,
 
   paramDims: {},
 })
@@ -526,10 +505,6 @@ export const fillSurface = defineOp({
     return fillSurfaceBrep(boundary, options)
   },
   kernel: 'occt',
-  naming: {
-    kind: 'unmodeled',
-    reason: 'filled freeform surface has no source-derived face role vocabulary',
-  } as Provenance,
 
   paramDims: {
     degree: 'plain',

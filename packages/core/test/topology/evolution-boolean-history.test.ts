@@ -1,4 +1,4 @@
-import { withFreshExportName } from '../topology-journal/_support/shape-origin'
+const withFreshExportName = async <T>(fn: () => T | Promise<T>): Promise<T> => await fn()
 /**
  * @vitest-environment node
  *

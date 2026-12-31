@@ -32,9 +32,7 @@
 /** 生成器可用的投影方式。 */
 export type ProjectionKind = 'brep-op' | 'query' | 'pure' | 'type' | 'skip' | 'faijs'
 
-import type { Provenance } from '../../topology/naming/part-lineage'
 // Re-export for arg-spec consumers.
-export type { Provenance } from '../../topology/naming/part-lineage'
 
 /** brep-op / query 的时间线消费声明（透传 defineOp 元数据，G3/G4）。 */
 
@@ -118,12 +116,10 @@ export interface ArgSpecEntry {
    */
   scriptFace?: boolean
   /**
-   * Topology identity provenance declaration (plan §4.4 / Phase 2.1).
    * Required for `kind==='brep-op' && scriptFace===true` (generator guard, 2.2);
    * encodes the op's face-mapping category + new-face vocabulary.
    * `import type` from lineage.ts — pure type, no runtime circular dep.
    */
-  naming?: Provenance
 
   /** Named multi-product outputs（defineOp 的 outputs 选项，分片 op 用）。 */
   outputs?: string[]
@@ -179,7 +175,6 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     params: ['majorRadius', 'minorRadius', 'options'],
     formClass: 'A',
     scriptFace: true,
-    naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [{ kind: 'semantic', name: 'surface' }] } },
   },
   {
     name: 'fuse',
@@ -196,7 +191,6 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     args: '(a: Shape3D, b: Shape3D, options?: BooleanOptions) -> Result<Shape3D>',
     params: ['a', 'b', 'options'],
     formClass: 'A',
-    naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } },
   },
   {
     name: 'getBounds',
@@ -1924,14 +1918,12 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     reason: 'faijs 侧 cad.extrude 由手写平台 op 覆盖（api/extrude.ts：对象形态 + upTo 拉伸到面/到支持体端面）。本投影只作为「长度形态」的引擎被手写 op 委托调用（来源实现是唯一拉伸引擎，既有 cad.extrude(face,[x,y,z]) 语义零漂移），生成模块符号不直接进 cad 命名空间 by design（同 fillet 口径）。',
     args: 'extrude(face: Shape, height: number|Vec3) → Shape｜extrude(face: Shape, params: { length? | upTo, normal?, mode?, baseFeature?, offset? }) → Shape',
     params: ['face', 'height'], formClass: 'A',
-    naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [{ kind: 'semantic', name: 'top' }, { kind: 'semantic', name: 'bottom' }] } },
   },
   {
     name: 'revolve', source: 'brep-operations/sweepFns.ts#revolveBrep', kind: 'brep-op', kernel: 'common', module: 'operations',
     geometryArgs: [0], reason: 'shapeable 面 → Result(Shape3D)，brep-op',
     args: 'revolve(face: Shape, options?: RevolveOptions): Shape',
     params: ['face', 'options'], formClass: 'A',
-    naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [{ kind: 'semantic', name: 'top' }, { kind: 'semantic', name: 'bottom' }, { kind: 'wall', index: 0 }] } },
   },
   {
     name: 'sweep', source: 'brep-operations/sweepFns.ts#sweepBrep', kind: 'brep-op', kernel: 'occt', module: 'operations',
@@ -1939,7 +1931,6 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     reason: 'faijs 侧 cad.sweep 由手写 op 覆盖（api/sweep.ts：截面接受 face → 取外环；shellMode 元组产物不暴露，§2.4 ①）。2026-10-10 双引擎化后该脚本面 op 为**中立**（两内核交集、选项集为空）；本投影仍绑定 occt 直连的 sweepBrep，保留为引擎记录（capability-map），生成模块符号不直接进 cad 命名空间 by design（同 revolve / extrude 口径）；occt 完整控制面走 cad.sweepAdvanced。',
     args: 'sweep(wire: Shape, spine: Shape, config?: SweepOptions, shellMode?: boolean): Shape',
     params: ['wire', 'spine', 'config', 'shellMode'], formClass: 'A',
-    naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } },
   },
   {
     name: 'complexExtrude', source: 'brep-operations/sweepFns.ts#complexExtrudeBrep', kind: 'brep-op', kernel: 'occt', module: 'operations',
@@ -1947,7 +1938,6 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     args: 'complexExtrude(wire: Shape, center: Vec3, normal: Vec3, profile?: ExtrusionProfile): Shape',
     params: ['wire', 'center', 'normal', 'profile'], formClass: 'A',
     scriptFace: true,
-    naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } },
   },
   {
     name: 'twistExtrude', source: 'brep-operations/sweepFns.ts#twistExtrudeBrep', kind: 'brep-op', kernel: 'occt', module: 'operations',
@@ -1956,7 +1946,6 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     params: ['wire', 'angleRad', 'center', 'normal'], formClass: 'A',
     paramDims: { angleRad: 'angle' },
     scriptFace: true,
-    naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } },
   },
   {
     name: 'linearPattern', source: 'brep-operations/patternFns.ts#linearPatternBrep', kind: 'brep-op', kernel: 'common', module: 'operations',
@@ -1964,7 +1953,6 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     args: 'linearPattern(shape: Shape, direction: Vec3, count: number, spacing: number): Shape',
     params: ['shape', 'direction', 'count', 'spacing'], formClass: 'A',
     scriptFace: true,
-    naming: { kind: 'replicate', k: 0 },
   },
   {
     name: 'circularPattern', source: 'brep-operations/patternFns.ts#circularPatternBrep', kind: 'brep-op', kernel: 'common', module: 'operations',
@@ -1973,7 +1961,6 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     params: ['shape', 'axis', 'count', 'angleStep', 'center'], formClass: 'A',
     scriptFace: true,
     paramDims: { angleStep: 'angle' },
-    naming: { kind: 'replicate', k: 0 },
   },
   {
     name: 'gridPattern', source: 'brep-operations/patternFns.ts#gridPatternBrep', kind: 'brep-op', kernel: 'common', module: 'operations',
@@ -1981,7 +1968,6 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     args: 'gridPattern(shape: Shape, directionX: Vec3, directionY: Vec3, countX: number, countY: number, spacingX: number, spacingY: number): Shape',
     params: ['shape', 'directionX', 'directionY', 'countX', 'countY', 'spacingX', 'spacingY'], formClass: 'A',
     scriptFace: true,
-    naming: { kind: 'replicate', k: 0 },
   },
   {
     name: 'roof', source: 'brep-operations/roofFns.ts#roofBrep', kind: 'brep-op', kernel: 'occt', module: 'operations',
@@ -1989,7 +1975,6 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     args: 'roof(wire: Shape, options?: RoofOptions): Shape',
     params: ['wire', 'options'], formClass: 'A',
     scriptFace: true,
-    naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } },
   },
   {
     name: 'drill', source: 'brep-operations/compoundFns.ts#drillBrep', kind: 'brep-op', module: 'operations',
@@ -1997,7 +1982,6 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     args: 'drill(shape: Shape, options: DrillOptions): Shape',
     params: ['shape', 'options'], formClass: 'A',
     scriptFace: true,
-    naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } },
   },
   {
     name: 'pocket', source: 'brep-operations/compoundFns.ts#pocketBrep', kind: 'brep-op', module: 'operations',
@@ -2005,7 +1989,6 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     args: 'pocket(shape: Shape, options: PocketOptions): Shape',
     params: ['shape', 'options'], formClass: 'A',
     scriptFace: true,
-    naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } },
   },
   {
     name: 'boss', source: 'brep-operations/compoundFns.ts#bossBrep', kind: 'brep-op', module: 'operations',
@@ -2013,7 +1996,6 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     args: 'boss(shape: Shape, options: BossOptions): Shape',
     params: ['shape', 'options'], formClass: 'A',
     scriptFace: true,
-    naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } },
   },
   {
     name: 'mirrorJoin', source: 'brep-operations/compoundFns.ts#mirrorJoinBrep', kind: 'brep-op', module: 'operations',
@@ -2021,7 +2003,6 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     args: 'mirrorJoin(shape: Shape, options?: MirrorJoinOptions): Shape',
     params: ['shape', 'options'], formClass: 'A',
     scriptFace: true,
-    naming: { kind: 'replicate', k: 2 },
   },
   {
     name: 'rectangularPattern', source: 'brep-operations/patternFns.ts#rectangularPatternBrep', kind: 'brep-op', kernel: 'common', module: 'operations',
@@ -2029,14 +2010,12 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     args: 'rectangularPattern(shape: Shape, options: RectangularPatternOptions): Shape',
     params: ['shape', 'options'], formClass: 'A',
     scriptFace: true,
-    naming: { kind: 'replicate', k: 0 },
   },
   {
     name: 'thread', source: 'brep-operations/threadFns.ts#threadBrepOp', kind: 'brep-op', kernel: 'occt', module: 'operations',
     geometryArgs: [], reason: '仅参数构造 → Result(Shape3D)，单产物，brep-op',
     args: 'thread(options: ThreadOptions): Shape',
     params: ['options'], formClass: 'B1',
-    naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } },
     scriptFace: true,
   },
   {
@@ -2045,7 +2024,6 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     args: 'convexHull(points: Vec3[]): Shape',
     params: ['points'], formClass: 'A',
     scriptFace: true,
-    naming: { kind: 'unmodeled', reason: 'construct vocabulary pending Phase 3' },
   },
   {
     // ---- skip：状态 DSL/多产物/数组入参/host IO/kernel 入参 ----
@@ -2748,7 +2726,6 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     returnsResult: false,
     params: ['xLength', 'yLength', 'zLength'], formClass: 'A',
     scriptFace: true,
-    naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [{ kind: 'semantic', name: 'top' }, { kind: 'semantic', name: 'bottom' }, { kind: 'semantic', name: 'front' }, { kind: 'semantic', name: 'back' }, { kind: 'semantic', name: 'left' }, { kind: 'semantic', name: 'right' }] } },
   },
 
   // 47 × skip（状态化草图/绘图 DSL 族）
@@ -3043,7 +3020,6 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     reason: '纯数值整件构造（rx/ry/rz → ValidSolid），brep-op',
     params: ['rx', 'ry', 'rz', 'options'], formClass: 'A',
     scriptFace: true,
-    naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [{ kind: 'semantic', name: 'surface' }] } },
   },
   {
     name: 'addHoles', source: 'topology/primitiveFns.js#addHoles', kind: 'skip',
@@ -3145,7 +3121,6 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     params: ['shape', 'angle', 'options'], formClass: 'A',
     paramDims: { angle: 'angle' },
     scriptFace: true,
-    naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } },
     pmiRemap: 'rotatePmiRemap',
   },
   {
@@ -3160,7 +3135,6 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     reason: 'faijs 无同名 mirror，整件反射 → brep-op',
     params: ['shape', 'options'], formClass: 'A',
     scriptFace: true,
-    naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } },
   },
   {
     name: 'clone', source: 'brep-operations/topologyFns.ts#cloneBrep', kind: 'brep-op',
@@ -3169,7 +3143,6 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     reason: 'faijs 用 copy（不同名），整件克隆（Result<T>）→ brep-op；纯 copyShape 调用、无 occt 特有 API（brepkit 亦有 copyShape）',
     params: ['shape'], formClass: 'A',
     scriptFace: true,
-    naming: { kind: 'identity' },
   },
   {
     name: 'applyMatrix', source: 'brep-operations/topologyFns.ts#applyMatrixBrep', kind: 'brep-op',
@@ -3179,7 +3152,6 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     manualNote: '**任意仿射变换就是这样做的**——等价 OpenSCAD `multmatrix`：`matrix` 是**行主序 4×4**（四个 `[x,y,z,w]` 行组成的数组，底行必须 `[0,0,0,1]`，否则报错），如绕 Z 转 90° 的 `cad.applyMatrix(b, [[0,-1,0,0],[1,0,0,0],[0,0,1,0],[0,0,0,1]])`；也可给结构形态 `{ linear: 9 个数（行主序）, translation: [tx,ty,tz] }`。线性部分行列式 ≈ 0（不可逆）报错；正交等长行（旋转 + 等比缩放）走仿射快路径，其余走通用变换。下游常误判「faijs 不具备任意仿射能力」，实为本 op 此前未进手册所致。',
     params: ['shape', 'matrix'], formClass: 'A',
     scriptFace: true,
-    naming: { kind: 'identity' },
     pmiRemap: 'applyMatrixPmiRemap',
   },
   {
@@ -3188,7 +3160,6 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     args: 'transformCopy(shape: Shape, composed: ComposedTransform): Shape',
     reason: 'scriptFace: ComposedTransform holds a kernel WASM handle — not constructible in .faijs (no literal/params path), so the script-face op is dead. Covered by clone+translate/rotate chains and locate. TS library surface keeps the plain re-export (non-op).',
     params: ['shape', 'composed'], formClass: 'A',
-    naming: { kind: 'identity' },
   },
   {
     name: 'locate', source: 'brep-operations/topologyFns.ts#locateBrep', kind: 'brep-op', kernel: 'occt',
@@ -3197,7 +3168,6 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     reason: 'faijs 无同名，整件定位变换 → brep-op',
     params: ['shape', 'placement'], formClass: 'A',
     scriptFace: true,
-    naming: { kind: 'identity' },
   },
   {
     name: 'composeTransforms', source: 'topology/api.js#composeTransforms', kind: 'skip',
@@ -3214,7 +3184,6 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     // 是 boolean.ts 的手写别名（`export const cut = subtract`），生成一份同名导出只会
     // 与它抢名字。scriptFaceEntries() 本就过滤 kind:'skip'，这里去掉标记是为了一致性：
     // 两个别名（cut / fuse）在 arg-spec 里形态完全相同。
-    naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } },
   },
   {
     name: 'fuseAll', source: 'topology/api.js#fuseAll', kind: 'skip',
@@ -3236,7 +3205,6 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     geometryArgs: [0], returnsResult: true,
     args: 'section(shape: Shape, plane: PlaneInput): Shape',
     params: ['shape', 'plane'], formClass: 'A',
-    naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } },
   },
   {
     name: 'sectionToFace', source: 'topology/api.js#sectionToFace', kind: 'skip',
@@ -3254,7 +3222,6 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     reason: 'faijs 无顶层 compound 子件列表；FCStd CompoundFilter.items 需要按 childShapes 顺序取件',
     params: ['shape', 'cumOri', 'cumLoc'], formClass: 'A',
     scriptFace: true,
-    naming: { kind: 'identity' },
   },  {
     name: 'split', source: 'brep-operations/booleanFns.ts#splitBrep', kind: 'brep-op', kernel: 'occt',
     geometryArgs: [0], returnsResult: true,
@@ -3262,7 +3229,6 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     reason: 'faijs split 已更名 fai_split，上游工具切件 split 空出 → brep-op（§5.1 D-SPLIT；tools 暂登记几何首参，数组切件经 faijs 侧适配）',
     params: ['shape', 'tools'], formClass: 'A',
     scriptFace: true,
-    naming: { kind: 'subdivide' },
   },
   {
     name: 'slice', source: 'topology/api.js#slice', kind: 'skip',
@@ -3280,10 +3246,9 @@ export const ARG_SPEC: ArgSpecEntry[] = [
   {
     name: 'shell', source: 'brep-operations/topologyFns.ts#shellBrep', kind: 'brep-op', kernel: 'occt',
     geometryArgs: [0], returnsResult: true,
-    reason: 'faijs 侧 cad.shell 由手写中立 op 覆盖（api/shell.ts：选面走 FaceTopoRef，两引擎同走 L1 shell ⇒ 相对来源实现的 occt 平台版是能力升级，brepkit 的 L1 shell 亦可用）。本投影保留为引擎记录（capability-map），生成模块符号不直接进 cad 命名空间 by design（同 extrude / sweep 口径）。',
+    reason: 'faijs 侧 cad.shell 由手写中立 op 覆盖（api/shell.ts：选面走 EntityRef，两引擎同走 L1 shell ⇒ 相对来源实现的 occt 平台版是能力升级，brepkit 的 L1 shell 亦可用）。本投影保留为引擎记录（capability-map），生成模块符号不直接进 cad 命名空间 by design（同 extrude / sweep 口径）。',
     args: 'shell(shape: Shape, faces?: Shape[], thickness: number): Shape',
     params: ['shape', 'faces', 'thickness'], formClass: 'A',
-    naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } },
   },
   {
     name: 'offset', source: 'brep-operations/topologyFns.ts#offsetBrep', kind: 'brep-op', kernel: 'occt',
@@ -3292,7 +3257,6 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     reason: 'faijs 无同名偏置 → brep-op',
     params: ['shape', 'distance', 'options'], formClass: 'A',
     scriptFace: true,
-    naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } },
   },
   {
     name: 'thicken', source: 'topology/api.js#thicken', kind: 'skip',
@@ -3300,7 +3264,7 @@ export const ARG_SPEC: ArgSpecEntry[] = [
   },
   {
     name: 'draft', source: 'topology/api.js#draft', kind: 'skip',
-    reason: 'overridden by handwritten api/draft.ts (平台 op kernel: occt —— 实证收窄：brepkit 的 L1 draft 对对称 box 破坏对称性、部分 ordinal 静默无操作；选面走 FaceTopoRef，中性面用点而非 face 引用，且 occt 侧只支持原点中性面)',
+    reason: 'overridden by handwritten api/draft.ts (平台 op kernel: occt —— 实证收窄：brepkit 的 L1 draft 对对称 box 破坏对称性、部分 ordinal 静默无操作；选面走 EntityRef，中性面用点而非 face 引用，且 occt 侧只支持原点中性面)',
   },
   {
     name: 'heal', source: 'brep-operations/healingFns.ts#healBrep', kind: 'brep-op', kernel: 'occt',
@@ -3309,7 +3273,6 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     reason: 'faijs 无同名整件修复 → brep-op',
     params: ['shape', 'options'], formClass: 'A',
     scriptFace: true,
-    naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } },
   },
   {
     name: 'simplify', source: 'brep-operations/healingFns.ts#simplifyBrep', kind: 'brep-op', kernel: 'occt',
@@ -3318,7 +3281,6 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     reason: 'faijs 无同名整件简化 → brep-op',
     params: ['shape'], formClass: 'A',
     scriptFace: true,
-    naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } },
   },
   {
     name: 'mesh', source: 'topology/api.js#mesh', kind: 'skip',
@@ -3372,7 +3334,7 @@ export const ARG_SPEC: ArgSpecEntry[] = [
   },
   {
     name: 'getEdges', source: 'topology/shapeFns.js#getEdges', kind: 'skip',
-    reason: '返回 Edge[] 子形状句柄数组，faijs 面以 EdgeTopoRef 引用体系表达边，skip',
+    reason: '返回 Edge[] 子形状句柄数组，faijs 面以 EntityRef 引用体系表达边，skip',
   },
   {
     name: 'getFaces', source: 'topology/shapeFns.js#getFaces', kind: 'skip',
@@ -3631,7 +3593,6 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     reason: '整件自动修复（Result<Shape>），brep-op',
     params: ['shape', 'options'], formClass: 'A',
     scriptFace: true,
-    naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } },
   },
   {
     name: 'fixShape', source: 'brep-operations/healingFns.ts#fixShapeBrep', kind: 'brep-op',
@@ -3640,7 +3601,6 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     reason: '整件修复（Result<Shape>），brep-op',
     params: ['shape'], formClass: 'A',
     scriptFace: true,
-    naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } },
   },
   {
     name: 'healSolid', source: 'brep-operations/healingFns.ts#healSolidBrep', kind: 'brep-op',
@@ -3649,14 +3609,12 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     reason: 'Solid 修复（Result<ValidSolid>），brep-op',
     params: ['solid', 'options'], formClass: 'A',
     scriptFace: true,
-    naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } },
   },
   {
     name: 'fixSelfIntersection', source: 'brep-operations/healingFns.ts#fixSelfIntersectionBrep', kind: 'brep-op', kernel: 'occt',
     geometryArgs: [0], returnsResult: true,
     args: 'fixSelfIntersection(shape: Shape): Shape',
     params: ['shape'], formClass: 'A',
-    naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } },
     scriptFace: true,
   },
   {
@@ -3716,7 +3674,7 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     reason: '演化遥测修饰（复合产物），skip',
   },
 
-  // modifierFns：per-edge 回调/变半径 → skip（faijs 以整件 + EdgeTopoRef 体系选择边）
+  // modifierFns：per-edge 回调/变半径 → skip（faijs 以整件 + EntityRef 体系选择边）
   {
     name: 'variableFillet', source: 'topology/modifierFns.js#variableFillet', kind: 'skip',
     reason: '变半径圆角（per-edge 回调），faijs 边选择引用体系不同，skip',
@@ -3785,7 +3743,7 @@ export const ARG_SPEC: ArgSpecEntry[] = [
   // shapeRef/index.js：持久化形状引用/角色打分 DSL（kernel 引用 + 状态）→ 全 skip
   {
     name: 'createRef', source: 'topology/shapeRef/index.js#createRef', kind: 'skip',
-    reason: '形状引用创建（role 表 + kernel 引用），faijs 以 EdgeTopoRef/ShapeSlot 体系覆盖，skip',
+    reason: '形状引用创建（role 表 + kernel 引用），faijs 以 EntityRef/ShapeSlot 体系覆盖，skip',
   },
   {
     name: 'resolveRef', source: 'topology/shapeRef/index.js#resolveRef', kind: 'skip',
@@ -3813,7 +3771,7 @@ export const ARG_SPEC: ArgSpecEntry[] = [
   },
   {
     name: 'createEdgeRef', source: 'topology/shapeRef/index.js#createEdgeRef', kind: 'skip',
-    reason: 'Edge 引用创建（kernel 引用 DSL），faijs 用 EdgeTopoRef，skip',
+    reason: 'Edge 引用创建（kernel 引用 DSL），faijs 用 EntityRef，skip',
   },
   {
     name: 'resolveEdgeRef', source: 'topology/shapeRef/index.js#resolveEdgeRef', kind: 'skip',

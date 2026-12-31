@@ -10,7 +10,6 @@
  * Both are plain functions (not defineOp): their results are data, not Shapes.
  */
 import type { Shape } from '../shape/types'
-import type { FaceTopoRef } from '../topology/naming'
 import { getBrepApi } from '../brep/handle-bridge'
 import { resolveFaceHandle, type FaceSelector } from './sketch-on-face'
 import { resolvePlane, type PlaneSpec } from './internal/sketch-plane-spec'
@@ -167,5 +166,3 @@ export function faceFrame(params: FaceFrameParams): PlaneFrame {
   if (!yAxis) throw faijsError('E_FACE_FRAME_XAXIS_PARALLEL', 'xAxis is parallel to the face normal', { hint: 'faceFrame 的 xAxis 参考方向不能与面法向平行；改传一个位于面内的方向。' })
   return { origin: center, normal: n, xAxis, yAxis }
 }
-
-export type { FaceTopoRef }

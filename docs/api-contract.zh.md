@@ -749,7 +749,6 @@ declare function myOpBrep(input: Shape, params: MyParams): BrepHandle
 export const myOp = defineOp({
   brep: (input: Shape, params: MyParams) => myOpBrep(input, params),
   paramDims: { size: 'length' },
-  naming: { kind: 'identity' },
 })
 ```
 

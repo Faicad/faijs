@@ -18,17 +18,9 @@ import {
 } from '@faicad/faijs/brep/export/threemf-pmi'
 import type { PmiSet } from '@faicad/faijs/api/pmi/types'
 import { dimension, gdt, datum, generalNote } from '@faicad/faijs/api/pmi/types'
-import type { FaceTopoRef } from '@faicad/faijs/topology/naming/types'
-import type { Shape } from '@faicad/faijs/shape/types'
+import type { SelectorSpec } from '@faicad/faijs'
 
-// Runtime TopoKey.origin is the Shape object itself; this 3MF metadata bridge
-// test only needs a JSON-cloneable Shape placeholder (no kernel required).
-const stockShape = { kind: 'solid', label: 'stock' } as unknown as Shape
-const faceRef: FaceTopoRef = {
-  kind: 'face',
-  origin: stockShape,
-  role: { type: 'named', name: 'top' },
-}
+const faceRef: SelectorSpec = { kind: 'face', selector: 'top' }
 
 const samplePmi: PmiSet = {
   items: [

@@ -16,8 +16,8 @@ describe('normalizeConstraint', () => {
       type: 'face_mate',
       fixedPartName: P('base'),
       movingPartName: P('lid'),
-      fixedFace: { topoRef: { part: P('base'), faceId: 'f1' } as never },
-      movingFace: { topoRef: { part: P('lid'), faceId: 'f2' } as never },
+      fixedFace: { selector: { kind: 'face', selector: 'top' } as never },
+      movingFace: { selector: { kind: 'face', selector: 'top' } as never },
     }
     const out = normalizeConstraint(legacy)
     expect(out.type).toBe('mate')
@@ -29,8 +29,8 @@ describe('normalizeConstraint', () => {
   it('passes through the new constraint shapes verbatim', () => {
     const mate: AssemblyConstraint = {
       type: 'mate',
-      a: { part: P('base'), face: { topoRef: { faceId: 'x' } as never } },
-      b: { part: P('lid'), face: { topoRef: { faceId: 'y' } as never } },
+      a: { part: P('base'), face: { selector: { kind: 'face', selector: 'top' } as never } },
+      b: { part: P('lid'), face: { selector: { kind: 'face', selector: 'top' } as never } },
     }
     expect(normalizeConstraint(mate)).toBe(mate) // same reference, not copied
 
@@ -58,8 +58,8 @@ describe('normalizeConstraint', () => {
   it('passes through distance and angle constraints keeping their value', () => {
     const dist: AssemblyConstraint = {
       type: 'distance',
-      a: { part: P('a'), face: { topoRef: { faceId: 'x' } as never } },
-      b: { part: P('b'), face: { topoRef: { faceId: 'y' } as never } },
+      a: { part: P('a'), face: { selector: { kind: 'face', selector: 'top' } as never } },
+      b: { part: P('b'), face: { selector: { kind: 'face', selector: 'top' } as never } },
       value: 5,
     }
     expect(normalizeConstraint(dist).type).toBe('distance')

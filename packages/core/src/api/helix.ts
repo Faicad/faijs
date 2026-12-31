@@ -19,7 +19,6 @@ import { solidToShape } from '../brep/brep-ops'
 import { getBrepApi } from '../brep/handle-bridge'
 import { fromBrepCurve } from '../shape'
 import { defineOp } from '../sdk'
-import type { Provenance } from '../topology/naming/part-lineage'
 import { faijsError } from './faijs-error'
 import { assertObject } from './assert'
 
@@ -97,7 +96,6 @@ export const helix = defineOp({
   brep(opts: HelixOptions) {
     return helixBrep(opts)
   },
-  naming: { kind: 'unmodeled', reason: 'construct vocabulary pending Phase 3' } as Provenance,
 
   paramDims: { radius: 'length', pitch: 'length', turns: 'plain' },
 })

@@ -418,7 +418,7 @@ export function exportStepFromSolids(
     if (supportsXcafPmi(doc)) {
       for (const entry of entries) {
         if (entry.pmi && entry.pmi.items.length > 0) {
-          // PMI → XCAF：需要 TopoRef → XCAF Label 映射（当前能力检测，暂用空映射）。
+          // PMI → XCAF：需要 EntityRef → XCAF Label 映射（当前能力检测，暂用空映射）。
           //    映射建立需要 RoleTable + 子形状遍历，在 occt-wasm 提供 DimTolTool 后连接。
           const faceLabelMap = new Map<string, number>()
           writePmiToXCAF(doc, entry.pmi, faceLabelMap)

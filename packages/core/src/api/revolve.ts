@@ -3,7 +3,7 @@
  *
  * 生成投影（`api/generated/operations.ts` 的 revolve）是 compat op：几何由
  * 早期 brepjs 承载，但**没有可挂面命名的代码位置**，产物不带 roleTable，
- * 下游 `cad.edgeRef` 抛 "nameless shape"（ModelFromV021 缺陷）。
+ * 下游拓扑解析读到残缺表（历史 nameless-shape 问题）。
  *
  * 本文件按 `cut` 覆盖生成投影的同一先例（`api-namespace.ts`），用 defineOp 包住
  * 投影调用，并在产物登记处建链根 roleTable（origin = 语句 StmtId，与
@@ -20,106 +20,12 @@ import { defineOp } from '../sdk'
 import { getBrepApi } from '../brep/handle-bridge'
 import { brepOf, fromBrep } from '../shape'
 import { solidToShape } from '../brep/brep-ops'
-import { formatRoleName, semantic, wall } from '../topology/naming/role-name'
-import type { BrepEngineApi } from '../brep/engine/primitives'
 import type { BrepHandle } from '../brep/engine/types'
 import { assertNotZeroThickness } from './internal/sweep-guard'
 import { assertNonZeroSolidCount } from './internal/contour-closure'
 import { FaijsError, faijsError } from './faijs-error'
-import { buildRevolveBirthJournal } from './internal/topo-tracking'
-import { resolveOpBirthOrigin } from '../topology/journal/origin-context'
-import { setJournalOfShape, setUntrackedJournal } from '../topology/journal/shape-journal'
 
-/**
- * revolve 的 construct 词汇表：`bottom` / `top`（旋转轴两端的平面端面）+ `wall:<i>`。
- * 判定口径见 {@link revolveConstructRoles}。
- */
-
-/** options.axis 的宽松形态（数组或 {x,y,z}）。 */
-function axisVec(v: unknown): readonly [number, number, number] {
-  if (Array.isArray(v) && v.length >= 3 && v.every((n) => typeof n === 'number')) {
-    return [v[0]!, v[1]!, v[2]!]
-  }
-  if (typeof v === 'object' && v !== null && 'x' in (v as object)) {
-    const o = v as { x: number; y: number; z: number }
-    return [o.x, o.y, o.z]
-  }
-  return [0, 0, 1]
-}
-
-/**
- * revolve 的 construct 词汇枚举器（与 `extrudeConstructRoles` 同口径，轴来源不同：
- * extrude 从端面法向对差反推，revolve 直接用调用点声明的旋转轴）。
- *
- * @param kernel - the OCCT kernel.
- * @param solid - the revolved solid.
- * @param axis - the revolution axis (call-site declared; default [0,0,1]).
- * @returns role（线格式串）→ hash 子表。
- */
-function revolveConstructRoles(
-  kernel: BrepEngineApi,
-  solid: BrepHandle,
-  axisOpt: unknown,
-): Map<string, number[]> {
-  const roles = new Map<string, number[]>()
-  const faceHandles = kernel.getSubShapes(solid, 'face')
-  try {
-    const hashes = kernel.subShapeHashes(solid, 'face', 2147483647)
-    const [ax0, ax1, ax2] = axisVec(axisOpt)
-    const axLen = Math.hypot(ax0, ax1, ax2)
-    if (axLen < 1e-9) return roles
-    const ax: readonly [number, number, number] = [ax0 / axLen, ax1 / axLen, ax2 / axLen]
-
-    const caps: { idx: number; t: number }[] = []
-    const isPlaneCap: boolean[] = faceHandles.map((f) => {
-      if (kernel.surfaceType(f) !== 'plane') return false
-      const uv = kernel.uvBounds(f)
-      const n = kernel.surfaceNormal(f, (uv.uMin + uv.uMax) / 2, (uv.vMin + uv.vMax) / 2)
-      const len = Math.hypot(n.x, n.y, n.z) || 1
-      const cos = Math.abs(n.x * ax[0]! + n.y * ax[1]! + n.z * ax[2]!) / len
-      return cos > 0.999
-    })
-    for (let i = 0; i < faceHandles.length; i++) {
-      if (hashes[i] === undefined) continue
-      if (isPlaneCap[i]) {
-        const c = kernel.surfaceCenterOfMass(faceHandles[i]!)
-        caps.push({ idx: i, t: c.x * ax[0]! + c.y * ax[1]! + c.z * ax[2]! })
-      }
-    }
-    if (caps.length >= 2) {
-      // 常规旋转体：轴两端平面端面 = bottom/top，其余面（含曲面侧面）wall:<i>
-      let wallIdx = 0
-      for (let i = 0; i < faceHandles.length; i++) {
-        const hash = hashes[i]
-        if (hash === undefined || isPlaneCap[i]) continue
-        roles.set(formatRoleName(wall(wallIdx)), [hash])
-        wallIdx++
-      }
-      caps.sort((p, q) => p.t - q.t)
-      roles.set(formatRoleName(semantic('bottom')), [hashes[caps[0]!.idx]!])
-      roles.set(formatRoleName(semantic('top')), [hashes[caps[caps.length - 1]!.idx]!])
-    } else {
-      // GOTCHA（退化形态，2026-09-23）：轮廓面在轴平面内（如 XY 草图绕 Z 转）
-      // 时产物的面法向全部 ∥ 轴 → caps 判不出两端。此时退化为按枚举序
-      // wall:<i> 命名全部面——身份是能力，退化形态不给名字就会重演 nameless
-      // shape 缺陷；枚举序稳定（同 extrude 的 wall 序依据）。
-      for (let i = 0; i < faceHandles.length; i++) {
-        const hash = hashes[i]
-        if (hash === undefined) continue
-        roles.set(formatRoleName(wall(i)), [hash])
-      }
-    }
-    return roles
-  } finally {
-    for (const h of faceHandles) {
-      try { kernel.release(h) } catch { /* 已释放 */ }
-    }
-  }
-}
-
-/**
- * `cad.revolve` 选项。角度单位是**弧度**（2026-12-18 起与 JS Math / 内核统一）。
- */
+/** `cad.revolve` 选项。角度单位是**弧度**（2026-12-18 起与 JS Math / 内核统一）。 */
 export interface RevolveOptions {
   /** 旋转轴方向（缺省 `[0, 0, 1]`）。 */
   axis?: [number, number, number] | { x: number; y: number; z: number }
@@ -169,7 +75,7 @@ export const revolve = defineOp({
   brep: async (face: Shape, options?: RevolveOptions) => {
     // compat 语义经 l3-bridge 三步桥接（与 compatOp 的 adapter 相同步骤，
     // 但在这里执行以便在**同一处**收编产物并建链根 roleTable——compatOp 的
-    // 自动 adoptOut 会先登记一次，二次 fromBrep 会让 edgeRef 读到残缺表）。
+    // 自动 adoptOut 会先登记一次，二次 fromBrep 会让下游拓扑解析读到残缺表）。
     const kernel = getBrepApi()
     const handle = brepOf(face) as BrepHandle | undefined
     if (handle === undefined) throw new FaijsError("E_REVOLVE_NO_BREP", '[revolve] input is not BREP', { hint: 'revolve 输入必须是 BREP 形状（cad 建模产物）。' })
@@ -208,33 +114,8 @@ export const revolve = defineOp({
     // shapeType 仍报 'solid'（实测见 test/probe-case8-pipe-gap.ts §P3），
     // 所以只能按体积/厚度判。实测哪条对：截面在 XZ、绕 Z 转 182° → 7466.74。
     assertNotZeroThickness(kernel, 'revolve', revolved)
-    const s = fromBrep(solidToShape(kernel, revolved), { solid: revolved }) as Shape
-    if ((globalThis as any).__FAIJS_SKIP_BOOL_JOURNAL) {
-      setUntrackedJournal(s)
-      return s
-    }
-    if (!getBrepApi()) return s
-    const topoOrigin = resolveOpBirthOrigin(s)
-    if (topoOrigin !== undefined) {
-      const journal = buildRevolveBirthJournal(kernel, revolved, topoOrigin, revolveConstructRoles(kernel, revolved, options?.axis))
-      if (journal.noTracking !== true) setJournalOfShape(s, journal)
-      else setUntrackedJournal(s)
-    } else {
-      setUntrackedJournal(s)
-    }
-    return s
+    return fromBrep(solidToShape(kernel, revolved), { solid: revolved }) as Shape
   },
-  naming: {
-    kind: 'construct',
-    newFaces: {
-      via: 'explicit',
-      vocab: [
-        { kind: 'semantic', name: 'top' },
-        { kind: 'semantic', name: 'bottom' },
-        { kind: 'wall', index: 0 },
-      ],
-    },
-  } as never,
 
   // angle 槽位要进量纲系统（否则裸数字与写错单位都溜过去——2026-12-14 实测：
   // `angle: 90 * DEGREE` 曾按弧度被转成 5156°，静默产出 3.0531 而真值 2.3562）。

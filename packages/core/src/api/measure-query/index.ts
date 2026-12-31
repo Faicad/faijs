@@ -47,10 +47,8 @@ import { solidToShape } from '../../brep/brep-ops'
 import { getBrepApi } from '../../brep/handle-bridge'
 import { occurrenceMetricsOf } from '../../measurement/occurrence-metrics'
 import { brepOf, fromBrep, fromBrepCurve } from '../../shape'
-import { journalOfShape } from '../../topology/journal/shape-journal'
-import { listLiveEntries } from '../../topology/journal/overlay-journal'
+import { lineageOfShape } from '../../topology/evolution/lineage'
 import { defineOp } from '../../sdk'
-import type { Provenance } from '../../topology/naming/part-lineage'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
 import { assertKernelFor } from '../internal/l3-bridge'
 import { FaijsError, faijsError } from '../faijs-error'
@@ -452,10 +450,6 @@ export const liftCurve2d = defineOp({
     return liftCurve2dBrep(points2d, planeOrigin, planeZ, planeX)
   },
   kernel: 'occt',
-  naming: {
-    kind: 'unmodeled',
-    reason: '1D wire lifted from 2D points has no face role vocabulary',
-  } as Provenance,
 
   paramDims: {},
 })
@@ -498,12 +492,6 @@ export const commonCells = defineOp({
     return commonCellsBrep(shapes)
   },
   kernel: 'occt',
-  naming: {
-    // 原生 intersectionCells 只回 Shape（无 EvolutionData），
-    // 无法给出新面的来源词汇 —— 方案 §4.2「词汇未定义就用 unmodeled + reason」。
-    kind: 'unmodeled',
-    reason: 'intersectionCells returns a bare shape with no face evolution data',
-  } as Provenance,
 
   paramDims: {},
 })
@@ -711,10 +699,10 @@ export function shapeInfo(shape: Shape): ShapeInfoResult {
     try { api.release(h) } catch { /* best-effort */ }
   }
 
-  const journal = journalOfShape(shape)
+  const lineage = lineageOfShape(shape)
   let roleTableStatus: 'present' | 'empty' | 'absent'
-  if (journal === undefined || journal.noTracking === true) roleTableStatus = 'absent'
-  else if (listLiveEntries(journal, 'face').length > 0) roleTableStatus = 'present'
+  if (lineage === undefined) roleTableStatus = 'absent'
+  else if (lineage.generated.face !== undefined || lineage.incoming.length > 0) roleTableStatus = 'present'
   else roleTableStatus = 'empty'
   const valid = (() => {
     try { return api.isValid(h0) } catch { return false }

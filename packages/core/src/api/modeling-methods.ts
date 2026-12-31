@@ -39,7 +39,7 @@ export interface ShapeModelingMethods {
   /**
    * 圆角（等半径）——委托 `cad.fillet` 的同一实现。
    * @param params - `{ edges, radius }`：`edges` 为 CadQuery 边选择器字符串（如
-   *   `"|Z"`，AI 生成）、EdgeTopoRef[]（UI 拾取产物）或 1 起序号（网格链）；
+   *   `"|Z"`，AI 生成）、EntityRef / Selection（UI 拾取产物）或 1 起序号（网格链）；
    *   `radius` 为圆角半径（mm，>0）。
    * @returns 圆角后的新 Shape。
    * @example
@@ -105,7 +105,7 @@ export interface ShapeModelingMethods {
    * 抽壳/薄壁：移除指定面并把余下面偏置成等厚薄壁（产物仍是实体）——委托
    * `cad.shell` 的同一实现。
    * @param params - `{ openFaces, thickness }`：`openFaces` 为要移除的面（CadQuery
-   *   面选择器字符串如 `">Z"`、FaceTopoRef[] 或 1 起序号）；`thickness` 壁厚
+   *   面选择器字符串如 `">Z"`、EntityRef / Selection 或 1 起序号）；`thickness` 壁厚
    *   （mm，>0）。
    * @returns 抽壳后的薄壁体（实体，新 Shape）。
    * @example

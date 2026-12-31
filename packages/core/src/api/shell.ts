@@ -9,10 +9,10 @@
  * 选面口径（拓扑重构方案 §2.5）：BREP 链 `openFaces` 统一为 `EntityInput`
  * （面 `EntityRef` / face `Selection` / 非空选择器字符串 / 它们的递归数组），
  * 空数组 `[]` 生成全封闭薄壁；由 `resolveEntityInputToHandles` 在 op 内一处解析，
- * 不再接受 1 基序号、`FaceTopoRef` 或独立几何 Face Shape。
+ * 不再接受 1 基序号、旧拓扑引用或独立几何 Face Shape。
  *
  * 网格链（方案 2026-10-01 §4 Phase 4 / B3 批）：`mesh:` 实现走网格后端，面按
- * **序号或 FaceTopoRef** 解析（近似拓扑没有 role 层），产物是新的网格零件。
+ * **序号或 EntityRef** 解析（近似拓扑没有角色层），产物是新的网格零件。
  */
 
 import type { Shape } from '../shape/types'
@@ -25,16 +25,9 @@ import { brepOf, fromBrep } from '../shape'
 import { defineOp } from '../sdk'
 import { hasNativeHistory } from '../brep/engine/native-history'
 import type { EntityRef } from '../topology/entity/types'
-import type { Provenance } from '../topology/naming/part-lineage'
 import { faijsError } from './faijs-error'
 import type { Selection } from './selection'
 import { resolveEntityInputToHandles, type EntityInput } from './internal/resolve-entity-inputs'
-import { journalOfShape } from '../topology/journal/shape-journal'
-import { resolveOpBirthOrigin } from '../topology/journal/origin-context'
-import { attachJournal, attachNoTracking, propagateTrackedJournal } from './internal/topo-tracking'
-import { decodeDirectEditHistory } from './internal/native-journal'
-import type { SubShapeHistory } from '../topology/journal/overlay-journal'
-import type { BrepEvolutionData } from '../brep/engine/types'
 
 /**
  * 抽壳时移除的面选择器：BREP 精度链用面 `EntityRef`、face `Selection` 或 CadQuery 面选择器
@@ -128,14 +121,7 @@ function shellBrep(input: Shape, params: ShellParams): Shape {
         joinType,
         true,
       )
-      const out = fromBrep(solidToShape(kernel, r.result), { solid: r.result })
-      attachShellJournal(kernel, input, out, 'shell', {
-        evo: r.evolution,
-        inputCounts: r.evolutionInputCounts,
-        journalInputIndex: 1,
-        solid,
-      })
-      return out
+      return fromBrep(solidToShape(kernel, r.result), { solid: r.result })
     }
     const result = shellOutward(
       kernel,
@@ -145,9 +131,7 @@ function shellBrep(input: Shape, params: ShellParams): Shape {
       tolerance ?? 1e-6,
       joinType,
     )
-    const out = fromBrep(solidToShape(kernel, result), { solid: result })
-    attachShellJournal(kernel, input, out, 'shell', { solid })
-    return out
+    return fromBrep(solidToShape(kernel, result), { solid: result })
   }
   if (hasNativeHistory('shellWithHistory')) {
     if (faceHandles.length === 0) {
@@ -160,14 +144,7 @@ function shellBrep(input: Shape, params: ShellParams): Shape {
         tolerance ?? 1e-6,
         joinType,
       )
-      const out = fromBrep(solidToShape(kernel, r.result), { solid: r.result })
-      attachShellJournal(kernel, input, out, 'shell', {
-        evo: r.evolution,
-        inputCounts: r.evolutionInputCounts,
-        journalInputIndex: 0,
-        solid,
-      })
-      return out
+      return fromBrep(solidToShape(kernel, r.result), { solid: r.result })
     }
     const r = shellWithHistory(
       kernel,
@@ -177,65 +154,10 @@ function shellBrep(input: Shape, params: ShellParams): Shape {
       tolerance ?? 1e-6,
       joinType,
     )
-    const out = fromBrep(solidToShape(kernel, r.result), { solid: r.result })
-    attachShellJournal(kernel, input, out, 'shell', { evo: r.evolution, solid })
-    return out
+    return fromBrep(solidToShape(kernel, r.result), { solid: r.result })
   }
   const result = kernel.shell(solid, faceHandles, thickness, tolerance ?? 1e-6)
-  const out = fromBrep(solidToShape(kernel, result), { solid: result })
-  attachShellJournal(kernel, input, out, 'shell', { solid })
-  return out
-}
-
-/**
- * Propagates the input TopoJournal through a shell result.
- *
- * Uses native face + edge `*Indexed` history when available; engines without
- * authoritative history emit explicit noTracking (never fabricated roles).
- */
-function attachShellJournal(
-  kernel: ReturnType<typeof getBrepApi>,
-  input: Shape,
-  outputShape: Shape,
-  op: string,
-  options?: {
-    solid?: BrepHandle
-    evo?: BrepEvolutionData
-    inputCounts?: readonly { face: number; edge: number }[]
-    journalInputIndex?: number
-  },
-): void {
-  const source = journalOfShape(input)
-  if (source === undefined || source.noTracking === true) {
-    attachNoTracking(outputShape)
-    return
-  }
-  const origin = resolveOpBirthOrigin(outputShape)
-  let history: SubShapeHistory | undefined
-  if (options?.evo !== undefined && options.solid !== undefined) {
-    history = decodeDirectEditHistory({
-      kernel,
-      inputSolids: [options.solid],
-      outputSolid: brepOf(outputShape) as BrepHandle,
-      evo: options.evo,
-      ...(options.journalInputIndex !== undefined ? { journalInputIndex: options.journalInputIndex } : {}),
-      ...(options.inputCounts !== undefined ? { inputCountOverrides: options.inputCounts } : {}),
-    })
-    if (history === undefined) {
-      attachNoTracking(outputShape)
-      return
-    }
-  }
-  const journal = propagateTrackedJournal({
-    kernel,
-    inputs: [input],
-    outputShape,
-    ...(history !== undefined ? { history } : {}),
-    ...(origin ? { origin } : {}),
-    lastOp: { op },
-  })
-  if (journal !== undefined) attachJournal(outputShape, journal)
-  else attachNoTracking(outputShape)
+  return fromBrep(solidToShape(kernel, result), { solid: result })
 }
 
 /**
@@ -243,7 +165,7 @@ function attachShellJournal(
  *
  * 与 BREP 路径同一条 L1 契约面（`shell(solid, faces, thickness, tolerance)`），
  * 差别只在选面方式：近似拓扑没有 role 层，面靠**序号**（拓扑 `faces` 数组下标 + 1）
- * 或 `FaceTopoRef` 的几何匹配（法向/中心/面积）指认。产物是新网格零件，
+ * 或 `EntityRef` 的几何匹配（法向/中心/面积）指认。产物是新网格零件，
  * 近似拓扑由 `meshSolidProduct` 重建。
  *
  * @param input - the mesh-solid input.
@@ -260,7 +182,7 @@ function attachShellJournal(
  * @note 中立 op：L1 shell 两引擎同实现。`openFaces` 为空数组时生成全封闭薄壁。
  *       **`cad.shell` ≠ 壳构造**：输入实体、产物也是实体（薄壁体）；把面/壳
  *       组装成壳的正门是 `cad.sew`（缝合）。BREP 精度链用面 EntityRef、face
- *       Selection 或 CadQuery 面选择器字符串；不接受 1 基数字序号与 FaceTopoRef。
+ *       Selection 或 CadQuery 面选择器字符串；不接受 1 基数字序号与旧拓扑引用。
  * @returns Shape 抽壳后的薄壁体（实体）。
  * @param input - 目标几何。type:Shape required:true
  * @param params.openFaces - 要移除的面：面 EntityRef / face Selection / 面选择器字符串（如 "top"、"|Z"）或它们的数组（空数组 [] = 全封闭薄壁）。type:EntityInput required:true
@@ -279,7 +201,6 @@ export const shell = defineOp({
   brep(input: Shape, params: ShellParams) {
     return shellBrep(input, params)
   },
-  naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } } as Provenance,
 
   paramDims: { thickness: 'length', tolerance: 'length' },
 })

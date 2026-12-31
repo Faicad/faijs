@@ -26,7 +26,6 @@ import type { Shape } from '../../../src/shape/types'
 import type { HostPorts } from '../../../src/cad-runtime/ports'
 import type { ExecutionResult } from '../../../src/cad-runtime/runtime'
 import type { LibNamespace } from '../../../src/runtime-state'
-import type { Provenance } from '../../../src/topology/naming/part-lineage'
 import { clone as compatClone } from '../../../src/api/generated/topology'
 import { registerOcctBrepEngine } from '../../../src/brep/engine/adapters/occt'
 import { createEditorRuntime } from '../../support/editor-ops'
@@ -64,10 +63,9 @@ describe('§ single entry — compat product is a defineOp product', () => {
       outputs: ['front', 'back'],
       schema: { size: 'number' },
       slotMap: { keys: ['size'] },
-      naming: { kind: 'unmodeled', reason: 'test' } as Provenance,
     }
     const compatProduct = compatOp((v: unknown) => ({ ok: true, value: v }), spec)
-    const defineProduct = defineOp({ brep: () => null as never, naming: { kind: 'unmodeled', reason: 'test' } as Provenance })
+    const defineProduct = defineOp({ brep: () => null as never })
     const cm = metaOf(compatProduct)
     const dm = metaOf(defineProduct)
     expect(Object.keys(cm).sort()).toEqual(Object.keys(dm).sort())
@@ -85,7 +83,6 @@ describe('§4 outputs — 多产物（含数组字段）收养 + meta 可见', (
     const planetary = compatOp((params: unknown) => planetaryBody(params) as never, {
       name: 'planet',
       outputs: ['sun', 'planets', 'ring'],
-      naming: { kind: 'unmodeled', reason: 'test' },
     })
     const r = createEditorRuntime(ports(), 'auto')
     try {
@@ -120,7 +117,7 @@ describe('§6 slotMap — positional boxing inherited via the spec', () => {
     const slotted = compatOp(async (params: unknown) => {
       seen.push((params as { size: number }).size)
       return { ok: true, value: await vendorBox(5, 5, 5) }
-    }, { name: 'slotted', slotMap: { keys: ['size'] }, naming: { kind: 'unmodeled', reason: 'test' } })
+    }, { name: 'slotted', slotMap: { keys: ['size'] } })
     expect(metaOf(slotted).slotMap).toEqual({ keys: ['size'] })
 
     const r = createEditorRuntime(ports(), 'auto')

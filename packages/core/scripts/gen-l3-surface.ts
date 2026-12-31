@@ -69,14 +69,6 @@ function renderFaijs(entry: ArgSpecEntry): string {
  */
 function renderBrepOp(entry: ArgSpecEntry): string {
   const { exportName } = parseSource(entry.source)
-  // Phase 2.2 guard: brep-op + scriptFace=true requires naming declaration.
-  if (entry.scriptFace === true && !entry.naming) {
-    throw new Error(
-      `[gen-l3-surface] brep-op '${entry.name}' has scriptFace=true but no naming declaration (Phase 2.2 guard). ` +
-      `Add a 'naming' field with the op's Provenance (plan §4.4).`,
-    )
-  }
-  const namingLit = entry.naming ? `, naming: ${JSON.stringify(entry.naming)}` : ''
   const kernelLit = entry.kernel ? `, kernel: ${JSON.stringify(entry.kernel)}` : ''
   const outputsLit = entry.outputs?.length ? `, outputs: ${JSON.stringify(entry.outputs)}` : ''
   const schemaLit = entry.schema ? `, schema: ${JSON.stringify(entry.schema)}` : ''
@@ -102,7 +94,7 @@ function renderBrepOp(entry: ArgSpecEntry): string {
     ` */`,
     `export const ${entry.name} = defineOp({`,
     `  brep: ${brepExpr},`,
-    `  name: '${entry.name}'${namingLit}${kernelLit}${outputsLit}${schemaLit}${slotMapLit}${argNamesLit}${paramDimsLit}${retDimLit}${pmiRemapLit},`,
+    `  name: '${entry.name}'${kernelLit}${outputsLit}${schemaLit}${slotMapLit}${argNamesLit}${paramDimsLit}${retDimLit}${pmiRemapLit},`,
     `})`,
   ].join('\n')
 }

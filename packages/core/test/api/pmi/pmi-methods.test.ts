@@ -13,7 +13,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { solid, type SolidShape } from '../../../src/shape'
 import { attachPmiMethods } from '../../../src/api/pmi/methods'
-import type { FaceTopoRef } from '../../../src/topology/naming/types'
+import type { SelectorSpec } from '../../../src/topology/entity/types'
 
 // ── Test fixtures ──
 
@@ -24,11 +24,7 @@ function makeShape(): SolidShape {
   })
 }
 
-const faceRef: FaceTopoRef = {
-  kind: 'face',
-  origin: 's1' as never,
-  role: { type: 'named', name: 'top' },
-}
+const faceRef: SelectorSpec = { kind: 'face', selector: 'top' }
 
 describe('PMI Shape methods', () => {
   beforeEach(() => {

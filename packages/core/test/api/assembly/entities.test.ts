@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest'
 import { faceGeometryToSolverEntity } from '../../../src/api/assembly/entities'
-import { TopoRefError } from '../../../src/topology/naming'
 
 describe('faceGeometryToSolverEntity', () => {
   it('maps a plane face to a plane solver entity', () => {
@@ -33,7 +32,7 @@ describe('faceGeometryToSolverEntity', () => {
     ).toThrowError(/needs an axis/)
     expect(() =>
       faceGeometryToSolverEntity({ surfaceType: 'cone', center: [0, 0, 0], normal: [0, 0, 1] }),
-    ).toThrowError(TopoRefError)
+    ).toThrowError(/needs an axis/)
   })
 
   it('throws E_TOPO_NOT_FOUND for an unsupported surface type', () => {

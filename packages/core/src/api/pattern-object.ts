@@ -501,5 +501,4 @@ export const pattern = defineOp({
     },
   },
   // 与被委托的 pattern op 同一来源类型：副本语义、命名族都归 replicate。
-  naming: { kind: 'replicate', k: 0 } as Parameters<typeof defineOp>[0]['naming'],
 }) as unknown as PatternFn

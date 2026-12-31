@@ -65,8 +65,8 @@ export const COMMON_EXCLUSIONS: Readonly<Record<CommonExclusionCategory, readonl
     'importStep', 'import_step', 'load', 'projectSheet', 'projectView', 'viewCamera',
   ],
   'host-structure': [
-    'exportTopoKey', 'fai_drill_tapper', 'fixShape', 'group', 'healSolid', 'importTopoKey',
-    'setBooleanOperandValidation', 'setUnits', 'topo',
+    'fai_drill_tapper', 'fixShape', 'group', 'healSolid',
+    'setBooleanOperandValidation', 'setUnits',
   ],
   'scalar-count-queries': ['edgeN', 'faceN', 'vertexN'],
   'topology-entity-selection': ['created', 'face', 'select', 'sharedEdge', 'sharedEdges', 'vertex'],

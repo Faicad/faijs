@@ -105,7 +105,7 @@ function extrudeTwoSidedTests(engine: string): void {
       // 历史通道，按诚实 noTracking 口径输出空 journal（不伪造 cap/wall 角色）。
       const faceNaming = result.naming?.get(asPartName('part0'))?.faceNaming ?? []
       expect(faceNaming.length).toBeGreaterThanOrEqual(6)
-      expect(faceNaming.every((f) => f.topoKey === null)).toBe(true)
+      expect(faceNaming.every((f) => f.hint.kind === 'face')).toBe(true)
     })
   }, 120000)
 

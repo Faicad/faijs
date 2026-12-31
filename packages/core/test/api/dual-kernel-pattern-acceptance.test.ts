@@ -20,7 +20,6 @@ import { describe, it, expect, beforeAll } from 'vitest'
 import { CadRuntime } from '../../src/cad-runtime/runtime'
 import type { ExecutionResult } from '../../src/cad-runtime/runtime'
 import type { HostPorts } from '../../src/cad-runtime/ports'
-import { encodeRoleForTest } from '../topology-journal/_support/shape-origin'
 import { asPartName } from '../../src/identity'
 import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
@@ -179,40 +178,4 @@ describe('P1 双内核阵列验收（occt vs smlib）', () => {
     }
   }, 300_000)
 
-  it('P1-10 结构化 instance 角色：occt linear 按定义槽位编号，grid/非 occt 诚实 noTracking', async () => {
-    /** 取命名行 topoKey.role（结构化 Role 编码串）；无持久身份为 null。 */
-    const faceRoles = (result: ExecutionResult, part: string): Array<string | null> => {
-      const naming = result.naming?.get(asPartName(part))
-      expect(naming, `no naming for ${part}`).toBeTruthy()
-      return naming!.faceNaming.map((row) => (row.topoKey ? encodeRoleForTest(row.topoKey.role) : null))
-    }
-
-    for (const engine of ['occt', 'smlib'] as const) {
-      __resetEngineRegistriesForTests()
-      if (engine === 'smlib') await registerSmlibBrepEngine()
-      else await registerOcctBrepEngine()
-      const runtime = new CadRuntime(hostPorts(), { cad: createApiNamespaceWithEditorOps() })
-      const gridResult = await runtime.execute(GRID)
-      expect(gridResult.failedAt, `${engine} grid: ${gridResult.failedAt?.message}`).toBeUndefined()
-      // grid compound 无精确逐槽位权威映射 → 不伪造持久 key（R2.1/R3.3）。
-      expect(faceRoles(gridResult, 'g').every((r) => r === null), `${engine} grid noTracking`).toBe(true)
-
-      const linearResult = await runtime.execute(LINEAR)
-      expect(linearResult.failedAt, `${engine} linear: ${linearResult.failedAt?.message}`).toBeUndefined()
-      const linearRoles = faceRoles(linearResult, 'arr')
-      if (engine === 'occt') {
-        const slotIndices = new Set(
-          linearRoles
-            .filter((r): r is string => r !== null)
-            .map((r) => JSON.parse(r) as { type?: string; index?: number })
-            .filter((r) => r.type === 'instance')
-            .map((r) => r.index),
-        )
-        expect([...slotIndices].sort((a, b) => a! - b!), `${engine} linear instance slots`).toEqual([0, 1, 2])
-      } else {
-        // 非 occt 引擎支持表恒 false：不发放持久角色。
-        expect(linearRoles.every((r) => r === null), `${engine} linear noTracking`).toBe(true)
-      }
-    }
-  }, 300_000)
 })

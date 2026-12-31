@@ -26,7 +26,6 @@ import type { ResolvedDrillSpec } from '../../primitives/screw/drill-spec'
 import { parseThreadSpec } from '../../primitives/screw/thread-spec'
 import type { ResolvedThreadSpec } from '../../primitives/screw/thread-spec'
 import { defineOp } from '../../sdk'
-import type { Provenance } from '../../topology/naming/part-lineage'
 import { resolveCompoundMember, replaceCompoundMember } from '../../shape'
 import type { CompoundShape } from '../../shape'
 import { appendPmiItem } from '../../api/pmi/methods'
@@ -154,7 +153,7 @@ function normalizeTapperParams(
  * @param params.tap - 攻丝串（螺纹规格唯一真源）：`parseThreadSpec` 全文法（metric 'M3-6H'、imperial '1/4"-20-2B'、pipe 'PT1/8'；深度后缀 = 丝深，'THRU'/'完全贯穿' = 通丝）。串内 '-6H' → PMI 公差等级；无后缀则 PMI 无公差（不默认 6H）。解析失败 E_THREAD_SPEC。type:string required:true
  * @param params.direction - 钻孔轴向：`'normal'` = 沿该面法向进入材料，`x`/`y`/`z` = 世界轴，按面法向自动定号；PMI 的 `axis.direction` 记定号后的实际钻孔方向。type:'normal' | 'x' | 'y' | 'z' 默认 'normal'
  * @param params.position - 孔心位置（模型局部空间）。type:[x,y,z] 默认 原点
- * @param params.face - 面引用（`FaceTopoRef`，执行期按输入 Shape 解析派生法向；优先于 `faceNormal`）。type:FaceTopoRef
+ * @param params.face - 面引用（`EntityRef` / `Selection` / 选择器，执行期按输入 Shape 解析派生法向；优先于 `faceNormal`）。
  * @param params.faceNormal - 面法向快照（历史兜底）。type:[x,y,z] 默认 [0,0,1]
  * @param params.partIndex - 多零件 load 的 compound 成员索引（结果替换回原 compound）。type:number
  * @param params.handedness - 螺纹旋向，仅标注用（写入 PMI；几何旋向不随此参数改变）。type:'right' | 'left' 默认 'right'
@@ -187,14 +186,13 @@ export const fai_drill_tapper = defineOp({
     const direction = inwardDirection(resolveDirection(p, fn), fn)
     appendPmiItem(
       drilled.shape,
-      buildThreadHolePmi(p, th, direction, p.position as Vec3, drilled.target),
+      buildThreadHolePmi(p, th, direction, p.position as Vec3),
     )
     return replaceCompoundMember(input, p.partIndex, drilled.shape)
   },
   // partIndex 是「成员下标」，无量纲：必须显式声明 'plain'，否则该数字槽位完全逃出
   // 单位系统（check-op-dims 门禁，docs/plans/2026-10-10-op-dims-declaration-guard.md）。
   paramDims: { partIndex: 'plain' },
-  naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } } as Provenance,
   // 建模即标注：同一语句既钻底孔又产 PmiThreadHole（底孔 + 螺纹一体）。
   // 上游标注归上游零件名所有，不搬运（查询时沿血缘聚合）。
 })

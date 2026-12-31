@@ -44,6 +44,11 @@ export type {
   BufferViewDescriptor, SelectorProxy, VertexAdjacency,
 } from './topology/types'
 export * from './topology/naming'
+export type { EntityKind, EntityRef, EntityLocatorDTO, SelectorSpec } from './topology/entity/types'
+export type { TopoErrorCode } from './topology/entity/errors'
+export { entityRefOf, isEntityRef, sameEntityRef, resolveEntity } from './topology/entity'
+export type { EvolutionEdge, KindEvolutionMap, ShapeLineage, ShapeEvolution } from './topology/evolution/types'
+export { lineageOfShape, evolutionOf, EVOLUTION_CAPABILITY, hasEvolutionSupport } from './topology/evolution'
 
 // ── L2 编排层 ──
 // createRuntime auto-registers the built-in cad namespace (D1, facade-refactor
@@ -114,7 +119,6 @@ export type {
   CompareOptions, MetricResult, StepCompareResult, StepSource, TopologyStats,
   BooleanDiffDiagnostics, BooleanDirectionDiagnostics, BooleanDiffGrade,
 } from './step/step-compare'
-export type { ShapeEvolution, EvolutionRecord } from './topology/evolution-query'
 
 // ── L2 截面线框 diff（buffer 级；同样环境无关，浏览器 worker 可用）──
 export { diffStepSections } from './step/section-wireframe-diff'

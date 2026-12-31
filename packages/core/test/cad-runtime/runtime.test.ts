@@ -29,7 +29,6 @@ import {} from '@faicad/faijs-mesh/mesh/knurl/textureLoader'
 import {} from '../../src/api'
 import { solid } from '../../src/shape'
 import type { LibNamespace } from '../../src/runtime-state'
-import type { Provenance } from '../../src/topology/naming/part-lineage'
 import { defineOp, hasBrep, CONTRACT_VERSION } from '../../src/sdk'
 import { createApiNamespaceWithEditorOps, createEditorRuntime } from '../support/editor-ops'
 import type { ExecutionMode } from '../support/modes'
@@ -1036,7 +1035,6 @@ describe('V5.3: 第三方库声明实现集（defineOp，单实现契约）', ()
       contractVersion: CONTRACT_VERSION,
       importGear: defineOp({
         brep: (shape: Shape) => shape,
-        naming: { kind: 'unmodeled', reason: 'test' } as Provenance,
       }),
     } as unknown as LibNamespace
     runtime.registerLib('gearlib', gearLib)

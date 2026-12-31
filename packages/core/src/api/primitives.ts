@@ -18,13 +18,8 @@ import {
 } from '../runtime-state'
 import { getBrepApi } from '../brep/handle-bridge'
 import { fromBrep } from '../shape'
-import { buildPrimitiveBirthJournal, attachNoTracking } from './internal/topo-tracking'
-import { resolveOpBirthOrigin } from '../topology/journal/origin-context'
-import { setJournalOfShape } from '../topology/journal/shape-journal'
-import { assignPrimitiveRoles } from '../topology/journal/primitive-roles'
 import type { BrepLazyTessDescriptor } from '../brep/deferred-tess'
 import { createHandleShapeShell } from '../brep/deferred-tess'
-import type { Provenance } from '../topology/naming/part-lineage'
 import { defineOp } from '../sdk'
 import { resolveAnglePair } from '../units'
 import { assertPositiveNumber, assertNonNegativeNumber } from './assert'
@@ -310,11 +305,6 @@ function primitiveBrep(op: string, params: Record<string, unknown>): Shape {  co
   }
   const type = op === 'box' ? 'cube' : op
   const result = primitiveToBrepSolid(kernel, type as 'cube' | 'sphere' | 'cylinder' | 'cone' | 'wedge', effectiveParams as never)
-  // §3.2：链根建表——语义命名器按 op 类型给面命名（semantic 'top'/'lateral' 等，
-  // Phase 1.7 已删 'box:' 前缀与位置兜底）。
-  // Phase 1.6：origin 用链根语句的 StmtId（当前语句 id，§2.2/§4.1）——变量名会被
-  // 改名/复用，StmtId 全局唯一，保证多个同类型 primitive 不撞 origin。
-  const roles = assignPrimitiveRoles(kernel, result.solid, op)
   // Explicit segments/nRad wins ($fn override); otherwise derive from the global
   // tessellation knob (proposal 2026-10-07) — default still 2π/64 ≈ 64 segments.
   const rawSegments = (params.nRad ?? params.segments) as number | undefined
@@ -327,10 +317,6 @@ function primitiveBrep(op: string, params: Record<string, unknown>): Shape {  co
     ? { ...global, linearMode: 'absolute' }
     : global
   const segments = clampNRad(rawSegments ?? (2 * Math.PI) / global.angularDeflection)
-  // TopoJournal birth for every primitive with a semantic face vocabulary
-  // (box / cylinder / cone / sphere / wedge). Sphere seam edges and wedge faces
-  // whose normal is not recognized are simply left without a role.
-  const supported = op === 'box' || op === 'cylinder' || op === 'cone' || op === 'sphere' || op === 'wedge'
   // 句柄显示模式：基本体同样不三角化，只挂 BREP_HANDLE_TESS 描述符（带 primitiveOp，
   // handle 模式物化后按白名单补挂 faceRanges）。精度解析路径与下方 eager/defer 完全一致。
   if (isHandleLikeDisplayMode(getDisplayMeshMode())) {
@@ -344,28 +330,15 @@ function primitiveBrep(op: string, params: Record<string, unknown>): Shape {  co
         ? { primitiveOp: op as 'box' | 'cylinder' | 'cone' }
         : {}),
     })
-    const handleBuilt = fromBrep(shape, { solid: result.solid })
-    const birthJournal = supported
-      ? buildPrimitiveBirthJournal(op, kernel, result.solid, resolveOpBirthOrigin(handleBuilt), roles)
-      : undefined
-    if (birthJournal !== undefined && birthJournal.noTracking !== true) setJournalOfShape(handleBuilt, birthJournal)
-    else attachNoTracking(handleBuilt)
-    return handleBuilt
+    return fromBrep(shape, { solid: result.solid })
   }
   // P4 面级：brep 链基本体挂 faceRanges（编辑器默认 brep 链——setFaceColor 必须可用）。
   // faceRanges 直接取 meshShape 的 faceGroups（内核枚举序、索引单位 /3 → 三角形单位），
   // **不重排 indices**：显示 mesh 的三角形顺序与拓扑面表行序因此同源同序（I2/I3）。
-  // 面身份跨内核是 FaceTopoRef{origin, role}；数字面号只是"本次执行、本内核的面表行号"，
-  // 既不承诺方向也不承诺跨内核（方案 2026-10-20 §1 规则三 / I5）。
+  // 面表序号仅是本执行/本内核的行号，不承诺跨内核稳定；拓扑选择请看当前 Shape 的选择器/EntityRef。
   const { shape, faceRanges } = brepPrimitiveMesh(kernel, result.solid, op, segments, fallback)
   if (faceRanges) shape.faceRanges = faceRanges
-  const built = fromBrep(shape, { solid: result.solid })
-  const birthJournal = supported
-    ? buildPrimitiveBirthJournal(op, kernel, result.solid, resolveOpBirthOrigin(built), roles)
-    : undefined
-  if (birthJournal !== undefined && birthJournal.noTracking !== true) setJournalOfShape(built, birthJournal)
-  else attachNoTracking(built)
-  return built
+  return fromBrep(shape, { solid: result.solid })
 }
 
 /**
@@ -380,7 +353,7 @@ function primitiveBrep(op: string, params: Record<string, unknown>): Shape {  co
  * （brep-ops.ts 注释）→ 三角形单位 = 索引/3。faceRanges 与拓扑面表
  * （`faceRuns.faceRow`）同源同序，因此：
  * - 显示 mesh 的三角形区间 ↔ 拓扑面表行区间一致（I2/I3）；
- * - 跨内核身份是 FaceTopoRef{origin, role}，数字面号只是本执行/本内核的行号。
+ * - 跨内核稳定引用是 SelectorSpec；EntityRef 的 ordinal 只是当前快照内行号。
  *
  * 挂 BREP_TESS 后，runtime 用**这一份**三角化结果构建拓扑，不再二次 meshShape
  * （否则显式 `segments` 会让两次三角化不同源 → 面行区间与显示 mesh 错位）。
@@ -494,7 +467,6 @@ export const box = defineOp({
     usage: 'box(width: number, depth: number, height: number, options?: { pnt?: [number, number, number]; segments?: number }): Shape',
   },
   paramDims: { width: 'length', depth: 'length', height: 'length', pnt: 'length', from: 'length', to: 'length', segments: 'plain' },
-  naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [{ kind: 'semantic', name: 'top' }, { kind: 'semantic', name: 'bottom' }, { kind: 'semantic', name: 'front' }, { kind: 'semantic', name: 'back' }, { kind: 'semantic', name: 'left' }, { kind: 'semantic', name: 'right' }] } } as Provenance,
 })
 
 /**
@@ -527,7 +499,6 @@ export const sphere = defineOp({
     usage: 'sphere(radius: number, options?: { pnt?: [number, number, number]; segments?: number }): Shape',
   },
   paramDims: { radius: 'length', pnt: 'length', segments: 'plain' },
-  naming: { kind: 'unmodeled', reason: 'sphere face vocabulary pending Phase 3' } as Provenance,
 })
 
 /**
@@ -580,7 +551,6 @@ export const cylinder = defineOp({
     usage: 'cylinder(radius: number, height: number, options?: { pnt?: [number, number, number]; dir?: [number, number, number]; segments?: number }): Shape',
   },
   paramDims: { radius: 'length', height: 'length', pnt: 'length', dir: 'plain', from: 'length', to: 'length', segments: 'plain' },
-  naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [{ kind: 'semantic', name: 'top' }, { kind: 'semantic', name: 'bottom' }, { kind: 'semantic', name: 'lateral' }] } } as Provenance,
 })
 
 /**
@@ -633,7 +603,6 @@ export const cone = defineOp({
     usage: 'cone(radiusBottom: number, radiusTop: number, height: number, options?: { pnt?: [number, number, number]; dir?: [number, number, number]; segments?: number }): Shape',
   },
   paramDims: { radiusBottom: 'length', radiusTop: 'length', height: 'length', pnt: 'length', dir: 'plain', segments: 'plain' },
-  naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [{ kind: 'semantic', name: 'top' }, { kind: 'semantic', name: 'bottom' }, { kind: 'semantic', name: 'lateral' }] } } as Provenance,
 })
 
 /**
@@ -664,5 +633,4 @@ export const wedge = defineOp({
   // 位置参数第 3 位是默认弧度口径的角度槽（op 内键名 `angleRad`，显式失败于旧对象字段 `angle`）。
   slotMap: { keys: ['width', 'height', 'angleRad', 'length'] },
   paramDims: { width: 'length', height: 'length', angleRad: 'angle', angleDeg: 'angle', length: 'length' },
-  naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [{ kind: 'semantic', name: 'bottom' }, { kind: 'semantic', name: 'top' }, { kind: 'semantic', name: 'left' }, { kind: 'semantic', name: 'right' }, { kind: 'semantic', name: 'front' }, { kind: 'semantic', name: 'back' }] } } as Provenance,
 })

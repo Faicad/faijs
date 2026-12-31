@@ -14,22 +14,15 @@ import { isMeshShape } from '../shape/types'
 import { solidToShape } from '../brep/brep-ops'
 import {
   booleanWithHistory,
-  decodeHashEvolution,
 } from '../brep/face-evolution'
 import { getCurrentStmt, getConfiguredBrepEngineId, nameOf, reportRuntimeNotice } from '../runtime-state'
 import { getBrepApi } from '../brep/handle-bridge'
 import { fromBrep, brepOf, isShape } from '../shape'
 import { getActiveBrepEngineId } from '../brep/engine/registry'
 import { OpError } from './internal/result-unwrap'
-import { attachBooleanJournalSafely } from './internal/topo-tracking'
 import { shapeOpKeyOf } from './internal/shape-op-key'
-import type { HistoryMapping, SubShapeHistory } from '../topology/journal/overlay-journal'
-
-/** Face-level history captured from a boolean chain for journal propagation. */
-const booleanJournalHistories = new WeakMap<Shape, SubShapeHistory>()
 import { defineOp } from '../sdk'
 import { hasNativeHistory } from '../brep/engine/native-history'
-import type { Provenance } from '../topology/naming/part-lineage'
 import type { BrepEvolutionKind, BrepHandle } from '../brep/engine/types'
 import {
   booleanBrep as booleanOpBrep,
@@ -353,13 +346,6 @@ function booleanBrepPrimary(rawInputs: Shape[], operation: BooleanOperation, opt
   // 首个 solid 输入作为 target 起点（F 组：可能不是 inputs[0] —— wire/face
   // 资产常排在前面作为 profile/binder）。
   resultSolid = inputSolids[boolIdx[0]!]!
-  // Per-original-input face ordinal mappings through the boolean chain.
-  const chainMaps: Array<Map<number, number[]>> = inputs.map(() => new Map())
-  if (useHistory) {
-    const baseIndex = boolIdx[0]!
-    const baseFaces = kernel.subShapeHashes(resultSolid, 'face', 2147483647)
-    for (let ord = 0; ord < baseFaces.length; ord++) chainMaps[baseIndex]!.set(ord, [ord])
-  }
 
   // ── I2（2026-11-14）：多输入 union 改走内核 `fuseAll`（一次调用）───────────
   // 链式 fuse 在 ≥3 输入时给出脏结果：
@@ -368,7 +354,7 @@ function booleanBrepPrimary(rawInputs: Shape[], operation: BooleanOperation, opt
   //      体积只 2000（理论 3000，末个操作数丢在链上）。
   // `fuseAll` 是内核的 N 输入一次合并（BOP 一步定形状），不重采样 N-1 次。
   // **代价（如实记录，不伪造）**：内核 fuseAll 不产面演化/roleTable ⇒ 结果面命名
-  // 退化为 nameless（`faceRef` 拿不到名字）。已定条件：若 naming 退化到不可接受，
+  // 退化为 nameless（拓扑选择拿不到名字）。已定条件：若 naming 退化到不可接受，
   // 退回「链式 + 强制 unifySameDomain」；naming 断言见 test/api/union-multi.test.ts。
   // 只对 union：cut 的逐对 target/tool 语义（含已废弃的显式 clearance 兼容分支）、
   // intersect 的交域语义都依赖逐对关系，一次合并表达不了。
@@ -456,48 +442,6 @@ function booleanBrepPrimary(rawInputs: Shape[], operation: BooleanOperation, opt
         )
       }
       resultSolid = r.result
-      // Compose this step's face history into the per-original-input maps.
-      const raw = decodeHashEvolution(r.evolution)
-      const prevHashes = kernel.subShapeHashes(prev, 'face', 2147483647)
-      const toolHashes = kernel.subShapeHashes(guardedTool ?? tool, 'face', 2147483647)
-      const outHashes = kernel.subShapeHashes(r.result, 'face', 2147483647)
-      const outHashToOrd = new Map<number, number>()
-      outHashes.forEach((h, ord) => { if (!outHashToOrd.has(h)) outHashToOrd.set(h, ord) })
-      const buildOrdMap = (hashes: readonly number[]): Map<number, number[]> => {
-        const m = new Map<number, number[]>()
-        for (let ord = 0; ord < hashes.length; ord++) {
-          const h = hashes[ord]!
-          const outs = raw.modified.get(h)
-          if (outs !== undefined) {
-            m.set(ord, outs.map((oh) => outHashToOrd.get(oh)).filter((o): o is number => o !== undefined))
-          } else if (raw.deleted.has(h)) {
-            m.set(ord, [])
-          } else {
-            const same = outHashToOrd.get(h)
-            m.set(ord, same !== undefined ? [same] : [])
-          }
-        }
-        return m
-      }
-      const prevOrdMap = buildOrdMap(prevHashes)
-      const toolOrdMap = buildOrdMap(toolHashes)
-      for (let oi = 0; oi < inputs.length; oi++) {
-        const oldMap = chainMaps[oi]!
-        const next = new Map<number, number[]>()
-        if (oi === i) {
-          for (const [ord, outs] of toolOrdMap) next.set(ord, outs)
-        } else {
-          for (const [origOrd, prevOrds] of oldMap) {
-            const outs: number[] = []
-            for (const po of prevOrds) {
-              const mapped = prevOrdMap.get(po)
-              if (mapped !== undefined) outs.push(...mapped)
-            }
-            next.set(origOrd, [...new Set(outs)])
-          }
-        }
-        chainMaps[oi] = next
-      }
     } else {
       // 裸布尔降级路径：几何正确，但无面演化、无 roleTable 传播（如实降级，不伪造映射）。
       //
@@ -558,20 +502,7 @@ function booleanBrepPrimary(rawInputs: Shape[], operation: BooleanOperation, opt
   if (options?.unify === true) return unifyBooleanResult(
     fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid }),
   )
-  const outShape = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid })
-  if (useHistory) {
-    const modified: HistoryMapping[] = []
-    const deleted: HistoryMapping[] = []
-    chainMaps.forEach((map, inputIndex) => {
-      for (const [inputOrdinal, outputs] of map) {
-        const mapping: HistoryMapping = { kind: 'face', inputIndex, inputOrdinal, outputs }
-        if (outputs.length === 0) deleted.push(mapping)
-        else modified.push(mapping)
-      }
-    })
-    booleanJournalHistories.set(outShape, { modified, deleted })
-  }
-  return outShape
+  return fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid })
 }
 
 /** 是否委托给 `cad.boolean`（boolean-op）路径——该模块出口自带体检，避免双份。 */
@@ -693,12 +624,6 @@ function booleanBrepImpl(inputs: Shape[], operation: BooleanOperation, options?:
 function booleanBrep(inputs: Shape[], operation: BooleanOperation, options?: BooleanOptions): Shape {
   try {
     const result = booleanBrepImpl(inputs, operation, options)
-    const kernel = getBrepApi()
-    // R1.3: unifySameDomain has no authoritative ordinal map; keep the explicit
-    // noTracking journal attached by unifyBooleanResult.
-    if (kernel && options?.unify !== true) {
-      attachBooleanJournalSafely(kernel, inputs, result, operation, booleanJournalHistories.get(result))
-    }
     emitBooleanDiagnoseNotice(operation, inputs, options, result)
     return result
   } catch (err) {
@@ -760,7 +685,6 @@ export const union = defineOp({
     return booleanBrep(s, 'union', options)
   },
   schema: { shapes: 'Shape*' },
-  naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } } as Provenance,
 
   paramDims: { shapes: 'plain' },
 })
@@ -784,7 +708,6 @@ export const subtract = defineOp({
     const { shapes: s, options } = extractOptions(shapes)
     return booleanBrep(s, 'subtract', options)
   },
-  naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } } as Provenance,
 
   paramDims: { shapes: 'plain' },
 })
@@ -815,7 +738,6 @@ export const intersect = defineOp({
   // intersect 不声明任何能力：brepkit 只有裸 `intersect`（无 `intersectWithHistory`），
   // 由 booleanBrep 按引擎事实静态分派——occt 走历史路径保留面演化/naming；
   // brepkit 走 L1 裸 `kernel.intersect`，几何正确但无面演化（如实降级，不伪造恒等映射）。
-  naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } } as Provenance,
 
   paramDims: { shapes: 'plain' },
 })

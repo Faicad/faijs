@@ -16,7 +16,6 @@ import { containsCjk, loadSystemCjkFont } from '../../primitives/text/cjk-font'
 import { fromBrep } from '../../shape'
 import { getActiveExecutionContext, withExecutionContext } from '../../runtime-state'
 import { defineOp } from '../../sdk'
-import type { Provenance } from '../../topology/naming/part-lineage'
 import { assertNonZeroNumber, assertPositiveNumber } from '../../api/assert'
 
 /**
@@ -128,7 +127,6 @@ export const text = defineOp({
     assertTextParams(params)
     return textBrep(params)
   },
-  naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [] } } as Provenance,
   deprecated: 'deprecated: editor-only compatibility creator (3d_editor); prefer cad.profile + cad.extrude.',
 
   paramDims: { size: 'length', depth: 'length', faceCenter: 'length', faceNormal: 'plain' },

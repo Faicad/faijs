@@ -140,7 +140,7 @@ export interface AssemblyDecl {
  * 约束形态（方案 §5）：
  * - 遗留 face_mate：规范化为 mate 后降级为 chain-solver concentric + 轴编码求解（§3.7.2）；
  * - 新形态 mate/align/coincident/concentric/distance/angle/parallel/perpendicular/fixed；
- * - 面参数 `{ topoRef }` 执行期解析（BREP 现场/mesh 行快照），旧 `{ center, normal }`
+ * - 面参数 `{ selector }` 执行期解析（BREP 现场/mesh 行快照），旧 `{ center, normal }`
  *   快照直接使用（兼容已持久化的历史脚本）；
  * - 输出为 per-member 终态（L6 修复），锚定成员不输出变换。
  */
@@ -271,7 +271,7 @@ export function group(params?: GroupCallArgs, ...more: Shape[]): CompoundShape {
  * @note **保留（不废弃）**：`../3d_editor` 结构 op，声明成员/约束/关节并输出求解后的装配行为；平台无等价约束求解/装配结构 op。**变更其 API 形态必须同步更新 `../3d_editor`**。
  * @returns CompoundShape + AssemblyBehavior（含 do_assemble / solve 方法）。
  * @note 约束类型（a=参考、b=从动，移动 b 去贴合 a）：`mate` 面对面贴合（法向反向+面中心重合，遗留 face_mate 的新名，求解降级为 concentric + 轴编码）；`align` 同向对齐（法向同向+面中心重合）；`coincident` 共面/共点/共线（保留面内 2 个平移 DOF）；`concentric` 轴重合（孔轴配合，圆柱/圆锥面需 hint.axis，直边/圆边需 EdgeHint.axis）；`distance` 定距（mm，带 value）；`angle` 夹角（deg，带 value）；`parallel`/`perpendicular` 平行/垂直（angle 0°/90° 语法糖）；`fixed` 锚定部件（地基）；`fixedPoint`/`fixedAxis`/`fixedRotation` 世界锚定 unary（把成员子实体钉到世界字面点/方向、锁朝向，平移其余 DOF 仍自由，仅 `solver:'global'` 支持）；`face_mate` 为遗留别名（规范化为 mate，新代码不再使用）。
- * @note EntityRef 四种形态：`{ part, face: { topoRef } | { surfaceType?, center, normal } }`、`{ part, edge: { topoRef } | { axis: { origin, direction } } }`、`{ part, point: [x,y,z] }`、`{ part, faceIndex }`（1 起，仅调试简写）。
+ * @note EntityRef 四种形态：`{ part, face: { selector } | { surfaceType?, center, normal } }`、`{ part, edge: { selector } | { axis: { origin, direction } } }`、`{ part, point: [x,y,z] }`、`{ part, faceIndex }`（1 起，仅调试简写）。
  * @note 不收敛（实体类型不匹配/环/参考不可达）→ 抛错并带 unsupported 明细；成员名为空串 → 求解前抛错；mesh 快照缺 axis 的圆柱/圆锥面作轴实体 → E_TOPO_NOT_FOUND（绝不静默降级）。`mate`（中心重合）与 `coincident`（只共面）是两种不同语义，不互相映射。
  * @note 早期文档/示例曾用 `fixedPartId`/`movingPartId`/`faceRowIndex`/`faceId`/`invalid`——这些键在代码中不存在。真实契约是 `fixedPartName`/`movingPartName` + `fixedFace`/`movingFace`（遗留 face_mate）。`faceId` 字段随 §6.2 移除，不再写入。
  * @param params.name - 装配名。type:string
@@ -279,7 +279,7 @@ export function group(params?: GroupCallArgs, ...more: Shape[]): CompoundShape {
  * @param params.constraints - 约束数组（遗留 face_mate 形态或上述新形态 { type, a, b }）。type:AssemblyConstraint[]
  * @param more - 位置参数形态的成员（cad.assembly(a, b, ...)），经 normalizeGroupCall 归入 members。type:Shape[]
  * @example
- * let asm1 = cad.assembly({ name: '主轴组件', members: [part0, part1, part2], constraints: [ { type: 'fixed', part: 'part0' }, { type: 'mate', a: { part: 'part0', face: { topoRef: { kind: 'face', origin: 'part0', role: 'box:top', hint: { kind: 'face', surfaceType: 'plane' } } } }, b: { part: 'part1', face: { topoRef: { kind: 'face', origin: 'part1', role: 'box:bottom', hint: { kind: 'face', surfaceType: 'plane' } } } } }, { type: 'concentric', a: { part: 'part1', face: { topoRef: { kind: 'face', origin: 'part1', role: '', hint: { kind: 'face', surfaceType: 'cylinder' } } } }, b: { part: 'part2', face: { topoRef: { kind: 'face', origin: 'part2', role: 'cylinder:lateral', hint: { kind: 'face', surfaceType: 'cylinder' } } } } } ] })
+ * let asm1 = cad.assembly({ name: '主轴组件', members: [part0, part1, part2], constraints: [ { type: 'fixed', part: 'part0' }, { type: 'mate', a: { part: 'part0', face: { selector: { kind: 'face', selector: 'top' } } }, b: { part: 'part1', face: { selector: { kind: 'face', selector: 'bottom' } } } }, { type: 'concentric', a: { part: 'part1', face: { selector: { kind: 'face', selector: 'not top and not bottom' } } }, b: { part: 'part2', face: { selector: { kind: 'face', selector: 'not top and not bottom' } } } } ] })
  * asm1.solve()
   */
 export function assembly(params?: GroupCallArgs, ...more: Shape[]): CompoundShape {

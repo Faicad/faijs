@@ -25,23 +25,10 @@ import { getBrepApi } from '../brep/handle-bridge'
 import { getCurrentStmt, getDisplayMeshMode, isHandleLikeDisplayMode, nameOf, setName } from '../runtime-state'
 import { fromBrep, brepOf, resolveCompoundMember, replaceCompoundMember } from '../shape'
 import { defineOp } from '../sdk'
-import type { BrepHandle, BrepEvolutionData } from '../brep/engine/types'
-import type { ResolutionContext } from '../topology/naming'
-import type { Provenance } from '../topology/naming/part-lineage'
-import { buildEdgeResolutionContext } from './topo-resolve'
+import type { BrepHandle } from '../brep/engine/types'
 import { measureOpEffect, recordOpEffect } from './internal/op-effect'
 import { faijsError } from './faijs-error'
 import { assertEdgeSlotInputShape, resolveEntityInputToHandles } from './internal/resolve-entity-inputs'
-import {
-  attachJournal,
-  attachNoTracking,
-  computeFilletRimRoles,
-  generatedFaceOrdinals,
-  propagateTrackedJournal,
-} from './internal/topo-tracking'
-import { decodeDirectEditHistory, filletFaceRolesFromHistory } from './internal/native-journal'
-import { journalOfShape } from '../topology/journal/shape-journal'
-import { resolveOpBirthOrigin } from '../topology/journal/origin-context'
 
 // ── 参数自校验（api 层被直接 import 时的防御层）──
 
@@ -63,14 +50,13 @@ export function assertFilletParams(params: Record<string, unknown>): void {
  * Resolve fillet edge inputs to live handles.
  *
  * Selector strings and Selections consume geometry handles directly (no roleTable
- * needed, so loft/revolve outputs work); explicit EdgeTopoRefs keep the strict
+ * needed, so loft/revolve outputs work); explicit EntityRefs keep the strict
  * persistent-lineage path. Seam/degenerate edges with <2 adjacent faces are
- * skipped for selector inputs, matching the legacy selector->TopoRef bridge.
+ * skipped for selector inputs, matching the legacy selector->EntityRef bridge.
  */
 function resolveFilletEdges(
   input: Shape,
   edges: unknown,
-  _ctx: ResolutionContext | undefined,
   kernel: ReturnType<typeof getBrepApi>,
 ): BrepHandle[] {
   return resolveEntityInputToHandles(edges, {
@@ -102,22 +88,16 @@ function filletBrep(input: Shape, params: Record<string, unknown>): Shape {
 
   const edges = params.edges as unknown
   const radius = params.radius as number
-  const ctx = buildEdgeResolutionContext(kernel, input as object)
 
-  // 选择器/Selection 直接消费几何句柄；仅显式 EdgeTopoRef 走持久命名解析。
-  const edgeHandles = resolveFilletEdges(input, edges, ctx, kernel)
+  const edgeHandles = resolveFilletEdges(input, edges, kernel)
 
-  // 输入 roleTable + outStmt（与 boolean.ts 同构）。Phase 1.6：origin=本次语句 StmtId。
+  // Input roleTable + outStmt（与 boolean.ts 同构）。Phase 1.6：origin=本次语句 StmtId。
   const outStmt = String(getCurrentStmt()?.id ?? '')
   let resultSolid: BrepHandle
-  let evolution: BrepEvolutionData | undefined
-  let faceEvolution: Map<number, number[]> | undefined
 
   try {
     const r = filletWithHistory(kernel, solid, edgeHandles, radius)
     resultSolid = r.result
-    evolution = r.evolution
-    faceEvolution = r.faceEvolution
   } catch (err) {
     const e = translateOcctError(err)
     let faces = 0
@@ -127,7 +107,7 @@ function filletBrep(input: Shape, params: Record<string, unknown>): Shape {
       selectedEdges: edgeHandles.length,
       inputFaces: faces,
       radius,
-      hint: '检查轮廓是否闭合（cad.checkProfile）、半径是否过大，或改用具名 TopoRef 选择',
+      hint: '检查轮廓是否闭合（cad.checkProfile）、半径是否过大，或改用具名 EntityRef 选择',
     }
     throw e
   }
@@ -155,63 +135,7 @@ function filletBrep(input: Shape, params: Record<string, unknown>): Shape {
     })
   }
 
-  const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid })
-  const sourceJournal = journalOfShape(input)
-  if (sourceJournal !== undefined && sourceJournal.noTracking !== true) {
-    const origin = resolveOpBirthOrigin(out)
-    if (evolution === undefined) {
-      attachNoTracking(out)
-      return out
-    }
-    const generatedSet = new Set(generatedFaceOrdinals(kernel, solid, resultSolid, faceEvolution ?? new Map()))
-    const generatedRoles = filletFaceRolesFromHistory({
-      kernel,
-      inputSolid: solid,
-      inputJournal: sourceJournal,
-      evo: evolution,
-      outOrigin: origin,
-      generatedFaceOrdinals: generatedSet,
-    })
-    const history = decodeDirectEditHistory({
-      kernel,
-      inputSolids: [solid],
-      outputSolid: resultSolid,
-      evo: evolution,
-    })
-    if (history === undefined) {
-      attachNoTracking(out)
-      return out
-    }
-    const provisional = propagateTrackedJournal({
-      kernel,
-      inputs: [input],
-      outputShape: out,
-      history,
-      ...(origin ? { origin } : {}),
-      ...(generatedRoles.length > 0 ? { generatedRoles } : {}),
-      lastOp: { op: 'fillet' },
-    })
-    let journal = provisional
-    if (provisional !== undefined && generatedRoles.length > 0) {
-      const rimRoles = computeFilletRimRoles(kernel, solid, resultSolid, provisional, sourceJournal, generatedRoles, origin)
-      if (rimRoles.length > 0) {
-        journal = propagateTrackedJournal({
-          kernel,
-          inputs: [input],
-          outputShape: out,
-          history,
-          ...(origin ? { origin } : {}),
-          generatedRoles: [...generatedRoles, ...rimRoles],
-              lastOp: { op: 'fillet' },
-        }) ?? provisional
-      }
-    }
-    if (journal) attachJournal(out, journal)
-    else attachNoTracking(out)
-  } else {
-    attachNoTracking(out)
-  }
-  return out
+  return fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid })
 }
 
 /**
@@ -259,7 +183,7 @@ function assertNonDegenerateFilletMesh(
  * 网格实体路径：对近似拓扑里识别出的边倒圆角（方案 2026-10-01 §3.5 三明治）。
  *
  * 与 BREP 路径的三处实质差异，都是"网格零件没有精度链、没有 role 层"的直接后果：
- * - 边**按几何或序号**解析：`EdgeTopoRef` 走长度/中点匹配；**1 起序号**直接取自近似
+ * - 边**按几何或选择器**解析：`EntityRef` 走当前态 ordinal 解析；**1 起序号**直接取自近似
  *   拓扑的 `edges` 数组下标 + 1（等长边靠几何分不开，序号是唯一无歧义的指认方式）；
  * - 内核调用走 L1 裸 `kernel.fillet`（`filletWithHistory` 是精度链的面演化能力，
  *   近似拓扑没有 hash 演化可言，故**不产生** faceEvolution / roleTable，如实缺席
@@ -326,7 +250,6 @@ export const fillet = defineOp({
     const result = filletBrep(target, params)
     return replaceCompoundMember(input, params.partIndex, result)
   },
-  naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } } as Provenance,
 
   paramDims: { radius: 'length' },
   // 圆角在"边"上，面/线框没有这个语义：非实体入参在实现前报 E_OP_NEEDS_SOLID。

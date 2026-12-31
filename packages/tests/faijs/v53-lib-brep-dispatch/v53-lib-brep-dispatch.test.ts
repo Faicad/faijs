@@ -21,7 +21,6 @@ import type { Backends } from '@faicad/faijs/runtime-state'
 import { defineOp, assertLibConforms } from '@faicad/faijs/sdk'
 import { fromBrep, isShape, hasBrep } from '@faicad/faijs/shape'
 import type { Shape } from '@faicad/faijs/shape/types'
-import type { Provenance } from '../../../core/src/topology/naming/part-lineage'
 
 /**
  * GOTCHA (2026-09-24): `DualOpOptions.naming` is **required** by the op-metadata
@@ -30,7 +29,6 @@ import type { Provenance } from '../../../core/src/topology/naming/part-lineage'
  * confusing "conversion may be a mistake" error at every call site). The
  * production ops declare the same shape; the mocks here had drifted.
  */
-const NAMING = { kind: 'construct', newFaces: { via: 'explicit', vocab: [] } } as Provenance
 
 // ── 工具：fake backends（只喂 kernel 校验需要读的 config.brepEngineId） ──
 
@@ -85,7 +83,7 @@ describe('V5.3: 库 op 执行（brep 槽唯一）', () => {
   it('brep 实现返回 fromBrep 产物 → 链身份保留（hasBrep === true）', async () => {
     setEngine('occt')
     const op = defineOp({
-      naming: NAMING,
+
       brep: (input: Shape) => fromBrep(input, { solid: { h: 2 } }),
     })
     const r = (await op(inChain)) as Shape
@@ -94,7 +92,7 @@ describe('V5.3: 库 op 执行（brep 槽唯一）', () => {
 
   it('透传原对象：链身份保留', async () => {
     setEngine('occt')
-    const libOp = defineOp({ naming: NAMING, brep: (input: Shape) => input })
+    const libOp = defineOp({ brep: (input: Shape) => input })
     const r = (await libOp(inChain)) as Shape
     expect(r).toBe(inChain)
   })
@@ -102,7 +100,6 @@ describe('V5.3: 库 op 执行（brep 槽唯一）', () => {
   it('kernel 收窄：kernel occt 在 smlib 上执行前抛 BrepUnsupportedError（不运行时回退）', async () => {
     setEngine('smlib')
     const occtOnly = defineOp({
-      naming: NAMING,
       kernel: 'occt',
       brep: (..._args: unknown[]) => fromBrep(cubeMesh(1), { solid: { h: 3 } }),
     })
@@ -116,7 +113,6 @@ describe('V5.3: 库 op 执行（brep 槽唯一）', () => {
   it('无 kernel 声明（默认 common）= 中立 op，任意 BREP 引擎可调', async () => {
     setEngine('brepkit')
     const neutral = defineOp({
-      naming: NAMING,
       brep: (..._args: unknown[]) => fromBrep(cubeMesh(1), { solid: { h: 4 } }),
     })
     const r = (await neutral(inChain)) as Shape
@@ -126,14 +122,14 @@ describe('V5.3: 库 op 执行（brep 槽唯一）', () => {
 
 describe('V5.3: 第三方库装配校验', () => {
   it('assertLibConforms：导出 defineOp 的库必须带匹配 contractVersion（否则 registerLib 拒绝）', () => {
-    const dup = defineOp({ naming: NAMING, brep: (..._args: unknown[]) => fromBrep(cubeMesh(1), { solid: { h: 5 } }) })
+    const dup = defineOp({ brep: (..._args: unknown[]) => fromBrep(cubeMesh(1), { solid: { h: 5 } }) })
     expect(() => assertLibConforms({ dup })).toThrow(/contractVersion/)
     expect(() => assertLibConforms({ dup, contractVersion: CONTRACT_VERSION })).not.toThrow()
   })
 
   it('纯函数：同一输入多次调用结果一致（无环境副作用、无网络）', async () => {
     setEngine('occt')
-    const op = defineOp({ naming: NAMING, brep: (input: Shape) => input })
+    const op = defineOp({ brep: (input: Shape) => input })
     const a = await op(inChain)
     const b = await op(inChain)
     expect(isShape(a as Shape)).toBe(true)

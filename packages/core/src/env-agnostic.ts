@@ -52,7 +52,6 @@ export type {
   TerminalShape, ParamDef,
 } from './lang/types'
 // 拓扑身份 provenance 类型（op 级命名 / 拓扑身份系统公开面）。
-export type { Provenance, NewFaceRule } from './topology/naming/part-lineage'
 export {
   derivePartName, getMaxModelNum,
 } from './lang/allocate-id'

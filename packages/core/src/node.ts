@@ -58,5 +58,5 @@ export type {
 export { locateStepTopologyDiffFiles, printTopologyDiffReport } from './node-host/topology-diff-files'
 export type { TopologyLocateOptions, StepTopologyDiffResult } from './node-host/topology-diff-files'
 
-// ── TopoRef 命名层（§3.7/§3.8：命名属于核心公共能力，随 browser/node 走）──
+// ── EntityRef 命名层（§3.7/§3.8：命名属于核心公共能力，随 browser/node 走）──
 export * from './topology/naming'

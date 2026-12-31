@@ -17,7 +17,7 @@ import { pmiItems, pmiOn, pmiThreads } from '../../../src/api/pmi/query'
 import { threadHole, type PmiThreadHole } from '../../../src/api/pmi/types'
 import { formatThreadHole, formatThreadSpec } from '../../../src/api/pmi/text'
 import SYMBOL_TABLE from '../../../src/lang/symbol-table.generated'
-import type { FaceTopoRef } from '../../../src/topology/naming/types'
+import type { SelectorSpec } from '../../../src/topology/entity/types'
 
 // ── fixtures ──
 
@@ -46,11 +46,7 @@ function tappedM6(overrides: Partial<Omit<PmiThreadHole, 'kind'>> = {}): PmiThre
   })
 }
 
-const holeWall: FaceTopoRef = {
-  kind: 'face',
-  origin: 's7' as never,
-  role: { type: 'indexed', base: 'hole', index: 0 },
-}
+const holeWall: SelectorSpec = { kind: 'face', selector: 'top' }
 
 describe('PmiThreadHole — 一条标注两类信息', () => {
   it('termination:face 调用点：到面孔不显示数值深度', () => {

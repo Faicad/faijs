@@ -23,6 +23,7 @@
           ],
           "calls": [
             "internal/dual-form-args.ts#resolveArgs",
+            "assert.ts#assertPositiveNumber",
             "../brep/handle-bridge.ts#getOcctBrepApi",
             "brep-operations/brepHelpers.ts#rotationZTo",
             "primitiveFns.ts#translated",
@@ -36,6 +37,15 @@
           "file": "internal/dual-form-args.ts",
           "methods": [],
           "calls": []
+        },
+        {
+          "fn": "assertPositiveNumber",
+          "file": "assert.ts",
+          "methods": [],
+          "calls": [
+            "assert.ts#assertNumber",
+            "faijs-error.ts#faijsError"
+          ]
         },
         {
           "fn": "getOcctBrepApi",
@@ -66,11 +76,26 @@
           ]
         },
         {
+          "fn": "assertNumber",
+          "file": "assert.ts",
+          "methods": [],
+          "calls": [
+            "faijs-error.ts#faijsError"
+          ]
+        },
+        {
+          "fn": "faijsError",
+          "file": "faijs-error.ts",
+          "methods": [],
+          "calls": []
+        },
+        {
           "fn": "getBrepApi",
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "handle-bridge.ts#rawKernelOrNull"
+            "handle-bridge.ts#rawKernelOrNull",
+            "faijs-error.ts#FaijsError"
           ]
         }
       ]
@@ -112,7 +137,8 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "handle-bridge.ts#rawKernelOrNull"
+            "handle-bridge.ts#rawKernelOrNull",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -121,7 +147,8 @@
           "methods": [],
           "calls": [
             "brepHelpers.ts#brepHandleOf",
-            "../shape.ts#brepOf"
+            "../shape.ts#brepOf",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -164,6 +191,14 @@
           "fn": "getRuntimeState",
           "file": "../runtime-state.ts",
           "methods": [],
+          "calls": [
+            "runtime-state.ts#getGlobalRuntimeState"
+          ]
+        },
+        {
+          "fn": "getGlobalRuntimeState",
+          "file": "../runtime-state.ts",
+          "methods": [],
           "calls": []
         }
       ]
@@ -203,7 +238,8 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "handle-bridge.ts#rawKernelOrNull"
+            "handle-bridge.ts#rawKernelOrNull",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -212,7 +248,8 @@
           "methods": [],
           "calls": [
             "brepHelpers.ts#brepHandleOf",
-            "../shape.ts#brepOf"
+            "../shape.ts#brepOf",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -245,6 +282,14 @@
         },
         {
           "fn": "getRuntimeState",
+          "file": "../runtime-state.ts",
+          "methods": [],
+          "calls": [
+            "runtime-state.ts#getGlobalRuntimeState"
+          ]
+        },
+        {
+          "fn": "getGlobalRuntimeState",
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
@@ -294,7 +339,8 @@
           "methods": [],
           "calls": [
             "brepHelpers.ts#brepHandleOf",
-            "../shape.ts#brepOf"
+            "../shape.ts#brepOf",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -335,6 +381,14 @@
         },
         {
           "fn": "getRuntimeState",
+          "file": "../runtime-state.ts",
+          "methods": [],
+          "calls": [
+            "runtime-state.ts#getGlobalRuntimeState"
+          ]
+        },
+        {
+          "fn": "getGlobalRuntimeState",
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
@@ -382,7 +436,8 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "handle-bridge.ts#rawKernelOrNull"
+            "handle-bridge.ts#rawKernelOrNull",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -391,7 +446,8 @@
           "methods": [],
           "calls": [
             "brepHelpers.ts#brepHandleOf",
-            "../shape.ts#brepOf"
+            "../shape.ts#brepOf",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -434,6 +490,14 @@
           "fn": "getRuntimeState",
           "file": "../runtime-state.ts",
           "methods": [],
+          "calls": [
+            "runtime-state.ts#getGlobalRuntimeState"
+          ]
+        },
+        {
+          "fn": "getGlobalRuntimeState",
+          "file": "../runtime-state.ts",
+          "methods": [],
           "calls": []
         }
       ]
@@ -444,8 +508,12 @@
       "sourceFile": "brep-operations/sweepFns.ts",
       "sourceFn": "twistExtrudeBrep",
       "kernelMethods": [
-        "makeHelixWire",
+        "cut",
+        "getBoundingBox",
+        "getSubShapes",
+        "makeHelixWireHanded",
         "release",
+        "shapeType",
         "sweepOriented"
       ],
       "trace": [
@@ -453,8 +521,11 @@
           "fn": "twistExtrudeBrep",
           "file": "brep-operations/sweepFns.ts",
           "methods": [
-            "makeHelixWire",
+            "cut",
+            "getSubShapes",
+            "makeHelixWireHanded",
             "release",
+            "shapeType",
             "sweepOriented"
           ],
           "calls": [
@@ -466,6 +537,7 @@
             "sweepFns.ts#vecLength",
             "sweepFns.ts#makeSpineWire",
             "../occt-kernel/occtKernel.ts#getOcctKernel",
+            "../brep/brep-utils.ts#getSolids",
             "../result/result.ts#ok",
             "../result/errors.ts#kernelError"
           ]
@@ -481,7 +553,8 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "handle-bridge.ts#rawKernelOrNull"
+            "handle-bridge.ts#rawKernelOrNull",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -490,7 +563,8 @@
           "methods": [],
           "calls": [
             "brepHelpers.ts#brepHandleOf",
-            "../shape.ts#brepOf"
+            "../shape.ts#brepOf",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -505,6 +579,16 @@
           "methods": [],
           "calls": [
             "errors.ts#makeError"
+          ]
+        },
+        {
+          "fn": "getSolids",
+          "file": "../brep/brep-utils.ts",
+          "methods": [
+            "getBoundingBox"
+          ],
+          "calls": [
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -531,6 +615,14 @@
         },
         {
           "fn": "getRuntimeState",
+          "file": "../runtime-state.ts",
+          "methods": [],
+          "calls": [
+            "runtime-state.ts#getGlobalRuntimeState"
+          ]
+        },
+        {
+          "fn": "getGlobalRuntimeState",
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
@@ -575,7 +667,8 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "handle-bridge.ts#rawKernelOrNull"
+            "handle-bridge.ts#rawKernelOrNull",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -584,7 +677,8 @@
           "methods": [],
           "calls": [
             "brepHelpers.ts#brepHandleOf",
-            "../shape.ts#brepOf"
+            "../shape.ts#brepOf",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -617,6 +711,14 @@
         },
         {
           "fn": "getRuntimeState",
+          "file": "../runtime-state.ts",
+          "methods": [],
+          "calls": [
+            "runtime-state.ts#getGlobalRuntimeState"
+          ]
+        },
+        {
+          "fn": "getGlobalRuntimeState",
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
@@ -660,7 +762,8 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "handle-bridge.ts#rawKernelOrNull"
+            "handle-bridge.ts#rawKernelOrNull",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -669,7 +772,8 @@
           "methods": [],
           "calls": [
             "brepHelpers.ts#brepHandleOf",
-            "../shape.ts#brepOf"
+            "../shape.ts#brepOf",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -702,6 +806,14 @@
         },
         {
           "fn": "getRuntimeState",
+          "file": "../runtime-state.ts",
+          "methods": [],
+          "calls": [
+            "runtime-state.ts#getGlobalRuntimeState"
+          ]
+        },
+        {
+          "fn": "getGlobalRuntimeState",
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
@@ -745,7 +857,8 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "handle-bridge.ts#rawKernelOrNull"
+            "handle-bridge.ts#rawKernelOrNull",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -754,7 +867,8 @@
           "methods": [],
           "calls": [
             "brepHelpers.ts#brepHandleOf",
-            "../shape.ts#brepOf"
+            "../shape.ts#brepOf",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -787,6 +901,14 @@
         },
         {
           "fn": "getRuntimeState",
+          "file": "../runtime-state.ts",
+          "methods": [],
+          "calls": [
+            "runtime-state.ts#getGlobalRuntimeState"
+          ]
+        },
+        {
+          "fn": "getGlobalRuntimeState",
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
@@ -853,7 +975,8 @@
           "methods": [],
           "calls": [
             "brepHelpers.ts#brepHandleOf",
-            "../shape.ts#brepOf"
+            "../shape.ts#brepOf",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -892,7 +1015,8 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "handle-bridge.ts#rawKernelOrNull"
+            "handle-bridge.ts#rawKernelOrNull",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -913,6 +1037,14 @@
         },
         {
           "fn": "getRuntimeState",
+          "file": "../runtime-state.ts",
+          "methods": [],
+          "calls": [
+            "runtime-state.ts#getGlobalRuntimeState"
+          ]
+        },
+        {
+          "fn": "getGlobalRuntimeState",
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
@@ -967,7 +1099,8 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "handle-bridge.ts#rawKernelOrNull"
+            "handle-bridge.ts#rawKernelOrNull",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -976,7 +1109,8 @@
           "methods": [],
           "calls": [
             "brepHelpers.ts#brepHandleOf",
-            "../shape.ts#brepOf"
+            "../shape.ts#brepOf",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -997,17 +1131,23 @@
           "fn": "normalizeUpToTarget",
           "file": "up-to.ts",
           "methods": [],
-          "calls": []
+          "calls": [
+            "faijs-error.ts#faijsError",
+            "../topology/entity/ref.ts#isEntityRef",
+            "selection.ts#isSelection"
+          ]
         },
         {
           "fn": "resolveUpToPlane",
           "file": "up-to.ts",
           "methods": [],
           "calls": [
-            "up-to.ts#assertPlanarUpToTarget",
-            "../topology/naming/index.ts#TopoRefError",
-            "selectors-to-refs.ts#resolveSelectorToFaceRefs",
+            "internal/resolve-entity-inputs.ts#resolveEntityInput",
             "../shape.ts#brepOf",
+            "../topology/entity/errors.ts#topoError",
+            "../topology/naming/index.ts#captureFaceHint",
+            "up-to.ts#assertPlanarUpToTarget",
+            "faijs-error.ts#faijsError",
             "up-to.ts#resolveNextFacePlane",
             "../brep/brep-utils.ts#getSolidBoundingBox",
             "../math3d/index.ts#Vec3"
@@ -1024,6 +1164,7 @@
           "calls": [
             "../math3d/index.ts#Vec3",
             "up-to.ts#farSideBox",
+            "faijs-error.ts#faijsError",
             "../brep/brep-utils.ts#getSolidBoundingBox",
             "up-to.ts#bboxDiag"
           ]
@@ -1051,15 +1192,79 @@
           ]
         },
         {
+          "fn": "faijsError",
+          "file": "faijs-error.ts",
+          "methods": [],
+          "calls": []
+        },
+        {
+          "fn": "isEntityRef",
+          "file": "../topology/entity/ref.ts",
+          "methods": [],
+          "calls": [
+            "../shape.ts#isShape",
+            "ref.ts#isEntityKind"
+          ]
+        },
+        {
+          "fn": "isSelection",
+          "file": "selection.ts",
+          "methods": [],
+          "calls": []
+        },
+        {
+          "fn": "resolveEntityInput",
+          "file": "internal/resolve-entity-inputs.ts",
+          "methods": [],
+          "calls": [
+            "../topology/entity/errors.ts#topoError",
+            "selection.ts#isSelection",
+            "selection.ts#Selection",
+            "../topology/entity/ref.ts#isEntityRef"
+          ]
+        },
+        {
+          "fn": "topoError",
+          "file": "../topology/entity/errors.ts",
+          "methods": [],
+          "calls": [
+            "faijs-error.ts#faijsError"
+          ]
+        },
+        {
           "fn": "getSolidBoundingBox",
           "file": "../brep/brep-utils.ts",
           "methods": [
             "getBoundingBox"
           ],
-          "calls": []
+          "calls": [
+            "faijs-error.ts#FaijsError"
+          ]
         },
         {
           "fn": "getRuntimeState",
+          "file": "../runtime-state.ts",
+          "methods": [],
+          "calls": [
+            "runtime-state.ts#getGlobalRuntimeState"
+          ]
+        },
+        {
+          "fn": "isShape",
+          "file": "../shape.ts",
+          "methods": [],
+          "calls": [
+            "../runtime-state.ts#getRuntimeState"
+          ]
+        },
+        {
+          "fn": "isEntityKind",
+          "file": "../topology/entity/ref.ts",
+          "methods": [],
+          "calls": []
+        },
+        {
+          "fn": "getGlobalRuntimeState",
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
@@ -1120,7 +1325,8 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "handle-bridge.ts#rawKernelOrNull"
+            "handle-bridge.ts#rawKernelOrNull",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -1129,7 +1335,8 @@
           "methods": [],
           "calls": [
             "brepHelpers.ts#brepHandleOf",
-            "../shape.ts#brepOf"
+            "../shape.ts#brepOf",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -1157,10 +1364,12 @@
           "file": "up-to.ts",
           "methods": [],
           "calls": [
-            "up-to.ts#assertPlanarUpToTarget",
-            "../topology/naming/index.ts#TopoRefError",
-            "selectors-to-refs.ts#resolveSelectorToFaceRefs",
+            "internal/resolve-entity-inputs.ts#resolveEntityInput",
             "../shape.ts#brepOf",
+            "../topology/entity/errors.ts#topoError",
+            "../topology/naming/index.ts#captureFaceHint",
+            "up-to.ts#assertPlanarUpToTarget",
+            "faijs-error.ts#faijsError",
             "up-to.ts#resolveNextFacePlane",
             "../brep/brep-utils.ts#getSolidBoundingBox",
             "../math3d/index.ts#Vec3"
@@ -1170,7 +1379,11 @@
           "fn": "normalizeUpToTarget",
           "file": "up-to.ts",
           "methods": [],
-          "calls": []
+          "calls": [
+            "faijs-error.ts#faijsError",
+            "../topology/entity/ref.ts#isEntityRef",
+            "selection.ts#isSelection"
+          ]
         },
         {
           "fn": "volumeGuard",
@@ -1203,15 +1416,79 @@
           ]
         },
         {
+          "fn": "resolveEntityInput",
+          "file": "internal/resolve-entity-inputs.ts",
+          "methods": [],
+          "calls": [
+            "../topology/entity/errors.ts#topoError",
+            "selection.ts#isSelection",
+            "selection.ts#Selection",
+            "../topology/entity/ref.ts#isEntityRef"
+          ]
+        },
+        {
+          "fn": "topoError",
+          "file": "../topology/entity/errors.ts",
+          "methods": [],
+          "calls": [
+            "faijs-error.ts#faijsError"
+          ]
+        },
+        {
+          "fn": "faijsError",
+          "file": "faijs-error.ts",
+          "methods": [],
+          "calls": []
+        },
+        {
           "fn": "getSolidBoundingBox",
           "file": "../brep/brep-utils.ts",
           "methods": [
             "getBoundingBox"
           ],
+          "calls": [
+            "faijs-error.ts#FaijsError"
+          ]
+        },
+        {
+          "fn": "isEntityRef",
+          "file": "../topology/entity/ref.ts",
+          "methods": [],
+          "calls": [
+            "../shape.ts#isShape",
+            "ref.ts#isEntityKind"
+          ]
+        },
+        {
+          "fn": "isSelection",
+          "file": "selection.ts",
+          "methods": [],
           "calls": []
         },
         {
           "fn": "getRuntimeState",
+          "file": "../runtime-state.ts",
+          "methods": [],
+          "calls": [
+            "runtime-state.ts#getGlobalRuntimeState"
+          ]
+        },
+        {
+          "fn": "isShape",
+          "file": "../shape.ts",
+          "methods": [],
+          "calls": [
+            "../runtime-state.ts#getRuntimeState"
+          ]
+        },
+        {
+          "fn": "isEntityKind",
+          "file": "../topology/entity/ref.ts",
+          "methods": [],
+          "calls": []
+        },
+        {
+          "fn": "getGlobalRuntimeState",
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
@@ -1269,7 +1546,8 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "handle-bridge.ts#rawKernelOrNull"
+            "handle-bridge.ts#rawKernelOrNull",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -1278,7 +1556,8 @@
           "methods": [],
           "calls": [
             "brepHelpers.ts#brepHandleOf",
-            "../shape.ts#brepOf"
+            "../shape.ts#brepOf",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -1335,6 +1614,14 @@
           "fn": "getRuntimeState",
           "file": "../runtime-state.ts",
           "methods": [],
+          "calls": [
+            "runtime-state.ts#getGlobalRuntimeState"
+          ]
+        },
+        {
+          "fn": "getGlobalRuntimeState",
+          "file": "../runtime-state.ts",
+          "methods": [],
           "calls": []
         }
       ]
@@ -1380,7 +1667,8 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "handle-bridge.ts#rawKernelOrNull"
+            "handle-bridge.ts#rawKernelOrNull",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -1389,7 +1677,8 @@
           "methods": [],
           "calls": [
             "brepHelpers.ts#brepHandleOf",
-            "../shape.ts#brepOf"
+            "../shape.ts#brepOf",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -1430,6 +1719,14 @@
         },
         {
           "fn": "getRuntimeState",
+          "file": "../runtime-state.ts",
+          "methods": [],
+          "calls": [
+            "runtime-state.ts#getGlobalRuntimeState"
+          ]
+        },
+        {
+          "fn": "getGlobalRuntimeState",
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
@@ -1477,7 +1774,8 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "handle-bridge.ts#rawKernelOrNull"
+            "handle-bridge.ts#rawKernelOrNull",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -1486,7 +1784,8 @@
           "methods": [],
           "calls": [
             "brepHelpers.ts#brepHandleOf",
-            "../shape.ts#brepOf"
+            "../shape.ts#brepOf",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -1530,6 +1829,14 @@
           "fn": "getRuntimeState",
           "file": "../runtime-state.ts",
           "methods": [],
+          "calls": [
+            "runtime-state.ts#getGlobalRuntimeState"
+          ]
+        },
+        {
+          "fn": "getGlobalRuntimeState",
+          "file": "../runtime-state.ts",
+          "methods": [],
           "calls": []
         }
       ]
@@ -1552,44 +1859,17 @@
           "methods": [],
           "calls": [
             "internal/dual-form-args.ts#resolveArgs",
+            "../result/result.ts#err",
+            "../result/errors.ts#validationError",
             "../brep/handle-bridge.ts#getBrepApi",
             "threadFns.ts#threadBrep",
             "../result/result.ts#ok",
-            "../result/result.ts#err",
-            "../result/errors.ts#validationError",
             "../result/errors.ts#kernelError"
           ]
         },
         {
           "fn": "resolveArgs",
           "file": "internal/dual-form-args.ts",
-          "methods": [],
-          "calls": []
-        },
-        {
-          "fn": "getBrepApi",
-          "file": "../brep/handle-bridge.ts",
-          "methods": [],
-          "calls": [
-            "handle-bridge.ts#rawKernelOrNull"
-          ]
-        },
-        {
-          "fn": "threadBrep",
-          "file": "brep-operations/threadFns.ts",
-          "methods": [
-            "loft",
-            "makeLineEdge",
-            "makeWire",
-            "release"
-          ],
-          "calls": [
-            "../occt-kernel/occtKernel.ts#getOcctKernel"
-          ]
-        },
-        {
-          "fn": "ok",
-          "file": "../result/result.ts",
           "methods": [],
           "calls": []
         },
@@ -1606,6 +1886,35 @@
           "calls": [
             "errors.ts#makeError"
           ]
+        },
+        {
+          "fn": "getBrepApi",
+          "file": "../brep/handle-bridge.ts",
+          "methods": [],
+          "calls": [
+            "handle-bridge.ts#rawKernelOrNull",
+            "faijs-error.ts#FaijsError"
+          ]
+        },
+        {
+          "fn": "threadBrep",
+          "file": "brep-operations/threadFns.ts",
+          "methods": [
+            "loft",
+            "makeLineEdge",
+            "makeWire",
+            "release"
+          ],
+          "calls": [
+            "faijs-error.ts#FaijsError",
+            "../occt-kernel/occtKernel.ts#getOcctKernel"
+          ]
+        },
+        {
+          "fn": "ok",
+          "file": "../result/result.ts",
+          "methods": [],
+          "calls": []
         },
         {
           "fn": "kernelError",
@@ -1638,9 +1947,9 @@
           ],
           "calls": [
             "internal/dual-form-args.ts#resolveArgs",
-            "../brep/handle-bridge.ts#getOcctBrepApi",
             "../result/result.ts#err",
             "../result/errors.ts#validationError",
+            "../brep/handle-bridge.ts#getOcctBrepApi",
             "../result/errors.ts#kernelError",
             "../result/result.ts#ok"
           ]
@@ -1650,14 +1959,6 @@
           "file": "internal/dual-form-args.ts",
           "methods": [],
           "calls": []
-        },
-        {
-          "fn": "getOcctBrepApi",
-          "file": "../brep/handle-bridge.ts",
-          "methods": [],
-          "calls": [
-            "handle-bridge.ts#getBrepApi"
-          ]
         },
         {
           "fn": "err",
@@ -1671,6 +1972,14 @@
           "methods": [],
           "calls": [
             "errors.ts#makeError"
+          ]
+        },
+        {
+          "fn": "getOcctBrepApi",
+          "file": "../brep/handle-bridge.ts",
+          "methods": [],
+          "calls": [
+            "handle-bridge.ts#getBrepApi"
           ]
         },
         {
@@ -1692,7 +2001,8 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "handle-bridge.ts#rawKernelOrNull"
+            "handle-bridge.ts#rawKernelOrNull",
+            "faijs-error.ts#FaijsError"
           ]
         }
       ]
@@ -1718,6 +2028,7 @@
           ],
           "calls": [
             "internal/dual-form-args.ts#resolveArgs",
+            "assert.ts#assertPositiveNumber",
             "../brep/handle-bridge.ts#getOcctBrepApi",
             "../result/result.ts#ok",
             "../result/result.ts#err",
@@ -1729,6 +2040,15 @@
           "file": "internal/dual-form-args.ts",
           "methods": [],
           "calls": []
+        },
+        {
+          "fn": "assertPositiveNumber",
+          "file": "assert.ts",
+          "methods": [],
+          "calls": [
+            "assert.ts#assertNumber",
+            "faijs-error.ts#faijsError"
+          ]
         },
         {
           "fn": "getOcctBrepApi",
@@ -1759,11 +2079,26 @@
           ]
         },
         {
+          "fn": "assertNumber",
+          "file": "assert.ts",
+          "methods": [],
+          "calls": [
+            "faijs-error.ts#faijsError"
+          ]
+        },
+        {
+          "fn": "faijsError",
+          "file": "faijs-error.ts",
+          "methods": [],
+          "calls": []
+        },
+        {
           "fn": "getBrepApi",
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "handle-bridge.ts#rawKernelOrNull"
+            "handle-bridge.ts#rawKernelOrNull",
+            "faijs-error.ts#FaijsError"
           ]
         }
       ]
@@ -1785,6 +2120,7 @@
           ],
           "calls": [
             "internal/dual-form-args.ts#resolveArgs",
+            "assert.ts#assertPositiveNumber",
             "../brep/handle-bridge.ts#getOcctBrepApi",
             "primitiveFns.ts#translated",
             "../result/result.ts#ok",
@@ -1797,6 +2133,15 @@
           "file": "internal/dual-form-args.ts",
           "methods": [],
           "calls": []
+        },
+        {
+          "fn": "assertPositiveNumber",
+          "file": "assert.ts",
+          "methods": [],
+          "calls": [
+            "assert.ts#assertNumber",
+            "faijs-error.ts#faijsError"
+          ]
         },
         {
           "fn": "getOcctBrepApi",
@@ -1827,11 +2172,26 @@
           ]
         },
         {
+          "fn": "assertNumber",
+          "file": "assert.ts",
+          "methods": [],
+          "calls": [
+            "faijs-error.ts#faijsError"
+          ]
+        },
+        {
+          "fn": "faijsError",
+          "file": "faijs-error.ts",
+          "methods": [],
+          "calls": []
+        },
+        {
           "fn": "getBrepApi",
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "handle-bridge.ts#rawKernelOrNull"
+            "handle-bridge.ts#rawKernelOrNull",
+            "faijs-error.ts#FaijsError"
           ]
         }
       ]
@@ -1842,6 +2202,7 @@
       "sourceFile": "brep-operations/topologyFns.ts",
       "sourceFn": "rotateBrep",
       "kernelMethods": [
+        "getSubShapes",
         "rotateWithHistory",
         "transform"
       ],
@@ -1879,7 +2240,8 @@
           "methods": [],
           "calls": [
             "brepHelpers.ts#brepHandleOf",
-            "../shape.ts#brepOf"
+            "../shape.ts#brepOf",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -1887,7 +2249,8 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "handle-bridge.ts#rawKernelOrNull"
+            "handle-bridge.ts#rawKernelOrNull",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -1937,6 +2300,7 @@
           "calls": [
             "face-evolution.ts#getFaceHashes",
             "../occt-kernel/occtKernel.ts#getOcctKernel",
+            "../topology/evolution/capture.ts#recordRawHistory",
             "face-evolution.ts#decodeHashEvolution",
             "face-evolution.ts#decodeEvolution"
           ]
@@ -1975,7 +2339,9 @@
           "fn": "getRuntimeState",
           "file": "../runtime-state.ts",
           "methods": [],
-          "calls": []
+          "calls": [
+            "runtime-state.ts#getGlobalRuntimeState"
+          ]
         },
         {
           "fn": "getBackends",
@@ -1993,6 +2359,17 @@
           "calls": []
         },
         {
+          "fn": "recordRawHistory",
+          "file": "../topology/evolution/capture.ts",
+          "methods": [
+            "getSubShapes"
+          ],
+          "calls": [
+            "../brep/handle-bridge.ts#getBrepApi",
+            "capture.ts#subsAligned"
+          ]
+        },
+        {
           "fn": "decodeHashEvolution",
           "file": "../brep/face-evolution.ts",
           "methods": [],
@@ -2005,6 +2382,12 @@
           "calls": [
             "face-evolution.ts#getFaceHashes"
           ]
+        },
+        {
+          "fn": "getGlobalRuntimeState",
+          "file": "../runtime-state.ts",
+          "methods": [],
+          "calls": []
         },
         {
           "fn": "configureBackends",
@@ -2022,6 +2405,7 @@
       "sourceFile": "brep-operations/topologyFns.ts",
       "sourceFn": "mirrorBrep",
       "kernelMethods": [
+        "getSubShapes",
         "mirror",
         "mirrorWithHistory"
       ],
@@ -2057,7 +2441,8 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "handle-bridge.ts#rawKernelOrNull"
+            "handle-bridge.ts#rawKernelOrNull",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -2066,7 +2451,8 @@
           "methods": [],
           "calls": [
             "brepHelpers.ts#brepHandleOf",
-            "../shape.ts#brepOf"
+            "../shape.ts#brepOf",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -2102,6 +2488,7 @@
           "calls": [
             "face-evolution.ts#getFaceHashes",
             "../occt-kernel/occtKernel.ts#getOcctKernel",
+            "../topology/evolution/capture.ts#recordRawHistory",
             "face-evolution.ts#decodeHashEvolution",
             "face-evolution.ts#decodeEvolution"
           ]
@@ -2146,7 +2533,9 @@
           "fn": "getRuntimeState",
           "file": "../runtime-state.ts",
           "methods": [],
-          "calls": []
+          "calls": [
+            "runtime-state.ts#getGlobalRuntimeState"
+          ]
         },
         {
           "fn": "getBackends",
@@ -2164,6 +2553,17 @@
           "calls": []
         },
         {
+          "fn": "recordRawHistory",
+          "file": "../topology/evolution/capture.ts",
+          "methods": [
+            "getSubShapes"
+          ],
+          "calls": [
+            "../brep/handle-bridge.ts#getBrepApi",
+            "capture.ts#subsAligned"
+          ]
+        },
+        {
           "fn": "decodeHashEvolution",
           "file": "../brep/face-evolution.ts",
           "methods": [],
@@ -2176,6 +2576,12 @@
           "calls": [
             "face-evolution.ts#getFaceHashes"
           ]
+        },
+        {
+          "fn": "getGlobalRuntimeState",
+          "file": "../runtime-state.ts",
+          "methods": [],
+          "calls": []
         },
         {
           "fn": "configureBackends",
@@ -2222,7 +2628,8 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "handle-bridge.ts#rawKernelOrNull"
+            "handle-bridge.ts#rawKernelOrNull",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -2237,7 +2644,8 @@
           "methods": [],
           "calls": [
             "brepHelpers.ts#brepHandleOf",
-            "../shape.ts#brepOf"
+            "../shape.ts#brepOf",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -2264,6 +2672,14 @@
         },
         {
           "fn": "getRuntimeState",
+          "file": "../runtime-state.ts",
+          "methods": [],
+          "calls": [
+            "runtime-state.ts#getGlobalRuntimeState"
+          ]
+        },
+        {
+          "fn": "getGlobalRuntimeState",
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
@@ -2322,7 +2738,8 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "handle-bridge.ts#rawKernelOrNull"
+            "handle-bridge.ts#rawKernelOrNull",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -2348,7 +2765,8 @@
           "methods": [],
           "calls": [
             "brepHelpers.ts#brepHandleOf",
-            "../shape.ts#brepOf"
+            "../shape.ts#brepOf",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -2377,6 +2795,14 @@
           "fn": "getRuntimeState",
           "file": "../runtime-state.ts",
           "methods": [],
+          "calls": [
+            "runtime-state.ts#getGlobalRuntimeState"
+          ]
+        },
+        {
+          "fn": "getGlobalRuntimeState",
+          "file": "../runtime-state.ts",
+          "methods": [],
           "calls": []
         }
       ]
@@ -2398,12 +2824,13 @@
           ],
           "calls": [
             "internal/dual-form-args.ts#resolveArgs",
+            "../result/result.ts#err",
+            "../result/errors.ts#validationError",
             "../brep/handle-bridge.ts#getBrepApi",
             "brep-operations/brepHelpers.ts#composeAffine",
             "topologyFns.ts#opToMatrix",
             "../result/result.ts#ok",
             "brep-operations/brepHelpers.ts#brepHandleOf",
-            "../result/result.ts#err",
             "../result/errors.ts#kernelError"
           ]
         },
@@ -2414,11 +2841,26 @@
           "calls": []
         },
         {
+          "fn": "err",
+          "file": "../result/result.ts",
+          "methods": [],
+          "calls": []
+        },
+        {
+          "fn": "validationError",
+          "file": "../result/errors.ts",
+          "methods": [],
+          "calls": [
+            "errors.ts#makeError"
+          ]
+        },
+        {
           "fn": "getBrepApi",
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "handle-bridge.ts#rawKernelOrNull"
+            "handle-bridge.ts#rawKernelOrNull",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -2433,14 +2875,9 @@
           "methods": [],
           "calls": [
             "brepHelpers.ts#brepHandleOf",
-            "../shape.ts#brepOf"
+            "../shape.ts#brepOf",
+            "faijs-error.ts#FaijsError"
           ]
-        },
-        {
-          "fn": "err",
-          "file": "../result/result.ts",
-          "methods": [],
-          "calls": []
         },
         {
           "fn": "kernelError",
@@ -2460,6 +2897,14 @@
         },
         {
           "fn": "getRuntimeState",
+          "file": "../runtime-state.ts",
+          "methods": [],
+          "calls": [
+            "runtime-state.ts#getGlobalRuntimeState"
+          ]
+        },
+        {
+          "fn": "getGlobalRuntimeState",
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
@@ -2505,7 +2950,8 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "handle-bridge.ts#rawKernelOrNull"
+            "handle-bridge.ts#rawKernelOrNull",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -2514,7 +2960,8 @@
           "methods": [],
           "calls": [
             "brepHelpers.ts#brepHandleOf",
-            "../shape.ts#brepOf"
+            "../shape.ts#brepOf",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -2571,7 +3018,9 @@
           "fn": "getRuntimeState",
           "file": "../runtime-state.ts",
           "methods": [],
-          "calls": []
+          "calls": [
+            "runtime-state.ts#getGlobalRuntimeState"
+          ]
         },
         {
           "fn": "validationError",
@@ -2600,8 +3049,15 @@
           "calls": [
             "geom-types/vecOps.ts#vecNormalize",
             "geom-types/vecOps.ts#vecIsZero",
+            "faijs-error.ts#FaijsError",
             "geom-types/vecOps.ts#vecCross"
           ]
+        },
+        {
+          "fn": "getGlobalRuntimeState",
+          "file": "../runtime-state.ts",
+          "methods": [],
+          "calls": []
         },
         {
           "fn": "vecNormalize",
@@ -2692,7 +3148,8 @@
           "methods": [],
           "calls": [
             "brepHelpers.ts#brepHandleOf",
-            "../shape.ts#brepOf"
+            "../shape.ts#brepOf",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -2700,7 +3157,8 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "handle-bridge.ts#rawKernelOrNull"
+            "handle-bridge.ts#rawKernelOrNull",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -2719,6 +3177,14 @@
         },
         {
           "fn": "getRuntimeState",
+          "file": "../runtime-state.ts",
+          "methods": [],
+          "calls": [
+            "runtime-state.ts#getGlobalRuntimeState"
+          ]
+        },
+        {
+          "fn": "getGlobalRuntimeState",
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
@@ -2761,7 +3227,8 @@
           "methods": [],
           "calls": [
             "brepHelpers.ts#brepHandleOf",
-            "../shape.ts#brepOf"
+            "../shape.ts#brepOf",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -2794,6 +3261,14 @@
         },
         {
           "fn": "getRuntimeState",
+          "file": "../runtime-state.ts",
+          "methods": [],
+          "calls": [
+            "runtime-state.ts#getGlobalRuntimeState"
+          ]
+        },
+        {
+          "fn": "getGlobalRuntimeState",
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
@@ -2836,7 +3311,8 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "handle-bridge.ts#rawKernelOrNull"
+            "handle-bridge.ts#rawKernelOrNull",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -2845,7 +3321,8 @@
           "methods": [],
           "calls": [
             "brepHelpers.ts#brepHandleOf",
-            "../shape.ts#brepOf"
+            "../shape.ts#brepOf",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -2888,6 +3365,14 @@
           "fn": "getRuntimeState",
           "file": "../runtime-state.ts",
           "methods": [],
+          "calls": [
+            "runtime-state.ts#getGlobalRuntimeState"
+          ]
+        },
+        {
+          "fn": "getGlobalRuntimeState",
+          "file": "../runtime-state.ts",
+          "methods": [],
           "calls": []
         }
       ]
@@ -2916,6 +3401,7 @@
             "../brep/handle-bridge.ts#getBrepApi",
             "../brep/face-evolution.ts#getFaceHashes",
             "../occt-kernel/occtKernel.ts#getOcctKernel",
+            "../occt-kernel/join-type.ts#toOcctJoinType",
             "../brep/face-evolution.ts#decodeEvolution",
             "../result/result.ts#ok",
             "../result/errors.ts#kernelError"
@@ -2933,7 +3419,8 @@
           "methods": [],
           "calls": [
             "brepHelpers.ts#brepHandleOf",
-            "../shape.ts#brepOf"
+            "../shape.ts#brepOf",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -2955,12 +3442,19 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "handle-bridge.ts#rawKernelOrNull"
+            "handle-bridge.ts#rawKernelOrNull",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
           "fn": "getFaceHashes",
           "file": "../brep/face-evolution.ts",
+          "methods": [],
+          "calls": []
+        },
+        {
+          "fn": "toOcctJoinType",
+          "file": "../occt-kernel/join-type.ts",
           "methods": [],
           "calls": []
         },
@@ -2998,6 +3492,14 @@
           "fn": "getRuntimeState",
           "file": "../runtime-state.ts",
           "methods": [],
+          "calls": [
+            "runtime-state.ts#getGlobalRuntimeState"
+          ]
+        },
+        {
+          "fn": "getGlobalRuntimeState",
+          "file": "../runtime-state.ts",
+          "methods": [],
           "calls": []
         }
       ]
@@ -3022,6 +3524,7 @@
           ],
           "calls": [
             "internal/dual-form-args.ts#resolveArgs",
+            "healingFns.ts#resolveHealTolerance",
             "brep-operations/brepHelpers.ts#brepHandleOf",
             "../occt-kernel/occtKernel.ts#getOcctKernel",
             "healingFns.ts#healSolidBrep",
@@ -3042,7 +3545,8 @@
           "methods": [],
           "calls": [
             "brepHelpers.ts#brepHandleOf",
-            "../shape.ts#brepOf"
+            "../shape.ts#brepOf",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -3055,10 +3559,12 @@
           ],
           "calls": [
             "internal/dual-form-args.ts#resolveArgs",
+            "healingFns.ts#resolveHealTolerance",
             "../brep/handle-bridge.ts#getOcctBrepApi",
             "brep-operations/brepHelpers.ts#brepHandleOf",
             "../result/result.ts#err",
             "../result/errors.ts#validationError",
+            "healingFns.ts#releaseTemp",
             "../result/result.ts#ok",
             "../result/errors.ts#kernelError"
           ]
@@ -3111,15 +3617,24 @@
           "fn": "getRuntimeState",
           "file": "../runtime-state.ts",
           "methods": [],
-          "calls": []
+          "calls": [
+            "runtime-state.ts#getGlobalRuntimeState"
+          ]
         },
         {
           "fn": "getBrepApi",
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "handle-bridge.ts#rawKernelOrNull"
+            "handle-bridge.ts#rawKernelOrNull",
+            "faijs-error.ts#FaijsError"
           ]
+        },
+        {
+          "fn": "getGlobalRuntimeState",
+          "file": "../runtime-state.ts",
+          "methods": [],
+          "calls": []
         }
       ]
     },
@@ -3165,7 +3680,8 @@
           "methods": [],
           "calls": [
             "brepHelpers.ts#brepHandleOf",
-            "../shape.ts#brepOf"
+            "../shape.ts#brepOf",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -3192,6 +3708,14 @@
         },
         {
           "fn": "getRuntimeState",
+          "file": "../runtime-state.ts",
+          "methods": [],
+          "calls": [
+            "runtime-state.ts#getGlobalRuntimeState"
+          ]
+        },
+        {
+          "fn": "getGlobalRuntimeState",
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
@@ -3225,10 +3749,12 @@
           ],
           "calls": [
             "internal/dual-form-args.ts#resolveArgs",
+            "healingFns.ts#resolveHealTolerance",
             "../brep/handle-bridge.ts#getOcctBrepApi",
             "brep-operations/brepHelpers.ts#brepHandleOf",
             "../result/result.ts#ok",
             "../occt-kernel/occtKernel.ts#getOcctKernel",
+            "healingFns.ts#releaseTemp",
             "healingFns.ts#kindOf",
             "healingFns.ts#healSolidBrep",
             "healingFns.ts#healFaceBrep",
@@ -3255,7 +3781,8 @@
           "methods": [],
           "calls": [
             "brepHelpers.ts#brepHandleOf",
-            "../shape.ts#brepOf"
+            "../shape.ts#brepOf",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -3274,10 +3801,12 @@
           ],
           "calls": [
             "internal/dual-form-args.ts#resolveArgs",
+            "healingFns.ts#resolveHealTolerance",
             "../brep/handle-bridge.ts#getOcctBrepApi",
             "brep-operations/brepHelpers.ts#brepHandleOf",
             "../result/result.ts#err",
             "../result/errors.ts#validationError",
+            "healingFns.ts#releaseTemp",
             "../result/result.ts#ok",
             "../result/errors.ts#kernelError"
           ]
@@ -3287,7 +3816,8 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "handle-bridge.ts#rawKernelOrNull"
+            "handle-bridge.ts#rawKernelOrNull",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -3322,6 +3852,14 @@
         },
         {
           "fn": "getRuntimeState",
+          "file": "../runtime-state.ts",
+          "methods": [],
+          "calls": [
+            "runtime-state.ts#getGlobalRuntimeState"
+          ]
+        },
+        {
+          "fn": "getGlobalRuntimeState",
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
@@ -3378,7 +3916,8 @@
           "methods": [],
           "calls": [
             "brepHelpers.ts#brepHandleOf",
-            "../shape.ts#brepOf"
+            "../shape.ts#brepOf",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -3400,7 +3939,8 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "handle-bridge.ts#rawKernelOrNull"
+            "handle-bridge.ts#rawKernelOrNull",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -3413,6 +3953,14 @@
         },
         {
           "fn": "getRuntimeState",
+          "file": "../runtime-state.ts",
+          "methods": [],
+          "calls": [
+            "runtime-state.ts#getGlobalRuntimeState"
+          ]
+        },
+        {
+          "fn": "getGlobalRuntimeState",
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
@@ -3440,10 +3988,12 @@
           ],
           "calls": [
             "internal/dual-form-args.ts#resolveArgs",
+            "healingFns.ts#resolveHealTolerance",
             "../brep/handle-bridge.ts#getOcctBrepApi",
             "brep-operations/brepHelpers.ts#brepHandleOf",
             "../result/result.ts#err",
             "../result/errors.ts#validationError",
+            "healingFns.ts#releaseTemp",
             "../result/result.ts#ok",
             "../result/errors.ts#kernelError"
           ]
@@ -3468,7 +4018,8 @@
           "methods": [],
           "calls": [
             "brepHelpers.ts#brepHandleOf",
-            "../shape.ts#brepOf"
+            "../shape.ts#brepOf",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -3504,7 +4055,8 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "handle-bridge.ts#rawKernelOrNull"
+            "handle-bridge.ts#rawKernelOrNull",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -3517,6 +4069,14 @@
         },
         {
           "fn": "getRuntimeState",
+          "file": "../runtime-state.ts",
+          "methods": [],
+          "calls": [
+            "runtime-state.ts#getGlobalRuntimeState"
+          ]
+        },
+        {
+          "fn": "getGlobalRuntimeState",
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
@@ -3561,7 +4121,8 @@
           "methods": [],
           "calls": [
             "brepHelpers.ts#brepHandleOf",
-            "../shape.ts#brepOf"
+            "../shape.ts#brepOf",
+            "faijs-error.ts#FaijsError"
           ]
         },
         {
@@ -3594,6 +4155,14 @@
         },
         {
           "fn": "getRuntimeState",
+          "file": "../runtime-state.ts",
+          "methods": [],
+          "calls": [
+            "runtime-state.ts#getGlobalRuntimeState"
+          ]
+        },
+        {
+          "fn": "getGlobalRuntimeState",
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []

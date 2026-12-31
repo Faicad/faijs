@@ -33,7 +33,6 @@ import { solidToShape } from '../../brep/brep-ops'
 import { getBrepApi } from '../../brep/handle-bridge'
 import { brepOf, fromBrepCurve } from '../../shape'
 import { defineOp } from '../../sdk'
-import type { Provenance } from '../../topology/naming/part-lineage'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
 import { assertKernelFor } from '../internal/l3-bridge'
 import { FaijsError, faijsError } from '../faijs-error'
@@ -280,7 +279,6 @@ export const edge = defineOp({
     return edgeBrep(v1, v2)
   },
   kernel: 'common',
-  naming: { kind: 'unmodeled', reason: '1D edge has no face role vocabulary' } as Provenance,
 
   paramDims: {},
 })
@@ -339,7 +337,6 @@ export const circleArc = defineOp({
     return circleArcBrep(center, normal, radius, startAngleDeg, endAngleDeg)
   },
   kernel: 'common',
-  naming: { kind: 'unmodeled', reason: '1D arc has no face role vocabulary' } as Provenance,
 })
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -396,7 +393,6 @@ export const ellipseEdge = defineOp({
     return ellipseEdgeBrep(center, normal, majorRadius, minorRadius)
   },
   kernel: 'common',
-  naming: { kind: 'unmodeled', reason: '1D ellipse has no face role vocabulary' } as Provenance,
 })
 
 /** BREP 路径：中立 `makeEllipseArc`（弧度契约在 L1；脚本面收弧度）。 */
@@ -462,7 +458,6 @@ export const ellipseArc = defineOp({
     return ellipseArcBrep(center, normal, majorRadius, minorRadius, startAngleDeg, endAngleDeg)
   },
   kernel: 'common',
-  naming: { kind: 'unmodeled', reason: '1D ellipse arc has no face role vocabulary' } as Provenance,
 })
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -551,7 +546,6 @@ export const tangentArc = defineOp({
     return tangentArcBrep(start, tangent, end)
   },
   kernel: 'common',
-  naming: { kind: 'unmodeled', reason: '1D arc has no face role vocabulary' } as Provenance,
 })
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -608,7 +602,6 @@ export const approximateCurve = defineOp({
     return approximateCurveBrep(points, tolerance)
   },
   kernel: 'occt',
-  naming: { kind: 'unmodeled', reason: '1D approximated curve has no face role vocabulary' } as Provenance,
 })
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -682,7 +675,6 @@ export const interpolateCurve = defineOp({
     return interpolateCurveBrep(points, options)
   },
   kernel: 'occt',
-  naming: { kind: 'unmodeled', reason: '1D interpolated curve has no face role vocabulary' } as Provenance,
 })
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -820,7 +812,6 @@ export const nurbsCurve = defineOp({
     return nurbsCurveBrep(opts)
   },
   kernel: 'occt',
-  naming: { kind: 'unmodeled', reason: '1D nurbs curve has no face role vocabulary' } as Provenance,
 })
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -857,7 +848,6 @@ export const curveDegreeElevate = defineOp({
     return curveDegreeElevateBrep(curve, elevateBy)
   },
   kernel: 'occt',
-  naming: { kind: 'unmodeled', reason: '1D refined curve has no face role vocabulary' } as Provenance,
 
   paramDims: { elevateBy: 'plain' },
 })
@@ -896,7 +886,6 @@ export const curveKnotInsert = defineOp({
     return curveKnotInsertBrep(curve, knot, times)
   },
   kernel: 'occt',
-  naming: { kind: 'unmodeled', reason: '1D refined curve has no face role vocabulary' } as Provenance,
 
   paramDims: { knot: 'plain', times: 'plain' },
 })
@@ -936,7 +925,6 @@ export const curveKnotRemove = defineOp({
     return curveKnotRemoveBrep(curve, knot, tolerance)
   },
   kernel: 'occt',
-  naming: { kind: 'unmodeled', reason: '1D refined curve has no face role vocabulary' } as Provenance,
 })
 
 // ─────────────────────────────────────────────────────────────────────────────

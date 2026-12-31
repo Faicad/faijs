@@ -10,7 +10,6 @@ import { extrudeBrep, solidToShape } from '../../brep/brep-ops'
 import { getBrepApi } from '../../brep/handle-bridge'
 import { fromBrep, brepOf, resolveCompoundMember, replaceCompoundMember } from '../../shape'
 import { defineOp } from '../../sdk'
-import type { Provenance } from '../../topology/naming/part-lineage'
 import { assertPositiveNumber } from '../../api/assert'
 import type { BrepHandle } from '../../brep/engine/types'
 
@@ -70,7 +69,6 @@ export const fai_extrude = defineOp({
     const result = extrudeBrepPath(target, params)
     return replaceCompoundMember(input, params.partIndex, result)
   },
-  naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [{ kind: 'semantic', name: 'top' }, { kind: 'semantic', name: 'bottom' }] } } as Provenance,
   deprecated: 'deprecated: editor-only compatibility op (3d_editor); use cad.extrude instead.',
   paramDims: { length: 'length', planeDistance: 'length' },
 })

@@ -28,8 +28,7 @@ import { solidToShape } from '../brep/brep-ops'
 import { fromBrep, brepOf } from '../shape'
 import { getOcctKernel } from '../occt-kernel/occtKernel'
 import { defineOp } from '../sdk'
-import type { Provenance } from '../topology/naming/part-lineage'
-import { TopoRefError } from '../topology/naming'
+import { topoError } from '../topology/entity/errors'
 import { resolveFaceHandle, type FaceSelector } from './sketch-on-face'
 import { makeUvMap, curves2dBounds, type UvMap } from '../geometry2d/bridge/on-surface'
 import { evaluateCurve2d } from '../geometry2d/curve2d'
@@ -299,7 +298,7 @@ export function punchSolidOf(kernel: BrepEngineApi, solid: BrepHandle, params: P
 export function buildPunchHole(kernel: BrepEngineApi, params: PunchHoleParams): Shape {
   const solid = brepOf(params.on) as BrepHandle | undefined
   if (solid === undefined) {
-    throw new TopoRefError('E_TOPO_MESH_UNSUPPORTED', 'face', 'punchHole: target `on` has no BREP solid')
+    throw topoError('E_TOPO_MESH_UNSUPPORTED', 'punchHole: target `on` has no BREP solid')
   }
   const holed = punchSolidOf(kernel, solid, params)
   return fromBrep(solidToShape(kernel, holed), { solid: holed })
@@ -332,7 +331,6 @@ export const punchHole = defineOp({
     assertProfileParams(params)
     return buildPunchHole(getBrepApi(), params as unknown as PunchHoleParams)
   },
-  naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [] } } as Provenance,
 
   paramDims: { height: 'length', offset: 'length', draftAngle: 'angle' },
   spec: contoursDimSpec(),

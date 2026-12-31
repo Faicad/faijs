@@ -1,146 +1,253 @@
 /**
- * api/assembly/entities — EntityRef → SolverEntity 实体抽取（P1，方案 §3.6 / §5.2）
+ * api/assembly/entities — assembly entity reference → SolverEntity extraction.
  *
- * 三要素范式（与 chamfer 同构，方案 §3.5）：
- * 1. 引用可序列化：EntityRef 进 .faijs；
- * 2. 解析在执行期：TopoRef 复用 topo-resolve 的解析通道（BREP 现场 / mesh 行快照）；
- * 3. 句柄是瞬态：解析出的几何立即转成纯数据 SolverEntity，句柄不跨语句。
- *
- * 输出契约对齐约束求解器的 SolverEntity：{ type: 'plane'|'axis'|'point',
- * origin, normal?/direction? }。dependent 侧填本地坐标（部件自身坐标系），
- * reference 侧世界变换由 solverAdapter 的 transformEntity 负责——本层不做。
- *
- * 缺轴（mesh 行快照无宿主注入的 axis、sphere 等无轴面类型）→ 抛
- * E_TOPO_NOT_FOUND（方案 R4/P0 验收③：绝不静默降级）。
+ * Persistent references are `SelectorSpec`; runtime also accepts an `EntityRef`
+ * or face/edge `Selection` bound to the member's current Shape snapshot.
+ * Geometry is resolved from the current Shape and kernel; no legacy naming
+ * journal or scored EntityRef resolution is involved.
  */
 
 import type { Shape } from '../../shape/types'
 import type { BrepEngineApi } from '../../brep/engine/primitives'
 import type { PartName } from '../../identity'
 import type { SolverEntity } from './solvers/types'
-import { TopoRefError, type AxisHint } from '../../topology/naming'
-import { resolveTopoRef, captureEdgeAxis, captureFaceHint, captureCylinderFaceAxis } from '../../topology/naming'
-import {
-  buildShapeResolutionContext,
-  buildEdgeResolutionContext,
-  resolveFaceGeometry,
-  type ResolvedFaceGeometry,
-} from '../topo-resolve'
-import type { EntityRef, AssemblyVec3 } from './types'
+import type { AxisHint } from '../../topology/naming/types'
+import type { EntityKind, EntityRef as TopoEntityRef, SelectorSpec } from '../../topology/entity/types'
+import { isEntityRef, entityRefOf, subHandlesOf } from '../../topology/entity/ref'
+import { topoError } from '../../topology/entity/errors'
+import { evaluateSelectorOrdinals } from '../../topology/selection'
+import { brepOf } from '../../shape'
+import { getBrepApi } from '../../brep/handle-bridge'
+import type { BrepHandle } from '../../brep/engine/types'
+import { faceGeom } from '../cadquery-selectors/entity'
+import { isSelection } from '../selection'
+import type { EntityRef, AssemblyVec3, AssemblyTopoSelector } from './types'
 import { FaijsError } from '../faijs-error'
 
-/** 实体抽取环境：内核（null = mesh/primitive 行快照路径）+ 成员查找。 */
+/** 求解面需要的当前几何。 */
+export interface ResolvedFaceGeometry {
+  surfaceType?: string
+  center: [number, number, number]
+  normal: [number, number, number]
+  axis?: AxisHint
+}
+
+/** 实体抽取环境：内核（null = 纯位姿/快照路径）+ 成员查找。 */
 export interface EntityResolutionEnv {
   kernel: BrepEngineApi | null
   /** part 变量名 → 成员 Shape。 */
   memberOf: (part: string) => Shape | undefined
 }
 
-/** 无轴可用的报错信息后缀（E_TOPO_NOT_FOUND）。 */
-function missingAxisReason(geom: ResolvedFaceGeometry): string {
-  return `face needs an axis (surfaceType=${geom.surfaceType ?? 'unknown'}) but none is available ` +
-    `(BREP path: captureFaceHint; mesh path: host must inject axis into the naming row)`
+function kernelForShape(shape: Shape, env: EntityResolutionEnv): BrepEngineApi | null {
+  if (env.kernel) return env.kernel
+  try {
+    return brepOf(shape) !== undefined ? getBrepApi() : null
+  } catch {
+    return null
+  }
+}
+
+function isSelectorSpec(v: unknown): v is SelectorSpec {
+  return v !== null && typeof v === 'object' && !Array.isArray(v)
+    && typeof (v as { kind?: unknown }).kind === 'string'
+    && typeof (v as { selector?: unknown }).selector === 'string'
+}
+
+/** Normalize persistent SelectorSpec or runtime EntityRef/Selection to one EntityRef. */
+function selectorToEntity(
+  target: AssemblyTopoSelector,
+  shape: Shape,
+  kind: EntityKind,
+  what: string,
+): TopoEntityRef {
+  if (isEntityRef(target)) {
+    if (target.kind !== kind) {
+      throw topoError('E_ENTITY_KIND_MISMATCH', `${what}: expected ${kind} EntityRef (got ${target.kind})`)
+    }
+    if (target.shape !== shape) {
+      throw topoError('E_ENTITY_FOREIGN_SHAPE', `${what}: EntityRef belongs to a different Shape snapshot`)
+    }
+    return target
+  }
+  if (isSelection(target)) {
+    if (target.kind !== kind) {
+      throw topoError('E_ENTITY_KIND_MISMATCH', `${what}: expected ${kind} Selection (got ${target.kind})`)
+    }
+    if (target.shape !== shape) {
+      throw topoError('E_ENTITY_FOREIGN_SHAPE', `${what}: Selection belongs to a different Shape snapshot`)
+    }
+    if (target.count === 0) {
+      throw topoError('E_SELECTION_EMPTY', `${what}: ${kind} Selection is empty`)
+    }
+    return target.first()
+  }
+  if (!isSelectorSpec(target)) {
+    throw topoError('E_SELECTION_BAD_INPUT', `${what}: expected { kind, selector }, EntityRef or Selection`)
+  }
+  if (target.kind !== kind) {
+    throw topoError('E_ENTITY_KIND_MISMATCH', `${what}: expected ${kind} selector (got ${target.kind})`)
+  }
+  const { ordinals } = evaluateSelectorOrdinals(shape, kind, target.selector)
+  if (ordinals.length === 0) {
+    throw topoError('E_SELECTION_EMPTY', `${what}: selector ${JSON.stringify(target.selector)} matched no ${kind}`)
+  }
+  if (ordinals.length > 1) {
+    throw topoError(
+      'E_SELECTION_NOT_UNIQUE',
+      `${what}: selector ${JSON.stringify(target.selector)} matched ${ordinals.length} ${kind} entities (use a selector matching exactly one)`,
+    )
+  }
+  return entityRefOf(shape, kind, ordinals[0]!)
+}
+
+function handleOf(entity: TopoEntityRef): BrepHandle {
+  const handles = subHandlesOf(entity.shape, entity.kind, 'assembly')
+  const handle = handles[entity.ordinal]
+  if (handle === undefined) {
+    throw topoError('E_ENTITY_STALE', `assembly: ${entity.kind} ordinal ${entity.ordinal} is out of range`)
+  }
+  return handle
+}
+
+function snapshotFaceGeometry(face: { surfaceType?: string; center: AssemblyVec3; normal: AssemblyVec3 }): ResolvedFaceGeometry {
+  return { surfaceType: face.surfaceType, center: face.center, normal: face.normal }
 }
 
 /**
- * 面几何 → SolverEntity（方案 §5.2 抽取规则表）。
- * 平面 → plane；圆柱/圆锥（有轴）→ axis；其它/缺轴 → E_TOPO_NOT_FOUND。
- *
- * @param geom - the resolved face geometry (live BREP or mesh row snapshot).
- * @returns the solver entity (plane or axis).
- * @throws TopoRefError with code E_TOPO_NOT_FOUND when the surface has no usable axis or is unsupported.
+ * Extract face geometry from a resolved EntityRef.
+ * @param entity - resolved face EntityRef bound to the member Shape snapshot.
+ * @param env - entity resolution environment providing the kernel and member lookup.
+ * @param part - assembly member part name (used in diagnostics).
+ * @returns face geometry (surface type, center, outward normal, optional axis).
  */
-export function faceGeometryToSolverEntity(geom: ResolvedFaceGeometry): SolverEntity {
+export function resolveEntityFaceGeometry(
+  entity: TopoEntityRef,
+  env: EntityResolutionEnv,
+  part: PartName,
+): ResolvedFaceGeometry {
+  if (entity.kind !== 'face') {
+    throw topoError('E_ENTITY_KIND_MISMATCH', `assembly: expected face EntityRef (got ${entity.kind})`)
+  }
+  const kernel = kernelForShape(entity.shape, env)
+  if (!kernel) {
+    throw topoError('E_TOPO_MESH_UNSUPPORTED', `face reference needs a BREP shape (part=${part})`)
+  }
+  const handle = handleOf(entity)
+  const geom = faceGeom(handle)
+  const c = geom.center()
+  const owner = brepOf(entity.shape)
+  const n = owner != null ? geom.direction(owner as BrepHandle) : null
+  const surfaceType = String(kernel.surfaceType(handle)).toLowerCase()
+  let axis: AxisHint | undefined
+  const snap = kernel.surfaceData?.(handle)
+  if (snap && (snap.kind === 'cylinder' || snap.kind === 'cone')) {
+    axis = {
+      origin: [snap.location.x, snap.location.y, snap.location.z],
+      direction: [snap.axis.x, snap.axis.y, snap.axis.z],
+    }
+  }
+  return {
+    surfaceType,
+    center: [c.x, c.y, c.z],
+    normal: n ? [n.x, n.y, n.z] : [0, 0, 1],
+    ...(axis ? { axis } : {}),
+  }
+}
+
+function resolveFaceField(
+  face: unknown,
+  shape: Shape,
+  env: EntityResolutionEnv,
+  part: PartName,
+  what: string,
+): ResolvedFaceGeometry {
+  const f = face as { selector?: unknown; center?: AssemblyVec3; normal?: AssemblyVec3; surfaceType?: string }
+  if (isEntityRef(f) || isSelection(f) || isSelectorSpec(f)) {
+    return resolveEntityFaceGeometry(selectorToEntity(f as AssemblyTopoSelector, shape, 'face', what), env, part)
+  }
+  if (f && typeof f === 'object' && 'selector' in f && f.selector !== undefined) {
+    return resolveEntityFaceGeometry(
+      selectorToEntity(f.selector as AssemblyTopoSelector, shape, 'face', what),
+      env,
+      part,
+    )
+  }
+  if (f && typeof f === 'object' && f.center && f.normal) {
+    return snapshotFaceGeometry({ surfaceType: f.surfaceType, center: f.center, normal: f.normal })
+  }
+  if (f && typeof f === 'object' && 'center' in f) {
+    throw topoError('E_SELECTION_BAD_INPUT', `${what}: snapshot requires center and normal`)
+  }
+  throw topoError('E_SELECTION_BAD_INPUT', `${what}: face reference must be { selector }, EntityRef, Selection or a center/normal snapshot`)
+}
+
+/**
+ * Convert resolved face geometry to a solver entity (plane or axis).
+ * @param geom - resolved face geometry.
+ * @returns solver entity (plane for planes, axis for cylinders/cones).
+ */
+function faceGeometryToSolverEntity(geom: ResolvedFaceGeometry): SolverEntity {
   const st = geom.surfaceType
   if (st === 'cylinder' || st === 'cone') {
     if (!geom.axis) {
-      throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', missingAxisReason(geom))
+      throw topoError('E_TOPO_MESH_UNSUPPORTED', `face needs an axis (surfaceType=${geom.surfaceType ?? 'unknown'}) but none is available`)
     }
     return { type: 'axis', origin: geom.axis.origin, direction: geom.axis.direction }
   }
   if (!st || st === 'plane') {
     return { type: 'plane', origin: geom.center, normal: geom.normal }
   }
-  throw new TopoRefError(
-    'E_TOPO_NOT_FOUND',
-    'face',
-    `unsupported surface type for an assembly entity: ${st}` +
-      (geom.axis ? '' : ` (${missingAxisReason(geom)})`),
-  )
+  throw topoError('E_TOPO_MESH_UNSUPPORTED', `unsupported surface type for an assembly entity: ${st}`)
 }
 
-/** 快照形态 FaceRef → ResolvedFaceGeometry（无 axis——贴合语义只需 center+normal）。 */
-function snapshotFaceGeometry(face: { surfaceType?: string; center: AssemblyVec3; normal: AssemblyVec3 }): ResolvedFaceGeometry {
-  return { surfaceType: face.surfaceType, center: face.center, normal: face.normal }
-}
+export { faceGeometryToSolverEntity }
 
 /**
- * 解析一个 EntityRef 的面几何（mate/align 降级路径用：只需 center + normal，
- * 圆柱面轴不参与贴合——方案 §3.7.4 适用边界）。
- *
- * @param ref - the entity reference (must be a face reference).
- * @param env - the resolution environment.
- * @returns the resolved face geometry.
- * @throws Error when the ref is not a face reference or the part is unknown.
+ * Resolve face geometry for a mate/align constraint reference (center + normal).
+ * @param ref - constraint face reference carrying a part name and face reference.
+ * @param env - entity resolution environment providing the kernel and member lookup.
+ * @returns resolved face geometry of the referenced face.
  */
 export function resolveFaceGeometryOfRef(ref: EntityRef, env: EntityResolutionEnv): ResolvedFaceGeometry {
-  if (!('face' in ref)) {
+  if (!ref || typeof ref !== 'object' || !('face' in ref)) {
     throw new FaijsError('E_ASSEMBLY_FACE_REFS_REQUIRED', '[assembly] mate/align constraints require face references on both sides', { hint: 'mate/align 约束要求两侧都提供面引用；用 cad.faces(part) 选择面后再传入。' })
   }
   const shape = env.memberOf(ref.part)
   if (!shape) throw new FaijsError('E_ASSEMBLY_UNKNOWN_PART', `[assembly] constraint references unknown part: ${ref.part}`, { hint: '装配约束引用了不存在的成员名：核对成员变量名拼写，或先将其加入 assembly。' })
-  const face = ref.face as { topoRef?: unknown; center?: AssemblyVec3; normal?: AssemblyVec3; surfaceType?: string }
-  if (face.topoRef) {
-    return resolveFaceGeometry(env.kernel, shape, face.topoRef as Parameters<typeof resolveFaceGeometry>[2])
-  }
-  if (!face.center || !face.normal) {
-    throw new FaijsError('E_ASSEMBLY_FACE_SNAPSHOT_INVALID', '[assembly] face snapshot requires center and normal', { hint: '装配面快照需要包含有效的 center 与 normal。' })
-  }
-  return snapshotFaceGeometry(face as { surfaceType?: string; center: AssemblyVec3; normal: AssemblyVec3 })
+  return resolveFaceField(ref.face, shape, env, ref.part, 'assembly face')
 }
 
-/** 边 TopoRef → 轴（BREP 现场；mesh 无邻接能力 → E_TOPO_NOT_FOUND）。 */
-function resolveEdgeAxisFromTopoRef(
-  kernel: BrepEngineApi,
-  shape: Shape,
-  edgeTopoRef: Parameters<typeof resolveTopoRef>[0],
-  part: PartName,
-): AxisHint {
-  const ctx = buildEdgeResolutionContext(kernel, shape)
-  if (!ctx) {
-    throw new TopoRefError(
-      'E_TOPO_NOT_FOUND',
-      'edge',
-      `edge entity needs a BREP naming context (part=${part}); mesh parts have no edge adjacency`,
-    )
+function resolveEdgeAxisFromRef(entity: TopoEntityRef, env: EntityResolutionEnv, part: PartName): AxisHint {
+  if (entity.kind !== 'edge') {
+    throw topoError('E_ENTITY_KIND_MISMATCH', `assembly: expected edge EntityRef (got ${entity.kind})`)
   }
-  const resolved = resolveTopoRef(edgeTopoRef, ctx)
-  const entry = ctx.edges?.[resolved.ordinal - 1]
-  if (!entry?.handle) {
-    throw new TopoRefError(
-      'E_TOPO_NOT_FOUND',
-      'edge',
-      `resolved edge ordinal ${resolved.ordinal} has no live handle (part=${part})`,
-    )
+  const kernel = kernelForShape(entity.shape, env)
+  if (!kernel) {
+    throw topoError('E_TOPO_MESH_UNSUPPORTED', `edge entity needs a BREP shape (part=${part})`)
   }
-  const axis = captureEdgeAxis(kernel, entry.handle)
-  if (!axis) {
-    throw new TopoRefError(
-      'E_TOPO_NOT_FOUND',
-      'edge',
-      `edge ordinal ${resolved.ordinal} is not a line or circle — no axis entity available`,
-    )
+  const handle = handleOf(entity)
+  const snap = kernel.curveData?.(handle)
+  if (snap?.kind === 'line') {
+    return {
+      origin: [snap.point.x, snap.point.y, snap.point.z],
+      direction: [snap.direction.x, snap.direction.y, snap.direction.z],
+    }
   }
-  return axis
+  if (snap?.kind === 'circle') {
+    return {
+      origin: [snap.center.x, snap.center.y, snap.center.z],
+      direction: [snap.axis.x, snap.axis.y, snap.axis.z],
+    }
+  }
+  throw topoError('E_TOPO_MESH_UNSUPPORTED', `edge ordinal ${entity.ordinal} is not a line or circle — no axis entity available`)
 }
 
 /**
- * 解析一个 EntityRef → SolverEntity（coincident/concentric/distance/angle 直译路径）。
- *
- * @param ref - the entity reference.
- * @param env - the resolution environment.
- * @returns the solver entity (pure data).
- * @throws TopoRefError / Error on unresolvable or unsupported references.
+ * Resolve a constraint entity reference to a solver entity.
+ * @param ref - constraint entity reference (point, face, faceIndex, or edge).
+ * @param env - entity resolution environment providing the kernel and member lookup.
+ * @returns solver entity for coincidence/concentric/distance/angle constraints.
  */
 export function resolveSolverEntity(ref: EntityRef, env: EntityResolutionEnv): SolverEntity {
   const shape = env.memberOf(ref.part)
@@ -153,79 +260,25 @@ export function resolveSolverEntity(ref: EntityRef, env: EntityResolutionEnv): S
     return faceGeometryToSolverEntity(resolveFaceGeometryOfRef(ref, env))
   }
   if ('faceIndex' in ref) {
-    // 序号简写（1 起，调试用）：直接按 ordinal 取候选面几何（不走 TopoRef 打分）
-    const ctx = buildShapeResolutionContext(env.kernel, shape)
-    if (!ctx) {
-      throw new TopoRefError(
-        'E_TOPO_NOT_FOUND',
-        'face',
-        `faceIndex ${ref.faceIndex} has no naming context on part ${ref.part}`,
-      )
+    const faceCount = subHandlesOf(shape, 'face', 'assembly').length
+    if (!Number.isInteger(ref.faceIndex) || ref.faceIndex < 1 || ref.faceIndex > faceCount) {
+      throw topoError('E_SELECTION_OUT_OF_RANGE', `faceIndex ${ref.faceIndex} out of range (part ${ref.part} has ${faceCount} faces)`)
     }
-    const entry = ctx.faces[ref.faceIndex - 1]
-    if (!entry) {
-      throw new TopoRefError(
-        'E_TOPO_NOT_FOUND',
-        'face',
-        `faceIndex ${ref.faceIndex} out of range (part ${ref.part} has ${ctx.faces.length} faces)`,
-      )
-    }
-    return faceGeometryToSolverEntity(faceGeometryFromContextEntry(env, entry, ref.part))
-  }
-  // edge 引用
-  const edge = ref.edge as { topoRef?: unknown; axis?: { origin: AssemblyVec3; direction: AssemblyVec3 } }
-  if (edge.axis) {
-    return { type: 'axis', origin: edge.axis.origin, direction: edge.axis.direction }
-  }
-  if (!env.kernel) {
-    throw new TopoRefError(
-      'E_TOPO_NOT_FOUND',
-      'edge',
-      `edge TopoRef needs a live kernel (part=${ref.part}); mesh path supports only axis snapshots`,
+    return faceGeometryToSolverEntity(
+      resolveEntityFaceGeometry(entityRefOf(shape, 'face', ref.faceIndex - 1), env, ref.part),
     )
   }
-  const axis = resolveEdgeAxisFromTopoRef(env.kernel, shape, edge.topoRef as Parameters<typeof resolveTopoRef>[0], ref.part)
-  return { type: 'axis', origin: axis.origin, direction: axis.direction }
-}
-
-/**
- * faceIndex 简写的面几何（从解析上下文候选行直接取）：
- * **行快照优先**（与 `toScoringCandidate` / `resolveFaceGeometry` 同口径——
- * brepkit 的 kernel 现场 center 会退化：uvBounds ±1e6 哨兵 → surfaceCenterOfMass
- * 在参数原点求值，非居中模型上 center 全错 → 装配解算拿错面几何）；无行快照才
- * captureFaceHint 现场。
- */
-function faceGeometryFromContextEntry(
-  env: EntityResolutionEnv,
-  entry: { handle?: unknown; row?: unknown },
-  part: PartName,
-): ResolvedFaceGeometry {
-  if (entry.row === undefined && entry.handle && env.kernel) {
-    const hint = captureFaceHint(env.kernel, entry.handle as Parameters<typeof captureFaceHint>[1])
-    return {
-      surfaceType: hint.surfaceType,
-      center: hint.center ?? [0, 0, 0],
-      normal: hint.normal ?? [0, 0, 1],
-      ...(hint.axis ? { axis: hint.axis } : {}),
-    }
+  const edge = ref.edge
+  if (edge && typeof edge === 'object' && 'axis' in edge && edge.axis) {
+    return { type: 'axis', origin: edge.axis.origin, direction: edge.axis.direction }
   }
-  const hint = entry.row as
-    | { surfaceType?: string; center?: AssemblyVec3; normal?: AssemblyVec3; axis?: AxisHint }
-    | undefined
-  if (!hint?.center || !hint?.normal) {
-    throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', `faceIndex row has no geometry (part=${part})`)
+  if (edge && typeof edge === 'object' && 'selector' in edge && edge.selector !== undefined) {
+    const entity = selectorToEntity(edge.selector as AssemblyTopoSelector, shape, 'edge', 'assembly edge')
+    return { type: 'axis', ...resolveEdgeAxisFromRef(entity, env, ref.part) }
   }
-  // 圆柱轴补采（同 resolveFaceGeometry）：行快照不带 axis，圆柱轴一向现场采，
-  // 由 pointOnSurface + getFaceCylinderData 量出——不经过退化的
-  // surfaceCenterOfMass，现场值可靠。守住 P0①。
-  let axis = hint.axis
-  if (axis === undefined && hint.surfaceType === 'cylinder' && entry.handle && env.kernel) {
-    axis = captureCylinderFaceAxis(env.kernel, entry.handle as Parameters<typeof captureCylinderFaceAxis>[1])
+  if (isEntityRef(edge) || isSelection(edge) || isSelectorSpec(edge)) {
+    const entity = selectorToEntity(edge as AssemblyTopoSelector, shape, 'edge', 'assembly edge')
+    return { type: 'axis', ...resolveEdgeAxisFromRef(entity, env, ref.part) }
   }
-  return {
-    surfaceType: hint.surfaceType,
-    center: hint.center,
-    normal: hint.normal,
-    ...(axis ? { axis } : {}),
-  }
+  throw topoError('E_SELECTION_BAD_INPUT', 'assembly edge reference must be { selector }, EntityRef, Selection or an axis snapshot')
 }

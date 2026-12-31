@@ -124,8 +124,7 @@ describe('闸二：finite 守门（E_ARGS_NOT_FINITE）', () => {
     let calls = 0
     const probe = defineOp<[Shape]>({
       name: 'probeFinite',
-      naming: { kind: 'identity' },
-      brep: async (s: Shape) => {
+        brep: async (s: Shape) => {
         calls += 1
         return s
       },

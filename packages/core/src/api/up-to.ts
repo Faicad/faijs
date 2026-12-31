@@ -118,7 +118,7 @@ export function normalizeUpToTarget(input: unknown): UpToTarget {
     return { kind: 'selector', selector: input }
   }
   if (!input || typeof input !== 'object') {
-    throw faijsError('E_UP_TO_BAD_TARGET', 'upTo expects a number-like extent, face ref, plane, or selector string', { hint: 'upTo 只接受数值长度、FaceRef、平面对象或选择器字符串；检查目标类型与拼写。' })
+    throw faijsError('E_UP_TO_BAD_TARGET', 'upTo expects a number-like extent, face ref, plane, or selector string', { hint: 'upTo 只接受数值长度、面引用（EntityRef / Selection / SelectorSpec）、平面对象或选择器字符串；检查目标类型与拼写。' })
   }
   if (isEntityRef(input)) {
     if (input.kind !== 'face') throw faijsError('E_UP_TO_BAD_TARGET', `upTo face EntityRef must have kind 'face' (got ${input.kind})`, { hint: 'upTo 面引用必须是 face 类型的 EntityRef（如 cad.face(base, "top")）。' })
@@ -464,7 +464,7 @@ export function resolveUpToPlane(target: UpToTarget, ctx: UpToContext): CutPlane
       break
     }
     case 'distance':
-      throw faijsError('E_UP_TO_BAD_TARGET', 'resolveUpToPlane cannot resolve a distance target; callers handle it as a plain length', { hint: 'upTo 只接受数值长度、FaceRef、平面对象或选择器字符串；检查目标类型与拼写。' })
+      throw faijsError('E_UP_TO_BAD_TARGET', 'resolveUpToPlane cannot resolve a distance target; callers handle it as a plain length', { hint: 'upTo 只接受数值长度、面引用（EntityRef / Selection / SelectorSpec）、平面对象或选择器字符串；检查目标类型与拼写。' })
   }
   const tn = new Vec3C(...normal).normalize()
   return {

@@ -504,7 +504,7 @@ describe('P2-2 常见几何 op 覆盖台账（以 CAD_KERNEL_MAP 为单一事实
       expect(entry!.kernel, `cad.${op} 应为 common 才能进入双引擎对拍`).toBe('common')
     }
     expect(COVERED_OPS.length).toBeGreaterThanOrEqual(40)
-    expect(QUERY_COVERED_OPS.length).toBe(46)
+    expect(QUERY_COVERED_OPS.length).toBe(42)
     // 两份对拍覆盖集互不相交（实体几何对拍 vs query/measurement 标量对拍）。
     expect(QUERY_COVERED_OPS.filter((op) => (COVERED_OPS as readonly string[]).includes(op))).toEqual([])
   })
@@ -539,9 +539,9 @@ describe('P2-2 常见几何 op 覆盖台账（以 CAD_KERNEL_MAP 为单一事实
     }
     const partition = [...geometryCovered, ...queryCovered, ...excluded].sort()
     expect(partition).toEqual(commonMembers)
-    // 实体几何对拍 42 个 + query/measurement 标量对拍 47 个；其余逐名分类（不再有 query/measurement 排除类）。
+    // 实体几何对拍 42 个 + query/measurement 标量对拍 42 个；其余逐名分类（不再有 query/measurement 排除类）。
     expect(geometryCovered.size).toBe(42)
-    expect(queryCovered.size).toBe(46)
+    expect(queryCovered.size).toBe(42)
     expect(excluded.size).toBe(commonMembers.length - geometryCovered.size - queryCovered.size)
   })
 

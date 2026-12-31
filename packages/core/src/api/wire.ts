@@ -20,7 +20,6 @@ import { getBrepApi } from '../brep/handle-bridge'
 import { solidToShape } from '../brep/brep-ops'
 import { fromBrepCurve } from '../shape'
 import { defineOp } from '../sdk'
-import type { Provenance } from '../topology/naming/part-lineage'
 import { faijsError } from './faijs-error'
 
 /** 一个 3D 点（点列成员）。 */
@@ -93,7 +92,6 @@ export const wire = defineOp({
   brep(points: WirePoint[], opts?: WireOptions) {
     return wireBrep(points, opts)
   },
-  naming: { kind: 'unmodeled', reason: 'construct vocabulary pending Phase 3' } as Provenance,
 
   paramDims: { degree: 'plain' },
 })

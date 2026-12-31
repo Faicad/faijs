@@ -52,7 +52,7 @@ describe('brepkit: 多实体 STEP 每条边都有邻接面 lineage', () => {
     expect(r.failedAt).toBeUndefined()
     const naming = r.naming?.get('part0' as never)
     expect(naming).toBeDefined()
-    expect(naming!.edgeNaming.every((e) => Object.keys(e).sort().join(',') === 'hint,topoKey')).toBe(true)
+    expect(naming!.edgeNaming.every((e) => Object.keys(e).sort().join(',') === 'hint')).toBe(true)
     // 每个 cube 12 条边 × 2 成员 = 24 条（修复前只有 8 条）。
     expect(naming!.edgeNaming.length).toBeGreaterThanOrEqual(24)
   })

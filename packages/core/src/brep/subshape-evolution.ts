@@ -14,16 +14,58 @@
 import type { BrepEngineApi } from './engine/primitives'
 import type { BrepEvolutionData, BrepHandle } from './engine/types'
 import { BREP_HASH_BOUND } from './engine/types'
-import type {
-  CapsEvolution,
-  EdgeSubShapeEvolution,
-  HashEvolution,
-  SpineGeneratedFaces,
-  SubShapeEvolutionItem,
-  SubShapeKind,
-  SubShapeSource,
-  SubShapeTarget,
-} from '../topology/evolution-types'
+
+/** Hash-keyed face evolution: input face hash → output face hashes. */
+export interface HashEvolution {
+  readonly modified: ReadonlyMap<number, readonly number[]>
+  readonly deleted: ReadonlySet<number>
+}
+
+/** Sub-shape kind used by indexed evolution targets. */
+export type SubShapeKind = 'face' | 'edge' | 'vertex'
+
+/** Result-side sub-shape reference. */
+export interface SubShapeTarget {
+  kind: SubShapeKind
+  outputOrdinal: number
+  hash?: number
+}
+
+/** Input-side sub-shape reference. */
+export interface SubShapeSource {
+  inputIndex: number
+  kind: 'face' | 'edge'
+  inputOrdinal: number
+  hash?: number
+}
+
+/** One sub-shape evolution item (source → targets). */
+export interface SubShapeEvolutionItem {
+  input: SubShapeSource
+  relation: 'modified' | 'generated' | 'deleted' | 'unchanged'
+  targets: SubShapeTarget[]
+}
+
+/** Edge-level evolution view consumed by low-level op history. */
+export interface EdgeSubShapeEvolution {
+  generated: SubShapeEvolutionItem[]
+  modified: SubShapeEvolutionItem[]
+  deleted: SubShapeEvolutionItem[]
+  unchanged: SubShapeEvolutionItem[]
+}
+
+/** Sweep start/end cap face ordinals (0-based result face positions). */
+export interface CapsEvolution {
+  first: number[]
+  last: number[]
+}
+
+/** Faces swept jointly from a spine edge and a profile edge. */
+export interface SpineGeneratedFaces {
+  spineEdgePos: number
+  profileEdgePos: number
+  facePositions: number[]
+}
 
 /** Inputs tracked by the operation, in the kernel's input index space. */
 export interface TrackedSubShapeInput {
@@ -71,7 +113,7 @@ export interface DecodedIndexedEvolution {
   readonly deleted: Map<number, Set<number>>
 }
 
-/** Spec for the shared indexed decoder (internal to brep / topology/journal). */
+/** Spec for the shared indexed decoder (internal to brep / brep/evolution helpers). */
 export interface IndexedDecodeSpec {
   /** Keep only targets of this TopAbs kind (4=face, 6=edge, 7=vertex); other kinds are still validated. */
   readonly targetKind?: 4 | 6 | 7

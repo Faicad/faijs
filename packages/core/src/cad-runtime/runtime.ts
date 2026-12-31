@@ -96,18 +96,14 @@ import { SCRIPT_UNIT_GLOBALS, SCRIPT_ANGLE_CONVERSIONS } from '../units'
 export { computeContentKey } from './content-key'
 export { stableFingerprint } from './content-key'
 import { isCompoundLike, brepOf, getSlot, ensureSlot, type CompoundShape } from '../shape'
-import { journalOfShape } from '../topology/journal/shape-journal'
-import { topoKeyForOrdinal } from '../topology/journal/naming-events'
 import {
-  referenceIdToTopoKey,
+  entityRefToReferenceId,
+  referenceIdToEntityRef,
   registerSelectorRuntimeDisplayRows,
   seedDisplayReferences,
-  topoKeyToReferenceId,
-} from '../topology/journal/view-bridge'
-import type { ExportedTopoKey, TopoKey } from '../topology/journal/types'
-import { exportTopoKey, importTopoKey } from '../topology/journal/role'
-import { shapeByExportName } from '../topology/journal/origin'
-import { evolutionOf } from '../topology/evolution-query'
+} from '../topology/view-bridge'
+import type { EntityRef } from '../topology/entity/types'
+import { entityRefOf } from '../topology/entity/ref'
 import { getShapeKind, isVolumetric } from '../shape-kind'
 import { getBrepApi } from '../brep/handle-bridge'
 import type { AssemblyBehavior, AssemblyDecl } from '../extra/ops/compound'
@@ -194,7 +190,7 @@ export interface CheckResult {
 /**
  * 拓扑来源类型 — 静态判定，不混用。
  * 当前契约：拓扑只在 BREP 面存在，只有 `cad` 的 BREP 形状支持拓扑；mesh（`cad_mesh`）
- * 完全不支持拓扑，没有 face/edge/vertex 拓扑表、没有 TopoRef。
+ * 完全不支持拓扑，没有 face/edge/vertex 拓扑引用（EntityRef）。
  * - `brep`：现行唯一支持的 BREP 真拓扑（stepRuntimes），由 BREP solid 构建
  * - `primitive`：旧双链时代遗留值（primitive 假拓扑），已废弃/待删除，不是 mesh 拓扑能力
  * - `mesh`：旧双链时代遗留值（mesh 假拓扑），已废弃/待删除；mesh 不支持拓扑
@@ -223,7 +219,7 @@ export interface PartTopology {
   contentKey?: string
 }
 
-/** Per-part status of the legacy `PartTopology` in handle display mode (not TopoJournal). */
+/** Per-part status of the legacy `PartTopology` in handle display mode. */
 export type TopologyStatusValue = 'not-built' | 'display-layout-only' | 'ready' | 'unsupported'
 
 /**
@@ -260,8 +256,6 @@ export interface ExecutionResult {
    * 源码，所以资产这一半必须单独带出来。无 `fai.data` 调用时缺省。
    */
   assetDigests?: Record<string, string>
-  /** Per-output face-evolution snapshots (same as calling cad.evolution(output)); only present when recorded. */
-  evolution?: Map<PartName, import('../topology/evolution-query').ShapeEvolution>
   /**
    * Trace handle table (`hN` → runtime object), populated only when
    * `ExecuteOptions.captureTraceObjects` is true alongside `trace`. Lets hosts
@@ -288,14 +282,13 @@ export interface ExecutionResult {
    * - `'display-layout-only'`: only a native display topology layout is available.
    * - `'ready'`: an explicit PartTopology was injected by the host via `setTopology`.
    * - `'unsupported'`: the kernel handle port has no native display topology layout.
-   * This is NOT the `TopoJournal` status.
    */
   topologyStatus?: Record<string, TopologyStatusValue>
   /**
    * 拓扑命名数据 — 每个 part 的命名行（§3.7 of
    *
-   * 宿主拾取到 Reference（序号）后 O(1) 反查命名行 → captureTopoRef 造 TopoRef。
-   * BREP/primitive 完整（faceNaming 有 origin+role），mesh 只给 hint（role=''）。
+   * 宿主拾取到 Reference（序号）后经 topology/view-bridge O(1) 反查 → entityRefOf 造 EntityRef。
+   * BREP 完整（行数组下标即 0 基 ordinal，行内只带 hint）。
    * 与 topology 并列、选择器 manifest 不改动；命名数据不进 topology-store。
    */
   naming?: Map<PartName, PartNaming>
@@ -672,7 +665,7 @@ export interface RetessellatedHandleLeaf {
   triangleCount: number
   skipped?: 'same-density'
   notApplicable?: 'no-solid'
-  /** Handle-mode: display topology layout handle for this leaf's current mesh (never a TopoRef). */
+  /** Handle-mode: display topology layout handle for this leaf's current mesh (never an EntityRef identity). */
   topology?: KernelHandle | null
   topologyLayoutStatus?: TopologyLayoutStatus
 }
@@ -790,25 +783,29 @@ const FALLBACK_HINTS: Readonly<Record<string, string>> = {
   E_FILLET_NO_EDGES: '至少选择一条边：传边选择器或 cad.edges(shape)。',
   E_INVALID_FILLET_RADIUS: '圆角半径必须为正有限数，且不能超过相邻面的可行尺寸。',
   E_INVALID_THICKNESS: 'thickness 必须为正有限数且小于零件最小尺寸的一半。',
-  E_NO_FACES: '至少给一个面（面选择器字符串，或 cad.faceRef(...) / cad.topo(...) 得到的拓扑引用）；闭口抽壳传全部外表面。',
+  E_NO_FACES: '至少给一个面（面选择器字符串，或 cad.face(shape, selector) / cad.select(shape, spec) 得到的拓扑引用）；闭口抽壳传全部外表面。',
   E_SHELL_FAILED: '抽壳失败：减小 thickness 或更换开口面，避免内壁自交。',
   E_INVALID_AXIS: 'axis 必须是非零有限向量，例如 [0, 0, 1]。',
   E_ROTATE_FAILED: '检查角度/轴是否为有限数，输入形状是否有效。',
   E_MIRROR_FAILED: '检查镜像平面 normal 为非零向量、at 为有限点。',
   E_OFFSET_FAILED: '偏移失败：减小距离，确认输入是有效实体。',
   E_VALIDATION_FAILED: '参数未通过校验：检查矩阵/配置是否符合文档约定。',
-  E_TOPO_NOT_FOUND: '拓扑引用未命中：确认形状有命名角色表，且选择器/角色名在最近一次建模后仍有效。',
-  E_TOPO_AMBIGUOUS: '选择器命中多个候选：改用更具体的角色名或拓扑引用。',
-  E_TOPO_NO_ROLE_TABLE: '该形状没有可用的拓扑角色表（no-tracking）：将建模结果绑定到脚本顶层 Shape 变量，或避免未接入追踪的算子。',
-  E_TOPO_DELETED: '该拓扑实体已被后续操作删除：重新从当前形状生成引用。',
-  E_TOPO_UNKNOWN_KIND: '拓扑引用 kind 非法：只允许 face / edge / vertex。',
-  E_TOPO_ORIGIN_LEGACY: '检测到旧行号 origin（如 s12）：faijs 不支持旧行号/字符串 origin，请将离线导出 JSON 迁移为变量名后经 importTopoKey 导入。',
-  E_TOPO_ORIGIN_REBIND: '同名变量重绑仅允许以自身为写回目标（首位置实参）的派生几何操作，禁止绑定无关 Shape。',
-  E_TOPO_ORIGIN_INVALID: '运行时 origin 必须是脚本 Shape 变量求值得到的 Shape 对象；禁止字符串、originKey、var:/stmt:/fcstd: 前缀或包装对象。',
-  E_TOPO_ORIGIN_UNBOUND: '该 Shape 未注册导出变量名（匿名或 no-tracking）：只有绑定到脚本顶层变量的 Shape 才能导出拓扑引用。',
-  E_TOPO_ORIGIN_AMBIGUOUS: '同一 Shape 注册了多个不同的导出变量名：拓扑身份不变量被破坏，请检查变量绑定。',
-  E_TOPO_ORIGIN_UNRESOLVED: '导出 origin 变量名无法解析到对应的 Shape 对象：请确认该变量是当前脚本顶层的规范导出名并传入 importTopoKey 的 resolver。',
-  E_TOPO_ROLE_INVALID: '拓扑角色结构非法：运行时 role 必须是 8 种结构化 Role 对象之一，且与目标 kind 匹配；外部 JSON 导入请先用 importTopoKey。',
+  E_SELECTION_EMPTY: '选择结果为空：在当前 Shape 上重新选择器，或检查筛选条件。',
+  E_SELECTION_NOT_UNIQUE: '选择结果不唯一：加更具体的当前态选择器，或先调用 .items() 再显式访问第 n 项。',
+  E_SELECTION_BAD_INPUT: '选择参数非法：传入 EntityRef、Selection 或非空选择器字符串。',
+  E_SELECTION_OUT_OF_RANGE: 'Selection 索引越界：nth(index) 使用 0 基索引，需在 [0, count) 内且为整数。',
+  E_SELECTOR_BAD_INPUT: '选择器表达式非法：检查语法、索引是否为非负整数，以及是否误用了旧拓扑引用。',
+  E_SELECTOR_BAD_KIND: '实体种类非法：只允许 face / edge / vertex。',
+  E_ENTITY_KIND_MISMATCH: '实体种类不匹配：面/边/点引用只能用于对应槽位。',
+  E_ENTITY_FOREIGN_SHAPE: '实体引用属于另一个不是其派生后代的 Shape：在当前目标 Shape 上重新选择。',
+  E_ENTITY_AMBIGUOUS_PATH: '实体引用到目标 Shape 存在多条派生路径：在当前目标 Shape 上重新选择。',
+  E_ENTITY_DELETED: '该实体在后续操作中已被删除：在当前 Shape 上重新选择。',
+  E_ENTITY_SPLIT: '该实体在后续操作中分裂为多个实体：在当前 Shape 上重新选择。',
+  E_EVOLUTION_UNAVAILABLE: '当前操作没有可用的演化历史：在目标 Shape 上重新做当前态选择。',
+  E_ENTITY_STALE: '实体 ordinal 或 BREP 句柄已失效：重新求值当前 Shape 后再选择。',
+  E_TOPO_MESH_UNSUPPORTED: '当前 API 只支持 BREP 实体，不支持网格体。',
+  E_TOPO_FACE_MESH_MISMATCH: '拓扑面表与显示网格不一致：用同一份 BREP 三角化重建网格与拓扑。',
+  E_VIEW_BRIDGE_RPC_INVALID: '视图桥 RPC 请求结构非法：检查 op、partKey、refId/occurrenceId 与 entity 字段。',
   E_BREP_UNSUPPORTED: '该 op 需要特定内核：切换引擎，或改用当前引擎支持的等价 op。',
   E_UNITS_UNKNOWN: '单位不在支持表中：使用 setUnits 接受的长度单位（mm/cm/m/in 等）。',
   E_EXTRUDE_ZERO_HEIGHT: 'extrude 高度不能为 0：传非零高度（正/负决定方向）。',
@@ -2079,7 +2076,6 @@ export class CadRuntime {
       skippedUnits: 0,
     }
     const result = await this.collectDirectResult(meta, opts, execution)
-    this.attachEvolutions(result)
     this.pushDimWarnings(result, meta)
     this.pushPlainInfos(result, this.determinismWarnings, 'W_DETERMINISM')
     this.pushPlainInfos(result, this.consumeWarnings, 'W_USE_AFTER_CONSUME')
@@ -2102,14 +2098,6 @@ export class CadRuntime {
     for (const m of messages) {
       result.infos.push(m)
       ;(result.infoEntries ??= []).push({ code, severity: 'warn', message: m })
-    }
-  }
-
-  /** Attach each output's evolution snapshot (only shapes that carry one). */
-  private attachEvolutions(result: ExecutionResult): void {
-    for (const [name, shape] of result.outputs) {
-      const evo = evolutionOf(shape as import('../shape/types').Shape)
-      if (evo.op !== null || evo.coverage !== 'none' || evo.records.length > 0) (result.evolution ??= new Map()).set(name, evo)
     }
   }
 
@@ -2304,7 +2292,6 @@ export class CadRuntime {
       replayedUnits: outcome.executedLines.length,
       skippedUnits: 0,
     })
-    this.attachEvolutions(result)
     this.pushDimWarnings(result, meta)
     this.pushPlainInfos(result, this.determinismWarnings, 'W_DETERMINISM')
     this.pushPlainInfos(result, this.consumeWarnings, 'W_USE_AFTER_CONSUME')
@@ -3070,62 +3057,17 @@ export class CadRuntime {
 
 
   /**
-   * 构建一个 part 的命名输入（§3.7）。
-   *
-   * - BREP：从形状自身的 TopoJournal 生成 { topoKey, hint } 行；
-   * - mesh：只填 hint（topoKey 为 null）。
+   * Build hint-only naming source rows for one part.
+   * Naming rows carry geometry hints only; identity/evolution live in ShapeLineage.
    */
-  private buildNamingInput(partName: PartName, partTopo: PartTopology): PartNamingInput | undefined {
+  private buildNamingInput(_partName: PartName, partTopo: PartTopology): PartNamingInput | undefined {
     const faces = (partTopo.data.faces ?? []) as Array<{
       surfaceType?: string; normal?: readonly number[] | null; center?: readonly number[] | null; area?: number
     }>
     const edges = (partTopo.data.edges ?? []) as Array<{
       length?: number; center?: readonly number[] | null
     }>
-    const edgeFaceOrdinals = this.edgeFaceOrdinalsOf(partTopo.data)
-
-    if (partTopo.source === 'brep') {
-      const shape = this.directExecutor.getCtxVar(partName) as Shape | undefined
-      const journal = journalOfShape(shape as object | undefined)
-      return {
-        source: 'brep',
-        partName,
-        faces,
-        edges,
-        edgeFaceOrdinals,
-        ...(journal !== undefined ? { journal } : {}),
-        ...(shape !== undefined ? { shape } : {}),
-      }
-    }
-    return { source: partTopo.source, partName, faces, edges, edgeFaceOrdinals }
-  }
-
-  /**
-   * 从 SelectorRuntimeData 的 edgeFaceRows 提取每条边的两邻面序号（1 起；§3.7）。
-   * mesh 无邻接 → undefined（edgeNaming.faces=null，只能 hint 兜底，§5.3）。
-   */
-  private edgeFaceOrdinalsOf(data: SelectorRuntimeData): ReadonlyArray<readonly [number, number] | null> | undefined {
-    const edgeFaceRows = data.proxy?.edgeFaceRows
-    const edges = (data.edges ?? []) as Array<{ faceStart?: number; faceCount?: number }>
-    if (!Array.isArray(edgeFaceRows) && !(edgeFaceRows instanceof Uint32Array)) return undefined
-    const rows = edgeFaceRows as ArrayLike<number>
-    const out: Array<readonly [number, number] | null> = []
-    for (const edge of edges) {
-      const start = edge.faceStart ?? 0
-      const count = edge.faceCount ?? 0
-      if (count < 2) {
-        out.push(null)
-        continue
-      }
-      const a = rows[start]
-      const b = rows[start + 1]
-      if (a === undefined || b === undefined) {
-        out.push(null)
-        continue
-      }
-      out.push([a + 1, b + 1])
-    }
-    return out
+    return { source: partTopo.source, faces, edges }
   }
 
   // ── 语义入口：update / append（增量执行） ──
@@ -3798,8 +3740,8 @@ export class CadRuntime {
     this.handleRefineCache.delete(partName)
     // Compound leaf handles live under synthetic keys `<partName>#<leafIndex>`.
     const prefix = `${key}#`
-    for (const topoKey of Array.from(this.displayTopologyHandles.keys())) {
-      if (topoKey.startsWith(prefix)) this.releaseDisplayTopologyFor(topoKey)
+    for (const layoutKey of Array.from(this.displayTopologyHandles.keys())) {
+      if (layoutKey.startsWith(prefix)) this.releaseDisplayTopologyFor(layoutKey)
     }
     for (const leafKey of Array.from(this.displayMeshHandles.keys())) {
       if (!String(leafKey).startsWith(prefix)) continue
@@ -3931,7 +3873,7 @@ export class CadRuntime {
   /**
    * Handle display mode: build (or return the existing) native display topology layout for a
    * part's current display mesh. The layout handle is bound to `(mesh.id, mesh.generation)`
-   * and is a display picking/layout buffer — NOT a `TopoRef` / `TopoJournal` identity.
+   * and is a display picking/layout buffer — NOT an `EntityRef` / `SelectorSpec` identity.
    * May run off the UI thread in the host port implementation; never called at execute-collect time.
    *
    * @param partName - part name (or `<partName>#<leafIndex>` for a compound leaf).
@@ -4090,7 +4032,7 @@ export class CadRuntime {
    * Production pickup preparation: binds the current Shape snapshot's real
    * `SelectorRuntime` display row tables (`faceReferenceByRowIndex`,
    * `edgeReferenceByRowIndex`, `vertexReferenceByRowIndex`) into the internal
-   * view bridge. Called only on the worker/runtime side that owns Shape + journal.
+   * view bridge. Called only on the worker/runtime side that owns the Shape snapshot.
    * @param partName - part name or compound leaf display key.
    * @returns the snapshot shape and selector runtime, or undefined when unavailable.
    */
@@ -4104,134 +4046,160 @@ export class CadRuntime {
       selector = built
       this.viewBridgeSelectors.set(shape as object, selector)
       registerSelectorRuntimeDisplayRows(shape as object, selector)
+      const occ = String(selector.singleOccurrenceId ?? 'o1')
+      seedDisplayReferences(shape as object, occ)
     }
     return { shape, selector }
   }
 
   /**
    * Resolves a renderer-picked display `ReferenceId` (from faijs SelectorRuntime
-   * row tables) back to the runtime durable `TopoKey`. Runs on the worker side
-   * holding the Shape/journal; stale snapshots, split/untracked elements, and
-   * unknown refs return undefined.
+   * row tables) back to the current-Shape `EntityRef`. Runs on the worker side
+   * holding the Shape snapshot; stale snapshots and unknown refs return undefined.
    * @param partName - part name or compound leaf display key.
    * @param refId - display ReferenceId emitted for the current snapshot.
    * @param occurrenceId - optional occurrence label for multi-occurrence shapes.
-   * @returns runtime TopoKey, or undefined.
+   * @returns EntityRef, or undefined.
    */
   resolvePickedReference(
     partName: PartName | string,
     refId: ReferenceId | string,
     occurrenceId?: string,
-  ): TopoKey | undefined {
+  ): EntityRef | undefined {
     const prepared = this.prepareViewBridge(String(partName))
     if (!prepared) return undefined
     const occ = occurrenceId ?? String(prepared.selector.singleOccurrenceId ?? 'o1')
     seedDisplayReferences(prepared.shape as object, occ)
-    return referenceIdToTopoKey(prepared.shape as object, refId, occurrenceId)
+    return referenceIdToEntityRef(prepared.shape as object, refId, occ)
   }
 
   /**
-   * Resolves a runtime `TopoKey` to the display `ReferenceId` owned by the current
-   * Shape snapshot's SelectorRuntime row tables. Returns undefined when the key is
-   * not live/uniquely-mapped or the part has no display rows.
+   * Resolves a current-Shape `EntityRef` to the display `ReferenceId` owned by
+   * the current Shape snapshot's SelectorRuntime row tables. Returns undefined
+   * when the entity is not live/uniquely-mapped or the part has no display rows.
    * @param partName - part name or compound leaf display key.
    * @param occurrenceId - occurrence label used by the display rows.
-   * @param key - runtime TopoKey.
+   * @param entity - EntityRef bound to the current Shape snapshot.
    * @returns display ReferenceId, or undefined.
    */
   resolvePickToReference(
     partName: PartName | string,
     occurrenceId: string,
-    key: TopoKey,
+    entity: EntityRef,
   ): ReferenceId | undefined {
     const prepared = this.prepareViewBridge(String(partName))
     if (!prepared) return undefined
-    return topoKeyToReferenceId(prepared.shape as object, occurrenceId, key)
+    return entityRefToReferenceId(prepared.shape as object, occurrenceId, entity)
   }
 
   /**
    * Production handle-display pickup: maps a renderer face-group hit through
    * `DisplayCrosswalk` (`resolveDisplayFaceHit` → `faceIndex1`) to the BREP face
-   * ordinal and then to the durable runtime `TopoKey` using the same journal
-   * ordinal that SelectorRuntime's face row table indexes.
+   * ordinal and returns the current-Shape face `EntityRef`.
    * @param partName - part name or compound leaf display key.
    * @param hit - renderer face hit (`{ mesh: { id, generation }, faceGroupIndex }`).
    * @param occurrenceId - optional occurrence label for multi-occurrence shapes.
-   * @returns runtime face TopoKey, or undefined for stale/untracked/unmapped hits.
+   * @returns face EntityRef, or undefined for stale/unmapped hits.
    */
   resolvePickedFaceHit(
     partName: PartName | string,
     hit: DisplayFaceHit,
     occurrenceId?: string,
-  ): TopoKey | undefined {
+  ): EntityRef | undefined {
     const prepared = this.prepareViewBridge(String(partName))
     if (!prepared) return undefined
     if (!this.getDisplayCrosswalk(prepared.shape)) return undefined
     const resolved = resolveDisplayFaceHit(prepared.shape, hit)
     if (!resolved) return undefined
     const ordinal0 = resolved.faceIndex1 - 1
+    if (!Number.isInteger(ordinal0) || ordinal0 < 0) return undefined
     if (!prepared.selector.faceReferenceByRowIndex.has(ordinal0)) return undefined
-    const key = topoKeyForOrdinal(journalOfShape(prepared.shape as object), 'face', ordinal0, prepared.shape as Shape)
-    if (!key) return undefined
+    const row = prepared.selector.faceReferenceByRowIndex.get(ordinal0)
+    if (!row || row.id === undefined || String(row.id).length === 0) return undefined
+    try {
+      const faceCount = getBrepApi().getSubShapes(brepOf(prepared.shape) as BrepHandle, 'face').length
+      if (ordinal0 >= faceCount) return undefined
+    } catch {
+      return undefined
+    }
     const occ = occurrenceId ?? String(prepared.selector.singleOccurrenceId ?? 'o1')
     seedDisplayReferences(prepared.shape as object, occ)
-    return topoKeyToReferenceId(prepared.shape as object, occ, key) === undefined ? undefined : key
+    return entityRefOf(prepared.shape, 'face', ordinal0)
   }
 
   /**
    * Pure-data cross-worker RPC endpoint for the topology view bridge. The main
-   * thread sends only plain `{ partKey, refId, occurrenceId }` or `ExportedTopoKey`
-   * DTOs (never Shape/BrepHandle/journal/runtime TopoKey); this worker-side method
-   * runs against the held Shape snapshot and returns only plain cloneable data.
+   * thread sends only plain `{ partKey, refId, occurrenceId }` or
+   * `{ partKey, occurrenceId, entity }` payloads (never Shape/BrepHandle/runtime
+   * objects); this worker-side method runs against the held Shape snapshot and
+   * returns only plain cloneable data.
    * @param request - RPC request object.
-   * @returns `{ ok: true, result }` with an ExportedTopoKey/ReferenceId or null, or a coded error.
+   * @returns `{ ok: true, result }` with an `{partKey,kind,ordinal}` DTO / ReferenceId or null, or a coded error.
    */
   handleViewBridgeRpc(
-    request:
-      | { readonly op: 'referenceIdToTopoKey'; readonly partKey: string; readonly refId: string; readonly occurrenceId?: string }
-      | { readonly op: 'topoKeyToReferenceId'; readonly partKey: string; readonly occurrenceId: string; readonly key: ExportedTopoKey },
+    request: unknown,
   ): {
     readonly ok: true
-    readonly result: ExportedTopoKey | ReferenceId | null
+    readonly result: { readonly partKey: string; readonly kind: 'face' | 'edge' | 'vertex'; readonly ordinal: number } | ReferenceId | null
   } | {
     readonly ok: false
     readonly code: string
     readonly message: string
   } {
-    if (!request || typeof request !== 'object' || typeof (request as { op?: unknown }).op !== 'string') {
-      return { ok: false, code: 'E_VIEW_BRIDGE_RPC_INVALID', message: 'view bridge RPC request must be an object with op' }
+    const invalid = (message: string) => ({ ok: false as const, code: 'E_VIEW_BRIDGE_RPC_INVALID', message })
+    if (request === null || typeof request !== 'object' || Array.isArray(request)) {
+      return invalid('view bridge RPC request must be a plain object with op')
     }
-    if (request.op === 'referenceIdToTopoKey') {
-      if (typeof request.partKey !== 'string' || typeof request.refId !== 'string') {
-        return { ok: false, code: 'E_VIEW_BRIDGE_RPC_INVALID', message: 'referenceIdToTopoKey requires string partKey and refId' }
+    const req = request as Record<string, unknown>
+    if (typeof req.op !== 'string') return invalid('view bridge RPC request must carry a string op')
+
+    if (req.op === 'referenceIdToEntity') {
+      if (typeof req.partKey !== 'string' || typeof req.refId !== 'string') {
+        return invalid('referenceIdToEntity requires string partKey and refId')
       }
-      if (request.occurrenceId !== undefined && typeof request.occurrenceId !== 'string') {
-        return { ok: false, code: 'E_VIEW_BRIDGE_RPC_INVALID', message: 'referenceIdToTopoKey occurrenceId must be a string when provided' }
+      if (req.occurrenceId !== undefined && typeof req.occurrenceId !== 'string') {
+        return invalid('referenceIdToEntity occurrenceId must be a string when provided')
       }
-      const key = this.resolvePickedReference(request.partKey, request.refId, request.occurrenceId)
-      return { ok: true, result: key === undefined ? null : exportTopoKey(key) }
+      const entity = this.resolvePickedReference(req.partKey, req.refId, req.occurrenceId as string | undefined)
+      return {
+        ok: true,
+        result: entity === undefined
+          ? null
+          : { partKey: req.partKey, kind: entity.kind, ordinal: entity.ordinal },
+      }
     }
-    if (request.op === 'topoKeyToReferenceId') {
-      if (typeof request.partKey !== 'string' || typeof request.occurrenceId !== 'string') {
-        return { ok: false, code: 'E_VIEW_BRIDGE_RPC_INVALID', message: 'topoKeyToReferenceId requires string partKey and occurrenceId' }
+
+    if (req.op === 'entityToReferenceId') {
+      if (typeof req.partKey !== 'string' || typeof req.occurrenceId !== 'string') {
+        return invalid('entityToReferenceId requires string partKey and occurrenceId')
       }
-      if (
-        !request.key || typeof request.key !== 'object' ||
-        typeof request.key.kind !== 'string' || typeof request.key.origin !== 'string' || typeof request.key.role !== 'string'
-      ) {
-        return { ok: false, code: 'E_VIEW_BRIDGE_RPC_INVALID', message: 'topoKeyToReferenceId requires an ExportedTopoKey DTO' }
+      const rawEntity = req.entity
+      if (rawEntity === null || typeof rawEntity !== 'object' || Array.isArray(rawEntity)) {
+        return invalid('entityToReferenceId requires an entity DTO { kind, ordinal }')
       }
-      const key = importTopoKey(request.key, (name) => {
-        const shape = shapeByExportName(name)
-        return shape === undefined ? undefined : shape as import('../shape/types').Shape
-      })
-      return { ok: true, result: this.resolvePickToReference(request.partKey, request.occurrenceId, key) ?? null }
+      const kind = (rawEntity as { kind?: unknown }).kind
+      const ordinal = (rawEntity as { ordinal?: unknown }).ordinal
+      if (kind !== 'face' && kind !== 'edge' && kind !== 'vertex') {
+        return invalid('entityToReferenceId entity.kind must be face, edge, or vertex')
+      }
+      if (typeof ordinal !== 'number' || !Number.isInteger(ordinal)) {
+        return invalid('entityToReferenceId entity.ordinal must be an integer')
+      }
+      if (ordinal < 0) return { ok: true, result: null }
+      const prepared = this.prepareViewBridge(req.partKey)
+      if (!prepared) return { ok: true, result: null }
+      const entity = entityRefOf(prepared.shape, kind, ordinal)
+      return {
+        ok: true,
+        result: this.resolvePickToReference(req.partKey, req.occurrenceId, entity) ?? null,
+      }
     }
-    return { ok: false, code: 'E_VIEW_BRIDGE_RPC_INVALID', message: `unknown view bridge RPC op: ${String((request as { op?: unknown }).op)}` }
+
+    return invalid(`unknown view bridge RPC op: ${String(req.op)}`)
   }
 
   /**
-   * Status of the legacy `PartTopology` for a part in handle display mode (not TopoJournal).
+   * Status of the legacy `PartTopology` for a part in handle display mode.
    * @param partName - part name.
    * @returns status value; `'unsupported'` when the port has no display layout capability.
    */
@@ -4300,7 +4268,7 @@ export class CadRuntime {
   setTopology(partName: PartName, source: TopologySource, data: SelectorRuntimeData): void {
     this.topologyCache.set(partName, { partName, source, data })
     // §3.6：mesh/primitive 面 hint 快照——从拓扑行提炼写入对应 Shape 槽，
-    // op 解析 TopoRef 时经输入 Shape 的命名槽走 geometric-fallback。
+    // op 解析 EntityRef 时经输入 Shape 的命名槽走 geometric-fallback。
     const v = this.directExecutor.getCtxVar(partName)
     if (v && typeof v === 'object') {
       const hints = (data.faces ?? []).map((f) => faceRowToHint(f))

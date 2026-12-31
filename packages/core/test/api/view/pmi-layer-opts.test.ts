@@ -37,7 +37,7 @@ describe('buildPmiLayer 全选项直呼（L2）', () => {
     const res = await rt.execute(`${BOX}
 part0.addDimension({
   dimType: 'linearX',
-  targets: [cad.faceRef(part0, 1), cad.faceRef(part0, 2)],
+  targets: [cad.faces(part0).nth(0), cad.faces(part0).nth(1)],
   nominal: 10,
 })
 part0.addGeneralNote({ items: [{ text: '锐边倒钝' }] })`)

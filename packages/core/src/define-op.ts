@@ -33,21 +33,10 @@ import {
   setName,
   getActiveExecutionContext,
   withExecutionContext,
-  consumeCurrentRootOriginFrame,
-  type RootOriginFrame,
 } from './runtime-state'
 import { computeOpArgsKey, setShapeOpKey } from './api/internal/shape-op-key'
-import {
-  popRootBindingSite,
-  popRootOriginBindings,
-  pushRootBindingSite,
-  pushRootOriginBindings,
-  readRootOriginMarker,
-  commitOpExportBinding,
-  resolveOpBirthOrigin,
-} from './topology/journal/origin-context'
 import { asPartName, asStmtId, type PartName, type StmtId } from './identity'
-import { isShape, fromBrep, brepOf, type CompoundShape } from './shape'
+import { isShape, fromBrep, type CompoundShape } from './shape'
 import { isMeshShape } from './shape/types'
 import { isSketchBuilder } from './sketch/builder'
 import { fromHandle, meshHandle, isOcctHandle } from './brep/handle-bridge'
@@ -55,22 +44,12 @@ import { createHandleShapeShell } from './brep/deferred-tess'
 import { positionalToObject, type SlotMap } from './api/internal/dual-form-args'
 import { findNonFinite } from './api/internal/finite-guard'
 import { toOpFailure, unwrapResult, OpError, type ResultLike } from './api/internal/result-unwrap'
-import { getBrepApi } from './brep/handle-bridge'
-import {
-  attachJournal,
-  propagateIdentityJournal,
-  buildConstructBirthJournal,
-} from './api/internal/topo-tracking'
-import { TopoKeyError, failTopo } from './topology/journal/types'
-import { journalOfShape, setUntrackedJournal } from './topology/journal/shape-journal'
-import { inheritJournalAncestry } from './topology/journal/overlay-journal'
 import { getShapeKind, isVolumetric } from './shape-kind'
 import type { Shape } from './shape/types'
 import type { BrepHandle } from './brep/engine/types'
 import type { DimName, DimDecl, DimSpec } from './units'
 import type { OpArgKeySpec } from './lang/arg-key-spec'
-import { type Provenance, runtimeLineage } from './topology/naming/part-lineage'
-import { flushPendingPmi, registerPmiParents, registerPmiTransform } from './api/pmi/registry'
+import { flushPendingPmi, registerPmiOutputs, registerPmiParents, registerPmiTransform } from './api/pmi/registry'
 import type { PmiAffine } from './api/pmi/affine'
 import { cadKernelOf } from './api/cad-kernel-map'
 import { traceEnterOp, traceSettleOp, opPublicNameOf } from './op-trace'
@@ -81,51 +60,6 @@ import {
   writeOutputLineages,
   type EvolutionCaptureFrame,
 } from './topology/evolution/capture'
-
-const AUTO_INHERIT_TOPOLOGY_OPS = new Set([
-  'translate', 'rotate', 'scale', 'alignTo', 'locate', 'place', 'copy', 'clone', 'mirror',
-])
-
-/** Rejects any explicit `originKey` option/key at the single op boundary. */
-function assertNoExplicitOriginKey(args: readonly unknown[]): void {
-  for (const arg of args) {
-    if (arg && typeof arg === 'object' && !Array.isArray(arg) && 'originKey' in (arg as Record<string, unknown>)) {
-      failTopo(
-        'E_TOPO_ORIGIN_INVALID',
-        'faijs does not support explicit originKey; origin can only be a script Shape variable',
-      )
-    }
-  }
-}
-
-function autoPropagateInheritedJournal(
-  opName: string | undefined,
-  inputs: readonly Shape[],
-  out: unknown,
-): void {
-  const isInheritOp = opName !== undefined && AUTO_INHERIT_TOPOLOGY_OPS.has(opName)
-  if (!isInheritOp) return
-  if (inputs.length !== 1) return
-  const input = inputs[0]!
-  const output = Array.isArray(out) ? out[0] : out
-  if (!output || typeof output !== 'object' || Array.isArray(output)) return
-  // Multi-output ops return a record; handled by the op implementation itself.
-  if (output instanceof Map) return
-  if (!('positions' in (output as Record<string, unknown>))) return
-  const kernel = getBrepApi()
-  if (!kernel) return
-  try {
-    if (journalOfShape(output as object) !== undefined) return
-    const journal = propagateIdentityJournal(kernel, input, output as Shape, opName!)
-    if (journal) attachJournal(output as Shape, journal)
-  } catch (err) {
-    // Identity invariant violations are never optional.
-    if (err instanceof TopoKeyError && (
-      err.code === 'E_TOPO_ORIGIN_REBIND' || err.code === 'E_TOPO_ORIGIN_INVALID'
-    )) throw err
-    // Never break geometry execution from optional journal propagation.
-  }
-}
 
 /** Raw mesh data (structurally identical to Shape; mesh impls return it). */
 /**
@@ -209,13 +143,6 @@ export interface DualOpOptions {
    */
   argNames?: string[]
   /**
-   * Topology identity provenance (plan §4.4 / Phase 2.3, **required**).
-   * Declares the op's face-mapping category + new-face vocabulary.
-   * The lineage registrar (§4.3) reads this to build the blood-line graph;
-   * missing naming = compile-time error (G4: no undeclared ops).
-   */
-  naming: Provenance
-/**
 * Script-side dimension declaration (unit-system D8): per-parameter dim for
 * the static `dimension` check stage. `'plain'` means a pure number with no
 * physical dimension (design doc §3.1). Params absent here are treated as
@@ -233,7 +160,7 @@ paramDims?: Record<string, DimDecl>
    * 施加了什么仿射。返回 `undefined` = 坐标系没变（不登记）。
    *
    * 用途只有一个：`PmiLocalNote.anchor` / `PmiThreadHole.axis` 这类**裸世界坐标**
-   * 不随几何自动跟随（`TopoRef` 会，它有语句级因果坐标）。登记后聚合时沿父链
+   * 不随几何自动跟随（`EntityRef` 会，它有语句级因果坐标）。登记后聚合时沿父链
    * 把矩阵乘上去（`api/pmi/affine.ts`），**标注数据本身一个字节不改**。
    *
    * 只有 `translate` / `rotate` / `scale` / `place` 声明。布尔 op 虽然
@@ -292,8 +219,6 @@ export interface DualOpMeta {
   slotMap?: SlotMap
   /** Static positional parameter-name order for the AST dimension checker. */
   argNames?: string[]
-  /** Topology identity provenance (Phase 2.3, mirrors DualOpOptions.naming). */
-  naming: Provenance
 /** Script-side dimension declaration (D8, mirrors DualOpOptions.paramDims). */
 paramDims?: Record<string, DimDecl>
   /** Return dimension declaration (D8). */
@@ -649,7 +574,6 @@ export function defineOp<A extends unknown[]>(
     argKeySpec: decl.argKeySpec,
     slotMap: decl.slotMap,
     argNames: decl.argNames,
-    naming: decl.naming,
     paramDims: decl.paramDims,
     retDim: decl.retDim,
     spec: decl.spec,
@@ -678,35 +602,16 @@ export function defineOp<A extends unknown[]>(
     const runCtx = <T>(fn: () => T): T => (capturedCtx ? withExecutionContext(capturedCtx, fn) : fn())
     const st = getRuntimeState()
     const opDepth = st.opDepth ?? 0
-    // Root RHS origin: VM rewrite appends a marker object after argument
-    // evaluation (never visible to nested arg calls); the interpreter installs
-    // one-shot bindings at its root call boundary.
-    let rawArgs = args as unknown[]
-    const lastRaw = rawArgs[rawArgs.length - 1]
-    const marker = readRootOriginMarker(lastRaw)
-    if (marker !== undefined) rawArgs = rawArgs.slice(0, -1)
-    const markerSite = marker !== undefined && typeof lastRaw === 'object' && lastRaw !== null
-      ? (lastRaw as Record<string, unknown>).__faijsRootBindingSite as RootOriginFrame['site']
-      : undefined
-    // Only the outermost op consumes the one-shot root frame; nested ops called
-    // inside an implementation must not steal the outer statement's binding.
-    const frame = marker !== undefined
-      ? { bindings: marker, ...(markerSite ? { site: markerSite } : {}) }
-      : (opDepth === 0 ? consumeCurrentRootOriginFrame() : undefined)
-    const rootOriginBindings = marker ?? (opDepth === 0 ? frame?.bindings : undefined)
-    assertNoExplicitOriginKey(rawArgs)
+    const rawArgs = args as unknown[]
     // D11 (§4.2): faijs-native ops declare an object-form implementation, so a
     // positional call is boxed into the object form here — before
     // dispatch, so geometry inputs are collected from the normalized arg list.
     const callArgs = (
       meta.slotMap ? positionalToObject(rawArgs as unknown[], meta.slotMap, opLabel(meta)) : rawArgs
     ) as A
-    assertNoExplicitOriginKey(callArgs as unknown[])
     // Read-only op trace (M1, op-trace.ts): undefined when no trace is active.
     const traceFrame = traceEnterOp(opPublicNameOf(wrapped) ?? opLabel(meta), callArgs as unknown[])
     st.opDepth = opDepth + 1
-    pushRootOriginBindings(rootOriginBindings)
-    pushRootBindingSite(frame?.site)
     let settled = false
     let prevOpInputs = st.currentOpInputs
     const evoOpName = opPublicNameOf(wrapped) ?? meta.name ?? opLabel(meta)
@@ -718,8 +623,6 @@ export function defineOp<A extends unknown[]>(
       }
       st.opDepth = Math.max(0, (st.opDepth ?? 0) - 1)
       st.currentOpInputs = prevOpInputs
-      popRootBindingSite()
-      popRootOriginBindings()
     }
     const settle = (out: unknown): void => {
       if (settled) return
@@ -775,59 +678,21 @@ export function defineOp<A extends unknown[]>(
     // 注：这里**不**校验/搬运 PMI。标注归零件名所有（`api/pmi/registry.ts`），
     // 几何 op 消费带标注的零件是合法的（先钻孔后倒角是常规工艺），产物既不需要
     // 继承也不需要拦截——查询时沿这条语句登记的血缘图聚合即可。
-    // §1.4 lineage registration (plan §4.3): every top-level dual-op execution
-    // records a blood-line node via `runtimeLineage.register`, which enforces
-    // N1 (untracked input → throw, never default to chain-root) / N2
-    // (stmt↔anchor mismatch) / N3 (conflicting re-register). The graph is
-    // cleared per program execution (direct-executor runCode) and C1 guarantees
-    // a single live runtime, so the anchor is authoritative inside a statement.
-    // Skip when no anchor is set (the op was invoked outside a statement
-    // context — there is no lineage to record, and N2 must not fire on a context
-    // that legitimately has none).
-    //
-    // Guard: a statement executes exactly one *top-level* op; an op's
-    // implementation may invoke other ops (or itself) internally, and those
-    // nested calls share the same `getCurrentStmt()` anchor. They are
-    // implementation details, not statements, so they must NOT register a second
-    // node under the same StmtId — that would trip N3 (E_TOPO_DUPLICATE_STMT)
-    // on identical content. Only the outermost `wrapped` for the current
-    // statement registers; the flag below stays set for the *entire* statement
-    // execution (including the awaited impl), so nested calls see it and skip.
     const anchor = getCurrentStmt()
     const isOuter = anchor != null && st.registeredStmtId !== anchor.id
     if (isOuter) st.registeredStmtId = asStmtId(anchor.id)
     if (isOuter && anchor) {
-        // PMI 父链快照必须**先于** register：register 会把 partOwner 覆盖成本条
-        // 语句，之后 `stmtOf(input)` 就指向自己了（重赋值时输入名 == 输出名，
-        // 聚合会自环断链）。见 api/pmi/registry.ts 文件头。
+        // PMI 父链快照必须先于产物登记：重赋值时输入名 == 输出名，
+        // 聚合会自环断链。见 api/pmi/registry.ts 文件头。
         registerPmiParents(asStmtId(anchor.id), inputs)
-        // Inline temporaries (`cad.subtract(base, cad.compound({ members: [t1, t2] }))`)
-        // are op-produced Shapes that were never bound to a variable, so they have no
-        // PartName yet. Give each one a deterministic synthetic identity derived from
-        // the consuming statement instead of failing N1. Bare mesh literals are not
-        // identity-registered Shapes (`isShape` false) and still fail N1 as before.
+        // Inline temporaries have no PartName yet; give each one a deterministic
+        // synthetic identity derived from the consuming statement.
         for (let i = 0; i < inputs.length; i++) {
           const input = inputs[i]!
           if (nameOf(input) === undefined && isShape(input)) {
             setName(input, asPartName(`__inline__${anchor.id}_${i}`))
           }
         }
-        runtimeLineage.register(
-          {
-            stmt: asStmtId(anchor.id),
-            op: opLabel(meta),
-            inputs,
-            outputs: anchor.outputs as [PartName, ...PartName[]],
-            provenance: meta.naming,
-          },
-          {
-            nameOf,
-            currentStmt: () => {
-              const a = getCurrentStmt()
-              return a ? { id: a.id } : undefined
-            },
-          },
-        )
       }
     // 引擎身份校验（原 dispatchPath 的 D11-2/D11-4 责任）：引擎不匹配时没有别的
     // 可谈——在实现调用前静态抛 `BrepUnsupportedError`，而不是跑进实现再炸。
@@ -856,44 +721,6 @@ export function defineOp<A extends unknown[]>(
       if (opKey !== undefined) {
         for (const s of outShapes) setShapeOpKey(s, opKey)
       }
-      // Journal invariant: every Shape produced by an op carries a TopoJournal
-      // (semantic birth journal for construct primitives, explicit noTracking
-      // otherwise). Never leave journalOfShape === undefined.
-      let anonymousOutputBound = false
-      for (const shape of outShapes) {
-        const outputKey = meta.outputs && !Array.isArray(out)
-          ? Object.keys(out).find((k) => (out as Record<string, unknown>)[k] === shape)
-          : undefined
-        // A variable bound to a compound result of independent copies (e.g.
-        // `as: "shapes"`) owns one canonical export name; only the first output
-        // Shape may claim it, the rest stay unbound for export.
-        const claimsBinding = outputKey !== undefined || !anonymousOutputBound
-        const birthOrigin = claimsBinding ? resolveOpBirthOrigin(shape, outputKey) : undefined
-        if (outputKey === undefined) anonymousOutputBound = true
-        if (journalOfShape(shape) === undefined) {
-          const solid = brepOf(shape) as BrepHandle | undefined
-          let mounted = false
-          if (birthOrigin !== undefined && meta.naming?.kind === 'construct' && solid !== undefined) {
-            let kernel: ReturnType<typeof getBrepApi> | undefined
-            try { kernel = getBrepApi() } catch { kernel = undefined }
-            if (kernel !== undefined) {
-              const journal = buildConstructBirthJournal(meta.name ?? (opPublicNameOf(wrapped) ?? ''), kernel, solid, birthOrigin)
-              if (journal.noTracking !== true) {
-                attachJournal(shape, journal)
-                mounted = true
-              }
-            }
-          }
-          if (!mounted) setUntrackedJournal(shape)
-        }
-        const outputJournal = journalOfShape(shape)
-        if (outputJournal?.noTracking === true) {
-          inheritJournalAncestry(outputJournal, inputs.map((input) => journalOfShape(input)))
-        }
-        // Export-name binding is committed only after the output journal is in
-        // place: a same-name derived write-back re-anchors this journal.
-        if (claimsBinding) commitOpExportBinding(shape, outputKey)
-      }
       // Phase 2 lineage: write WeakMap ShapeLineage (incoming EvolutionEdge + generated) for every
       // BREP output Shape (including nested op products, arrays and records). The capture frame
       // stays on the capture stack until cleanup() so finalize can read its decoded deliveries.
@@ -903,14 +730,16 @@ export function defineOp<A extends unknown[]>(
         // PMI 收尾：impl 内部写在未命名中间产物上的标注归位到产物名下；
         // 变换类 op 在这里登记坐标矩阵（标注数据不改，读时补偿）。
         // 只在 `isOuter` 时做——嵌套调用的标注留着，最终都归最外层产物。
-        if (isOuter) finalizePmi(meta, stmtId, anchor.outputs[0] as PartName, callArgs)
+        if (isOuter) {
+          registerPmiOutputs(stmtId, outShapes, anchor.outputs)
+          finalizePmi(meta, stmtId, anchor.outputs[0] as PartName, callArgs)
+        }
       }
       return out
     }
 
     const proceed = (r: unknown): Shape | Record<string, Shape> | Promise<Shape | Record<string, Shape>> => {
       const out = meta.outputs ? wrapByKeys(r, meta.outputs, wrapBrepOne) : wrapBrepOne(r)
-      autoPropagateInheritedJournal(meta.name, inputs, out)
       inheritInputAppearance(out, inputs)
       inheritInputMeta(out, inputs)
       if (anchor == null) inheritInputPmiWhenAnonymous(out, inputs)

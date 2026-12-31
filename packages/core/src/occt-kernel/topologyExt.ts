@@ -1467,7 +1467,7 @@ export function buildAssemblySelectorManifest(
 
 // ═══════════════════════════════════════════════════════════════════════
 //
-// 供 TopoRef 命名层做 edge/vertex lineage 解析。与 buildSelectorManifest
+// 供 EntityRef 命名层做 edge/vertex lineage 解析。与 buildSelectorManifest
 // 内部的 face→edge 邻接同源（同一次 TopExp::MapShapes 枚举），选择器
 // manifest 输出保持不变——这是命名层的独立查询出口。
 // ═══════════════════════════════════════════════════════════════════════

@@ -42,7 +42,7 @@ const analyzeCode = (code: string) => extractMetadata(code).lines
 import { CadRuntime } from '../../../src/cad-runtime/runtime'
 import { createApiNamespaceWithEditorOps, registerEditorExtensions } from '../../support/editor-ops'
 import { brepOf } from '../../../src/shape'
-import { journalOfShape } from '../../../src/topology/journal/shape-journal'
+import { lineageOfShape } from '../../../src/topology/evolution/lineage'
 import type { Shape } from '../../../src/shape/types'
 import {
   loadBrepkitVersion,
@@ -64,7 +64,8 @@ try {
 // 横截面积 1·1/2 = 0.5，棱长长 10 → 切去 ≈ 5 体积 ⇒ volume ≈ 995；整体 bbox 不变 ≈10。
 const CHAMFER_CODE =
   'const box = cad.box(10, 10, 10, { pnt: [0, 0, 0] })\n' +
-  'const c = cad.chamfer(box, { edges: [cad.edgeRef(box, 1)], type: \'equal\', width: 1 })\n'
+  'const e = cad.edges(box).nth(0)\n' +
+  'const c = cad.chamfer(box, { edges: [e], type: \'equal\', width: 1 })\n'
 
 // 四面体 4 顶点（沿坐标轴），凸包 = 四面体，体积 = 10³/6 ≈ 166.67，bbox = 10×10×10。
 const HULL_CODE =
@@ -97,7 +98,9 @@ async function runMeasure(code: string): Promise<Measured> {
   return {
     volume,
     bbox: [bb.xmax - bb.xmin, bb.ymax - bb.ymin, bb.zmax - bb.zmin],
-    hasFaceEvolution: (journalOfShape(shape) !== undefined && journalOfShape(shape)?.noTracking !== true),
+    hasFaceEvolution: (lineageOfShape(shape)?.incoming ?? []).some(
+      (edge) => edge.kindMaps.face.status === 'available' && edge.kindMaps.face.byInput.size > 0,
+    ),
   }
 }
 

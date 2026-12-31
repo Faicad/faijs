@@ -3,14 +3,18 @@
  *
  *定位（与 api/appearance.ts / api/meta.ts 同款方法模式）：
  * - PMI 类型是**引擎无关、JSON 可序列化**的纯数据，随 Shape 走 mesh/brep 双链路。
- * - PMI 标注的 target/targets 使用 `TopoRef`（已有拓扑命名系统），实现 3D 原生 PMI
+ * - PMI 标注的 target/targets 使用 `EntityRef`（已有拓扑命名系统），实现 3D 原生 PMI
  *   （附着在拓扑元素上而非 2D 图纸）。
- * - 本文件零依赖（唯一 import 是 type-only 的 TopoRef / Vec3）。
+ * - 本文件零依赖（唯一 import 是 type-only 的 EntityRef / Vec3）。
  *
  * 设计文档：docs/plans/2026-10-31-faijs-pmi-design.md §2
  */
 
-import type { TopoRef, FaceTopoRef } from '../../topology/naming/types'
+import type { EntityRef, SelectorSpec } from '../../topology/entity/types'
+import type { Selection } from '../selection'
+
+/** Topology target accepted by PMI: persisted SelectorSpec or runtime entity reference. */
+export type PmiTopologyTarget = SelectorSpec | EntityRef | Selection
 import type { Vec3 } from '../../shape/types'
 import { resolveAnglePair } from '../../units'
 import { FaijsError } from '../faijs-error'
@@ -107,8 +111,8 @@ export interface PmiDimension {
   readonly kind: 'dimension'
   /** Dimension type. */
   readonly dimType: PmiDimensionType
-  /** TopoRef targets (1-3 depending on dimType: diameter=1, linear=2, angle3pt=3). */
-  readonly targets: readonly TopoRef[]
+  /** EntityRef targets (1-3 depending on dimType: diameter=1, linear=2, angle3pt=3). */
+  readonly targets: readonly PmiTopologyTarget[]
   /** 线性尺寸名义值（mm）；角度尺寸请使用 `nominalDeg` / `nominalRad` 互斥双输入。 */
   readonly nominal?: number
   /** 角度尺寸名义值（度），与 `nominalRad` 互斥；旧裸名 `nominal` 用于角度类型会显式失败。 */
@@ -186,8 +190,8 @@ export interface PmiGdt {
   readonly kind: 'gdt'
   /** GD&T characteristic type. */
   readonly gdtType: PmiGdtType
-  /** TopoRef of the tolerated feature. */
-  readonly target: TopoRef
+  /** EntityRef of the tolerated feature. */
+  readonly target: PmiTopologyTarget
   /** Tolerance value (mm or degrees). */
   readonly tolerance: number
   /** Tolerance zone shape. */
@@ -250,7 +254,7 @@ export interface PmiDatumTargetParams {
  * Datum annotation (A/B/C reference frame).
  *
  * The `identifier` is the user-assigned letter (A/B/C); `target` is the
- * TopoRef of the datum feature (face/edge/vertex).
+ * EntityRef of the datum feature (face/edge/vertex).
  */
 export interface PmiDatum {
   readonly kind: 'datum'
@@ -258,8 +262,8 @@ export interface PmiDatum {
   readonly identifier: string
   /** Datum type. */
   readonly datumType: PmiDatumType
-  /** TopoRef of the datum feature. */
-  readonly target: TopoRef
+  /** EntityRef of the datum feature. */
+  readonly target: PmiTopologyTarget
   /** Datum target parameters (for datum targets on a face). */
   readonly datumTargetParams?: PmiDatumTargetParams
 }
@@ -312,7 +316,7 @@ export interface PmiGeneralSurfaceTexture {
 export interface PmiLocalSurfaceTexture {
   readonly kind: 'localSurfaceTexture'
   /** Target face reference — required. */
-  readonly target: FaceTopoRef
+  readonly target: PmiTopologyTarget
   readonly profile: PmiSurfaceProfile
   readonly parameter: PmiSurfaceTextureParameter
   readonly value: number
@@ -341,7 +345,7 @@ export interface PmiFeatureDesignation {
   readonly kind: 'featureDesignation'
   readonly featureType: PmiFeatureType
   /** Optional topology; a drawing-level designation may omit it. */
-  readonly target?: TopoRef
+  readonly target?: PmiTopologyTarget
   /** Verbatim note text from the drawing. */
   readonly text: string
   /** Structured element parameters (e.g. center-hole size, module/tooth count). */
@@ -363,8 +367,8 @@ export interface PmiLocalNote {
   readonly kind: 'localNote'
   /** Note text, verbatim from the drawing. */
   readonly text: string
-  /** Attached TopoRef — the requirement applies to that topology only. */
-  readonly target?: TopoRef
+  /** Attached EntityRef — the requirement applies to that topology only. */
+  readonly target?: PmiTopologyTarget
   /** Anchor point in world coordinates [x, y, z] — the requirement applies there. */
   readonly anchor?: Vec3
   /** Leader line direction (UI rendering hint). */
@@ -459,7 +463,7 @@ export interface PmiPilotHole {
  * 孔的几何定位器（两链通用）。
  *
  * 坐标契约与 `fai_drill` 的 `position` 相同：**模型局部空间**。用轴定位而不用
- * `FaceTopoRef`，因为 mesh 链没有拓扑身份、`cad.faceRef` 又明确禁用于脚本生成
+ * 持久化 `SelectorSpec`，因为 mesh 链没有拓扑身份、裸 ordinal 引用又明确禁用于脚本生成
  * （序号跨内核漂移）。op 产出时参数即定位，改参重放可原样重算。
  */
 export interface PmiHoleAxis {
@@ -499,7 +503,7 @@ export interface PmiThreadHole {
   /** 孔数量（如 4× 表示 4 个相同孔）。缺省 1。 */
   readonly count?: number
   /** BREP 链可选的面引用（op 内部产出的 `hole:N`）；mesh 链缺省。 */
-  readonly target?: FaceTopoRef
+  readonly target?: PmiTopologyTarget
   /** 显示文本缓存（缺省由 `formatThreadHole` 生成，不参与身份判定）。 */
   readonly label?: string
   /** 孔深由面/基准面决定（而非书写数值深度）：标注显示「到面」，不写死深度数字。 */

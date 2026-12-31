@@ -22,32 +22,33 @@ import type { BrepEngineApi } from '../engine/primitives'
 import type { BrepHandle } from '../engine/types'
 import type { PmiSet, PmiItem, PmiDimension, PmiGdt, PmiDatum } from '../../api/pmi/types'
 import { pmiDimensionScalarDeg } from '../../api/pmi/types'
-import { exportTopoKey } from '../../topology/journal/role'
-import type { TopoRef } from '../../topology/naming/types'
+import type { PmiTopologyTarget } from '../../api/pmi/types'
+import { isEntityRef } from '../../topology/entity/ref'
+import { isSelection } from '../../api/selection'
 
 /**
  * XCAF Label tag type (opaque; matches occt-wasm LabelTag).
- * Used as the mapping target for TopoRef → XCAF label association.
+ * Used as the mapping target for EntityRef → XCAF label association.
  */
 export type XcafLabel = number
 
 /**
- * TopoRef → XCAF Label 映射表。
+ * EntityRef → XCAF Label 映射表。
  *
- * 导出时由 `buildTopoRefToLabelMap` 建立：遍历 solid 的子形状（face），
- * 与 Shape 的命名表（RoleTable）比对，为每个有 origin+role 的面建立映射。
+ * 导出时由 `buildEntityToLabelMap` 建立：遍历 solid 的子形状（face），
+ * 与 Shape 的命名表（legacy role table (legacy import compatibility)）比对，为每个有 origin+role 的面建立映射。
  *
  * 映射失败的面（mesh 无血统、无 roleTable）不出现在映射表中——
  * 对应的 PMI 标注无法写入 XCAF PMI 实体（静默跳过，不抛错）。
  */
-export type TopoRefToLabelMap = Map<string, XcafLabel>
+export type EntityLabelMap = Map<string, XcafLabel>
 
-/**
- * Serialize a FaceTopoRef into a stable map key.
- * Uses `origin + ':' + role` (the identity coordinates).
- */
-function topoRefKey(ref: TopoRef): string {
-  return JSON.stringify(exportTopoKey(ref))
+/** Serialize a persistent topology selector into a stable map key. */
+function entityKey(ref: PmiTopologyTarget): string {
+  if (isSelection(ref)) return JSON.stringify({ kind: ref.kind, selector: null })
+  if (isEntityRef(ref)) return JSON.stringify({ kind: ref.kind, ordinal: ref.ordinal })
+  const spec = ref as { kind?: unknown; selector?: unknown }
+  return JSON.stringify({ kind: spec.kind, selector: spec.selector })
 }
 
 /**
@@ -63,14 +64,14 @@ function roleValueHashes(value: unknown): readonly number[] {
 }
 
 /**
- * Build a TopoRef → XCAF Label mapping for a solid's faces.
+ * Build a EntityRef → XCAF Label mapping for a solid's faces.
  *
- * Walks the solid's sub-shapes (faces), reads the RoleTable to find each face's
+ * Walks the solid's sub-shapes (faces), reads the legacy role table (legacy import compatibility) to find each face's
  * `(origin, role)` identity, and maps it to the XCAF label that `doc.addShape`
  * returned.
  *
  * **Note**: This function requires the kernel to provide `getSubShapes` and
- * the shape to have a RoleTable. Mesh-chain shapes (no BREP) will produce an
+ * the shape to have a legacy role table (legacy import compatibility). Mesh-chain shapes (no BREP) will produce an
  * empty map.
  *
  * @param kernel - the BREP kernel (occt-wasm).
@@ -80,13 +81,13 @@ function roleValueHashes(value: unknown): readonly number[] {
  *   (in the same order as `kernel.getSubShapes(solid, 'face')`).
  * @returns a map from `origin:role` key → XCAF label.
  */
-export function buildTopoRefToLabelMap(
+export function buildEntityToLabelMap(
   kernel: BrepEngineApi,
   solid: BrepHandle,
   roleTable: unknown,
   faceLabels: XcafLabel[],
-): TopoRefToLabelMap {
-  const map: TopoRefToLabelMap = new Map()
+): EntityLabelMap {
+  const map: EntityLabelMap = new Map()
   if (!roleTable) return map
 
   // The role table is ReadonlyMap<StmtId, ReadonlyMap<string, RoleValue>> where a
@@ -155,19 +156,19 @@ export function supportsXcafPmi(doc: unknown): boolean {
  *
  * @param doc - the XCAF document (must support DimTolTool).
  * @param dim - the dimension to write.
- * @param faceLabelMap - TopoRef → XCAF label mapping.
+ * @param faceLabelMap - EntityRef → XCAF label mapping.
  */
 function writeDimension(
   doc: Record<string, (...args: unknown[]) => unknown>,
   dim: PmiDimension,
-  faceLabelMap: TopoRefToLabelMap,
+  faceLabelMap: EntityLabelMap,
 ): void {
   // Resolve the first target face label
   if (!dim.targets || dim.targets.length === 0) return
   const target = dim.targets[0]
   if (target.kind !== 'face') return // Only face targets supported for now
 
-  const key = topoRefKey(target)
+  const key = entityKey(target)
   const label = faceLabelMap.get(key)
   if (label === undefined) return // Target face not found in mapping — skip silently
 
@@ -191,15 +192,15 @@ function writeDimension(
  *
  * @param doc - the XCAF document (must support DimTolTool).
  * @param gdt - the GD&T annotation to write.
- * @param faceLabelMap - TopoRef → XCAF label mapping.
+ * @param faceLabelMap - EntityRef → XCAF label mapping.
  */
 function writeGdt(
   doc: Record<string, (...args: unknown[]) => unknown>,
   gdt: PmiGdt,
-  faceLabelMap: TopoRefToLabelMap,
+  faceLabelMap: EntityLabelMap,
 ): void {
   if (gdt.target.kind !== 'face') return
-  const key = topoRefKey(gdt.target)
+  const key = entityKey(gdt.target)
   const label = faceLabelMap.get(key)
   if (label === undefined) return
 
@@ -221,15 +222,15 @@ function writeGdt(
  *
  * @param doc - the XCAF document (must support DimTolTool).
  * @param datum - the datum to write.
- * @param faceLabelMap - TopoRef → XCAF label mapping.
+ * @param faceLabelMap - EntityRef → XCAF label mapping.
  */
 function writeDatum(
   doc: Record<string, (...args: unknown[]) => unknown>,
   datum: PmiDatum,
-  faceLabelMap: TopoRefToLabelMap,
+  faceLabelMap: EntityLabelMap,
 ): void {
   if (datum.target.kind !== 'face') return
-  const key = topoRefKey(datum.target)
+  const key = entityKey(datum.target)
   const label = faceLabelMap.get(key)
   if (label === undefined) return
 
@@ -252,13 +253,13 @@ function writeDatum(
  *
  * @param doc - the XCAF document.
  * @param pmi - the PMI set to write.
- * @param faceLabelMap - TopoRef → XCAF label mapping.
+ * @param faceLabelMap - EntityRef → XCAF label mapping.
  * @returns the number of PMI items written (0 if unsupported or empty).
  */
 export function writePmiToXCAF(
   doc: unknown,
   pmi: PmiSet,
-  faceLabelMap: TopoRefToLabelMap,
+  faceLabelMap: EntityLabelMap,
 ): number {
   if (!pmi || !pmi.items || pmi.items.length === 0) return 0
   if (!supportsXcafPmi(doc)) return 0

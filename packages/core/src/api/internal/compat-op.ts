@@ -186,7 +186,7 @@ export function compatOp(
   fn: (...args: unknown[]) => unknown,
   spec: CompatSpec,
 ): ((...args: unknown[]) => Promise<Shape>) & MetaCarrier {
-  const { outputs, kernel, partial, schema, slotMap, naming } = spec
+  const { outputs, kernel, partial, schema, slotMap } = spec
   // `outputs` flows through defineOp's own wrapping path: the adapter adopts
   // per declared field, then defineOp wraps — isShape passthrough, so no
   // double wrapping (§3.2).
@@ -198,6 +198,5 @@ export function compatOp(
     outputs,
     schema,
     slotMap,
-    naming,
   }) as unknown as ((...args: unknown[]) => Promise<Shape>) & MetaCarrier
 }

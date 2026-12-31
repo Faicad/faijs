@@ -139,10 +139,7 @@ import { filletVariable } from './fillet-variable'
 import { splitByPlane } from './split-by-plane'
 import { sectionByPlane } from './section-by-plane'
 import { faceNormal, bboxCenter, bboxMin, bboxMax } from './geom'
-import { edgeRef } from './edge-ref'
-import { faceRef } from './face-ref'
 import { edgeN, faceN, vertexN } from './subshape'
-import { topo, exportTopoKey, scriptImportTopoKey } from './topo'
 import { jointTrajectory, inverseKinematics, mechanismDOF } from './assembly'
 import { asset } from './asset'
 import { import_brep } from './import-brep'
@@ -182,8 +179,7 @@ import {
 import { formatThreadHole } from './pmi/text'
 // PMI 显示文本（通用注释：编号条目块或单条无编号要求；同方案 §7）
 import { formatGeneralNote } from './pmi/general-note'
-// 语义面选择器 → TopoRef（AI 生成脚本的 PMI target 入口，替代按序号的 faceRef）
-import { faceBySelector } from './face-by-selector'
+// 语义选择器求值诊断（普通查询函数，非 op）
 import { explainSelector } from './explain-selector'
 import { faces, edges, vertices, explainSelection } from './selection-shape'
 import { face as selectFaceEntity, edgeEntityOrCurve, vertex as selectVertexEntity, select as selectEntities, sharedEdge, sharedEdges, created } from './entity'
@@ -220,7 +216,6 @@ export function createApiNamespace(): LibNamespace {
     checkShape: validateSolid, // 兼容别名：静态声明，同名冲突编译期报错；不进入生成文档
     evolution,
     created,
-    history: evolution,
     setUnits,
     // Pure-data profile segment builders (no kernel handles; safe in helpers / .map).
     segLine, slotSegments,
@@ -287,14 +282,9 @@ export function createApiNamespace(): LibNamespace {
     boolean: booleanWithOptions,
     alignTo,
     faceNormal, bboxCenter, bboxMin, bboxMax,
-    edgeRef,
-    faceRef,
     edgeN,
     faceN,
     vertexN,
-    topo,
-    exportTopoKey,
-    importTopoKey: scriptImportTopoKey,
     jointTrajectory, inverseKinematics, mechanismDOF,
     asset,
     // 平台几何 op（H11，方案 §4）：FCStd 迁移自此不再借用编辑器 op
@@ -365,8 +355,6 @@ export function createApiNamespace(): LibNamespace {
     formatThreadHole,
     // PMI 显示文本（普通函数，非 op）：通用注释（整张图 / 整个零件适用）。
     formatGeneralNote,
-    // 语义面选择器 → TopoRef（普通查询函数，非 op）。
-    faceBySelector,
     // CadQuery 选择器求值诊断（普通查询函数，非 op）：同源求值并返回过滤/聚类明细。
     explainSelector,
     // 通用链式选择（普通查询函数，非 op）：shape.faces(sel).edges(sel) 的函数式等价入口。

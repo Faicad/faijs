@@ -187,7 +187,7 @@ export async function resolveFaceSelector(
       if (!found) {
         throw new FaijsError("E_CQ_SELECTOR_NO_MATCHING_FACE",
           `[cq-compat] selector "${sel}": no face with normal parallel to the direction`,
-        { hint: '没有与指定方向平行的面：检查方向向量，或改用其他选择条件（faceRef/按面积）。' })
+        { hint: '没有与指定方向平行的面：检查方向向量，或改用其他选择条件（cad.face / 按面积）。' })
       }
       return { center: comOf(found), normal: faceNormalOf(found) }
     }

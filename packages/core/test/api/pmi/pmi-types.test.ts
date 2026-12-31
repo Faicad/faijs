@@ -10,15 +10,11 @@
 
 import { describe, it, expect } from 'vitest'
 import { dimension, gdt, datum, generalSurfaceTexture, localSurfaceTexture, featureDesignation, localNote, generalNote, type PmiItem, type PmiSet, type PmiDimensionType, type PmiGdtType } from '../../../src/api/pmi/types'
-import type { FaceTopoRef } from '../../../src/topology/naming/types'
+import type { SelectorSpec } from '../../../src/topology/entity/types'
 
 // ── Test fixtures ──
 
-const faceRef: FaceTopoRef = {
-  kind: 'face',
-  origin: 's1' as never,
-  role: { type: 'named', name: 'top' },
-}
+const faceRef: SelectorSpec = { kind: 'face', selector: 'top' }
 
 const edgeRef = {
   kind: 'edge' as const,
@@ -169,7 +165,7 @@ describe('PMI types: JSON serialization', () => {
   })
 
   it('factory functions add kind without mutation', () => {
-    const input = { dimType: 'linear' as const, targets: [faceRef] as readonly FaceTopoRef[] }
+    const input = { dimType: 'linear' as const, targets: [faceRef] as readonly SelectorSpec[] }
     const d = dimension(input)
     expect(d.kind).toBe('dimension')
     // input should not have kind

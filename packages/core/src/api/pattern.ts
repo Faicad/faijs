@@ -16,11 +16,7 @@ import { getBrepApi } from '../brep/handle-bridge'
 import { fuseAllInGroups } from '../brep/fuse-groups'
 import { fromBrep, brepOf } from '../shape'
 import { defineOp } from '../sdk'
-import type { Provenance } from '../topology/naming/part-lineage'
 import type { BrepHandle } from '../brep/engine/types'
-import { attachJournal, attachNoTracking } from './internal/topo-tracking'
-import { buildPatternJournalFromSlots } from './internal/native-journal'
-import { resolveOpBirthOrigin } from '../topology/journal/origin-context'
 import { assertSlotIsNotOptionsObject } from './assert'
 import { FaijsError, faijsError } from './faijs-error'
 
@@ -71,21 +67,7 @@ function linearPatternBrep(input: Shape, direction: Vec3, count: number, spacing
   let resultSolid: BrepHandle
   try {
     resultSolid = fuseAllInGroups(kernel, raw)
-    const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid })
-    const journal = buildPatternJournalFromSlots({
-      kernel,
-      input,
-      inputSolid,
-      slots: raw,
-      outputSolid: resultSolid,
-      origin: resolveOpBirthOrigin(out),
-      opKind: 'linearPattern',
-    })
-    // R3.3: exact slot mapping from kernel per-slot handles; ambiguous or
-    // unavailable slot hashes degrade to explicit noTracking.
-    if (journal && journal.noTracking !== true) attachJournal(out, journal)
-    else attachNoTracking(out)
-    return out
+    return fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid })
   } finally {
     for (const c of raw) kernel.release(c)
   }
@@ -128,7 +110,6 @@ export const linearPattern = defineOp({
     keepHidden(input)
     return linearPatternBrep(input, direction, count, spacing)
   },
-  naming: { kind: 'replicate', k: 0 } as Provenance,
 
   paramDims: { count: 'plain', spacing: 'length' },
 })

@@ -46,7 +46,7 @@ function assertUsableEdgeNaming(r: { failedAt?: unknown; naming?: Map<ReturnType
   expect(naming!.source).toBe('brep')
   const edges = naming!.edgeNaming
   expect(edges.length).toBeGreaterThan(0)
-  expect(edges.every((e) => Object.keys(e).sort().join(',') === 'hint,topoKey')).toBe(true)
+  expect(edges.every((e) => Object.keys(e).sort().join(',') === 'hint')).toBe(true)
   return naming!
 }
 

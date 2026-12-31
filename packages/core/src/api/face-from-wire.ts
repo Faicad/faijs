@@ -22,7 +22,6 @@ import { solidToShape } from '../brep/brep-ops'
 import { getBrepApi } from '../brep/handle-bridge'
 import { brepOf, fromBrepFace } from '../shape'
 import { defineOp } from '../sdk'
-import type { Provenance } from '../topology/naming/part-lineage'
 import { assertClosedBrepWire } from './internal/contour-closure'
 import { faijsError } from './faijs-error'
 
@@ -71,7 +70,6 @@ export const faceFromWire = defineOp({
   brep(wire: Shape, holes?: Shape[]) {
     return faceFromWireBrep(wire, holes)
   },
-  naming: { kind: 'unmodeled', reason: 'no source-derived face role vocabulary' } as Provenance,
 
   paramDims: {},
 })

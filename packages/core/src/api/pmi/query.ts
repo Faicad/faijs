@@ -3,7 +3,7 @@
  *
  * PMI 查询走 `cad` 命名空间的普通函数（不是 op）。
  * - `pmiItems(shape, filter?)` — query PMI annotations by kind/target type.
- * - `pmiOn(shape, ref)` — query PMI annotations attached to a specific TopoRef.
+ * - `pmiOn(shape, ref)` — query PMI annotations attached to a specific EntityRef.
  * - `pmiDatums(shape)` — query datum identifier → datum mapping.
  *
  * These are plain functions (not defineOp): they produce no Shape, consume
@@ -14,7 +14,11 @@
  */
 
 import type { Shape } from '../../shape/types'
-import type { TopoRef } from '../../topology/naming/types'
+import type { EntityKind } from '../../topology/entity/types'
+import type { PmiTopologyTarget } from './types'
+import { isEntityRef } from '../../topology/entity/ref'
+import { isSelection } from '../selection'
+import { evaluateSelectorOrdinals } from '../../topology/selection'
 import type {
   PmiItem, PmiDatum, PmiItemKind, PmiGeneralNote, PmiThreadHole,
   PmiGeneralSurfaceTexture, PmiLocalSurfaceTexture,
@@ -34,13 +38,13 @@ function itemsOf(shape: Shape): readonly PmiItem[] {
 // ── 辅助：判断 PMI item 的目标是否包含给定 ref ──
 
 /**
- * Collect all TopoRef targets from a PmiItem.
+ * Collect all EntityRef targets from a PmiItem.
  * Dimension has `targets[]`; GDT/Datum/localSurfaceTexture have `target`;
  * featureDesignation/note have an optional `target`; generalSurfaceTexture and
  * generalNote have none (drawing-level); ThreadHole 的 `target` 仅 BREP 链存在
  * （mesh 链靠 `axis` 定位）。
  */
-function getTargets(item: PmiItem): readonly TopoRef[] {
+function getTargets(item: PmiItem): readonly PmiTopologyTarget[] {
   switch (item.kind) {
     case 'dimension':
       return item.targets
@@ -62,18 +66,51 @@ function getTargets(item: PmiItem): readonly TopoRef[] {
 }
 
 /**
- * Check if two TopoRefs are the same (by kind + origin + role for face refs;
+ * Check if two topology targets are the same (for BREP shapes by resolved ordinals /
  * by kind + faces for edge/vertex refs).
  *
- * Conservative comparison: checks kind + origin + role for FaceTopoRef;
- * for other kinds, uses structural comparison of the `faces` array (RoleQualifier
+ * Conservative comparison: for mesh shapes (no evaluation), compares the symbolic
+ * SelectorSpec (`kind` + `selector`); for BREP shapes it evaluates ordinals.
  * pairs). This is sufficient for PMI query purposes — exact identity is not
- * required (the user passes the same TopoRef object that was used to attach).
+ * required (the user passes the same EntityRef object that was used to attach).
  */
-function refEquals(a: TopoRef, b: TopoRef): boolean {
-  if (a === b) return true
-  if (a.kind !== b.kind || a.origin !== b.origin) return false
-  return JSON.stringify(a.role) === JSON.stringify(b.role)
+function targetKind(t: PmiTopologyTarget): EntityKind {
+  if (isSelection(t)) return t.kind
+  return t.kind
+}
+
+/** Resolved target descriptor: concrete ordinal on BREP, or symbolic selector on mesh. */
+type ResolvedTarget =
+  | { kind: EntityKind; ordinal: number }
+  | { kind: EntityKind; selectorKey: string }
+
+function resolveTargets(t: PmiTopologyTarget, shape: Shape): ResolvedTarget[] {
+  if (isSelection(t)) {
+    return t.items().map((r) => ({ kind: r.kind, ordinal: r.ordinal }))
+  }
+  if (isEntityRef(t)) {
+    return [{ kind: t.kind, ordinal: t.ordinal }]
+  }
+  const sel = t as { kind?: unknown; selector?: unknown }
+  if (typeof sel?.selector === 'string' && typeof sel.kind === 'string') {
+    const spec = t as { kind: EntityKind; selector: string }
+    const key = JSON.stringify({ kind: spec.kind, selector: spec.selector })
+    try {
+      const ordinals = evaluateSelectorOrdinals(shape, spec.kind, spec.selector).ordinals
+      return ordinals.map((ordinal) => ({ kind: spec.kind, ordinal }))
+    } catch {
+      return [{ kind: spec.kind, selectorKey: key }]
+    }
+  }
+  return []
+}
+
+function targetMatches(a: ResolvedTarget, b: ResolvedTarget): boolean {
+  if (a.kind !== b.kind) return false
+  if ('selectorKey' in a || 'selectorKey' in b) {
+    return 'selectorKey' in a && 'selectorKey' in b && a.selectorKey === b.selectorKey
+  }
+  return a.ordinal === b.ordinal
 }
 
 // ── 查询函数 ──
@@ -94,36 +131,41 @@ function refEquals(a: TopoRef, b: TopoRef): boolean {
  */
 export function pmiItems(
   shape: Shape,
-  filter?: { kind?: PmiItemKind; targetType?: TopoRef['kind'] },
+  filter?: { kind?: PmiItemKind; targetType?: EntityKind },
 ): PmiItem[] {
   return itemsOf(shape).filter((item) => {
     if (filter?.kind && item.kind !== filter.kind) return false
     if (filter?.targetType) {
       const targets = getTargets(item)
-      return targets.some((t) => t.kind === filter.targetType)
+      return targets.some((t) => targetKind(t) === filter.targetType)
     }
     return true
   })
 }
 
 /**
- * Query all PMI annotations attached to a specific TopoRef.
+ * Query all PMI annotations attached to a specific EntityRef.
  *
  * @group 查询
  * @inputs 2
  * @async false
  * @qual ok
  * @name pmiOn
- * @returns PmiItem[] — annotations attached to the given TopoRef.
+ * @returns PmiItem[] — annotations attached to the given EntityRef.
  * @param shape - the shape to query. type:Shape required:true
- * @param ref - the topology reference (face/edge/vertex). type:TopoRef required:true
+ * @param ref - the topology reference (face/edge/vertex). type:EntityRef required:true
  * @example
- * const annos = cad.pmiOn(part0, cad.faceBySelector(part0, '>Z'))
+ * const annos = cad.pmiOn(part0, cad.select(part0, { kind: 'face', selector: '>Z' }))
  */
-export function pmiOn(shape: Shape, ref: TopoRef): PmiItem[] {
+export function pmiOn(shape: Shape, ref: PmiTopologyTarget): PmiItem[] {
+  const wanted = resolveTargets(ref, shape)
   return itemsOf(shape).filter((item) => {
     const targets = getTargets(item)
-    return targets.some((t) => refEquals(t, ref))
+    return targets.some((t) =>
+      resolveTargets(t, shape).some((r) =>
+        wanted.some((w) => targetMatches(w, r)),
+      ),
+    )
   })
 }
 

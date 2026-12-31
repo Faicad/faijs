@@ -73,7 +73,7 @@ export function weldByPosition(
 }
 
 /** 无向边引用：三角形序号 + 该三角形沿边的遍历方向（+1 = a→b，-1 = b→a）。 */
-interface EdgeRef {
+interface WeldEdgeRef {
   /** 三角形序号（indices / 3） */
   tri: number
   /** 该三角形沿排序后边的遍历方向：+1 = a→b，-1 = b→a */
@@ -102,7 +102,7 @@ export function unifyOrientation(
   if (triCount === 0) return { positions, indices }
 
   // 无向边 → 共享它的 (tri, dir) 列表
-  const edgeMap = new Map<number, Map<number, EdgeRef[]>>()
+  const edgeMap = new Map<number, Map<number, WeldEdgeRef[]>>()
   for (let t = 0; t < triCount; t++) {
     const i0 = indices[t * 3]
     const i1 = indices[t * 3 + 1]

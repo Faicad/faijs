@@ -21,9 +21,7 @@ import { fromBrep, isShape, hasBrep, brepOf } from '../src/shape'
 import { OpError } from '../src/api/internal/result-unwrap'
 import type { Shape } from '../src/shape/types'
 import type { BrepHandle } from '../src/brep/engine/types'
-import type { Provenance } from '../src/topology/naming/part-lineage'
 
-const TEST_NAMING = { kind: 'unmodeled', reason: 'test' } as Provenance
 
 // ── helpers ──
 
@@ -59,7 +57,7 @@ const wrapped = (n: number): Shape => fromBrep(cubeMesh(5), { solid: n as unknow
 
 describe('defineOp: construction-time validation (②)', () => {
   it('accepts a brep implementation', () => {
-    expect(() => defineOp({ brep: () => 1 as unknown as BrepHandle, naming: TEST_NAMING })).not.toThrow()
+    expect(() => defineOp({ brep: () => 1 as unknown as BrepHandle })).not.toThrow()
   })
 
   it('rejects a missing implementation and non-function implementations', () => {
@@ -68,7 +66,7 @@ describe('defineOp: construction-time validation (②)', () => {
   })
 
   it('attaches dual-op metadata to the wrapped function (K5: function info is data)', () => {
-    const op = defineOp({ brep: () => 1 as unknown as BrepHandle, naming: TEST_NAMING })
+    const op = defineOp({ brep: () => 1 as unknown as BrepHandle })
     expect((op as { [DUAL_OP_META]?: { kind: string } })[DUAL_OP_META]?.kind).toBe('dual-op')
   })
 })
@@ -79,7 +77,7 @@ describe('defineOp: kernel identity gate (D11)', () => {
   it('kernel occt runs on occt', async () => {
     configureBackends(makeBackends('occt'))
     const impl = vi.fn(() => wrapped(1))
-    const op = defineOp({ brep: impl, kernel: 'occt', naming: TEST_NAMING })
+    const op = defineOp({ brep: impl, kernel: 'occt' })
     await expect(op()).resolves.toBeTruthy()
     expect(impl).toHaveBeenCalledTimes(1)
   })
@@ -87,24 +85,24 @@ describe('defineOp: kernel identity gate (D11)', () => {
   it('kernel occt rejects smlib before the implementation runs', async () => {
     configureBackends(makeBackends('smlib'))
     const impl = vi.fn(() => 1 as unknown as BrepHandle)
-    const op = defineOp({ brep: impl, kernel: 'occt', naming: TEST_NAMING })
+    const op = defineOp({ brep: impl, kernel: 'occt' })
     await expect(op()).rejects.toThrow(/requires kernel occt/)
     expect(impl).not.toHaveBeenCalled()
   })
 
   it('kernel occt keeps legacy brepkit compatibility', async () => {
     configureBackends(makeBackends('brepkit'))
-    const op = defineOp({ brep: () => wrapped(3), kernel: 'occt', naming: TEST_NAMING })
+    const op = defineOp({ brep: () => wrapped(3), kernel: 'occt' })
     await expect(op()).resolves.toBeTruthy()
   })
 
   it('kernel smlib runs on smlib and rejects occt', async () => {
     configureBackends(makeBackends('smlib'))
-    const okOp = defineOp({ brep: () => wrapped(4), kernel: 'smlib', naming: TEST_NAMING })
+    const okOp = defineOp({ brep: () => wrapped(4), kernel: 'smlib' })
     await expect(okOp()).resolves.toBeTruthy()
     configureBackends(makeBackends('occt'))
     const impl = vi.fn(() => 1 as unknown as BrepHandle)
-    const rejected = defineOp({ brep: impl, kernel: 'smlib', naming: TEST_NAMING })
+    const rejected = defineOp({ brep: impl, kernel: 'smlib' })
     await expect(rejected()).rejects.toThrow(/requires kernel smlib/)
     expect(impl).not.toHaveBeenCalled()
   })
@@ -112,27 +110,27 @@ describe('defineOp: kernel identity gate (D11)', () => {
   it('kernel common runs on both occt and smlib', async () => {
     for (const engine of ['occt', 'smlib']) {
       configureBackends(makeBackends(engine))
-      const op = defineOp({ brep: () => wrapped(5), kernel: 'common', naming: TEST_NAMING })
+      const op = defineOp({ brep: () => wrapped(5), kernel: 'common' })
       await expect(op()).resolves.toBeTruthy()
     }
   })
 
   it('brep_mock is exempt from the kernel gate', async () => {
     configureBackends(makeBackends('brep_mock'))
-    const op = defineOp({ brep: () => wrapped(6), kernel: 'smlib', naming: TEST_NAMING })
+    const op = defineOp({ brep: () => wrapped(6), kernel: 'smlib' })
     await expect(op()).resolves.toBeTruthy()
   })
 
   it('no kernel declared means the gate does not participate', async () => {
     configureBackends(makeBackends('brepkit'))
-    const op = defineOp({ brep: () => wrapped(3), naming: TEST_NAMING })
+    const op = defineOp({ brep: () => wrapped(3) })
     await expect(op()).resolves.toBeTruthy()
   })
 
   it('rejects the removed engines declaration with a migration hint', () => {
     const impl = () => 1 as unknown as BrepHandle
     expect(() =>
-      defineOp({ brep: impl, engines: ['occt'], naming: TEST_NAMING } as never),
+      defineOp({ brep: impl, engines: ['occt'] } as never),
     ).toThrow(/'engines' declaration was removed.*kernel/)
   })
 })
@@ -143,7 +141,7 @@ describe('defineOp: product wrapping', () => {
   it('raw brep product (bare handle) → fromHandle: tessellated + BREP slot registered', async () => {
     const fakeKernel = { meshShape: () => ({ positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 2] }) }
     configureBackends({ ...makeBackends('occt'), kernel: { brep: fakeKernel } } as unknown as Backends)
-    const op = defineOp({ brep: () => 42 as unknown as BrepHandle, naming: TEST_NAMING })
+    const op = defineOp({ brep: () => 42 as unknown as BrepHandle })
     const result = await op()
     expect(isShape(result)).toBe(true)
     expect(hasBrep(result as Shape)).toBe(true)
@@ -153,7 +151,7 @@ describe('defineOp: product wrapping', () => {
   it('already-wrapped products pass through unchanged', async () => {
     configureBackends(makeBackends('occt'))
     const already = wrapped(7)
-    const op = defineOp({ brep: () => already, naming: TEST_NAMING })
+    const op = defineOp({ brep: () => already })
     await expect(op()).resolves.toBe(already)
   })
 
@@ -166,7 +164,7 @@ describe('defineOp: product wrapping', () => {
     }
     configureBackends({ ...makeBackends('occt'), kernel: { brep: throwingKernel } } as unknown as Backends)
     const record = { partId: 7, bends: [1, 2, 3], name: 'sheet-part' }
-    const op = defineOp({ brep: () => record as unknown as Shape, naming: TEST_NAMING })
+    const op = defineOp({ brep: () => record as unknown as Shape })
     const result = await op()
     expect(result).toBe(record) // 原对象透传
     expect(isShape(result as Shape)).toBe(false)
@@ -177,7 +175,7 @@ describe('defineOp: product wrapping', () => {
     const fakeKernel = { meshShape: () => ({ positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 2] }) }
     configureBackends({ ...makeBackends('occt'), kernel: { brep: fakeKernel } } as unknown as Backends)
     const handleObj = { __occtWasm: true, type: 'solid', id: 42 }
-    const op = defineOp({ brep: () => handleObj as unknown as Shape, naming: TEST_NAMING })
+    const op = defineOp({ brep: () => handleObj as unknown as Shape })
     const result = await op()
     expect(isShape(result as Shape)).toBe(true)
     expect(hasBrep(result as Shape)).toBe(true)
@@ -194,7 +192,6 @@ describe('defineOp: multi-product outputs (scheme C)', () => {
     const op = defineOp({
       brep: () => ({ front: 11 as unknown as BrepHandle, back: 12 as unknown as BrepHandle }),
       outputs: ['front', 'back'],
-      naming: TEST_NAMING,
     })
 
     const res = (await op()) as Record<string, Shape>
@@ -209,7 +206,7 @@ describe('defineOp: multi-product outputs (scheme C)', () => {
 
 describe('assertLibConforms: strict assembly validation (③)', () => {
   it('a library exporting dual-ops must carry a matching contractVersion', () => {
-    const dual = defineOp({ brep: () => 1 as unknown as BrepHandle, naming: TEST_NAMING })
+    const dual = defineOp({ brep: () => 1 as unknown as BrepHandle })
     expect(() => assertLibConforms({ dual })).toThrow(/contractVersion/)
     expect(() => assertLibConforms({ dual, contractVersion: 1 })).toThrow(/contractVersion/)
     expect(() => assertLibConforms({ dual, contractVersion: CONTRACT_VERSION })).not.toThrow()
@@ -230,7 +227,7 @@ describe('assertLibConforms: strict assembly validation (③)', () => {
   })
 
   it('L3 metadata (D2): schema is carried and type-validated', () => {
-    const cleaned = defineOp({ brep: () => 1 as unknown as BrepHandle, schema: { size: 'number | [n,n,n]' }, naming: TEST_NAMING })
+    const cleaned = defineOp({ brep: () => 1 as unknown as BrepHandle, schema: { size: 'number | [n,n,n]' } })
     const m1 = (cleaned as { [DUAL_OP_META]?: { schema?: unknown } })[DUAL_OP_META]
     expect(m1?.schema).toEqual({ size: 'number | [n,n,n]' })
     expect(() => assertLibConforms({ cleaned, contractVersion: CONTRACT_VERSION })).not.toThrow()
@@ -270,13 +267,13 @@ describe('defineOp: OpError rethrow (runImpl)', () => {
   it('impl-thrown OpError propagates unchanged (same instance), not re-wrapped by toOpError', async () => {
     configureBackends(makeBackends('occt'))
     const opError = new OpError('mech.fuse', 'E_BAD_INPUT', '[faijs/op] mech.fuse: E_BAD_INPUT: nope')
-    const op = defineOp({ brep: () => { throw opError }, naming: TEST_NAMING })
+    const op = defineOp({ brep: () => { throw opError } })
     await expect(op()).rejects.toBe(opError)
   })
 
   it('plain impl exceptions are wrapped as OpError (statement-level failure carrier)', async () => {
     configureBackends(makeBackends('occt'))
-    const op = defineOp({ brep: () => { throw new Error('boom') }, naming: TEST_NAMING })
+    const op = defineOp({ brep: () => { throw new Error('boom') } })
     await expect(op()).rejects.toThrow('[faijs/op]')
     await expect(op()).rejects.toBeInstanceOf(OpError)
   })
@@ -288,7 +285,6 @@ describe('defineOp: dimension declaration surface (P26/unit-system D8)', () => {
   it('dualOpMetaOf reads paramDims/retDim off a declared op', () => {
     const op = defineOp({
       brep: () => 1 as unknown as BrepHandle,
-      naming: TEST_NAMING,
       paramDims: { length: 'length', angle: 'angle' },
       retDim: 'length',
     })

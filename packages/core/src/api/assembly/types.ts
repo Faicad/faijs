@@ -6,32 +6,40 @@
  * - C4 a 是参考（reference）、b 是从动（dependent）：移动 b 去贴合 a。
  * - C6 派生值不入库：约束对象不存 transform。
  *
- * 本模块是纯类型层：只依赖 naming 的 TopoRef 类型，不依赖 compound（避免循环）。
+ * 本模块是纯类型层：只依赖 topology/entity 类型，不依赖 compound（避免循环）。
  * FaceMateConstraint（遗留形态）也在此定义，compound.ts re-export 保持既有导出面。
  */
 
 import type { PartName } from '../../identity'
-import type { FaceTopoRef, EdgeTopoRef } from '../../topology/naming'
+import type { EntityRef as TopoEntityRef, SelectorSpec } from '../../topology/entity/types'
+import type { Selection } from '../selection'
 import type { AnglePair } from '../../units'
 
 /** 3D 向量（mm）。 */
 export type AssemblyVec3 = [number, number, number]
 
+/** 持久化拓扑选择器（JSON 安全）；运行期额外接受绑定当前 part Shape 的 EntityRef / Selection。 */
+export type AssemblyTopoSelector = SelectorSpec | TopoEntityRef | Selection
+
 // ── 实体引用 EntityRef（§5.2）──
 
 /**
- * 面引用：`{ topoRef }`（首选，宿主拾取生成，跨重放稳定）或
+ * 面引用：`{ selector }`（首选，持久化为 SelectorSpec，跨重放稳定）或
  * 旧快照 `{ surfaceType?, center, normal }`（兼容已持久化的历史脚本 / 手写调试）。
  */
 export type FaceRef =
-  | { topoRef: FaceTopoRef }
+  | { selector: AssemblyTopoSelector }
+  | TopoEntityRef
+  | Selection
   | { surfaceType?: string; center: AssemblyVec3; normal: AssemblyVec3 }
 
 /**
- * 边引用：`{ topoRef }`（直边 → 轴；圆边 → 轴线）或轴快照 `{ axis }`。
+ * 边引用：`{ selector }`（直边 → 轴；圆边 → 轴线）或轴快照 `{ axis }`。
  */
 export type EdgeRef =
-  | { topoRef: EdgeTopoRef }
+  | { selector: AssemblyTopoSelector }
+  | TopoEntityRef
+  | Selection
   | { axis: { origin: AssemblyVec3; direction: AssemblyVec3 } }
 
 /**
@@ -176,10 +184,10 @@ export type StructuralConstraint =
 // ── 遗留形态（§2.1，规范化时改写为 mate）──
 
 /**
- * 装配约束的一个面：`{ topoRef: FaceTopoRef }`（§6.2 新形态，执行期解析几何）或
+ * 装配约束的一个面：`{ selector }`（新形态，执行期解析几何）或
  * 旧快照 `{ surfaceType, center, normal }`（兼容已持久化的历史脚本）。
  */
-export type FaceMateFace = { topoRef: FaceTopoRef } | {
+export type FaceMateFace = { selector: AssemblyTopoSelector } | TopoEntityRef | Selection | {
   surfaceType?: string
   center: AssemblyVec3
   normal: AssemblyVec3

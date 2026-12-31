@@ -208,7 +208,6 @@ describe('opDims 缓存与失效', () => {
     // 只要元数据（paramDims 挂在 dual-op 的 DUAL_OP_META 上），不执行几何
     const turn = defineOp({
       brep: () => null as never,
-      naming: { kind: 'unmodeled', reason: 'test' },
       paramDims: { angles: 'angle' },
       name: 'turn',
     })

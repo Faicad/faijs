@@ -22,7 +22,6 @@ import { getBrepApi } from '../brep/handle-bridge'
 import { brepOf, fromBrepCurve } from '../shape'
 import { defineOp } from '../sdk'
 import { checkProfile } from './profile-check'
-import type { Provenance } from '../topology/naming/part-lineage'
 import { faijsError } from './faijs-error'
 
 /** `cad.wireFromEdges` 选项。 */
@@ -285,7 +284,6 @@ export const wireFromEdges = defineOp({
   brep(edges: Shape[], opts?: WireFromEdgesOptions) {
     return wireFromEdgesBrep(edges, opts)
   },
-  naming: { kind: 'unmodeled', reason: 'construct vocabulary pending Phase 3' } as Provenance,
 
   paramDims: {},
 })

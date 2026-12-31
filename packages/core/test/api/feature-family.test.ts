@@ -490,11 +490,11 @@ describe('修复薄包装 — reverseShape / unifySameDomain / sew / removeHoles
     expectSameBBox(bboxOf(plain), { xmin: -10, xmax: 10, ymin: -10, ymax: 10, zmin: 0, zmax: 0 })
   })
 
-  it('defeature 空面表 → E_DEFEATURE_NO_FACES（执行前）', async () => {
+  it('defeature 空面表 → E_SELECTION_EMPTY（执行前）', async () => {
     await useOcct()
     const bad = await exec('brep', `const p0 = cad.box(10,10,10, { pnt: [0, 0, 0] })\nlet part1 = cad.defeature(p0, [])\n`)
     expect(bad.failedAt).toBeDefined()
-    expect(bad.failedAt!.message).toMatch(/E_DEFEATURE_NO_FACES/)
+    expect(bad.failedAt!.message).toMatch(/E_SELECTION_EMPTY/)
   })
 
   it('smlib：reverseShape 被静态门**执行前**拒绝（kernel occt，见 GOTCHA-3）', async () => {
@@ -535,7 +535,7 @@ describe('P2 — 选择器字符串接入（fillet / chamfer / filletVariable / 
     expect(vol).toBeLessThan(BOX_20_20_10_VOL)
   })
 
-  it('filletVariable: 选择器多边命中 → 抛 E_TOPO_NOT_FOUND（R3：单边参数不静默取第一个）', async () => {
+  it('filletVariable: 选择器多边命中 → 抛 E_SELECTION_NOT_UNIQUE（R3：单边参数不静默取第一个）', async () => {
     await useOcct()
     const bad = await exec(
       'brep',
@@ -543,8 +543,8 @@ describe('P2 — 选择器字符串接入（fillet / chamfer / filletVariable / 
     )
     expect(bad.failedAt).toBeDefined()
     const msg = JSON.stringify(bad.failedAt)
-    expect(msg).toMatch(/E_TOPO_NOT_FOUND/)
-    expect(msg).toMatch(/matched 4 edges/)
+    expect(msg).toMatch(/E_SELECTION_NOT_UNIQUE/)
+    expect(msg).toMatch(/expected exactly one edge, got 4/)
   })
 
   it('draft: faces ">X"（右侧面选择器）与某 faceRef 面产出同一几何（枚举逐位相等）', async () => {

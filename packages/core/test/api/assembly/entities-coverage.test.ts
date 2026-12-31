@@ -1,7 +1,11 @@
 import { describe, it, expect } from 'vitest'
-import { resolveSolverEntity, resolveFaceGeometryOfRef, type EntityResolutionEnv } from '../../../src/api/assembly/entities'
+import {
+  resolveEntityFaceGeometry,
+  resolveSolverEntity,
+  resolveFaceGeometryOfRef,
+  type EntityResolutionEnv,
+} from '../../../src/api/assembly/entities'
 import { lowerStructuralConstraint } from '../../../src/api/assembly/lower'
-import { TopoRefError } from '../../../src/topology/naming'
 import { asPartName } from '../../../src/identity'
 
 const P = (s: string) => asPartName(s)
@@ -21,6 +25,30 @@ function makeEnv(...knownParts: string[]): EntityResolutionEnv {
     memberOf: (part: string) => (knownParts.includes(part) ? ({} as never) : undefined),
   }
 }
+
+describe('resolveEntityFaceGeometry (validation order, no kernel)', () => {
+  const env = makeEnv('bracket')
+
+  it('rejects a non-face EntityRef before touching the kernel', () => {
+    expect(() =>
+      resolveEntityFaceGeometry(
+        { shape: {} as never, kind: 'edge', ordinal: 0 },
+        env,
+        P('bracket'),
+      ),
+    ).toThrow(/expected face EntityRef/)
+  })
+
+  it('rejects a face EntityRef without a BREP kernel environment', () => {
+    expect(() =>
+      resolveEntityFaceGeometry(
+        { shape: {} as never, kind: 'face', ordinal: 0 },
+        env,
+        P('bracket'),
+      ),
+    ).toThrow(/BREP shape/)
+  })
+})
 
 describe('resolveFaceGeometryOfRef (snapshot path, no kernel)', () => {
   const env = makeEnv('bracket')
@@ -87,10 +115,10 @@ describe('resolveSolverEntity (kernel-null paths)', () => {
     expect(() => resolveSolverEntity({ part: P('ghost'), point: [0, 0, 0] }, env)).toThrow(/unknown part/)
   })
 
-  it('edge topoRef without a kernel throws E_TOPO_NOT_FOUND', () => {
+  it('edge selector without a BREP shape throws E_TOPO_MESH_UNSUPPORTED', () => {
     expect(() =>
-      resolveSolverEntity({ part: P('bracket'), edge: { topoRef: { kind: 'edge' } } as never }, env),
-    ).toThrow(TopoRefError)
+      resolveSolverEntity({ part: P('bracket'), edge: { selector: { kind: 'edge', selector: '|Z' } } }, env),
+    ).toThrow(/BREP-only/)
   })
 })
 
@@ -217,13 +245,13 @@ describe('resolveSolverEntity — faceIndex error path (P5)', () => {
   it('faceIndex without kernel throws E_TOPO_NOT_FOUND', () => {
     expect(() =>
       resolveSolverEntity({ part: P('partA'), faceIndex: 1 }, env),
-    ).toThrow(TopoRefError)
+    ).toThrow(/BREP shape/)
   })
 
   it('faceIndex with qualified name without kernel throws E_TOPO_NOT_FOUND', () => {
     const env2 = makeEnv('subassy.partA')
     expect(() =>
       resolveSolverEntity({ part: P('subassy.partA'), faceIndex: 1 }, env2),
-    ).toThrow(TopoRefError)
+    ).toThrow(/BREP shape/)
   })
 })

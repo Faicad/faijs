@@ -97,20 +97,41 @@ export function resolveEntity(ref: EntityRef, targetShape: Shape, expectedKind?:
       'evolution resolution is only defined for cad (BREP) shapes',
     )
   }
-  // 4. 源 ordinal 与双方句柄存活（同/跨 Shape 都做）
-  const srcCount = enumerateChecked(ref.shape, ref.kind)
-  if (!Number.isInteger(ref.ordinal) || ref.ordinal < 0 || ref.ordinal >= srcCount) {
-    throw topoError('E_ENTITY_STALE', `ref.ordinal ${ref.ordinal} is out of range [0, ${srcCount}) for ${ref.kind}`)
+  // 4. 源 ordinal 与双方句柄存活校验（同/跨 Shape 都做；源快照句柄可能因同名写回
+  //    已被内核释放，但 EntityRef 语义要求快照可经 lineage 解析到派生 Shape：
+  //    此时把源 ordinal 校验推迟到路径首边的 byInput 映射，目标句柄仍必须存活）。
+  let srcAlive = true
+  try {
+    const srcCount = enumerateChecked(ref.shape, ref.kind)
+    if (!Number.isInteger(ref.ordinal) || ref.ordinal < 0 || ref.ordinal >= srcCount) {
+      throw topoError('E_ENTITY_STALE', `ref.ordinal ${ref.ordinal} is out of range [0, ${srcCount}) for ${ref.kind}`)
+    }
+  } catch (err) {
+    if ((err as { code?: string }).code === 'E_ENTITY_STALE') {
+      srcAlive = false
+    } else {
+      throw err
+    }
   }
   enumerateChecked(targetShape, ref.kind)
   // 5. 同快照直接返回
   if (ref.shape === targetShape) {
+    if (!srcAlive) {
+      throw topoError('E_ENTITY_STALE', `shape BREP handle is stale for ${ref.kind} entity resolution`)
+    }
     return Object.freeze({ shape: targetShape, kind: ref.kind, ordinal: ref.ordinal })
   }
 
   // 6. 路径查找（0 条 → FOREIGN；≥2 条 → AMBIGUOUS_PATH）
   const paths = findPaths(ref.shape, targetShape)
   if (paths.length === 0) {
+    if (!srcAlive) {
+      throw topoError(
+        'E_ENTITY_STALE',
+        `shape BREP handle is stale and no lineage path exists for ${ref.kind}`,
+        're-select entities on the current Shape',
+      )
+    }
     throw topoError(
       'E_ENTITY_FOREIGN_SHAPE',
       `targetShape is not derived from the EntityRef's source Shape (ref kind=${ref.kind}, ordinal=${ref.ordinal})`,
@@ -123,6 +144,15 @@ export function resolveEntity(ref: EntityRef, targetShape: Shape, expectedKind?:
       `found ${paths.length} distinct derivation paths from ref.shape to targetShape for ${ref.kind}`,
       're-select the entity directly on targetShape to avoid path ambiguity',
     )
+  }
+  if (!srcAlive) {
+    const firstMap = paths[0]![0]!.kindMaps[ref.kind]
+    if (firstMap.status === 'available' && !firstMap.byInput.has(ref.ordinal)) {
+      throw topoError(
+        'E_ENTITY_STALE',
+        `ref.ordinal ${ref.ordinal} is not a valid input ${ref.kind} ordinal of the derivation path`,
+      )
+    }
   }
 
   // 7. 沿唯一路径逐步应用 kindMaps

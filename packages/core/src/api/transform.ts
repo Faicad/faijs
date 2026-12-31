@@ -31,7 +31,6 @@ import { translateWithHashEvolution, scaleWithHashEvolution } from '../brep/face
 import { hasNativeHistory } from '../brep/engine/native-history'
 import { getBrepApi } from '../brep/handle-bridge'
 import { fromBrep, brepOf, planeNormalOf } from '../shape'
-import type { Provenance } from '../topology/naming/part-lineage'
 import { defineOp } from '../sdk'
 import { assertVec3, assertPositiveNumber } from './assert'
 import { scalingAffine, translationAffine } from './pmi/affine'
@@ -39,8 +38,6 @@ import { scalingAffine, translationAffine } from './pmi/affine'
 import { scaleHint } from './internal/plane-normal-hint'
 import type { BrepHandle } from '../brep/engine/types'
 import { FaijsError, faijsError } from './faijs-error'
-import { attachJournal, propagateIdentityJournal } from './internal/topo-tracking'
-import { setUntrackedJournal } from '../topology/journal/shape-journal'
 
 /**
  * Validate translate parameters: `offset` must be a vec3.
@@ -190,18 +187,10 @@ function transformBrep(op: string, input: Shape, params: Record<string, unknown>
     }
   }
 
-  const out = fromBrep(solidToShape(kernel, resultSolid), {
+  return fromBrep(solidToShape(kernel, resultSolid), {
     solid: resultSolid,
     ...(planeNormal ? { planeNormal } : {}),
   })
-  // R2.1: non-uniform scale has no authoritative identity channel — explicit noTracking.
-  if (op === 'scale' && !normalizeScaleFactor(params.factor).uniform) {
-    setUntrackedJournal(out)
-    return out
-  }
-  const journal = propagateIdentityJournal(kernel, input, out, op)
-  if (journal) attachJournal(out, journal)
-  return out
 }
 
 /**
@@ -230,7 +219,6 @@ export const translate = defineOp({
   // `offset` is a vec3 slot sitting after the single leading Shape argument.
   slotMap: { keys: ['offset'], vec3Keys: ['offset'], shapeArity: 1 },
   paramDims: { offset: 'length' },
-  naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } } as Provenance,
   // PMI 裸世界坐标补偿：`PmiLocalNote.anchor` / `PmiThreadHole.axis` 不随几何自动跟随，
   // 登记平移矩阵后由聚合侧施加（数据零改动，见 api/pmi/affine.ts）。
   pmiRemap: (p) => {
@@ -271,7 +259,6 @@ export const scale = defineOp({
   // D11：`scale(p, 2)` / `scale(p, [2,1,0.5])` == 对象形态 `scale(p, { factor })`；
   // 尾参 options（{center}）经 dual-form-args 尾参合并并入。
   slotMap: { keys: ['factor'], vec3Keys: ['factor'], shapeArity: 1 },
-  naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } } as Provenance,
   paramDims: { factor: 'plain', center: 'length' },
   pmiRemap: scalePmiRemap,
 })

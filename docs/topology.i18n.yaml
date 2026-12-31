@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   npm run verify-translation-pairing --write docs/topology.md
-topology.md: 06262f72147dd7b68e2aacbb6f32cfdc895ef053
-topology.zh.md: 0fa296910d049ff06d1bc2ca0d946cb15330ef4b
+topology.md: 1a623b2c65db9cd59a49c4670a885da75cb8455e
+topology.zh.md: 466a2606565e0dab20b6093365e9be2a073948fb

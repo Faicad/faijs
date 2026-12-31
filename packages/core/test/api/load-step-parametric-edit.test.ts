@@ -57,7 +57,7 @@ function assertUsableEdgeNaming(
   expect(naming!.source).toBe('brep')
   const edges = naming!.edgeNaming
   expect(edges.length).toBeGreaterThan(0)
-  expect(edges.every((e) => Object.keys(e).sort().join(',') === 'hint,topoKey')).toBe(true)
+  expect(edges.every((e) => Object.keys(e).sort().join(',') === 'hint')).toBe(true)
   return naming!
 }
 
@@ -89,7 +89,7 @@ describe('P3: STEP 基座边 chamfer 成功且改参重放下游引用不断裂�
     __resetEngineRegistriesForTests()
   })
 
-  it('load → 选择器 chamfer 成功；改 width 重放仍解析同一基座；导入件 edgeRef 抛 E_TOPO_NO_ROLE_TABLE', async () => {
+  it('load → 选择器 chamfer 成功；改 width 重放仍解析同一基座；EntityRef 边引用可用', async () => {
     await registerOcctBrepEngine()
     const runtime = createEditorRuntime(stepPorts('box_boss.step'), 'brep')
     // 1) 基座 load → 取第一条带两邻面血统的边行，序号 = 行下标 + 1（1 起）。
@@ -98,13 +98,14 @@ describe('P3: STEP 基座边 chamfer 成功且改参重放下游引用不断裂�
     const edgeOrdinal = 1
     expect(edgeOrdinal).toBeGreaterThan(0)
 
-    // 导入 STEP 件无 topoJournal：持久边引用按新契约如实报错（不再走旧 roleTable 回退）。
-    const refErr = await runtime.execute(
+    // 导入 STEP 件同样可按当前态 Selection 取得 EntityRef 并用于倒角。
+    const refOk = await runtime.execute(
       `let part0 = cad.load({ file: 'box_boss.step' })\n` +
-        `let e = cad.edgeRef(part0, ${edgeOrdinal})\n`,
+        `let e = cad.edges(part0).nth(${edgeOrdinal - 1})\n` +
+        `let part1 = cad.chamfer(part0, { edges: [e], type: 'equal', width: 1 })\n`,
     )
-    expect(refErr.failedAt).toBeDefined()
-    expect(refErr.failedAt!.message).toMatch(/no topology journal|no-tracking/)
+    expect(refOk.failedAt).toBeUndefined()
+    expect(refOk.outputs.get(asPartName('part1'))).toBeDefined()
 
     // 2) 对基座边执行 chamfer（选择器入口，快照地址层，不伪造持久 TopoKey）。
     const c1 = await runtime.execute(
@@ -145,7 +146,7 @@ describe('P4: 多零件 compound — 各成员 role 唯一，逐成员编辑互�
     const naming = assertUsableEdgeNaming(r, 'part0')
     // 合并拓扑的面行按成员声明序拼接 → role 前缀必须覆盖全部成员且互不混淆
     // （P0-2 撞名红线：几何相同的成员若都用裸 imported:<i> 会算成同一 ref）。
-    expect(naming.faceNaming.every((f) => Object.keys(f).sort().join(',') === 'hint,topoKey')).toBe(true)
+    expect(naming.faceNaming.every((f) => Object.keys(f).sort().join(',') === 'hint')).toBe(true)
     expect(naming.edgeNaming.length).toBeGreaterThan(0)
 
   })

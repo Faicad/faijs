@@ -85,7 +85,6 @@
 
 import type { Shape } from '../shape/types'
 import { defineOp } from '../sdk'
-import type { Provenance } from '../topology/naming/part-lineage'
 import { getBrepApi } from '../brep/handle-bridge'
 import { getActiveBrepEngineId } from '../brep/engine/registry'
 import type { BrepHandle, BrepVec3 } from '../brep/engine/types'
@@ -95,7 +94,6 @@ import { occtSweepWithHistory } from './brep-operations/sweepFns'
 import { solidToShape } from '../brep/brep-ops'
 import { unifyOrientation, weldByPosition } from '../shape/weld'
 import { OpError, unwrapResult } from './internal/result-unwrap'
-import { attachNoTracking } from './internal/topo-tracking'
 import {
   areaOfProfileFace,
   areaOfProfileWire,
@@ -926,13 +924,8 @@ export const sweep = defineOp({
   // 能力差异在本文件 STRATEGIES_BY_ENGINE 判定，并在扫掠前拒绝不支持的组合。
   kernel: 'common',
   brep(section: Shape, spine: Shape, opts?: SweepOptions) {
-    const out = sweepBrep(section, spine, opts)
-    // R0 stop-loss: sweep has no verified deterministic construction mapping from
-    // section/spine sub-shapes to output ordinals; never fabricate ordinal roles.
-    attachNoTracking(out)
-    return out
+    return sweepBrep(section, spine, opts)
   },
-  naming: { kind: 'unmodeled', reason: 'swept-body face vocabulary not defined' } as Provenance,
 
   paramDims: {},
 })

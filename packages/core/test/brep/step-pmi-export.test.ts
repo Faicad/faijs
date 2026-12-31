@@ -17,13 +17,9 @@ import type { ExportEntry } from '../../src/brep/export/export-model'
 import type { PmiSet } from '../../src/api/pmi/types'
 import { dimension, gdt, datum, localNote, threadHole, generalNote } from '../../src/api/pmi/types'
 import { stepApVersionForPmi, supportsXcafPmi, writePmiToXCAF, upgradeStepSchemaForPmi } from '../../src/brep/export/step-pmi'
-import type { FaceTopoRef } from '../../src/topology/naming/types'
+import type { SelectorSpec } from '../../src/topology/entity/types'
 
-const faceRef: FaceTopoRef = {
-  kind: 'face',
-  origin: 's1' as never,
-  role: { type: 'named', name: 'top' },
-}
+const faceRef: SelectorSpec = { kind: 'face', selector: 'top' }
 
 const pmiWithSemantic: PmiSet = {
   items: [

@@ -18,7 +18,6 @@ import { solveAssembly } from '../../../src/api/assembly/solve'
 import { fromBrepjsQuat } from '../../../src/api/assembly/pose'
 import { goldenMateCase } from '../../../src/api/assembly/golden-mate'
 import { solveConstraints } from '../../../src/api/assembly/solvers/chain-solver'
-import { TopoRefError } from '../../../src/topology/naming'
 import { asPartName } from '../../../src/identity'
 import type { AssemblyConstraint, AssemblyVec3 } from '../../../src/api/assembly/types'
 import type { AssemblyTransform } from '../../../src/runtime-state'
@@ -286,7 +285,7 @@ describe('T8: 成员名为空串 → 求解前抛明确错误（含下标）', (
 })
 
 describe('P0 验收③：mesh 快照缺 axis → E_TOPO_NOT_FOUND（不静默）', () => {
-  it('圆柱面快照作轴实体（concentric）但无 axis → 抛 TopoRefError', () => {
+  it('圆柱面快照作轴实体（concentric）但无 axis → 显式抛错', () => {
     try {
       solveOne([{
         type: 'concentric',
@@ -295,20 +294,20 @@ describe('P0 验收③：mesh 快照缺 axis → E_TOPO_NOT_FOUND（不静默）
       }])
       expect.unreachable('should have thrown')
     } catch (e) {
-      expect(e).toBeInstanceOf(TopoRefError)
-      expect((e as TopoRefError).code).toBe('E_TOPO_NOT_FOUND')
-      expect((e as TopoRefError).refKind).toBe('face')
+      expect((e as { code?: string }).code).toBe('E_TOPO_MESH_UNSUPPORTED')
+      expect((e as { code?: string }).code).toBe('E_TOPO_MESH_UNSUPPORTED')
+
     }
   })
 
-  it('sphere 面作装配实体 → 抛 TopoRefError（不支持的曲面类型）', () => {
+  it('sphere 面作装配实体 → 显式抛错（不支持的曲面类型）', () => {
     expect(() =>
       solveOne([{
         type: 'coincident',
         a: { part: P('p0'), face: { surfaceType: 'sphere', center: [0, 0, 0], normal: [0, 0, 1] } },
         b: { part: P('p1'), face: face([0, 0, 3], [0, 0, 1]) },
       }]),
-    ).toThrowError(TopoRefError)
+    ).toThrow(/unsupported surface type/)
   })
 })
 

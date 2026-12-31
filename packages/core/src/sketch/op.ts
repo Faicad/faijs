@@ -8,7 +8,6 @@
  * imports `node:*`.
  */
 import { defineOp } from '../sdk'
-import type { Provenance } from '../topology/naming'
 import type { Shape } from '../shape/types'
 import {
   solveModeOf,
@@ -283,7 +282,6 @@ export const createSketch = defineOp({
       onWarning: (w) => warningSink?.(w),
     })
   },
-  naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [] } } as Provenance,
   spec: sketchDimSpec(),
 })
 

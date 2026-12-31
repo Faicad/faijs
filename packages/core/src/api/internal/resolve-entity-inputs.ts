@@ -3,7 +3,7 @@
  *
  * 统一输入 `EntityInput`：`EntityRef` / `Selection` / 非空选择器字符串（或槽位支持时的
  * `'all'` 哨兵）/ 递归数组。拓扑槽不再接受裸数字序号、独立 Edge/Face `Shape` 或旧
- * `TopoKey`/`FaceTopoRef` 字面量（一律 `E_SELECTION_BAD_INPUT`）。
+ * 旧拓扑引用字面量（一律 `E_SELECTION_BAD_INPUT`）。
  *
  * 判定顺序：① `spec.targetShape` BREP 检查（`E_TOPO_MESH_UNSUPPORTED`）→
  * ② 输入结构/槽位 kind 检查 → ③ 逐项解析（同快照直接取、跨快照按 allowCrossShapeEvolution
@@ -153,7 +153,7 @@ export function resolveEntityInput(input: unknown, spec: EntitySlotSpec): Entity
     throw topoError(
       'E_SELECTION_BAD_INPUT',
       `${spec.name}: unsupported ${kind} input (${value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value})`,
-      `pass an EntityRef, ${kind} Selection, non-empty selector string${spec.allowAll ? ", or 'all'" : ''}; standalone Edge/Face Shapes, numeric ordinals, and legacy TopoRefs are not accepted`,
+      `pass an EntityRef, ${kind} Selection, non-empty selector string${spec.allowAll ? ", or 'all'" : ''}; standalone Edge/Face Shapes, numeric ordinals, and legacy EntityRefs are not accepted`,
     )
   }
 

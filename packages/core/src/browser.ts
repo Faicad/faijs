@@ -124,7 +124,7 @@ export type {
 export { buildSelectorRuntimeMaps } from './topology/build-selector-runtime'
 export { TOPOLOGY_FACE_ID_NONE } from './topology/build-face-ids'
 
-// ── TopoRef 命名层（§3.7/§3.8：命名属于核心公共能力，随 browser/node 走）──
+// ── EntityRef 命名层（§3.7/§3.8：命名属于核心公共能力，随 browser/node 走）──
 export * from './topology/naming'
 
 // D 类辅助：拓扑构建函数

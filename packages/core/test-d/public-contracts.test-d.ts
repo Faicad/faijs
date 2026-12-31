@@ -198,7 +198,6 @@ defineOp({
 defineOp({ name: 'missingBrepSlot' })
 defineOp({
   name: 'testCollectInputsAllowed',
-  naming: { kind: 'unmodeled', reason: 'test' },
   collectInputs: () => [],
   brep: () => ({ solid: 1 as unknown as BrepHandle }),
 })

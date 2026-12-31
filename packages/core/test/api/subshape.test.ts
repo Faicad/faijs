@@ -73,12 +73,17 @@ function fixtureSolid(name: string): Shape {
 }
 
 describe('cad.edgeN / faceN / vertexN — script surface', () => {
-  it('are present in the script symbol table next to edgeRef/faceRef', () => {
+  it('are present in the script symbol table alongside current-state entity selection ops', () => {
     expect(SYMBOL_TABLE).toHaveProperty('edgeN')
     expect(SYMBOL_TABLE).toHaveProperty('faceN')
     expect(SYMBOL_TABLE).toHaveProperty('vertexN')
-    expect(SYMBOL_TABLE).toHaveProperty('edgeRef')
-    expect(SYMBOL_TABLE).toHaveProperty('faceRef')
+    expect(SYMBOL_TABLE).toHaveProperty('face')
+    expect(SYMBOL_TABLE).toHaveProperty('edge')
+    expect(SYMBOL_TABLE).toHaveProperty('vertex')
+    expect(SYMBOL_TABLE).toHaveProperty('select')
+    expect(SYMBOL_TABLE).toHaveProperty('sharedEdge')
+    expect(SYMBOL_TABLE).not.toHaveProperty('edgeRef')
+    expect(SYMBOL_TABLE).not.toHaveProperty('faceRef')
   })
 
   it('edgeN feeds geometry Shape slots (wireFromEdges) while fillet uses EntityRef; vertexN is a vertex kind', async () => {

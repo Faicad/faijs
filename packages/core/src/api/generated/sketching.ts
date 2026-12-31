@@ -18,5 +18,5 @@ import { makeBaseBoxBrep as __own_makeBaseBoxBrep } from '../brep-operations/pri
  */
 export const makeBaseBox = defineOp({
   brep: __own_makeBaseBoxBrep,
-  name: 'makeBaseBox', naming: {"kind":"construct","newFaces":{"via":"explicit","vocab":[{"kind":"semantic","name":"top"},{"kind":"semantic","name":"bottom"},{"kind":"semantic","name":"front"},{"kind":"semantic","name":"back"},{"kind":"semantic","name":"left"},{"kind":"semantic","name":"right"}]}}, argNames: ["xLength","yLength","zLength"], paramDims: {},
+  name: 'makeBaseBox', argNames: ["xLength","yLength","zLength"], paramDims: {},
 })

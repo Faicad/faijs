@@ -49,7 +49,7 @@ export type TopologyLayoutStatus = 'not-built' | 'ready' | 'not-supported'
 
 /**
  * Metadata about a display topology layout handle. A layout is a native buffer bound to one
- * `(mesh.id, mesh.generation)`; it is NOT a persistent `TopoRef` identity.
+ * `(mesh.id, mesh.generation)`; it is NOT a persistent `EntityRef` identity.
  */
 export interface TopologyLayoutInfo {
   topology: KernelHandle

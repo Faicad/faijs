@@ -17,8 +17,7 @@ import {
   pmiItems, pmiOn, pmiDatums,
   pmiGeneralSurfaceTextures, pmiLocalSurfaceTextures,
 } from '../../../src/api/pmi/query'
-import type { FaceTopoRef, TopoRef } from '../../../src/topology/naming/types'
-import { originShapeWithJournal } from '../../topology-journal/_support/shape-origin'
+import type { SelectorSpec } from '../../../src/topology/entity/types'
 
 // ── Test fixtures ──
 
@@ -29,23 +28,9 @@ function makeShape() {
   })
 }
 
-const faceRefA: FaceTopoRef = {
-  kind: 'face',
-  origin: originShapeWithJournal({ faces: [{ role: { type: 'named', name: 'top' }, ordinal: 0 }] }),
-  role: { type: 'named', name: 'top' },
-}
-
-const faceRefB: FaceTopoRef = {
-  kind: 'face',
-  origin: originShapeWithJournal({ faces: [{ role: { type: 'named', name: 'top' }, ordinal: 0 }] }),
-  role: { type: 'named', name: 'bottom' },
-}
-
-const edgeRef: TopoRef = {
-  kind: 'edge',
-  origin: originShapeWithJournal({ faces: [{ role: { type: 'named', name: 'front' }, ordinal: 0 }] }),
-  role: { type: 'named', name: 'front' },
-}
+const faceRefA: SelectorSpec = { kind: 'face', selector: 'top' }
+const faceRefB: SelectorSpec = { kind: 'face', selector: 'bottom' }
+const edgeRef: SelectorSpec = { kind: 'edge', selector: '|Z' }
 
 describe('pmiItems', () => {
   it('returns all items when no filter', () => {

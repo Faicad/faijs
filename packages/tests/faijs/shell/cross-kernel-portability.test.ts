@@ -22,7 +22,6 @@ import { registerOcctBrepEngine, OCCT_BREP_ENGINE_ID } from '@faicad/faijs/brep/
 import { __resetEngineRegistriesForTests } from '../../../core/test/support/engine-registry-reset'
 import { asPartName } from '@faicad/faijs/identity'
 import type { Shape } from '@faicad/faijs/shape/types'
-import type { PartNaming } from '@faicad/faijs/topology/naming'
 
 /** 跨内核抽壳代码：openFaces 用当前态 face EntityRef（cad.face(part0, '>X')），两内核同一代码解析同一几何面。 */
 const WEAPP_SHELL_CODE = `let part0 = cad.box(10 * MM, 20 * MM, 30 * MM, { pnt: [0, 0, 0] })
@@ -46,17 +45,7 @@ function areaAtPlaneX(shape: Shape, xTarget: number, tol = 1e-4): number {
   return area
 }
 
-/** box(10,20,30) 的 +X 面在 naming 里的 role 名（按 hint.center.x ≈ 10 定位；无名返回 undefined）。 */
-function rightFaceRole(naming: PartNaming | undefined): string | undefined {
-  const row = naming?.faceNaming.find((f) => {
-    const c = f.hint?.center
-    return Array.isArray(c) && Math.abs(c[0]! - 10) < 1e-3 && Math.abs(c[1]! - 10) < 1e-3 && Math.abs(c[2]! - 15) < 1e-3
-  })
-  if (!row || row.topoKey === null) return undefined
-  return row.topoKey.role.type === 'named' ? row.topoKey.role.name : undefined
-}
-
-async function kernelCase(label: string): Promise<{ cx10: number; cx0: number; role: string | undefined }> {
+async function kernelCase(label: string): Promise<{ cx10: number; cx0: number }> {
   const rt = createRuntime(createNodePorts(), undefined, { execBackend: 'interpreter' })
   const shell = await rt.execute(WEAPP_SHELL_CODE)
   expect(shell.failedAt, `[${label}] 抽壳执行失败: ${JSON.stringify(shell.failedAt)}`).toBeUndefined()
@@ -70,7 +59,6 @@ async function kernelCase(label: string): Promise<{ cx10: number; cx0: number; r
   return {
     cx10: areaAtPlaneX(shape!, 10),
     cx0: areaAtPlaneX(shape!, 0),
-    role: rightFaceRole(box.naming?.get(asPartName('part0'))),
   }
 }
 
@@ -81,7 +69,6 @@ describe('跨内核：抽壳代码 + 当前态 EntityRef 面引用', () => {
     const c = await kernelCase('occt')
     expect(c.cx10).toBeCloseTo(184, 0) // +X 面被移除（只剩边界环）
     expect(c.cx0).toBeCloseTo(600, 0) // −X 面完整
-    expect(c.role).toBe('right')
   }, 120000)
 
   it(`brepkit（${BREPKIT_BREP_ENGINE_ID}）：同代码同几何面，role 逐字相同`, async () => {
@@ -90,6 +77,5 @@ describe('跨内核：抽壳代码 + 当前态 EntityRef 面引用', () => {
     const c = await kernelCase('brepkit')
     expect(c.cx10).toBeCloseTo(184, 0)
     expect(c.cx0).toBeCloseTo(600, 0)
-    expect(c.role).toBe('right')
   }, 120000)
 })

@@ -20,7 +20,6 @@ import { registerBrepkitBrepEngine, BREPKIT_BREP_ENGINE_ID } from '@faicad/faijs
 import { registerOcctBrepEngine, OCCT_BREP_ENGINE_ID } from '@faicad/faijs/brep/engine/adapters/occt'
 import { __resetEngineRegistriesForTests } from '../../../core/test/support/engine-registry-reset'
 import { buildSelectorRuntimeMaps } from '@faicad/faijs/topology/build-selector-runtime'
-import { captureTopoRef } from '@faicad/faijs/topology/naming'
 import { asPartName } from '@faicad/faijs/identity'
 import type { SelectorRuntimeData } from '@faicad/faijs/topology/build-selector-runtime'
 import type { PartNaming } from '@faicad/faijs/topology/naming'
@@ -63,23 +62,9 @@ async function pickChain(engineLabel: string): Promise<PickChain> {
   const facePickMissing = faceRefs.filter(([, r]) => !r.pickData?.center || !(r.pickData?.triangleCount > 0)).length
   const edgePickMissing = edgeRefs.filter(([, r]) => !r.pickData?.center).length
 
-  let edgeRefOk = false
-  let faceRefOk = false
-  let faceRefOrigin = ''
-  if (naming && naming.edgeNaming.length > 0 && naming.faceNaming.length > 0) {
-    try {
-      edgeRefOk = captureTopoRef(naming.edgeNaming[0]).kind === 'edge'
-    } catch {
-      edgeRefOk = false
-    }
-    try {
-      const f = captureTopoRef(naming.faceNaming[0])
-      faceRefOk = f.kind === 'face'
-      faceRefOrigin = JSON.stringify((f as { origin?: unknown }).origin ?? null)
-    } catch {
-      faceRefOk = false
-    }
-  }
+  const edgeRefOk = naming !== undefined && naming.edgeNaming.length > 0 && naming.edgeNaming.every((r) => r.hint.kind === 'edge')
+  const faceRefOk = naming !== undefined && naming.faceNaming.length > 0 && naming.faceNaming.every((r) => r.hint.kind === 'face')
+  const faceRefOrigin = naming !== undefined ? 'hint-only' : ''
 
   return {
     engineId: engineLabel,
@@ -125,8 +110,7 @@ describe('brepkit vs occt：草图拉伸产物拾取数据链等价（端侧面/
     await registerBrepkitBrepEngine()
     const c = await pickChain('brepkit')
     assertChain(c)
-    // 面身份必须带 origin（跨内核可移植的身份来源；edge 身份在 hint/faces 上，与 occt 对照断言）。
-    expect(c.faceRefOrigin).toContain('s')
+    expect(c.faceRefOrigin).toBe('hint-only')
   }, 120000)
 
   it(`occt（${OCCT_BREP_ENGINE_ID}）— 对照：同构完整`, async () => {

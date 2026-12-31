@@ -3,11 +3,11 @@
  * 非空选择器字符串 / 'all' / 数组），拒绝旧 TopoKey、独立 Edge Shape 与裸数字序号。
  */
 import { describe, expect, it } from 'vitest'
+import { solid } from '../../src/shape'
 import { assertChamferParams } from '../../src/api/chamfer'
 import type { EntityRef } from '../../src/topology/entity/types'
-import { fakeOriginShape } from '../topology-journal/_support/shape-origin'
 
-const baseShape = fakeOriginShape('rim')
+const baseShape = solid({ positions: new Float32Array([0,0,0,1,0,0,0,1,0]), indices: new Uint32Array([0,1,2]) })
 const edgeRef: EntityRef = { shape: baseShape, kind: 'edge', ordinal: 1 }
 const runtimeTopoKey = {
   kind: 'edge' as const,

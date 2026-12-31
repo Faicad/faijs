@@ -25,14 +25,12 @@ import type { LibNamespace } from '@faicad/faijs/runtime-state'
 import { box as apiBox, cylinder as apiCylinder, union as apiUnion } from '@faicad/faijs/api'
 import { asPartName } from '@faicad/faijs/identity'
 import type { Shape } from '@faicad/faijs/shape/types'
-import type { Provenance } from '../../../core/src/topology/naming/part-lineage'
 import { createEditorRuntime } from '../_support/editor-runtime'
 
 /**
  * GOTCHA (2026-09-24): `DualOpOptions.naming` is required by the op-metadata
  * contract; a library op that omits it fails to typecheck.
  */
-const NAMING = { kind: 'construct', newFaces: { via: 'explicit', vocab: [] } } as Provenance
 
 /** 最小 cube mesh（测试专用轻量实现，不启动内核）。 */
 function cubeMesh(size: number): Shape {
@@ -120,8 +118,8 @@ describe('C5 默认消费（无 keep、无声明）', () => {
 
   it('无任何保留声明 → 上游被消费，只剩末位终端', async () => {
     // 2026-12-15 分面后 defineOp 只收 brep 槽（mesh 槽已废除）。
-    const absorb = defineOp({ naming: NAMING, brep: (..._s: unknown[]) => cubeMesh(1) })
-    const box = defineOp({ naming: NAMING, brep: (..._p: unknown[]) => cubeMesh(20) })
+    const absorb = defineOp({ brep: (..._s: unknown[]) => cubeMesh(1) })
+    const box = defineOp({ brep: (..._p: unknown[]) => cubeMesh(20) })
     // 2026-10-13 装配单点化后 `cad` 是唯一保留绑定名，宿主不得注册或覆盖；
     // 自定义库须用非保留名（此处 `demo`）。脚本内以 `demo.box` / `demo.absorb` 引用。
     const rt = coreCreateRuntime(createNodePorts(), { demo: lib({ box, absorb }) })

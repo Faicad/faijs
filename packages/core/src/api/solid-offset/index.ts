@@ -29,7 +29,6 @@ import { solidToShape } from '../../brep/brep-ops'
 import { getBrepApi } from '../../brep/handle-bridge'
 import { brepOf, fromBrep } from '../../shape'
 import { defineOp } from '../../sdk'
-import type { Provenance } from '../../topology/naming/part-lineage'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
 import { toDegrees } from '../../units'
 import { FaijsError, faijsError } from '../faijs-error'
@@ -97,8 +96,4 @@ export const draftPrism = defineOp({
     return draftPrismBrep(base, direction, angleRad)
   },
   kernel: 'occt',
-  naming: {
-    kind: 'unmodeled',
-    reason: 'tapered prism face vocabulary not defined',
-  } as Provenance,
 })

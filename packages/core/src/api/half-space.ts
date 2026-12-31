@@ -29,7 +29,6 @@ import { solidToShape } from '../brep/brep-ops'
 import { getBrepApi } from '../brep/handle-bridge'
 import { fromBrep } from '../shape'
 import { defineOp } from '../sdk'
-import type { Provenance } from '../topology/naming/part-lineage'
 import { getOcctKernel } from '../occt-kernel/occtKernel'
 import { FaijsError, faijsError } from './faijs-error'
 
@@ -94,8 +93,4 @@ export const halfSpace = defineOp({
     return halfSpaceBrep(params)
   },
   kernel: 'occt',
-  naming: {
-    kind: 'unmodeled',
-    reason: 'unbounded half-space has no source-derived face role vocabulary',
-  } as Provenance,
 })

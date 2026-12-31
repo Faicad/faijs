@@ -1715,7 +1715,7 @@
     {
       "op": "sweepAdvanced",
       "engine": "brepkit-2.129.15",
-      "error": "sweepRaw: [faijs/op] sweepRaw: E_SWEEP_FAILED: Sweep operation failed: sweepFull: Invalid shape ID: 145 [E_SWEEP_FAILED]",
+      "error": "sweepRaw: [faijs/op] sweepRaw: E_SWEEP_FAILED: Sweep operation failed: sweepFull: the spine must be a wire [E_SWEEP_FAILED]",
       "expected": true
     },
     {
@@ -1727,13 +1727,13 @@
     {
       "op": "draft",
       "engine": "brepkit-2.129.15",
-      "error": "draft: [faijs/op] <anon>: E_DRAFT_NO_FACES: draft requires at least one FaceTopoRef or a face selector string in faces [E_DRAFT_NO_FACES]",
+      "error": "draft: [faijs/op] <anon>: E_DRAFT_BAD_ANGLE: draft.angleRad must be a non-zero number (radians) [E_DRAFT_BAD_ANGLE]",
       "expected": true
     },
     {
       "op": "thicken",
       "engine": "brepkit-2.129.15",
-      "error": "thicken: [faijs/op] thicken: E_INVALID_SHAPE_ID: thickenWithHistory: Invalid shape ID: 151 [E_INVALID_SHAPE_ID]",
+      "error": "thicken: [faijs/op] thicken: E_CONSTRUCTION_FAILED: thickenWithHistory: operation failed [E_CONSTRUCTION_FAILED]",
       "expected": true
     },
     {
@@ -1763,7 +1763,7 @@
     {
       "op": "sweepAdvanced",
       "engine": "brepkit-4.1.49",
-      "error": "sweepRaw: [faijs/op] sweepRaw: E_SWEEP_FAILED: Sweep operation failed: sweepFull: Invalid shape ID: 145 [E_SWEEP_FAILED]",
+      "error": "sweepRaw: [faijs/op] sweepRaw: E_SWEEP_FAILED: Sweep operation failed: sweepFull: the spine must be a wire [E_SWEEP_FAILED]",
       "expected": true
     },
     {
@@ -1775,13 +1775,13 @@
     {
       "op": "draft",
       "engine": "brepkit-4.1.49",
-      "error": "draft: [faijs/op] <anon>: E_DRAFT_NO_FACES: draft requires at least one FaceTopoRef or a face selector string in faces [E_DRAFT_NO_FACES]",
+      "error": "draft: [faijs/op] <anon>: E_DRAFT_BAD_ANGLE: draft.angleRad must be a non-zero number (radians) [E_DRAFT_BAD_ANGLE]",
       "expected": true
     },
     {
       "op": "thicken",
       "engine": "brepkit-4.1.49",
-      "error": "thicken: [faijs/op] thicken: E_INVALID_SHAPE_ID: thickenWithHistory: Invalid shape ID: 151 [E_INVALID_SHAPE_ID]",
+      "error": "thicken: [faijs/op] thicken: E_CONSTRUCTION_FAILED: thickenWithHistory: operation failed [E_CONSTRUCTION_FAILED]",
       "expected": true
     },
     {
@@ -1811,7 +1811,7 @@
     {
       "op": "sweepAdvanced",
       "engine": "brepkit-4.0.32",
-      "error": "sweepRaw: [faijs/op] sweepRaw: E_SWEEP_FAILED: Sweep operation failed: sweepFull: Invalid shape ID: 145 [E_SWEEP_FAILED]",
+      "error": "sweepRaw: [faijs/op] sweepRaw: E_SWEEP_FAILED: Sweep operation failed: sweepFull: the spine must be a wire [E_SWEEP_FAILED]",
       "expected": true
     },
     {
@@ -1823,13 +1823,13 @@
     {
       "op": "draft",
       "engine": "brepkit-4.0.32",
-      "error": "draft: [faijs/op] <anon>: E_DRAFT_NO_FACES: draft requires at least one FaceTopoRef or a face selector string in faces [E_DRAFT_NO_FACES]",
+      "error": "draft: [faijs/op] <anon>: E_DRAFT_BAD_ANGLE: draft.angleRad must be a non-zero number (radians) [E_DRAFT_BAD_ANGLE]",
       "expected": true
     },
     {
       "op": "thicken",
       "engine": "brepkit-4.0.32",
-      "error": "thicken: [faijs/op] thicken: E_INVALID_SHAPE_ID: thickenWithHistory: Invalid shape ID: 151 [E_INVALID_SHAPE_ID]",
+      "error": "thicken: [faijs/op] thicken: E_CONSTRUCTION_FAILED: thickenWithHistory: operation failed [E_CONSTRUCTION_FAILED]",
       "expected": true
     },
     {

@@ -22,8 +22,8 @@
 
 import type { BrepHandle, BrepEvolutionData } from './engine/types'
 import type { BrepEngineApi } from './engine/primitives'
-import type { HashEvolution, EdgeSubShapeEvolution } from '../topology/evolution-types'
-export type { HashEvolution } from '../topology/evolution-types'
+import type { HashEvolution, EdgeSubShapeEvolution } from './subshape-evolution'
+export type { HashEvolution } from './subshape-evolution'
 import { decodeSubShapeEvolution } from './subshape-evolution'
 import { recordRawHistory } from '../topology/evolution/capture'
 import { getOcctKernel, type ShapeHandle } from '../occt-kernel/occtKernel'

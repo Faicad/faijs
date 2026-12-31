@@ -32,20 +32,11 @@ import { hasNativeHistory } from '../brep/engine/native-history'
 import { fromBrep, brepOf, resolveCompoundMember, replaceCompoundMember } from '../shape'
 import { defineOp } from '../sdk'
 import type { OcctBrepEngineApi } from '../brep/engine/primitives'
-import type { BrepHandle, BrepEvolutionData } from '../brep/engine/types'
-import type { EdgeTopoRef, ResolutionContext } from '../topology/naming'
-import { resolveTopoRef, TopoRefError } from '../topology/naming'
-import type { Provenance } from '../topology/naming/part-lineage'
-import { buildEdgeResolutionContext, buildEdgeContextFromSolid } from './topo-resolve'
-import { } from './internal/result-unwrap'
+import type { BrepHandle } from '../brep/engine/types'
 import { angleBetweenNormals, materialDihedralFromNormalAngle, chamferAngleFromDistances } from './chamfer-math'
 import { measureOpEffect, recordOpEffect } from './internal/op-effect'
 import { FaijsError, faijsError } from './faijs-error'
 import { assertEdgeSlotInputShape, resolveEntityInputToHandles } from './internal/resolve-entity-inputs'
-import { attachJournal, attachNoTracking, computeFilletRimRoles, generatedFaceOrdinals, propagateTrackedJournal } from './internal/topo-tracking'
-import { decodeDirectEditHistory, filletFaceRolesFromHistory } from './internal/native-journal'
-import { journalOfShape } from '../topology/journal/shape-journal'
-import { resolveOpBirthOrigin } from '../topology/journal/origin-context'
 
 // ── 参数自校验（api 层被直接 import 时的防御层）──
 
@@ -109,65 +100,6 @@ function refFaceIndex(kernel: OcctBrepEngineApi, faceHandles: BrepHandle[], edge
   return null
 }
 
-/** 两邻面 outer-normal 夹角 → β（材料侧二面角，弧度）。 */
-function materialDihedralRad(kernel: OcctBrepEngineApi, ctx: ResolutionContext, a: number, b: number): number {
-  const ha = ctx.faces[a - 1]?.handle
-  const hb = ctx.faces[b - 1]?.handle
-  if (ha === undefined || hb === undefined) {
-    throw new TopoRefError('E_TOPO_NOT_FOUND', 'edge', `chamfer: adjacent face ${a}/${b} has no live handle`)
-  }
-  const gamma = angleBetweenNormals(dot3(faceMidNormal(kernel, ha), faceMidNormal(kernel, hb)))
-  return materialDihedralFromNormalAngle(gamma)
-}
-
-/**
- * twoDistances 单边换算：width1/width2 + β（§3.5）→ (dF, θ) 供一次 chamferDistAngle。
- * 参考面由内核自选（refOrdinal 的面）；width1 对应 faces[0] 侧、width2 对应 faces[1] 侧。
- *
- * @param kernel        the OCCT kernel.
- * @param ctx           the edge resolution context (faces with live handles).
- * @param refAOrdinal   resolved ordinal of `EdgeTopoRef.faces[0]` (1-based).
- * @param refBOrdinal   resolved ordinal of `EdgeTopoRef.faces[1]` (1-based).
- * @param refOrdinal    the kernel reference face ordinal (1-based; the F in §3.5).
- * @param width1        the `width1` argument.
- * @param width2        the `width2` argument.
- * @returns { dF, angleRad } for a single `kernel.chamferDistAngle` call.
- */
-export function twoDistParams(
-  kernel: OcctBrepEngineApi,
-  ctx: ResolutionContext,
-  refAOrdinal: number,
-  refBOrdinal: number,
-  refOrdinal: number,
-  width1: number,
-  width2: number,
-): { distance: number; angleRad: number } {
-  const betaRad = materialDihedralRad(kernel, ctx, refAOrdinal, refBOrdinal)
-  // dF/dO：§3.5 —— 内核参考面 == faces[0] → width1，== faces[1] → width2。
-  let dF: number
-  let dO: number
-  if (refOrdinal === refAOrdinal) {
-    dF = width1
-    dO = width2
-  } else if (refOrdinal === refBOrdinal) {
-    dF = width2
-    dO = width1
-  } else {
-    throw faijsError('E_CHAMFER_EDGE_MISMATCH', `kernel ref face ordinal ${refOrdinal} not in [${refAOrdinal}, ${refBOrdinal}]`, { hint: '倒角定位到的内核面序号不在预期范围内（内部定位失败）：重试或改用整组边/简单边选择。' })
-  }
-  const angleRad = chamferAngleFromDistances(dF, dO, betaRad)
-  return { distance: dF, angleRad }
-}
-
-/** 解析一条 EdgeTopoRef → (ordinal, handle)；失败抛命名层 TopoRefError。 */
-function resolveEdge(ctx: ResolutionContext, ref: EdgeTopoRef): { ordinal: number; handle: BrepHandle } {
-  const r = resolveTopoRef(ref, ctx)
-  if (r.handle === undefined) {
-    throw new TopoRefError('E_TOPO_NOT_FOUND', 'edge', 'chamfer: edge resolved without handle')
-  }
-  return { ordinal: r.ordinal, handle: r.handle as BrepHandle }
-}
-
 /**
  * smlib 的 chamfer **不逐边**：适配器忽略 `edges`，对整件所有边倒角。
  *
@@ -227,13 +159,6 @@ function assertDistAngleChamferSupported(type: 'distanceAngle' | 'twoDistances')
   { hint: '当前 smlib 引擎不支持 distanceAngle/twoDistances 倒角：改用 OCCT 引擎，或 type:"equal" 对全部边倒角。' })
 }
 
-function refFaceIndexOfHandle(kernel: OcctBrepEngineApi, faceHandles: readonly BrepHandle[], target: BrepHandle): number {
-  for (let i = 0; i < faceHandles.length; i++) {
-    if (kernel.isSame(faceHandles[i]!, target)) return i
-  }
-  return -1
-}
-
 /** twoDistances 单边计划：原始实体上的边句柄 + 换算后的 (distance, angleRad)。 */
 interface TwoDistPlan {
   distance: number
@@ -243,65 +168,31 @@ interface TwoDistPlan {
 }
 
 /**
- * twoDistances 统一实现（§3.6）：三种边形态（EdgeTopoRef / selector 选择结果 /
- * 显式 Edge Shape）都走这里。
- *
- * 1. 在**原始实体**上逐边解析句柄并换算 ω（§3.5：参考面由内核 `refFaceIndex` 枚举序定，
- *    width1 对应内核参考面侧、width2 对应另一邻面）；
- * 2. 按 (distance, angleRad) 分组——同一 θ 的边一批调 `chamferDistAngle`
- *    （盒体的 12 条棱同属一组，整批一次构建）；
- * 3. 多组时后续组先在前一次结果上重新定位边（显式句柄按几何匹配、EdgeTopoRef 按命名上下文重解析）。
+ * twoDistances 统一实现（§3.6）：输入边句柄。
+ * 1. 在原始实体上逐边换算 (distance, angleRad)；
+ * 2. 按参数分组，同组一次 `chamferDistAngle`；
+ * 3. 后续组在前一次结果上按拓扑同源/几何匹配重新定位边。
  */
 function chamferTwoDistances(
   kernel: OcctBrepEngineApi,
-  items: readonly ChamferEdgeItem[],
-  startCtx: ResolutionContext | undefined,
+  handles: readonly BrepHandle[],
   solid: BrepHandle,
   width1: number,
   width2: number,
 ): BrepHandle {
   const plans: TwoDistPlan[] = []
-  for (const item of items) {
-    if (item.kind === 'handle') {
-      const handle = item.handle
-      const p = twoDistParamsForHandle(kernel, solid, handle, width1, width2)
-      plans.push({
-        distance: p.distance,
-        angleRad: p.angleRad,
-        locate: (current) => {
-          if (current === solid) return handle
-          const matched = matchEdgeHandle(kernel, current, handle)
-          if (matched === null) {
-            throw faijsError('E_CHAMFER_EDGE_NOT_ON_SOLID', 'chamfer edge Shape does not belong to the evolving solid', { hint: '边不属于演化中的实体：确认所有选中边属于同一初始实体。' })
-          }
-          return matched
-        },
-      })
-      continue
-    }
-    if (startCtx === undefined) {
-      throw new TopoRefError('E_TOPO_NO_ROLE_TABLE', 'edge', 'chamfer twoDistances with EdgeTopoRef needs a role table')
-    }
-    const ref = item.ref
-    const entity = resolveEdge(startCtx, ref)
-    const faceHandles = startCtx.faces.map((f) => f.handle).filter((h): h is BrepHandle => h !== undefined)
-    const idx = refFaceIndex(kernel, faceHandles, entity.handle)
-    if (idx === null) {
-      throw faijsError('E_CHAMFER_EDGE_MISMATCH', 'kernel cannot locate ref face (bug)', { hint: '内核未能定位参考面（内部缺陷）：换用该实体的其他边，或简化几何后重试。' })
-    }
-    // R4.3: twoDistances edge refs are durable keys; adjacent faces come from the live solid.
-    const adjFaces = kernel.getSubShapes(solid, 'face').filter((f) => kernel.getSubShapes(f, 'edge').some((e) => kernel.isSame(e, entity.handle)))
-    const a = adjFaces[0] !== undefined ? { ordinal: refFaceIndexOfHandle(kernel, startCtx.faces.map((f) => f.handle).filter((h): h is BrepHandle => h !== undefined), adjFaces[0]) + 1 } : undefined
-    const b = adjFaces[1] !== undefined ? { ordinal: refFaceIndexOfHandle(kernel, startCtx.faces.map((f) => f.handle).filter((h): h is BrepHandle => h !== undefined), adjFaces[1]) + 1 } : undefined
-    const p = twoDistParams(kernel, startCtx, a?.ordinal ?? -1, b?.ordinal ?? -1, idx + 1, width1, width2)
-    const originalHandle = entity.handle
+  for (const handle of handles) {
+    const p = twoDistParamsForHandle(kernel, solid, handle, width1, width2)
     plans.push({
       distance: p.distance,
       angleRad: p.angleRad,
       locate: (current) => {
-        if (current === solid) return originalHandle
-        const ctx = buildEdgeContextFromSolid(kernel, current)
-        return resolveEdge(ctx, ref).handle
+        if (current === solid) return handle
+        const matched = matchEdgeHandle(kernel, current, handle)
+        if (matched === null) {
+          throw faijsError('E_CHAMFER_EDGE_NOT_ON_SOLID', 'chamfer edge Shape does not belong to the evolving solid', { hint: '边不属于演化中的实体：确认所有选中边属于同一初始实体。' })
+        }
+        return matched
       },
     })
   }
@@ -459,7 +350,7 @@ function adjacentFaceIndices(
 /**
  * 显式边 twoDistances 单边换算（无 roleTable / ResolutionContext）。
  *
- * 规则与 EdgeTopoRef 路径一致：参考面 = occt-wasm 内核自选的参考面（由
+ * 规则与 EntityRef 路径一致：参考面 = occt-wasm 内核自选的参考面（由
  * `refFaceIndex` 按 `getSubShapes(solid,'face')` 双层枚举复刻，0 起下标）；
  * `width1` 对应参考面、`width2` 对应另一相邻面。二面角 β 由两面中心外法向
  * 夹角换算。
@@ -487,10 +378,6 @@ function twoDistParamsForHandle(
   return { distance: width1, angleRad }
 }
 
-interface ChamferHandleItem { kind: 'handle'; handle: BrepHandle }
-interface ChamferRefItem { kind: 'ref'; ref: EdgeTopoRef }
-type ChamferEdgeItem = ChamferHandleItem | ChamferRefItem
-
 /** BREP-only 主入口（§3.6 flow）。 */
 function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
   // L1 面：chamferDistAngle/枚举/命名（D12）。equal 分支经 face-evolution 走 occt 平台面。
@@ -499,7 +386,6 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
   if (solid === undefined) throw new FaijsError("E_CHAMFER_NO_BREP", '[api/chamfer] E_CHAMFER_NO_BREP: input is not BREP', { hint: 'chamfer 输入必须是 BREP 实体，不能是纯网格 shape。' })
 
   const type = params.type as string
-  const ctx = buildEdgeResolutionContext(kernel, input as object)
   const edgeHandles = resolveEntityInputToHandles(params.edges, {
     name: 'chamfer.edges',
     kind: 'edge',
@@ -518,17 +404,12 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
   const useHistory = hasNativeHistory('chamferWithHistory')
 
   let resultSolid: BrepHandle
-  let faceEvolution: Map<number, number[]> | undefined
-  let nativeEvo: BrepEvolutionData | undefined
 
   switch (type) {
     case 'equal': {
       if (useHistory) {
         // occt 历史路径（P5：chamferWithHistory，§3.2 末段）
-        const r = chamferWithHistory(kernel, solid, edgeHandles, params.width as number)
-        resultSolid = r.result
-        faceEvolution = r.faceEvolution
-        nativeEvo = r.evolution
+        resultSolid = chamferWithHistory(kernel, solid, edgeHandles, params.width as number).result
       } else {
         // 无原生历史的引擎走裸 kernel.chamfer。两个引擎的语义**并不相同**：
         // · brepkit：逐边倒角，几何正确，只是缺面演化/roleTable；
@@ -540,22 +421,17 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
         // 唯一例外：请求的边集恰好就是该实体的全部边，此时全边语义与意图一致。
         assertPerEdgeChamferSupported(kernel, solid, edgeHandles)
         resultSolid = kernel.chamfer(solid, edgeHandles, params.width as number)
-        faceEvolution = undefined
       }
       break
     }
     case 'distanceAngle': {
       assertDistAngleChamferSupported('distanceAngle')
       resultSolid = kernel.chamferDistAngle(solid, edgeHandles, params.width as number, params.angle as number)
-      // chamferDistAngle 无 WithHistory 版本：不伪造面演化（attachNoTracking 收尾）。
-      faceEvolution = undefined
       break
     }
     case 'twoDistances': {
       assertDistAngleChamferSupported('twoDistances')
-      const items: ChamferEdgeItem[] = edgeHandles.map((h) => ({ kind: 'handle' as const, handle: h }))
-      resultSolid = chamferTwoDistances(kernel, items, ctx, solid, params.width1 as number, params.width2 as number)
-      faceEvolution = undefined
+      resultSolid = chamferTwoDistances(kernel, edgeHandles, solid, params.width1 as number, params.width2 as number)
       break
     }
     default:
@@ -577,59 +453,7 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
     })
   }
 
-  const out = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid })
-  const sourceJournal = journalOfShape(input)
-  if (sourceJournal !== undefined && sourceJournal.noTracking !== true && nativeEvo !== undefined) {
-    const origin = resolveOpBirthOrigin(out)
-    const generatedSet = new Set(generatedFaceOrdinals(kernel, solid, resultSolid, faceEvolution ?? new Map()))
-    const generatedRoles = filletFaceRolesFromHistory({
-      kernel,
-      inputSolid: solid,
-      inputJournal: sourceJournal,
-      evo: nativeEvo,
-      outOrigin: origin,
-      generatedFaceOrdinals: generatedSet,
-    })
-    const history = decodeDirectEditHistory({
-      kernel,
-      inputSolids: [solid],
-      outputSolid: resultSolid,
-      evo: nativeEvo,
-    })
-    if (history === undefined) {
-      attachNoTracking(out)
-      return out
-    }
-    const provisional = propagateTrackedJournal({
-      kernel,
-      inputs: [input],
-      outputShape: out,
-      history,
-      ...(origin ? { origin } : {}),
-      ...(generatedRoles.length > 0 ? { generatedRoles } : {}),
-      lastOp: { op: 'chamfer' },
-    })
-    let journal = provisional
-    if (provisional !== undefined && generatedRoles.length > 0) {
-      const rimRoles = computeFilletRimRoles(kernel, solid, resultSolid, provisional, sourceJournal, generatedRoles, origin)
-      if (rimRoles.length > 0) {
-        journal = propagateTrackedJournal({
-          kernel,
-          inputs: [input],
-          outputShape: out,
-          history,
-          ...(origin ? { origin } : {}),
-          generatedRoles: [...generatedRoles, ...rimRoles],
-              lastOp: { op: 'chamfer' },
-        }) ?? provisional
-      }
-    }
-    if (journal) attachJournal(out, journal)
-    else attachNoTracking(out)
-  } else {
-    attachNoTracking(out)
-  }
-  return out
+  return fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid })
 }
 
 /**
@@ -705,7 +529,6 @@ export const chamfer = defineOp({
     const result = chamferBrep(target, params)
     return replaceCompoundMember(input, params.partIndex, result)
   },
-  naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } } as Provenance,
 
   paramDims: { width: 'length', width1: 'length', width2: 'length', angle: 'angle' },
   // 倒角在"边"上，面/线框没有这个语义：非实体入参在实现前报 E_OP_NEEDS_SOLID。

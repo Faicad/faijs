@@ -16,7 +16,6 @@ import { parseThreadSpec } from '../primitives/screw/thread-spec'
 import { getBrepApi } from '../brep/handle-bridge'
 import { fromBrep } from '../shape'
 import { defineOp } from '../sdk'
-import type { Provenance } from '../topology/naming/part-lineage'
 import type { BrepHandle } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import { FaijsError } from './faijs-error'
@@ -237,7 +236,6 @@ export const screw = defineOp({
   },
   // 平台 op（D11）：螺纹 loft 是 occt-only（threadFns.ts，D3）→ kernel 声明。
   kernel: 'occt',
-  naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [{ kind: 'semantic', name: 'top' }, { kind: 'semantic', name: 'bottom' }, { kind: 'semantic', name: 'lateral' }] } } as Provenance,
 
   paramDims: { specIdx: 'plain', length: 'length', pitchCustom: 'length', nRad: 'plain' },
 })

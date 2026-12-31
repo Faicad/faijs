@@ -26,7 +26,6 @@ import { getOcctBrepApi } from '../brep/handle-bridge'
 import { solidToShape } from '../brep/brep-ops'
 import { fromBrep, fromBrepCurve, fromBrepFace, brepOf } from '../shape'
 import { defineOp } from '../sdk'
-import type { Provenance } from '../topology/naming/part-lineage'
 import type { EntityRef } from '../topology/entity/types'
 import { topoError } from '../topology/entity/errors'
 import type { Selection } from './selection'
@@ -226,7 +225,6 @@ export const sketchOnFace = defineOp({
     assertProfileParams(params)
     return buildSketchOnFaceWith(getOcctBrepApi(), params as unknown as SketchOnFaceParams)
   },
-  naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [] } } as Provenance,
 
   spec: contoursDimSpec(),
 })

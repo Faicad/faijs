@@ -38,19 +38,19 @@
  *
  * ## 为什么引用不会失效
  *
- * `TopoRef.origin` 是 **`StmtId`**（产生那个面的语句，全局唯一、与变量重命名解耦），
- * 不是"当前 Shape 的第 k 个面"。`api/topo-resolve.ts` 的 `resolveViaLineage` 本来就
+ * `EntityRef.origin` 是 **`StmtId`**（产生那个面的语句，全局唯一、与变量重命名解耦），
+ * 不是"当前 Shape 的第 k 个面"。旧 `api/topo-resolve.ts` 的 lineage 解析本来就
  * 是"沿血缘从 origin 语句回走到当前 part 重算 hash"。所以 `translate` / `union` /
  * `fillet` 之后引用仍然指得回同一个面——这条链路是 naming 系统的设计目标，不是
  * PMI 的额外需求。
  *
  * 真正会解析失败的只有一种：那个面被 op **删掉**了（`subtract` 吃掉、`chamfer` 削平）。
- * 此时 `resolveTopoRef` 返回 `deleted`，渲染层计入 `stale` 并跳过——**数据不动**，
+ * 此时 `resolveEntityRef` 返回 `deleted`，渲染层计入 `stale` 并跳过——**数据不动**，
  * 用户仍能在 `getPmi()` 里看到它。丢数据等于丢诊断信息。
  *
  * ## 裸世界坐标：读时施加累积变换
  *
- * `PmiLocalNote.anchor` / `PmiThreadHole.axis` 不在 `TopoRef` 体系里（mesh 链没有
+ * `PmiLocalNote.anchor` / `PmiThreadHole.axis` 不在 `EntityRef` 体系里（mesh 链没有
  * 拓扑身份，也必须能定位孔口），它们是**裸世界坐标**。`translate` 之后这两处
  * 仍是旧坐标——修法不是改写数据，而是让变换类 op 登记一个矩阵
  * （`registerPmiTransform`），聚合时沿父链把矩阵乘上去（`api/pmi/affine.ts`）。
@@ -63,8 +63,7 @@
 
 import type { PartName } from '../../identity'
 import type { StmtId } from '../../identity'
-import { getRuntimeState, nameOf, runWithShapeExecutionContext } from '../../runtime-state'
-import { runtimeLineage } from '../../topology/naming/part-lineage'
+import { getRuntimeState, nameOf, runWithShapeExecutionContext, getCurrentStmt } from '../../runtime-state'
 import type { PmiItem, PmiSet } from './types'
 import {
   composeAffine,
@@ -81,6 +80,18 @@ interface PmiState {
   cutAt: Set<StmtId>
   pmiTransforms: Map<StmtId, PmiAffine>
   pending: PmiItem[]
+  partStmt: Map<PartName, StmtId>
+}
+
+/** Shape identity → producing statement (for PMI parent-chain snapshots). */
+const pmiShapeStmt = new WeakMap<object, StmtId>()
+
+/** Resolve the statement that currently owns a part name. */
+function stmtOfPart(part: PartName): StmtId | undefined {
+  const st = pmiState().partStmt.get(part)
+  if (st !== undefined) return st
+  const cur = getCurrentStmt()
+  return cur && cur.outputs.includes(part) ? cur.id as StmtId : undefined
 }
 
 /** Resolve the per-execution PMI registry state (isolated via ExecutionContext). */
@@ -93,6 +104,7 @@ function pmiState(): PmiState {
     cutAt: new Set<StmtId>(),
     pmiTransforms: new Map<StmtId, PmiAffine>(),
     pending: [] as PmiItem[],
+    partStmt: new Map<PartName, StmtId>(),
   }) as PmiState
 }
 
@@ -116,7 +128,7 @@ function push<K>(map: Map<K, PmiItem[]>, key: K, item: PmiItem): void {
  * @param item - the PMI item (already carries `kind`).
  */
 export function addPmiItem(part: PartName, item: PmiItem): void {
-  const stmt = runtimeLineage.stmtOf(part)
+  const stmt = stmtOfPart(part)
   if (stmt === undefined) {
     push(pmiState().byUnowned, part, item)
     return
@@ -139,12 +151,27 @@ export function addPmiItem(part: PartName, item: PmiItem): void {
 export function registerPmiParents(stmt: StmtId, inputs: readonly object[]): void {
   const parents: StmtId[] = []
   for (const input of inputs) {
+    const direct = pmiShapeStmt.get(input)
     const name = nameOf(input)
-    if (name === undefined) continue
-    const parent = runtimeLineage.stmtOf(name)
+    const parent = direct ?? (name !== undefined ? stmtOfPart(name) : undefined)
     if (parent !== undefined) parents.push(parent)
   }
   if (parents.length > 0) pmiState().pmiParents.set(stmt, parents)
+}
+
+/**
+ * Register the output Shapes of a statement so their PMI ownership and parent chain resolve.
+ * @param stmt - the statement that produced the outputs.
+ * @param outputs - output Shape objects produced by the statement.
+ * @param partNames - output part names associated with the statement.
+ */
+export function registerPmiOutputs(stmt: StmtId, outputs: readonly object[], partNames: readonly PartName[] = []): void {
+  for (const shape of outputs) {
+    pmiShapeStmt.set(shape, stmt)
+    const name = nameOf(shape)
+    if (name !== undefined) pmiState().partStmt.set(name, stmt)
+  }
+  for (const name of partNames) pmiState().partStmt.set(name, stmt)
 }
 
 /**
@@ -153,7 +180,7 @@ export function registerPmiParents(stmt: StmtId, inputs: readonly object[]): voi
  * @param part - the part name to clear.
  */
 export function clearPmiOfPart(part: PartName): void {
-  const stmt = runtimeLineage.stmtOf(part)
+  const stmt = stmtOfPart(part)
   if (stmt === undefined) {
     pmiState().byUnowned.delete(part)
     return
@@ -169,7 +196,7 @@ export function clearPmiOfPart(part: PartName): void {
  * @returns the part's own annotation list (empty when none).
  */
 export function ownPmiOf(part: PartName): readonly PmiItem[] {
-  const stmt = runtimeLineage.stmtOf(part)
+  const stmt = stmtOfPart(part)
   return stmt === undefined ? (pmiState().byUnowned.get(part) ?? []) : (pmiState().byStmt.get(stmt) ?? [])
 }
 
@@ -196,7 +223,7 @@ export function registerPmiTransform(stmt: StmtId, affine: PmiAffine | undefined
  * @returns the flattened annotation list.
  */
 export function collectPmiOf(part: PartName): readonly PmiItem[] {
-  const stmt = runtimeLineage.stmtOf(part)
+  const stmt = stmtOfPart(part)
   if (stmt === undefined) return pmiState().byUnowned.get(part) ?? []
   return walkStmt(stmt, PMI_AFFINE_IDENTITY, new Set<StmtId>(), new Set<PmiItem>())
 }
@@ -303,6 +330,7 @@ export function resetPmiRegistry(): void {
   pmiState().byStmt.clear()
   pmiState().byUnowned.clear()
   pmiState().pmiParents.clear()
+  pmiState().partStmt.clear()
   pmiState().pmiTransforms.clear()
   pmiState().cutAt.clear()
   pmiState().pending.length = 0

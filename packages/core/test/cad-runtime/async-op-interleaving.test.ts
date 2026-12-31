@@ -172,8 +172,8 @@ describe('P1-4 real async kernel op interleaving at await', () => {
       expect(naming2!.source).toBe('brep')
       expect(naming1!.faceNaming.length).toBeGreaterThan(0)
       expect(naming2!.faceNaming.length).toBeGreaterThan(0)
-      expect(naming1!.faceNaming.every((f) => Object.keys(f).sort().join(',') === 'hint,topoKey')).toBe(true)
-      expect(naming2!.faceNaming.every((f) => Object.keys(f).sort().join(',') === 'hint,topoKey')).toBe(true)
+      expect(naming1!.faceNaming.every((f) => Object.keys(f).sort().join(',') === 'hint')).toBe(true)
+      expect(naming2!.faceNaming.every((f) => Object.keys(f).sort().join(',') === 'hint')).toBe(true)
     } finally {
       rt1.dispose()
       rt2.dispose()
@@ -262,8 +262,8 @@ describe('P1-4 real async kernel op interleaving at await', () => {
       expect(namingImport?.source).toBe('brep')
       expect(namingLoad!.faceNaming.length).toBeGreaterThan(0)
       expect(namingImport!.faceNaming.length).toBeGreaterThan(0)
-      expect(namingLoad!.faceNaming.every((f) => Object.keys(f).sort().join(',') === 'hint,topoKey')).toBe(true)
-      expect(namingImport!.faceNaming.every((f) => Object.keys(f).sort().join(',') === 'hint,topoKey')).toBe(true)
+      expect(namingLoad!.faceNaming.every((f) => Object.keys(f).sort().join(',') === 'hint')).toBe(true)
+      expect(namingImport!.faceNaming.every((f) => Object.keys(f).sort().join(',') === 'hint')).toBe(true)
     } finally {
       rtLoad.dispose()
       rtImport.dispose()

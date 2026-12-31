@@ -7,7 +7,7 @@
  * 「门说能、内核说不能」；也不允许静默产出错几何）。
  *
  * 实证（同脚本、box(20,20,10)、angleRad=3，两引擎同一次运行）：
- * - occt：4 个侧面（faceRef ordinal 1–4）**都给一致 delta = −52.4078**
+ * - occt：4 个侧面（面 ordinal 0–3）**都给一致 delta = −52.4078**
  *   —— 对称输入 ⇒ 对称输出，几何自洽；⊥ pull 的端面由内核报 KERNEL_ERROR。
  * - brepkit：ordinal 1–5 给 +60.29 / 0 / 0 / +17.47 / 0 —— **对称性被破坏**
  *   （对称 box 上对单个侧面拔模，四个侧面不可能给出不同结果），其中三个是
@@ -27,7 +27,6 @@ import { solidToShape } from '../brep/brep-ops'
 import { getOcctBrepApi } from '../brep/handle-bridge'
 import { brepOf, fromBrep } from '../shape'
 import { defineOp } from '../sdk'
-import type { Provenance } from '../topology/naming/part-lineage'
 import { faijsError } from './faijs-error'
 import { resolveEntityInputToHandles, type EntityInput } from './internal/resolve-entity-inputs'
 import { normalizeVec3, pickAliasedOption, toBrepVec3 } from './internal/option-normalize'
@@ -150,7 +149,6 @@ export const draft = defineOp({
   brep(input: Shape, params: DraftParams) {
     return draftBrep(input, params)
   },
-  naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } } as Provenance,
 
   paramDims: { angleRad: 'angle' },
 })

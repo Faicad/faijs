@@ -4,7 +4,7 @@
  * 单一选择器真相的边界（plan §4.5/§4.6）：grammar → parseSelector、实体投影
  * （entity.ts）、谓词（predicates.ts）、链式收窄求值（resolve.ts），以及面向
  * faijs `Shape` 的薄适配（face/edge）。cq-compat 只经此处 re-export 消费，
- * 与 faijs 自有的命名 / 血缘 TopoRef 系统物理隔离，不依赖之。
+ * 与 faijs 自有的命名 / 血缘 EntityRef 系统物理隔离，不依赖之。
  */
 
 export { asBrepShape } from './borrow-bridge'

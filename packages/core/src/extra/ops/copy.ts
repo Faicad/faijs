@@ -16,7 +16,6 @@ import type { Shape } from '../../shape/types'
 import { solidToShape } from '../../brep/brep-ops'
 import { keep } from '../../runtime-state'
 import { fromBrep, brepOf } from '../../shape'
-import type { Provenance } from '../../topology/naming/part-lineage'
 import { getBrepApi } from '../../brep/handle-bridge'
 import { defineOp } from '../../sdk'
 import type { BrepHandle } from '../../brep/engine/types'
@@ -60,7 +59,6 @@ export const copy = defineOp({
     keep(input)
     return copyBrep(input)
   },
-  naming: { kind: 'identity' } as Provenance,
   deprecated: 'deprecated: editor-only compatibility op (3d_editor); use cad.clone instead.',
 
   paramDims: {},

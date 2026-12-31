@@ -25,7 +25,7 @@ import { formatGeneralNote, generalNoteLines } from '../../../src/api/pmi/genera
 import { migratePmiItem, migratePmiSet, normalizePmiKind } from '../../../src/api/pmi/kind-alias'
 import { generalNoteTexts } from '../../../src/api/view/pmi-layer'
 import SYMBOL_TABLE from '../../../src/lang/symbol-table.generated'
-import type { FaceTopoRef } from '../../../src/topology/naming/types'
+import type { SelectorSpec } from '../../../src/topology/entity/types'
 
 function makeShape(): SolidShape {
   return solid({
@@ -45,11 +45,7 @@ function draftingNotes(): PmiGeneralNote {
   })
 }
 
-const someFace: FaceTopoRef = {
-  kind: 'face',
-  origin: 's1' as never,
-  role: { type: 'named', name: 'top' },
-}
+const someFace: SelectorSpec = { kind: 'face', selector: 'top' }
 
 describe('PmiGeneralNote — 通用注释', () => {
   it('工厂只补 kind，结构与可选字段原样保留', () => {
@@ -203,9 +199,9 @@ describe('旧 kind 读取归一', () => {
 })
 
 describe('cad 命名空间与符号表', () => {
-  it('pmiGeneralNotes / formatGeneralNote / faceBySelector 进符号表', () => {
+  it('pmiGeneralNotes / formatGeneralNote 进符号表；faceBySelector 已移除', () => {
     expect(SYMBOL_TABLE).toHaveProperty('pmiGeneralNotes')
     expect(SYMBOL_TABLE).toHaveProperty('formatGeneralNote')
-    expect(SYMBOL_TABLE).toHaveProperty('faceBySelector')
+    expect(SYMBOL_TABLE).not.toHaveProperty('faceBySelector')
   })
 })

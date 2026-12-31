@@ -67,11 +67,7 @@ describe('readPmiFromXCAF graceful degradation', () => {
   })
 
   it('returns PmiSet when PMI items are found', () => {
-    const faceRef = {
-      kind: 'face' as const,
-      origin: 's1' as never,
-      role: { type: 'named' as const, name: 'top' },
-    }
+    const faceRef = { kind: 'face' as const, selector: 'top' }
     const mockDoc = {
       getDimensions: () => [
         { label: 1, type: 'diameter', nominal: 30, upperTolerance: 0.021, lowerTolerance: 0 },
@@ -94,11 +90,7 @@ describe('readPmiFromXCAF graceful degradation', () => {
   })
 
   it('skips items whose target is not in the label mapping', () => {
-    const faceRef = {
-      kind: 'face' as const,
-      origin: 's1' as never,
-      role: { type: 'named' as const, name: 'top' },
-    }
+    const faceRef = { kind: 'face' as const, selector: 'top' }
     const mockDoc = {
       getDimensions: () => [
         { label: 1, type: 'diameter', nominal: 30 },

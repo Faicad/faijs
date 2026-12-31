@@ -5,7 +5,6 @@ import { OpError } from './internal/result-unwrap'
 import { loadBrep } from '../brep/brep-ops'
 import { fromBrep, type CompoundShape } from '../shape'
 import { defineOp } from '../sdk'
-import type { Provenance } from '../topology/naming/part-lineage'
 import type { BrepEngineApi, OcctBrepEngineApi } from '../brep/engine/primitives'
 import { parseStepPartMeta } from '../step/stepMetaParser'
 import type { ShapeMeta } from './meta'
@@ -14,7 +13,6 @@ import { inspectShapeHealth, inspectTolerances, inspectTopologyCounts, type Tole
 import { pickAliasedOption } from './internal/option-normalize'
 import { importStepAssemblyModel } from './internal/step-model-import'
 import { FaijsError } from './faijs-error'
-import { setUntrackedJournal } from '../topology/journal/shape-journal'
 
 /** Self-heal options accepted by `cad.import_step({ heal })`. */
 export interface StepHealOptions {
@@ -447,7 +445,6 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
   const out = fromBrep(shape, { solid })
   // R1.3: imported BREP faces have no durable causal origin; attach an explicit
   // noTracking journal instead of leaving journalOfShape === undefined.
-  setUntrackedJournal(out)
   return out
   }
   return inEntryCtx(runAfterBuffer)
@@ -485,7 +482,7 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
  * @note 平台 STEP 导入 op。读文件经宿主资产解析器（`assets.resolveFile`），与 `cad.load` 同一通道；语义为「任意路径 STEP → OCCT 读入的 Shape」。
  * @note 非实体一等（C6）：wire/face/shell 一律可导入。需要实体的 op（布尔、up-to 目标面）在**使用点**报错。
  * @note 装配读入（`assembly: true`）与 `cad.load` 的 STEP 路径共用同一实现（XCAF 扫描 + 解析缓存 + 成员身份/颜色/roleTable）；handle 模式宿主（注入 `HostPorts.kernelHandles`）的 STEP/模型导入入口是 `cad.load`（宿主原生 `importModel` transport），`import_step({ assembly: true })` 用于非 handle 的 JS/wasm 内核宿主。
- * @note GOTCHA（2026-09-30）：与 import_brep 同——必须经 defineOp 包装进入 cad 命名空间，不能是裸 async 函数。part 键 roleTable（outputTablesByPart）只在 define-op.ts 包装层的 brep 分支登记；裸 async 函数产物没有 part 键表，下游 place/edgeRef 报 "input shape has no role table (nameless shape)"。
+ * @note GOTCHA（2026-09-30）：与 import_brep 同——必须经 defineOp 包装进入 cad 命名空间，不能是裸 async 函数。part 键 roleTable（outputTablesByPart）只在 define-op.ts 包装层的 brep 分支登记；裸 async 函数产物没有 part 键身份表，下游 place/拓扑引用报 nameless shape。
  */
 export const import_step = defineOp({
   name: 'import_step',
@@ -493,7 +490,6 @@ export const import_step = defineOp({
   // 不做引擎门禁。实现体走 getBrepApi() 的 L1 契约（kernel.importStep / fromBREP），
   // 各引擎行为按 reader 自身能力处理，faijs 侧不抛错。
   // `imported:0` 是 <i> 采样值（同 extrude 的 `wall:0`），与 import-brep 同构。
-  naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [{ kind: 'imported', index: 0 }] } } as Provenance,
 
   paramDims: { heal: 'plain', maxTolerance: 'length' },
 })

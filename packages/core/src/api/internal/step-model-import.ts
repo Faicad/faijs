@@ -26,7 +26,6 @@ import type { Shape } from '../../shape/types'
 import type { CompoundShape } from '../../shape'
 import type { DisplayMeshMode } from '../../cad-runtime/kernel-mesh-handles'
 import { compound, ensureSlot, fromBrep } from '../../shape'
-import { setUntrackedJournal } from '../../topology/journal/shape-journal'
 import type { ImportAssemblyNode } from '../../shape/import-model'
 import type { ShapeMeta } from '../meta'
 import type { BrepEngineApi } from '../../brep/engine/primitives'
@@ -460,7 +459,7 @@ function attachLeafIdentity(
 /**
  * Build the script-visible shape from a unified model-import part list.
  *
- * - single part → `Shape` (role table `imported:<i>`; part key recorded for edgeRef);
+ * - single part → `Shape` (part key recorded for downstream topology resolution);
  * - multi part → `CompoundShape` with per-member role tables `imported:<memberIdx>:<i>`,
  *   leaf `meta.name` / `appearance.color`, compound `behavior.memberNames/memberColors`
  *   and XCAF assembly metadata on `comp.meta`.
@@ -477,7 +476,6 @@ export function finishModelImport(_kernel: BrepEngineApi, data: ModelImportData)
   if (parts.length === 1) {
     const p = parts[0]!
     const shape = fromBrep(p.mesh, { solid: p.solid })
-    setUntrackedJournal(shape)
     attachLeafIdentity(shape, p, data)
     return {
       shape,
@@ -488,12 +486,10 @@ export function finishModelImport(_kernel: BrepEngineApi, data: ModelImportData)
   }
   const children: Shape[] = parts.map((p) => {
     const child = fromBrep(p.mesh, { solid: p.solid })
-    setUntrackedJournal(child)
     attachLeafIdentity(child, p, data)
     return child
   })
   const out = compound(children)
-  setUntrackedJournal(out)
   const memberNames = dedupeMemberNames(parts.map((p) => p.name))
   const memberColors: Record<string, [number, number, number]> = {}
   for (let i = 0; i < parts.length; i++) {

@@ -18,7 +18,6 @@
 
 import type { Shape } from '../shape/types'
 import { defineOp } from '../sdk'
-import type { Provenance } from '../topology/naming/part-lineage'
 import { getOcctBrepApi } from '../brep/handle-bridge'
 import { fromBrep } from '../shape'
 import { solidToShape } from '../brep/brep-ops'
@@ -125,7 +124,6 @@ export const loftAdvanced = defineOp({
     return loftAdvancedBrep(sections, opts)
   },
   kernel: 'occt',
-  naming: { kind: 'unmodeled', reason: 'lofted-body face vocabulary not defined' } as Provenance,
 
   paramDims: {},
 })

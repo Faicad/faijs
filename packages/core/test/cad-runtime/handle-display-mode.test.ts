@@ -15,8 +15,6 @@ import { meshHandle, fromHandle } from '../../src/brep/handle-bridge'
 import { DisplayCrosswalk, resolveDisplayFaceHit } from '../../src/topology/display-crosswalk'
 import { BREP_HANDLE_TESS, DISPLAY_CROSSWALK } from '../../src/shape/types'
 import { configureDisplayMeshMode, getDisplayMeshMode, configureTessellationTiming } from '../../src/runtime-state'
-import { isValidVariableName, normalizeExportedOriginName, assertRuntimeOriginShape } from '../../src/topology/journal/origin-validation'
-import { fakeOriginShape } from '../topology-journal/_support/shape-origin'
 import { importModelViaHandlePort, handleImportResultToData } from '../../src/api/internal/handle-import'
 import { peekActiveBrepEngine } from '../../src/brep/engine/registry'
 import { FaijsError } from '../../src/api/faijs-error'
@@ -35,10 +33,6 @@ import { __resetEngineRegistriesForTests } from '../support/engine-registry-rese
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { getActiveBrepEngine } from '../../src/brep/engine/registry'
 import { asPartName, type PartName } from '../../src/identity'
-import { journalOfShape } from '../../src/topology/journal/shape-journal'
-import { findByOrdinal, findByRole } from '../../src/topology/journal/overlay-journal'
-import { resolveTopoKey } from '../../src/topology/journal/resolve-topo-key'
-import type { TopoKey } from '../../src/topology/journal/types'
 
 interface FakeHandlePort extends KernelMeshHandlePort {
   calls: {
@@ -678,30 +672,7 @@ describe('handle display mode coverage extensions', () => {
     kernel.release(solid)
   })
 
-  it('validates origin rules and handle import helpers', async () => {
-    expect(isValidVariableName('ok_1')).toBe(true)
-    expect(isValidVariableName('a\u200Cb')).toBe(true)
-    // General-category escapes only (older V8 hosts reject \p{ID_Start}).
-    expect(isValidVariableName('零件1')).toBe(true)
-    expect(isValidVariableName('1bad')).toBe(false)
-    expect(isValidVariableName('bad😀')).toBe(false)
-    expect(isValidVariableName('')).toBe(false)
-    expect(isValidVariableName(7)).toBe(false)
-    expect(isValidVariableName('1bad')).toBe(false)
-    expect(isValidVariableName('bad name')).toBe(false)
-    expect(() => normalizeExportedOriginName('')).toThrow(/E_TOPO_ORIGIN_INVALID/)
-    expect(() => normalizeExportedOriginName('a\u0001b')).toThrow(/E_TOPO_ORIGIN_INVALID/)
-    expect(() => normalizeExportedOriginName('var:x')).toThrow(/E_TOPO_ORIGIN_INVALID/)
-    expect(() => normalizeExportedOriginName('stmt:x')).toThrow(/E_TOPO_ORIGIN_INVALID/)
-    expect(() => normalizeExportedOriginName('fcstd:Box001')).toThrow(/E_TOPO_ORIGIN_INVALID/)
-    expect(() => normalizeExportedOriginName('1bad')).toThrow(/E_TOPO_ORIGIN_INVALID/)
-    expect(() => normalizeExportedOriginName('s12')).toThrow(/E_TOPO_ORIGIN_LEGACY/)
-    expect(normalizeExportedOriginName('ok_1')).toBe('ok_1')
-    for (const bad of [null, undefined, 'a\0b', 'stmt:x', 'var:1bad', 'nocolon', 'var:ok_1', 'fcstd:Box001', {}, []]) {
-      expect(() => assertRuntimeOriginShape(bad)).toThrow(/E_TOPO_ORIGIN_INVALID/)
-    }
-    expect(() => assertRuntimeOriginShape('s12')).toThrow(/E_TOPO_ORIGIN_LEGACY/)
-    expect(() => assertRuntimeOriginShape(fakeOriginShape())).not.toThrow()
+  it('handle import helpers reject missing/unsupported inputs', async () => {
 
     const port = makePort()
     await expect(importModelViaHandlePort(port, null, 'a.step', 'import_step')).rejects.toMatchObject({ code: 'E_OP_FAILED' })
@@ -743,7 +714,7 @@ describe('handle display mode coverage extensions', () => {
 })
 
 describe('R6.2 production pickup alignment + face-hit path', () => {
-  it('DisplayCrosswalk faceIndex1, SelectorRuntime rowIndex and journal ordinal agree on real OCCT shapes', async () => {
+  it('DisplayCrosswalk faceIndex1, SelectorRuntime rows and EntityRef agree on real OCCT shapes', async () => {
     const scripts = [
       'const part0 = cad.box(10, 20, 30)',
       "const b = cad.box(10, 10, 10)\nconst part0 = cad.fillet(b, { edges: 'all', radius: 1 })",
@@ -763,10 +734,9 @@ describe('R6.2 production pickup alignment + face-hit path', () => {
       expect(selector, script).toBeDefined()
       const cw = rt.getDisplayCrosswalk(shape)
       expect(cw, script).toBeDefined()
-      const journal = journalOfShape(shape as unknown as object)
-      expect(journal, script).toBeDefined()
       const faces = kernel.getSubShapes(solid, 'face')
       const edges = kernel.getSubShapes(solid, 'edge')
+      const vertices = kernel.getSubShapes(solid, 'vertex')
       expect(cw!.rows.length, script).toBe(faces.length)
       expect(selector!.faces.length, script).toBe(faces.length)
       for (let i = 0; i < faces.length; i++) {
@@ -774,82 +744,35 @@ describe('R6.2 production pickup alignment + face-hit path', () => {
         expect(kernel.isSame(cw!.rows[i]!.brepHandle, faces[i]!), script).toBe(true)
         const faceRow = selector!.faceReferenceByRowIndex.get(i)
         expect(faceRow?.rowIndex, `${script} face row ${i}`).toBe(i)
-        const hit = findByOrdinal(journal!, 'face', i)
-        if (!hit || 'ambiguous' in hit) {
-          // Unsupported shape-specific faces keep no fabricated journal role;
-          // production face-hit pickup must return undefined for them.
-          expect(rt.resolvePickedFaceHit(
-            'part0',
-            { mesh: { id: shape.mesh!.id, generation: shape.mesh!.generation }, faceGroupIndex: i },
-            'o1',
-          ), `${script} untracked face hit ${i}`).toBeUndefined()
-          continue
-        }
-        expect(hit.entity.ordinals[0], script).toBe(i)
-        const key: TopoKey = { kind: 'face', origin: shape, role: hit.entity.role }
-        // Anchor lookup returns ambiguous for duplicate roles (e.g. a union of
-        // two boxes keeps one `left` face from each input); bridge stays silent.
-        if (findByRole(journal!, 'face', hit.entity.role).length > 1) {
-          expect(rt.resolvePickToReference('part0', 'o1', key), `${script} ambiguous face bridge ${i}`).toBeUndefined()
-          expect(rt.resolvePickedFaceHit(
-            'part0',
-            { mesh: { id: shape.mesh!.id, generation: shape.mesh!.generation }, faceGroupIndex: i },
-            'o1',
-          ), `${script} ambiguous face hit ${i}`).toBeUndefined()
-          continue
-        }
-        expect(rt.resolvePickToReference('part0', 'o1', key), `${script} face bridge ${i}`).toBe(faceRow!.id)
-        // Production display hit path: crosswalk faceIndex1 -> BREP face -> TopoKey.
         const picked = rt.resolvePickedFaceHit(
           'part0',
           { mesh: { id: shape.mesh!.id, generation: shape.mesh!.generation }, faceGroupIndex: i },
           'o1',
         )
-        expect(picked, `${script} face hit ${i}`).toEqual(key)
-        const resolved = resolveTopoKey(key, { shape, kernel, journal: journal! })
-        expect(kernel.isSame(resolved as BrepHandle, faces[i]!), `${script} face handle ${i}`).toBe(true)
+        expect(picked?.kind, `${script} face hit ${i}`).toBe('face')
+        expect(picked?.ordinal, `${script} face hit ${i}`).toBe(i)
+        expect(picked?.shape, `${script} face hit ${i}`).toBe(shape)
+        expect(rt.resolvePickToReference('part0', 'o1', picked!), `${script} face bridge ${i}`).toBe(faceRow!.id)
+        const ref = rt.resolvePickedReference('part0', faceRow!.id, 'o1')
+        expect(ref?.kind, `${script} face ref ${i}`).toBe('face')
+        expect(ref?.ordinal, `${script} face ref ${i}`).toBe(i)
       }
-      for (let i = 0; i < selector!.edges.length; i++) {
+      for (let i = 0; i < edges.length; i++) {
         const edgeRow = selector!.edgeReferenceByRowIndex.get(i)
         expect(edgeRow?.rowIndex, `${script} edge row ${i}`).toBe(i)
-        const hit = findByOrdinal(journal!, 'edge', i)
-        if (!hit || 'ambiguous' in hit) {
-          expect(rt.resolvePickedReference('part0', edgeRow!.id, 'o1'), `${script} untracked edge pick ${i}`)
-            .toBeUndefined()
-          continue
-        }
-        expect(hit.entity.ordinals[0], script).toBe(i)
-        const key: TopoKey = { kind: 'edge', origin: shape, role: hit.entity.role }
-        if (findByRole(journal!, 'edge', hit.entity.role).length > 1) {
-          expect(rt.resolvePickToReference('part0', 'o1', key), `${script} ambiguous edge bridge ${i}`).toBeUndefined()
-          expect(rt.resolvePickedReference('part0', edgeRow!.id, 'o1'), `${script} ambiguous edge pick ${i}`).toBeUndefined()
-          continue
-        }
-        expect(rt.resolvePickToReference('part0', 'o1', key), `${script} edge bridge ${i}`).toBe(edgeRow!.id)
-        expect(rt.resolvePickedReference('part0', edgeRow!.id, 'o1'), `${script} edge pick ${i}`).toEqual(key)
-        const resolved = resolveTopoKey(key, { shape, kernel, journal: journal! })
-        expect(edges.some((e) => kernel.isSame(e, resolved as BrepHandle)), `${script} edge handle ${i}`).toBe(true)
+        const ref = rt.resolvePickedReference('part0', edgeRow!.id, 'o1')
+        expect(ref?.kind, `${script} edge ref ${i}`).toBe('edge')
+        expect(ref?.ordinal, `${script} edge ref ${i}`).toBe(i)
+        expect(rt.resolvePickToReference('part0', 'o1', ref!), `${script} edge bridge ${i}`).toBe(edgeRow!.id)
       }
-      for (let i = 0; i < selector!.vertices.length; i++) {
+      for (let i = 0; i < vertices.length; i++) {
         const vertexRow = selector!.vertexReferenceByRowIndex.get(i)
         expect(vertexRow?.rowIndex, `${script} vertex row ${i}`).toBe(i)
-        const hit = findByOrdinal(journal!, 'vertex', i)
-        if (!hit || 'ambiguous' in hit) {
-          expect(rt.resolvePickedReference('part0', vertexRow!.id, 'o1'), `${script} untracked vertex pick ${i}`)
-            .toBeUndefined()
-          continue
-        }
-        expect(hit.entity.ordinals[0], script).toBe(i)
-        const key: TopoKey = { kind: 'vertex', origin: shape, role: hit.entity.role }
-        if (findByRole(journal!, 'vertex', hit.entity.role).length > 1) {
-          expect(rt.resolvePickToReference('part0', 'o1', key), `${script} ambiguous vertex bridge ${i}`).toBeUndefined()
-          expect(rt.resolvePickedReference('part0', vertexRow!.id, 'o1'), `${script} ambiguous vertex pick ${i}`).toBeUndefined()
-          continue
-        }
-        expect(rt.resolvePickToReference('part0', 'o1', key), `${script} vertex bridge ${i}`).toBe(vertexRow!.id)
-        expect(rt.resolvePickedReference('part0', vertexRow!.id, 'o1'), `${script} vertex pick ${i}`).toEqual(key)
+        const ref = rt.resolvePickedReference('part0', vertexRow!.id, 'o1')
+        expect(ref?.kind, `${script} vertex ref ${i}`).toBe('vertex')
+        expect(ref?.ordinal, `${script} vertex ref ${i}`).toBe(i)
+        expect(rt.resolvePickToReference('part0', 'o1', ref!), `${script} vertex bridge ${i}`).toBe(vertexRow!.id)
       }
-      // Stale mesh generation face hit is rejected through the production path.
       expect(rt.resolvePickedFaceHit(
         'part0',
         { mesh: { id: shape.mesh!.id, generation: shape.mesh!.generation + 1 }, faceGroupIndex: 0 },

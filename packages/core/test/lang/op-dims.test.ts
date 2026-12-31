@@ -26,7 +26,6 @@ describe('opDims option accepts dimension declarations (P4/D8)', () => {
   it('dualOpMetaOf surfaces paramDims/retDim for threaded ops to consume', () => {
     const op = defineOp({
       brep: () => 1 as unknown as BrepHandle,
-      naming: { kind: 'unmodeled', reason: 'test' },
       paramDims: { radius: 'length' },
       retDim: 'length',
     })

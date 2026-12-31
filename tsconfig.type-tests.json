@@ -208,9 +208,6 @@
       "@faicad/faijs/api/draft": [
         "./packages/core/src/api/draft.ts"
       ],
-      "@faicad/faijs/api/edge-ref": [
-        "./packages/core/src/api/edge-ref.ts"
-      ],
       "@faicad/faijs/api/engine-namespaces.generated": [
         "./packages/core/src/api/engine-namespaces.generated.ts"
       ],
@@ -241,14 +238,8 @@
       "@faicad/faijs/api/extrude": [
         "./packages/core/src/api/extrude.ts"
       ],
-      "@faicad/faijs/api/face-by-selector": [
-        "./packages/core/src/api/face-by-selector.ts"
-      ],
       "@faicad/faijs/api/face-from-wire": [
         "./packages/core/src/api/face-from-wire.ts"
-      ],
-      "@faicad/faijs/api/face-ref": [
-        "./packages/core/src/api/face-ref.ts"
       ],
       "@faicad/faijs/api/fai": [
         "./packages/core/src/api/fai.ts"
@@ -400,9 +391,6 @@
       "@faicad/faijs/api/internal/mesh-closure": [
         "./packages/core/src/api/internal/mesh-closure.ts"
       ],
-      "@faicad/faijs/api/internal/native-journal": [
-        "./packages/core/src/api/internal/native-journal.ts"
-      ],
       "@faicad/faijs/api/internal/op-effect": [
         "./packages/core/src/api/internal/op-effect.ts"
       ],
@@ -417,9 +405,6 @@
       ],
       "@faicad/faijs/api/internal/profile-wire": [
         "./packages/core/src/api/internal/profile-wire.ts"
-      ],
-      "@faicad/faijs/api/internal/resolve-edge-inputs": [
-        "./packages/core/src/api/internal/resolve-edge-inputs.ts"
       ],
       "@faicad/faijs/api/internal/resolve-entity-inputs": [
         "./packages/core/src/api/internal/resolve-entity-inputs.ts"
@@ -453,9 +438,6 @@
       ],
       "@faicad/faijs/api/internal/sweep-strategy": [
         "./packages/core/src/api/internal/sweep-strategy.ts"
-      ],
-      "@faicad/faijs/api/internal/topo-tracking": [
-        "./packages/core/src/api/internal/topo-tracking.ts"
       ],
       "@faicad/faijs/api/internal/zero-volume-cut": [
         "./packages/core/src/api/internal/zero-volume-cut.ts"
@@ -589,9 +571,6 @@
       "@faicad/faijs/api/selection": [
         "./packages/core/src/api/selection.ts"
       ],
-      "@faicad/faijs/api/selectors-to-refs": [
-        "./packages/core/src/api/selectors-to-refs.ts"
-      ],
       "@faicad/faijs/api/set-units": [
         "./packages/core/src/api/set-units.ts"
       ],
@@ -651,12 +630,6 @@
       ],
       "@faicad/faijs/api/thicken": [
         "./packages/core/src/api/thicken.ts"
-      ],
-      "@faicad/faijs/api/topo-resolve": [
-        "./packages/core/src/api/topo-resolve.ts"
-      ],
-      "@faicad/faijs/api/topo": [
-        "./packages/core/src/api/topo.ts"
       ],
       "@faicad/faijs/api/transform": [
         "./packages/core/src/api/transform.ts"
@@ -901,8 +874,11 @@
       "@faicad/faijs/occt-kernel/topologyExt": [
         "./packages/core/src/occt-kernel/topologyExt.ts"
       ],
-      "@faicad/faijs/topology/journal": [
-        "./packages/core/src/topology/journal/index.ts"
+      "@faicad/faijs/topology/entity": [
+        "./packages/core/src/topology/entity/index.ts"
+      ],
+      "@faicad/faijs/topology/evolution": [
+        "./packages/core/src/topology/evolution/index.ts"
       ],
       "@faicad/faijs/topology/naming": [
         "./packages/core/src/topology/naming/index.ts"

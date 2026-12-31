@@ -54,13 +54,12 @@ describe('cad.fromMesh: 网格 → 实体', () => {
     expect(hasBrep(s as never)).toBe(true)
   }, 120000)
 
-  it('空网格 / 非网格字面量：运行时先按输入契约拦下（E_TOPO_UNTRACKED_INPUT）', async () => {
-    // GOTCHA：脚本文面量 `{ positions: [], indices: [] }` 不是可追踪的几何产物，
-    // 运行时在 op 之前就用输入契约拦下（E_TOPO_UNTRACKED_INPUT）——op 内的
-    // `E_FROM_MESH_EMPTY` 是给「真 MeshShape 但零三角」留的防御分支，脚本侧构造不出来。
+  it('空网格字面量：由 cad.fromMesh 自身诊断拦下（E_FROM_MESH_EMPTY）', async () => {
+    // GOTCHA：脚本文面量 `{ positions: [], indices: [] }` 不是几何产物；旧的
+    // E_TOPO_UNTRACKED_INPUT 输入守卫随 TopoJournal 删除，op 自身以 E_FROM_MESH_EMPTY 拒绝。
     const rt = createMeshRuntime(ports())
     const result = await rt.execute(`const s = cad.fromMesh({ positions: [], indices: [] })`)
-    expect(result.failedAt?.code ?? '').toBe('E_TOPO_UNTRACKED_INPUT')
+    expect(result.failedAt?.code ?? '').toBe('E_FROM_MESH_EMPTY')
   }, 60000)
 
   it('参数形状不对报 E_ARGS_FORM（指向 cad_mesh.load）', async () => {

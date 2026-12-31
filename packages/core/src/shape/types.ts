@@ -2,7 +2,7 @@
  * Shape 类型定义 — cad（BREP）与 cad_mesh（网格）共享的纯数据几何载荷
  *
  * 分面澄清：`cad` 命名空间只支持 BREP，不支持 mesh；mesh 在独立的 `cad_mesh`
- * 命名空间，且 mesh 完全不支持拓扑（没有 face/edge/vertex 拓扑、没有 TopoRef/拓扑表），
+ * 命名空间，且 mesh 完全不支持拓扑（没有 face/edge/vertex 拓扑、没有 EntityRef/拓扑表），
  * 只有 BREP 面支持拓扑。下文提到的“双链路”仅指共享载荷字段的历史叫法，不是 `cad`
  * 内可切换的执行路径。
  *
@@ -136,7 +136,7 @@ export const AUTHORED_LEAF = Symbol('faijs.authoredLeaf')
  * A Shape — the shared payload for `cad` BREP shapes and `cad_mesh` mesh shapes.
  *
  * Topology exists only on BREP shapes in `cad`; `cad_mesh` shapes carry no
- * topology at all (no faces/edges/vertices, no TopoRef, no topology tables).
+ * topology at all (no faces/edges/vertices, no EntityRef, no topology tables).
  * `faceRanges` on a mesh shape is a display triangle grouping, not topology.
  *
  * Shape is defined directly in mesh/types.ts rather than re-exported from

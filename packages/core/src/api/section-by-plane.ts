@@ -23,7 +23,6 @@ import { getBrepApi } from '../brep/handle-bridge'
 import { brepOf, fromBrepCurve, fromBrepFace } from '../shape'
 import { defineOp } from '../sdk'
 import { faijsError } from './faijs-error'
-import type { Provenance } from '../topology/naming/part-lineage'
 import { COORD_NORMALIZATION_THRESHOLD as SECTION_CURVES_COORD_NORMALIZATION_THRESHOLD } from '../step/section-curves'
 import { buildSectionFace } from './section-face'
 
@@ -191,5 +190,4 @@ export const sectionByPlane = defineOp({
   brep(input: Shape, params: SectionByPlaneParams) {
     return sectionByPlaneBrep(input, params)
   },
-  naming: { kind: 'unmodeled', reason: 'section output (curves or a planar face) has no face role vocabulary' } as Provenance,
 })

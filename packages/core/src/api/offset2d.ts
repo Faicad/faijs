@@ -21,7 +21,6 @@ import { solidToShape } from '../brep/brep-ops'
 import { getBrepApi } from '../brep/handle-bridge'
 import { fromBrepCurve } from '../shape'
 import { defineOp } from '../sdk'
-import type { Provenance } from '../topology/naming/part-lineage'
 import { getOcctKernel } from '../occt-kernel/occtKernel'
 import { toProfileWireView } from './internal/profile-wire'
 import { faijsError } from './faijs-error'
@@ -101,5 +100,4 @@ export const offset2d = defineOp({
     return offset2dBrep(profile, delta, options)
   },
   kernel: 'occt',
-  naming: { kind: 'unmodeled', reason: '1D offset contour has no face role vocabulary' } as Provenance,
 })

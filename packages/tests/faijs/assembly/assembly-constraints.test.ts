@@ -1,22 +1,22 @@
 /**
- * 装配约束 BREP e2e（P0 验收①② + P1 新约束类型真内核验证）
+ * 装配约束 BREP e2e（新拓扑体系：EntityRef + SelectorSpec）
  *
  * 使用真实 OCCT（beforeAll registerOcctBrepEngine）：
- * - P0①：cad.cylinder 侧壁面 resolveFaceGeometry 含 axis（origin 轴点 / direction 轴向）；
- * - P0②：顶面圆边 captureEdgeHint 含 axis（origin 圆心 / direction 平面法向 ±Z）；
- * - P1：concentric（圆柱侧壁对侧壁，轴约束新能力）与 mate（topoRef 新类型名）
+ * - P0①：圆柱侧壁面的当前态 EntityRef 解析几何含 axis（origin 轴点 / direction 轴向）；
+ * - P0②：圆柱顶/底面圆边的 EntityRef 解析为 axis（圆心 / 平面法向 ±Z）；
+ * - P1：concentric / mate 以 cad.face + SelectorSpec 或 EntityRef 表达面引用，
  *   在 .faijs 全链路（求解 → 引擎应用 → mesh 烘焙）正确。
  */
 
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest'
-import { registerOcctBrepEngine } from '@faicad/faijs'
+import { registerOcctBrepEngine, entityRefOf } from '@faicad/faijs'
 import { createNodePorts } from '@faicad/faijs/node'
-import { asPartName, type PartName } from '@faicad/faijs/identity'
-import { HASH_UPPER_BOUND } from '@faicad/faijs/brep/face-evolution'
-import { resolveFaceGeometry } from '@faicad/faijs/api/topo-resolve'
-import { captureEdgeHint } from '@faicad/faijs/topology/naming'
-import type { PartNaming } from '@faicad/faijs/topology/naming/types'
-import type { FaceTopoRef, ResolutionContext } from '@faicad/faijs/topology/naming'
+import { asPartName } from '@faicad/faijs/identity'
+import {
+  resolveEntityFaceGeometry,
+  resolveSolverEntity,
+  type EntityResolutionEnv,
+} from '@faicad/faijs/api/assembly/entities'
 import type { CadRuntime, ExecutionResult } from '@faicad/faijs/cad-runtime/runtime'
 import type { BrepEngineApi } from '@faicad/faijs/brep/engine/primitives'
 import type { BrepHandle } from '@faicad/faijs/brep/engine/types'
@@ -27,33 +27,11 @@ beforeAll(async () => {
   await registerOcctBrepEngine()
 }, 120000)
 
-/** 从 ExecutionResult 构建某 part 的解析上下文（BREP 现场 + roleTable）。 */
-function buildCtx(result: ExecutionResult, partName: PartName): ResolutionContext {
-  const chain = result.brepChain
-  const kernel = chain.kernel
-  const solid = chain.solidCache.get(partName)
-  if (!kernel || !solid) throw new Error(`no BREP solid for ${partName}`)
-  const handles = kernel.getSubShapes(solid, 'face')
-  const hashes = kernel.subShapeHashes(solid, 'face', HASH_UPPER_BOUND)
-  const faces = hashes.map((hash, i) => ({ ordinal: i + 1, hash, handle: handles[i] }))
-  return { kernel: kernel as BrepEngineApi, faces }
+function envFor(kernel: BrepEngineApi, members: Record<string, Shape>): EntityResolutionEnv {
+  return { kernel, memberOf: (part) => members[part] }
 }
 
-/**
- * Build a FaceTopoRef from a naming row by named role (R4: row identity is `topoKey`).
- *
- * Only rows with a durable `topoKey` whose role is a named role match; anything
- * else fails loudly (no silent coercion of anonymous rows).
- */
-function refForRole(naming: PartNaming, role: string): FaceTopoRef {
-  const row = naming.faceNaming.find(
-    (f) => f.topoKey !== null && f.topoKey.kind === 'face' && f.topoKey.role.type === 'named' && f.topoKey.role.name === role,
-  )
-  if (!row || row.topoKey === null) throw new Error(`naming row not found: ${role}`)
-  return row.topoKey as FaceTopoRef
-}
-
-describe('P0 验收：hint 轴采集（真内核）', () => {
+describe('P0 验收：当前态 EntityRef 几何抽取（真内核）', () => {
   let runtime: CadRuntime
   beforeEach(() => {
     runtime = createEditorRuntime(createNodePorts())
@@ -62,47 +40,53 @@ describe('P0 验收：hint 轴采集（真内核）', () => {
     runtime.dispose()
   })
 
-  it('P0①：圆柱侧壁面 hint 含 axis（origin 轴点 / direction 轴向）', async () => {
-    // 非居中圆柱：底面 z=0 → 侧壁轴 origin 应为轴上一点 (0,0,~0)，direction ≈ +Z
+  it('P0①：圆柱侧壁面 EntityRef 解析含 axis（origin 轴点 / direction 轴向）', async () => {
     const code = `const part0 = cad.cylinder(10, 20, { pnt: [0, 0, 0] })`
     const result = await runtime.execute(code, { topology: 'auto' })
     expect(result.failedAt).toBeUndefined()
     const kernel = result.brepChain.kernel as BrepEngineApi
     const shape = result.outputs.get(asPartName('part0')) as Shape
     expect(shape).toBeDefined()
-    const ref = refForRole(result.naming!.get(asPartName('part0'))!, 'lateral')
-    const geom = resolveFaceGeometry(kernel, shape, ref)
+    const solid = result.brepChain.solidCache.get(asPartName('part0')) as BrepHandle
+    const faces = kernel.getSubShapes(solid, 'face')
+    const sideIdx = faces.findIndex((f) => String(kernel.surfaceType(f)).toLowerCase() === 'cylinder')
+    expect(sideIdx).toBeGreaterThanOrEqual(0)
+    const ref = entityRefOf(shape, 'face', sideIdx)
+    const geom = resolveEntityFaceGeometry(ref, envFor(kernel, { part0: shape }), asPartName('part0'))
     expect(geom.surfaceType).toBe('cylinder')
     expect(geom.axis).toBeDefined()
     expect(geom.axis!.direction[0]).toBeCloseTo(0, 9)
     expect(geom.axis!.direction[1]).toBeCloseTo(0, 9)
     expect(Math.abs(geom.axis!.direction[2])).toBeCloseTo(1, 9)
-    // origin 是轴上一点：到 Z 轴的距离 ≈ 0
     const rPerp = Math.hypot(geom.axis!.origin[0], geom.axis!.origin[1])
     expect(rPerp).toBeLessThan(1e-6)
   })
 
-  it('P0②：顶面圆边 EdgeHint.axis（origin 圆心 / direction ±Z）', async () => {
+  it('P0②：顶/底面圆边 EntityRef 解析为 axis（圆心 / ±Z）', async () => {
     const code = `const part0 = cad.cylinder(10, 20, { pnt: [0, 0, 0] })`
     const result = await runtime.execute(code, { topology: 'auto' })
     expect(result.failedAt).toBeUndefined()
-    const ctx = buildCtx(result, asPartName('part0'))
-    const kernel = ctx.kernel as BrepEngineApi
+    const kernel = result.brepChain.kernel as BrepEngineApi
+    const shape = result.outputs.get(asPartName('part0')) as Shape
     const solid = result.brepChain.solidCache.get(asPartName('part0')) as BrepHandle
     const edgeHandles = kernel.getSubShapes(solid, 'edge')
     const circles = edgeHandles
-      .filter((h) => kernel.curveType(h) === 'circle')
-      .map((h) => captureEdgeHint(kernel, h))
+      .map((h, i) => ({ h, i }))
+      .filter(({ h }) => kernel.curveType(h) === 'circle')
     expect(circles.length).toBeGreaterThanOrEqual(2)
-    // 顶面圆边：圆心 z ≈ 20（半径 10、高 20、底 z=0）
-    const top = circles.find((c) => c.axis && Math.abs(c.axis.origin[2] - 20) < 1e-6)
-    expect(top?.axis).toBeDefined()
-    expect(top!.axis!.origin[0]).toBeCloseTo(0, 6)
-    expect(top!.axis!.origin[1]).toBeCloseTo(0, 6)
-    expect(Math.abs(top!.axis!.direction[2])).toBeCloseTo(1, 9)
-    // 底面圆边：圆心 z ≈ 0
-    const bottom = circles.find((c) => c.axis && Math.abs(c.axis.origin[2]) < 1e-6)
-    expect(bottom?.axis).toBeDefined()
+    const env = envFor(kernel, { part0: shape })
+    const axes = circles.map(({ i }) => {
+      const entity = resolveSolverEntity({ part: asPartName('part0'), edge: entityRefOf(shape, 'edge', i) }, env)
+      expect(entity.type).toBe('axis')
+      return entity as { type: 'axis'; origin: [number, number, number]; direction: [number, number, number] }
+    })
+    const top = axes.find((a) => Math.abs(a.origin[2] - 20) < 1e-6)
+    expect(top).toBeDefined()
+    expect(top!.origin[0]).toBeCloseTo(0, 6)
+    expect(top!.origin[1]).toBeCloseTo(0, 6)
+    expect(Math.abs(top!.direction[2])).toBeCloseTo(1, 9)
+    const bottom = axes.find((a) => Math.abs(a.origin[2]) < 1e-6)
+    expect(bottom).toBeDefined()
   })
 })
 
@@ -131,26 +115,23 @@ describe('P1 新约束类型 e2e（真内核全链路）', () => {
     return { min, max }
   }
 
-  it('concentric：轴外圆柱面对圆柱面同轴（新能力，face_mate 做不到）', async () => {
-    // part0：r=10 h=20 底在原点；part1：r=4 h=10 居中在 [30,0,5]
-    // 同轴约束 → part1 轴线与 part0 轴线（Z 轴）重合：平移 (−30,0,0)，z 保持 [0,10]
+  it('concentric：轴外圆柱面对圆柱面同轴（EntityRef 面引用）', async () => {
     const code = `
       const part0 = cad.cylinder(10, 20, { pnt: [0, 0, 0] })
       const part1 = cad.cylinder(4, 10, { pnt: [30, 0, 0] })
-      const f0 = cad.topo('face', part0, { type: 'named', name: 'lateral' })
-      const f1 = cad.topo('face', part1, { type: 'named', name: 'lateral' })
+      const f0 = cad.face(part0, 'not top and not bottom')
+      const f1 = cad.face(part1, 'not top and not bottom')
       let asm0 = cad.assembly({ name: 'A', members: [part0, part1], constraints: [
         { type: 'fixed', part: 'part0' },
         { type: 'concentric',
-          a: { part: 'part0', face: { topoRef: f0 } },
-          b: { part: 'part1', face: { topoRef: f1 } } },
+          a: { part: 'part0', face: f0 },
+          b: { part: 'part1', face: f1 } },
       ] })
       asm0.do_assemble()
     `
     const result = await runtime.execute(code, { topology: 'auto' })
     expect(result.failedAt).toBeUndefined()
     const b1 = bboxOf(result, 'part1')
-    // 网格化弦差 → 径向留 0.1 容差；z 是平面端盖 → 精确
     expect(b1.min[0]).toBeLessThan(0.1)
     expect(b1.max[0]).toBeGreaterThan(-0.1)
     expect(Math.abs((b1.min[0] + b1.max[0]) / 2)).toBeLessThan(0.1)
@@ -159,17 +140,15 @@ describe('P1 新约束类型 e2e（真内核全链路）', () => {
     expect(b1.max[2]).toBeCloseTo(10, 3)
   })
 
-  it('mate（新类型名，topoRef 面引用）：底面贴顶面', async () => {
+  it('mate（SelectorSpec 面引用）：底面贴顶面', async () => {
     const code = `
       const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
       const part1 = cad.box(20, 20, 20, { pnt: [30, -10, -10] })
-      const f0 = cad.topo('face', part0, { type: 'named', name: 'top' })
-      const f1 = cad.topo('face', part1, { type: 'named', name: 'bottom' })
       let asm0 = cad.assembly({ name: 'B', members: [part0, part1], constraints: [
         { type: 'fixed', part: 'part0' },
         { type: 'mate',
-          a: { part: 'part0', face: { topoRef: f0 } },
-          b: { part: 'part1', face: { topoRef: f1 } } },
+          a: { part: 'part0', face: { selector: { kind: 'face', selector: 'top' } } },
+          b: { part: 'part1', face: { selector: { kind: 'face', selector: 'bottom' } } } },
       ] })
       asm0.do_assemble()
     `
@@ -178,14 +157,13 @@ describe('P1 新约束类型 e2e（真内核全链路）', () => {
     const b0 = bboxOf(result, 'part0')
     const b1 = bboxOf(result, 'part1')
     expect(b0.max[2]).toBeCloseTo(10, 6)
-    // part1 底面中心 (40,0,−10) 搬到 part0 顶面中心 (0,0,10)
     expect(b1.min[2]).toBeCloseTo(10, 6)
     expect(b1.max[2]).toBeCloseTo(30, 6)
     expect(b1.min[0]).toBeCloseTo(-10, 6)
     expect(b1.max[0]).toBeCloseTo(10, 6)
   })
 
-  it('mate 悬空实体：mesh 快照缺 axis 的圆柱面 → E_TOPO_NOT_FOUND（不静默）', async () => {
+  it('mate 悬空实体：snapshot 圆柱面缺 axis → 显式报错（不静默）', async () => {
     const code = `
       const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
       const part1 = cad.box(20, 20, 20, { pnt: [30, -10, -10] })
@@ -198,6 +176,6 @@ describe('P1 新约束类型 e2e（真内核全链路）', () => {
     `
     const result = await runtime.execute(code, { topology: 'auto' })
     expect(result.failedAt).toBeDefined()
-    expect(result.failedAt?.code).toBe('E_TOPO_NOT_FOUND')
+    expect(result.failedAt?.code).toBe('E_TOPO_MESH_UNSUPPORTED')
   })
 })

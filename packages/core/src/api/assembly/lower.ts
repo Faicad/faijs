@@ -12,7 +12,7 @@
  */
 
 import type { SolverConstraint, SolverEntity } from './solvers/types'
-import type { ResolvedFaceGeometry } from '../topo-resolve'
+import type { ResolvedFaceGeometry } from './entities'
 import type { AssemblyVec3, EntityRef, StructuralConstraint } from './types'
 import { resolveAngleConstraintRad } from './types'
 import { resolveFaceGeometryOfRef, resolveSolverEntity, type EntityResolutionEnv } from './entities'

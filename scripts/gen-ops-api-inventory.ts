@@ -38,7 +38,6 @@
 
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs'
 import { resolve, join } from 'node:path'
-import { collectRoleVocab } from '../packages/core/scripts/role-vocab'
 import { ARG_SPEC, type ArgSpecEntry } from '../packages/core/src/api/surface/arg-spec'
 import { SCRIPT_FACE_OPS } from '../packages/core/src/api/generated/script-face-manifest'
 import SYMBOL_TABLE from '../packages/core/src/lang/symbol-table.generated'
@@ -495,10 +494,8 @@ function walkApiSources(dir: string, files: string[]): void {
  * 判据 ② 会校验这里每个名字确实在符号表里）。
  */
 const NON_OP_SYMBOLS = new Set([
-  'setBooleanOperandValidation', 'validateSolid', 'evolution', 'checkShape', 'history', 'topo',
+  'setBooleanOperandValidation', 'validateSolid', 'evolution', 'checkShape',
   'isInside', 'importStep', 'setUnits',
-  // 拓扑引用导出/导入边界转换器（纯数据 DTO ↔ 运行时 TopoKey，不产几何）
-  'exportTopoKey', 'importTopoKey',
   // 只读查询/诊断函数（api-namespace 明确注释为非 op、不产几何）
   'faces', 'edges', 'vertices', 'explainSelection', 'checkProfile', 'checkSymmetry',
   // 纯数据轮廓段助手（api/profile-segments.ts：返回 plain ProfileSeg 对象，不产几何/BREP op）
@@ -786,31 +783,6 @@ function renderDoc(locale: 'en' | 'zh'): string {
   lines.push('```')
   lines.push('')
 
-  // ── Topology identity role vocabulary (plan §4.2, Phase 2.10) ──
-  const KIND_LABEL: Record<string, string> = {
-    kernel: '内核历史',
-    construct: '构造语义',
-    identity: '1:1 恒等',
-    replicate: '复制 k 份',
-    subdivide: '分片',
-    unmodeled: '未建模',
-  }
-  lines.push('---')
-  lines.push('')
-  lines.push('## 15. 面 role 词汇表（拓扑身份，自动派生自 op 的 naming 声明）')
-  lines.push('')
-  lines.push('BREP 链上每个面的身份 = `(StmtId, role)`。下表列出每个 op 对**自己新造的面**声明的 role 词汇（`RoleName` 线格式）；继承来的面沿用其产生 op 的 role。`vocab` 中的 `<i>` / `<j>` / `[k]` 为序号占位。**改一个 op 的词汇 = breaking change**（会破坏存量 `.faijs` 引用），需版本化。')
-  lines.push('')
-  lines.push('| op | 类别 | 新造面词汇 | 说明 |')
-  lines.push('|---|---|---|---|')
-  for (const e of collectRoleVocab()) {
-    const vocab = e.vocab.length > 0 ? e.vocab.map((v) => `\`${v}\``).join('、') : '—（不造新面）'
-    const note = e.kind === 'unmodeled' ? e.reason ?? '' : e.note ?? ''
-    lines.push(`| \`${e.op}\` | ${KIND_LABEL[e.kind] ?? e.kind} | ${vocab} | ${note} |`)
-  }
-  lines.push('')
-  lines.push('> 本表由 `DUAL_OP_META.naming` 声明自动生成（与 `.d.ts` 的 `CAD_ROLE_VOCAB` 同源）。漏声明的 op 会在生成期/编译期失败（G4）。')
-  lines.push('')
   return lines.join('\n').trimEnd() + '\n'
 }
 

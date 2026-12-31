@@ -18,7 +18,6 @@ import { solidToShape } from '../brep/brep-ops'
 import { getBrepApi } from '../brep/handle-bridge'
 import { fromBrepFace } from '../shape'
 import { defineOp } from '../sdk'
-import type { Provenance } from '../topology/naming/part-lineage'
 import { getOcctKernel } from '../occt-kernel/occtKernel'
 import { FaijsError } from './faijs-error'
 
@@ -84,6 +83,5 @@ export const interpolateSurface = defineOp({
     return interpolateSurfaceBrep(opts, 'interpolateSurface', 'INTERPOLATE_SURFACE')
   },
   kernel: 'occt',
-  naming: { kind: 'unmodeled', reason: 'bspline-surface face vocabulary not defined' } as Provenance,
   paramDims: { points: 'length', rows: 'plain', cols: 'plain' },
 })

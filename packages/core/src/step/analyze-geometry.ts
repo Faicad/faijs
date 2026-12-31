@@ -314,7 +314,7 @@ export function analyzeStepGeometry(
       const edges: StepGeomEdgeCurveReport[] = []
       for (const oeId of index.loops.get(bound.loopRef) ?? []) {
         const oe = index.orientedEdges.get(oeId)
-        const edgeId = oe?.edgeRef
+        const edgeId = oe?.edgeId
         if (edgeId === undefined || !index.edges.has(edgeId)) continue
         const report = edgeCurveReport(index, edgeId, origin)
         if (!report) continue

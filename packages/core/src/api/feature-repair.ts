@@ -10,7 +10,7 @@
  * - `sewAndSolidify(shapes, tolerance?)` — 缝合并固化为实体
  *
  * 每条都极薄：解析入参 → 直调 L1 → 收养。选面口径与 `shell`/`draft` 一致
- * （FaceTopoRef[]，设计原则 4）。
+ * （Selection / EntityRef 列表，设计原则 4）。
  *
  * 引擎声明（**逐条判定，不整族一刀切**）：
  * - `reverseShape` 声明 `kernel: 'occt'` —— 实证收窄：brepkit 实测在 **op 级**
@@ -22,7 +22,7 @@
  *
  * 未覆盖（诚实留档，本轮未验）：`defeature` / `sew` / `sewAndSolidify` /
  * `removeHolesFromFace` 在 brepkit 上的 op 级行为未取得干净证据（探针的面输入
- * 先撞到 faceRef/输入构造侧限制），故不做引擎声明。
+ * 先撞到拓扑引用/输入构造侧限制），故不做引擎声明。
  */
 
 import type { Shape } from '../shape/types'
@@ -31,15 +31,8 @@ import { solidToShape } from '../brep/brep-ops'
 import { getOcctBrepApi } from '../brep/handle-bridge'
 import { brepOf, fromBrep } from '../shape'
 import { defineOp } from '../sdk'
-import type { FaceTopoRef } from '../topology/naming'
-import { resolveTopoRef, TopoRefError } from '../topology/naming'
-import type { Provenance } from '../topology/naming/part-lineage'
-import { buildEdgeResolutionContext } from './topo-resolve'
-import { expandFaceSelectorRefs } from './selectors-to-refs'
-import { faijsError } from './faijs-error'
-import { FaijsError } from './faijs-error'
-
-type ProvenanceLike = Provenance
+import { faijsError, FaijsError } from './faijs-error'
+import { resolveEntityInputToHandles, type EntityInput } from './internal/resolve-entity-inputs'
 
 /** BREP 输入守卫：取 BREP 句柄，无则报错。 */
 function requireBrep(input: Shape, op: string): BrepHandle {
@@ -48,21 +41,14 @@ function requireBrep(input: Shape, op: string): BrepHandle {
   return handle
 }
 
-/** 解析面选择器（FaceTopoRef[] | 字符串）→ 句柄数组（shell/draft 同款口径）。 */
-function resolveFaces(kernel: ReturnType<typeof getOcctBrepApi>, input: Shape, refs: FaceTopoRef[] | string, op: string): BrepHandle[] {
-  const ctx = buildEdgeResolutionContext(kernel, input as object)
-  if (!ctx) throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', `${op}: input has no BREP naming context`)
-  // 展开选择器字符串 → FaceTopoRef[]，再逐 ref 解析句柄
-  return expandFaceSelectorRefs(input, refs).map((ref) => {
-    if (!ref || (ref as { kind?: unknown }).kind !== 'face') {
-      throw new FaijsError(`E_${op.toUpperCase()}_BAD_FACE_REF`, `E_${op.toUpperCase()}_BAD_FACE_REF: every faces entry must be a FaceTopoRef (cad.faceRef) or a selector string`, { hint: 'faces 条目必须是 cad.faceRef 产生的结果或选择器字符串。' })
-    }
-    const r = resolveTopoRef(ref, ctx)
-    if (r.handle === undefined) {
-      throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', `${op}: face resolved without handle (${ref.origin}/${ref.role})`)
-    }
-    return r.handle as BrepHandle
-  })
+/** 解析面槽位：EntityRef / Selection / 选择器字符串 / 递归数组 → 句柄数组。 */
+function resolveFaces(kernel: ReturnType<typeof getOcctBrepApi>, input: Shape, refs: unknown, op: string): BrepHandle[] {
+  return resolveEntityInputToHandles(refs, {
+    name: `${op}.faces`,
+    kind: 'face',
+    targetShape: input,
+    allowEmpty: false,
+  }, kernel)
 }
 
 /** 产线缝合前置面数上限（万级面会令内核缝合无界挂起，超限显式报 E_MESH_STITCH_LIMIT）。 */
@@ -106,8 +92,6 @@ function adopt(kernel: ReturnType<typeof getOcctBrepApi>, handle: BrepHandle): S
   return fromBrep(solidToShape(kernel, handle), { solid: handle })
 }
 
-const kernelNaming = { kind: 'kernel', newFaces: { via: 'byAdjacency' } } as ProvenanceLike
-
 /**
  * 移除特征面（孔/凸台等），恢复基础形状。
  * @group 修复
@@ -118,24 +102,20 @@ const kernelNaming = { kind: 'kernel', newFaces: { via: 'byAdjacency' } } as Pro
  * @note 中立 op：L1 defeature 两引擎同实现。仅 BREP 可用。
  * @returns Shape 移除特征后的几何。
  * @param input - 目标几何。type:Shape required:true
- * @param faces - 要移除的面：面选择器字符串（如 "|Z"，AI 生成）或 FaceTopoRef[]（UI 拾取产物字面量；禁止 cad.faceRef 序号）。type:FaceTopoRef[]|string required:true
+ * @param faces - 要移除的面：面选择器字符串（如 "|Z"）、face EntityRef、Selection 或它们的数组。type:EntityInput required:true
  * @example
- * // faces 取 UI 拾取产物的 FaceTopoRef 字面量；❌ 禁止 cad.faceRef 序号（跨内核不可移植）
- * const base = cad.defeature(part0, pickedFaces)
- * // AI 生成可写 CadQuery 面选择器字符串
+ * // 面选择器字符串
  * const base2 = cad.defeature(part0, "|Z")
+ * // 或当前 Shape 上的面实体
+ * const base = cad.defeature(part0, cad.face(part0, 'top'))
  */
 export const defeature = defineOp({
-  brep(input: Shape, faces: FaceTopoRef[] | string) {
-    if (typeof faces !== 'string' && (!Array.isArray(faces) || faces.length === 0)) {
-      throw faijsError('E_DEFEATURE_NO_FACES', 'defeature requires at least one FaceTopoRef or a face selector string', { hint: 'defeature 至少需要一个 FaceRef 或面选择器字符串。' })
-    }
+  brep(input: Shape, faces: EntityInput) {
     const kernel = getOcctBrepApi()
     const solid = requireBrep(input, 'defeature')
     const handles = resolveFaces(kernel, input, faces, 'defeature')
     return adopt(kernel, kernel.defeature(solid, handles))
   },
-  naming: kernelNaming,
 
   paramDims: {},
 })
@@ -164,7 +144,6 @@ export const reverseShape = defineOp({
     const solid = requireBrep(input, 'reverseShape')
     return adopt(kernel, kernel.reverseShape(solid))
   },
-  naming: kernelNaming,
 
   paramDims: {},
 })
@@ -290,7 +269,6 @@ export const unifySameDomain = defineOp({
     }
     return adopt(kernel, unified)
   },
-  naming: kernelNaming,
 
   paramDims: {},
 })
@@ -326,7 +304,6 @@ export const sew = defineOp({
     assertSewFaceBudget(kernel, handles, 'sew')
     return adopt(kernel, kernel.sew(handles, params?.tolerance))
   },
-  naming: kernelNaming,
 
   paramDims: { tolerance: 'length' },
 })
@@ -421,7 +398,6 @@ export const sewAndSolidify = defineOp({
     const sewn = kernel.sewAndSolidify(handles, params?.tolerance)
     return adopt(kernel, solidifySewn(kernel, sewn, params?.tolerance))
   },
-  naming: kernelNaming,
 
   paramDims: { tolerance: 'length' },
 })
@@ -448,7 +424,6 @@ export const removeHolesFromFace = defineOp({
     if (handle === undefined) throw faijsError('E_REMOVEHOLES_NO_BREP', 'removeHolesFromFace input is not BREP', { hint: 'removeHolesFromFace 输入必须是 BREP face，不能是纯网格 shape。' })
     return adopt(kernel, kernel.removeHolesFromFace(handle))
   },
-  naming: kernelNaming,
 
   paramDims: {},
 })

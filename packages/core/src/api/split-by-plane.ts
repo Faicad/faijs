@@ -16,7 +16,6 @@ import { solidToShape } from '../brep/brep-ops'
 import { getBrepApi } from '../brep/handle-bridge'
 import { brepOf, fromBrep } from '../shape'
 import { defineOp } from '../sdk'
-import type { Provenance } from '../topology/naming/part-lineage'
 import { normalizePlaneInput } from './internal/option-normalize'
 import { faijsError } from './faijs-error'
 
@@ -83,5 +82,4 @@ export const splitByPlane = defineOp({
   brep(input: Shape, params: SplitByPlaneParams) {
     return splitByPlaneBrep(input, params)
   },
-  naming: { kind: 'subdivide' } as Provenance,
 })

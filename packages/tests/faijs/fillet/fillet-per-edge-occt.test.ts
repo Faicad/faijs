@@ -17,15 +17,15 @@ const SKETCH_EXTRUDE = `
   const part0 = cad.extrude(sk0, { length:10, normal:[0,-1,0] })
 `
 
-async function edgeRefsOf(runtime: CadRuntime, code: string): Promise<Array<{ ei: number; topoKey: unknown }>> {
+async function edgeRefsOf(runtime: CadRuntime, code: string): Promise<Array<{ ei: number }>> {
   const base = await runtime.execute(code, { topology: 'auto' })
   expect(base.failedAt, 'sketch+extrude 基线').toBeUndefined()
   const rows = base.naming?.get(asPartName('part0'))?.edgeNaming ?? []
   expect(rows.length, 'edgeNaming 行数应为 12').toBe(12)
-  const refs: Array<{ ei: number; topoKey: unknown }> = []
+  const refs: Array<{ ei: number }> = []
   for (let ei = 0; ei < rows.length; ei++) {
     const row = rows[ei]!
-    if (row.topoKey !== null) refs.push({ ei, topoKey: row.topoKey })
+    if (row.hint.kind === 'edge') refs.push({ ei })
   }
   return refs
 }

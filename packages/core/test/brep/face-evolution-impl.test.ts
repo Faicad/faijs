@@ -16,6 +16,7 @@ import { describe, it, expect, beforeAll } from 'vitest'
 import { createOcctPrimitives } from '../../src/occt-kernel/occt-primitives'
 import type { BrepEngineApi } from '../../src/brep/engine/primitives'
 import {
+  chamferWithHistory,
   cutWithHistoryBrep,
   fuseWithHistoryBrep,
   getFaceHashes,
@@ -97,5 +98,19 @@ describe('face-evolution utility functions', () => {
     kernel.release(result)
     kernel.release(boxA)
     kernel.release(boxB)
+  })
+
+  it('chamferWithHistory returns result and non-empty faceEvolution', () => {
+    const box = kernel.makeBoxFromCorners({ x: 0, y: 0, z: 0 }, { x: 10, y: 10, z: 10 })
+    const edges = kernel.getSubShapes(box, 'edge')
+    const { result, faceEvolution, evolution } = chamferWithHistory(kernel, box, [edges[0]!], 1)
+
+    expect(result).toBeDefined()
+    expect(faceEvolution.size).toBeGreaterThan(0)
+    expect(evolution).toBeDefined()
+
+    kernel.release(result)
+    for (const edge of edges) kernel.release(edge)
+    kernel.release(box)
   })
 })

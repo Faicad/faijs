@@ -65,7 +65,7 @@ export function solvePreview(
 }
 
 /**
- * 宿主拾取数据 → SolverEntity（预览时几何就在手上，不经过 TopoRef 解析）。
+ * 宿主拾取数据 → SolverEntity（预览时几何就在手上，不经过 EntityRef 解析）。
  *
  * @param g - 宿主拾取的几何数据（plane/axis/point，带 kind 判别）。
  * @returns 可供求解器消解的 SolverEntity（plane/axis/point）。

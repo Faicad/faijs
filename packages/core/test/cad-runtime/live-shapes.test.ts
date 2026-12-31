@@ -291,7 +291,7 @@ describe('P25 §3.7 规则 1：无赋值裸调用默认不消费（R2）', () =>
     it('mirror 消费 fillet/extrude 声明 → 仅 mirroring 终端（fillet 2 / extrude 4 样本形态）', () => {
       const code = [
         'let base = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
-        'let fil = cad.fillet(base, { edges: [cad.edgeRef(base, 0)], radius: 2 })',
+        'let fil = cad.fillet(base, { edges: "|Z", radius: 2 })',
         'let mir = cad.mirror(fil, { normal: [0, 1, 0], at: [0, 0, 0] })',
       ].join('\n')
       expect(liveShapeNames(code)).toEqual(['mir'])

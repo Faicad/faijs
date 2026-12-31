@@ -16,7 +16,6 @@ import { getActiveExecutionContext, getBackends, withExecutionContext } from '..
 import { placeOnFace } from '../../brep/text/face-place'
 import { fromBrep } from '../../shape'
 import { defineOp } from '../../sdk'
-import type { Provenance } from '../../topology/naming/part-lineage'
 import { assertNonZeroNumber } from '../../api/assert'
 
 /**
@@ -85,7 +84,6 @@ export const svgExtrude = defineOp({
     const svgText = await (resolveSvgArg(params.svg, { assets: getBackends().assets as AssetResolver | undefined }))
     return inEntryCtx(() => svgExtrudeBrep(params, svgText))
   },
-  naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [] } } as Provenance,
   deprecated: 'deprecated: editor-only compatibility creator (3d_editor); prefer cad.profile + cad.extrude.',
 
   paramDims: { depth: 'length', targetLongSide: 'length', faceCenter: 'length', faceNormal: 'plain' },

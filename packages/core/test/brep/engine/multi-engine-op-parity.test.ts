@@ -188,7 +188,8 @@ const CASES: Case[] = [
     name: 'fillet',
     code:
       'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\n' +
-      'const p = cad.fillet(b, { edges: [cad.edgeRef(b, 1)], radius: 2 })',
+      'const e = cad.edges(b).nth(0)\n' +
+      'const p = cad.fillet(b, { edges: [e], radius: 2 })',
     category: 'parity',
     note: '简化输入：仅圆第 1 条边',
   },
@@ -196,7 +197,8 @@ const CASES: Case[] = [
     name: 'shell',
     code:
       'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\n' +
-      'const p = cad.shell(b, { openFaces: [cad.faceRef(b, 1)], thickness: 2 })',
+      'const f = cad.faces(b).nth(0)\n' +
+      'const p = cad.shell(b, { openFaces: [f], thickness: 2 })',
     category: 'parity',
     note: '简化输入：开口面 = 第 1 张面',
   },
@@ -290,7 +292,8 @@ const CASES: Case[] = [
     name: 'defeature',
     code:
       'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\n' +
-      'const p = cad.defeature(b, [cad.faceRef(b, 1)])',
+      'const f = cad.faces(b).nth(0)\n' +
+      'const p = cad.defeature(b, [f])',
     category: 'parity',
     note: '简化输入：移除第 1 张面',
   },
@@ -378,7 +381,8 @@ const CASES: Case[] = [
     name: 'chamfer',
     code:
       'const b = cad.box(10, 10, 10, { pnt: [0, 0, 0] })\n' +
-      'const p = cad.chamfer(b, { edges: [cad.edgeRef(b, 1)], type: "equal", width: 1 })',
+      'const e = cad.edges(b).nth(0)\n' +
+      'const p = cad.chamfer(b, { edges: [e], type: "equal", width: 1 })',
     category: 'parity',
     note: 'occt 走 chamferWithHistory（带面演化），brepkit 走裸 kernel.chamfer（降级，无面演化）',
   },

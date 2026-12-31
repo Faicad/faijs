@@ -28,10 +28,8 @@ import type { BrepHandle } from '../../brep/engine/types'
 import { BREP_HASH_BOUND } from '../../brep/engine/types'
 import { solidToShape } from '../../brep/brep-ops'
 import { getOcctBrepApi } from '../../brep/handle-bridge'
-import { setUntrackedJournal } from '../../topology/journal/shape-journal'
 import { brepOf, fromBrep, isShape } from '../../shape'
 import { defineOp } from '../../sdk'
-import type { Provenance } from '../../topology/naming/part-lineage'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
 import { faijsError, FaijsError } from '../faijs-error'
 import { getCurrentStmt, reportRuntimeNotice, reportRuntimeNoticeOnce } from '../../runtime-state'
@@ -55,7 +53,6 @@ import {
 } from '../internal/boolean-recover'
 import { OpError } from '../internal/result-unwrap'
 import { normalizeBooleanOpInputs } from '../internal/option-normalize'
-import { attachBooleanJournalSafely } from '../internal/topo-tracking'
 
 /** 内核口径的布尔算子（内部规范化后只剩这三个；映射到 occt-wasm 的 `BooleanOp` 枚举值）。 */
 export type BooleanKind = 'fuse' | 'cut' | 'common'
@@ -412,7 +409,6 @@ export function unifyBooleanResult(result: Shape): Shape {
   const kernel = getOcctBrepApi()
   const handle = brepOf(result) as BrepHandle | undefined
   if (handle === undefined) {
-    setUntrackedJournal(result)
     return result
   }
   const countFaces = (h: BrepHandle): number | undefined => {
@@ -436,9 +432,6 @@ export function unifyBooleanResult(result: Shape): Shape {
     )
   }
   const out = fromBrep(solidToShape(kernel, unified), { solid: unified })
-  // R1.3: unifySameDomain merges faces without an authoritative ordinal map;
-  // never carry the pre-unify journal forward.
-  setUntrackedJournal(out)
   return out
 }
 
@@ -541,19 +534,12 @@ export const boolean = defineOp({
     const tools = norm.tools
     const kind = norm.kind as BooleanKindInput
     const result = booleanBrep(args, tools, kind, opts)
-    // Journal propagation mirrors `api/boolean` (union/subtract/intersect); the
-    // public op name is `boolean`, which is what the evolution snapshot records.
-    attachBooleanJournalSafely(getOcctBrepApi(), [...args, ...tools], result, 'boolean')
     const out = opts.unify === true ? unifyBooleanResult(result) : result
     emitBooleanDiagnoseNotice('boolean', [...args, ...tools], opts, out)
     return out
   },
   kernel: 'occt',
   collectInputs: collectBooleanInputs,
-  naming: {
-    kind: 'unmodeled',
-    reason: 'booleanOp returns flat face-hash lists, not an input-face to result-face map',
-  } as Provenance,
 
   paramDims: {
     glue: 'plain',

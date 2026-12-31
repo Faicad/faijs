@@ -26,17 +26,15 @@ function metaOf(ns: Record<string, unknown>, name: string): DualOpMeta {
 }
 
 describe('admitCompatLib — 裸函数默认接纳（无命名声明）', () => {
-  it('裸函数无任何声明 → 默认接纳，naming = 默认 unmodeled（reason 带 default: 前缀）', () => {
+  it('裸函数无任何声明 → 默认接纳，不再产生 naming 元数据', () => {
     const out = admitCompatLib(lib({ foo: () => ({}) }))
-    const naming = metaOf(out, 'foo').naming
-    expect(naming).toMatchObject({ kind: 'unmodeled' })
-    expect(String(naming?.kind === 'unmodeled' ? naming.reason : '')).toMatch(/^default:/)
+    expect(metaOf(out, 'foo').name).toBe('foo')
   })
 
-  it('带 DUAL_OP_META 的原生 dual-op 原样透传（naming 不被改写）', () => {
-    // 真 dual-op 形态：meta 必须带实现（assertLibConforms 校验 mesh/brep 至少一个），用 compatOp 造。
+  it('带 DUAL_OP_META 的原生 dual-op 原样透传', () => {
+    // 真 dual-op 形态：meta 必须带实现，用 compatOp 造。
     const native = Object.assign(() => ({}), {
-      [DUAL_OP_META]: { kind: 'dual-op', brep: () => ({}), naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } } } as unknown as DualOpMeta,
+      [DUAL_OP_META]: { kind: 'dual-op', brep: () => ({}) } as unknown as DualOpMeta,
     })
     const out = admitCompatLib(lib({ native }))
     expect(out.native).toBe(native) // 同一引用，未包装

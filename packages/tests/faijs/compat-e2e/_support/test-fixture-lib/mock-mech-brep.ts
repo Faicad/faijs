@@ -22,7 +22,6 @@ import {
 } from '@faicad/faijs/sdk'
 import type { BrepHandle } from '@faicad/faijs/brep/engine/types'
 import type { Shape } from '@faicad/faijs/shape/types'
-import type { Provenance } from '@faicad/faijs/topology/naming/part-lineage'
 
 /**
  * GOTCHA (2026-09-24): `DualOpOptions.naming` is **required** by the op-metadata
@@ -30,7 +29,6 @@ import type { Provenance } from '@faicad/faijs/topology/naming/part-lineage'
  * overload that matches instead returns `Record<string, Shape>`, which then breaks
  * every call site with a confusing "conversion may be a mistake" error).
  */
-const NAMING = { kind: 'construct', newFaces: { via: 'explicit', vocab: [] } } as Provenance
 
 /** Adapter contract version, checked against CONTRACT_VERSION by registerLib. */
 export const contractVersion = CONTRACT_VERSION
@@ -88,7 +86,7 @@ function boxSolidHandle(size: number): BrepHandle {
  * @param params - configuration for the cube; `size` is the edge length.
  * @returns the cube as a faijs SolidShape.
  */
-export const makeHeadstock = defineOp({ naming: NAMING,
+export const makeHeadstock = defineOp({
   brep: (params: { size: number }) => boxSolidHandle(params.size),
 })
 
@@ -97,7 +95,7 @@ export const makeHeadstock = defineOp({ naming: NAMING,
  * the OCCT kernel is ready.
  * @returns a fixed-size cube as a faijs SolidShape.
  */
-export const makeBox = defineOp({ naming: NAMING,
+export const makeBox = defineOp({
   brep: () => boxSolidHandle(10),
 })
 
@@ -107,6 +105,6 @@ export const makeBox = defineOp({ naming: NAMING,
  * @param params - configuration for the sphere; `radius` is the sphere radius.
  * @returns the sphere as a faijs Shape (no BREP slot — the fixture only has mesh data).
  */
-export const makeBall = defineOp({ naming: NAMING,
+export const makeBall = defineOp({
   brep: (params: { radius: number }) => sphereMesh(params.radius) as unknown as Shape,
 })

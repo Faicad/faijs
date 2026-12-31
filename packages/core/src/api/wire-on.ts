@@ -16,7 +16,6 @@ import { solidToShape } from '../brep/brep-ops'
 import { getBrepApi } from '../brep/handle-bridge'
 import { brepOf, fromBrep, fromBrepCurve, fromBrepFace } from '../shape'
 import { defineOp } from '../sdk'
-import type { Provenance } from '../topology/naming/part-lineage'
 import { getOcctKernel } from '../occt-kernel/occtKernel'
 import { sampleEdgeAsHostUV } from '../geometry2d/bridge/on-surface'
 import { fixWireOnFaceBrep } from './brep-operations/healingFns'
@@ -263,10 +262,6 @@ export const edgeOn = defineOp({
   argNames: ['hostFace', 'edges', 'opts'],
   argKeys: ['tol', 'samples'],
   schema: { tol: 'number?', samples: 'number?' },
-  naming: {
-    kind: 'unmodeled',
-    reason: 'edge mapped onto a host surface has no source-derived face role vocabulary',
-  } as Provenance,
   paramDims: { tol: 'plain', samples: 'plain' },
 })
 
@@ -297,10 +292,6 @@ export const wireOn = defineOp({
   argNames: ['hostFace', 'wires', 'opts'],
   argKeys: ['tol', 'samples'],
   schema: { tol: 'number?', samples: 'number?' },
-  naming: {
-    kind: 'unmodeled',
-    reason: 'wire mapped onto a host surface has no source-derived face role vocabulary',
-  } as Provenance,
   paramDims: { tol: 'plain', samples: 'plain' },
 })
 
@@ -332,9 +323,5 @@ export const faceOn = defineOp({
   argNames: ['host', 'faces', 'opts'],
   argKeys: ['tol', 'samples'],
   schema: { tol: 'number?', samples: 'number?' },
-  naming: {
-    kind: 'unmodeled',
-    reason: 'face built from planar boundary UVs has no source-derived face role vocabulary',
-  } as Provenance,
   paramDims: { tol: 'plain', samples: 'plain' },
 })

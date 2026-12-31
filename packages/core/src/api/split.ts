@@ -22,7 +22,6 @@ import { getBrepApi } from '../brep/handle-bridge'
 import { reportRuntimeNotice } from '../runtime-state'
 import { fromBrep, brepOf } from '../shape'
 import { defineOp } from '../sdk'
-import type { Provenance } from '../topology/naming/part-lineage'
 import type { BrepHandle } from '../brep/engine/types'
 import { getOcctKernel, type ShapeHandle } from '../occt-kernel/occtKernel'
 import { FaijsError } from './faijs-error'
@@ -98,7 +97,6 @@ export const split = defineOp({
     return splitBrep(input, list)
   },
   kernel: 'occt',
-  naming: { kind: 'subdivide' } as Provenance,
 
   paramDims: {},
 })

@@ -29,7 +29,6 @@ import { shapeBoundingBox } from '../../brep/shape-bbox'
 import { applyTransform } from '../../shape/rigid-transform'
 import { brepOf, fromBrep, hasBrep } from '../../shape'
 import { defineOp } from '../../sdk'
-import type { Provenance } from '../../topology/naming/part-lineage'
 import { asStmtId } from '../../identity'
 import { getCurrentStmt } from '../../runtime-state'
 import { translationAffine } from '../pmi/affine'
@@ -174,7 +173,6 @@ export const alignTo = defineOp({
     if (stmt !== undefined) registerPmiTransform(asStmtId(stmt.id), translationAffine(delta))
     return out
   },
-  naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } } as Provenance,
   // 每轴是 `[anchor, target]` 元组：只有 target 是长度，anchor 是 `'min'|'center'|'max'`
   // 字面量。`DimSpec` 没有元组 kind，这里只能按参数名粗声明为 length——量纲检查看到
   // 的是数组而非数字，因此不会误判；声明存在即满足「新 op 必须声明量纲」的门禁。

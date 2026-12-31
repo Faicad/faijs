@@ -67,6 +67,10 @@ export interface EvolutionCaptureFrame {
   readonly deliveries: CapturedDelivery[]
   /** 压栈时的 lineage 单调时间戳（用于嵌套 op 写入保护）。 */
   readonly startLineageTick: number
+  /** 压栈时使用的引擎句柄 API（用于 pop 时统一释放子句柄快照）。 */
+  readonly kernel: BrepEngineApi | undefined
+  /** 已释放标记（pop 幂等保护）。 */
+  released: boolean
 }
 
 const captureStack: EvolutionCaptureFrame[] = []
@@ -183,19 +187,21 @@ function collectBrepOutputShapes(out: unknown): Shape[] {
  */
 export function pushEvolutionCapture(inputShapes: readonly Shape[], opName: string): EvolutionCaptureFrame {
   const records: CapturedInputRecord[] = []
+  let kernel: BrepEngineApi | undefined
   try {
-    const kernel = getBrepApi()
+    kernel = getBrepApi()
     for (const s of inputShapes) {
       if (!isBrepShape(s)) continue
       const handle = brepOf(s) as BrepHandle
+      let faceSubs: readonly BrepHandle[] = []
+      let edgeSubs: readonly BrepHandle[] = []
       try {
-        records.push({
-          shape: s,
-          handle,
-          faceSubs: kernel.getSubShapes(handle, 'face'),
-          edgeSubs: kernel.getSubShapes(handle, 'edge'),
-        })
+        faceSubs = kernel.getSubShapes(handle, 'face')
+        edgeSubs = kernel.getSubShapes(handle, 'edge')
+        records.push({ shape: s, handle, faceSubs, edgeSubs })
       } catch {
+        for (const h of faceSubs) try { kernel.release(h) } catch { /* ignore */ }
+        for (const h of edgeSubs) try { kernel.release(h) } catch { /* ignore */ }
         records.push({ shape: s, handle, faceSubs: [], edgeSubs: [] })
       }
     }
@@ -208,6 +214,8 @@ export function pushEvolutionCapture(inputShapes: readonly Shape[], opName: stri
     inputRecords: records,
     deliveries: [],
     startLineageTick: lineageTickCounter,
+    kernel,
+    released: false,
   }
   captureStack.push(frame)
   return frame
@@ -220,6 +228,32 @@ export function pushEvolutionCapture(inputShapes: readonly Shape[], opName: stri
 export function popEvolutionCapture(frame: EvolutionCaptureFrame): void {
   const idx = captureStack.lastIndexOf(frame)
   if (idx >= 0) captureStack.splice(idx, 1)
+  if (frame.released) return
+  frame.released = true
+  // 子句柄快照只服务本 op 的 lineage 解码；finalize 后必须归还内核 arena，
+  // 否则每次 execute 都会累积 getSubShapes 产生的临时句柄。
+  const kernel = frame.kernel
+  if (kernel === undefined) return
+  const handles = new Set<BrepHandle>()
+  const add = (list: readonly BrepHandle[] | undefined): void => {
+    if (!list) return
+    for (const h of list) handles.add(h)
+  }
+  for (const rec of frame.inputRecords) {
+    add(rec.faceSubs)
+    add(rec.edgeSubs)
+  }
+  for (const d of frame.deliveries) {
+    add(d.outFaceSubs)
+    add(d.outEdgeSubs)
+    for (const t of d.tracked) {
+      add(t.faceSubs)
+      add(t.edgeSubs)
+    }
+  }
+  for (const h of handles) {
+    try { kernel.release(h) } catch { /* 已释放 */ }
+  }
 }
 
 function safeIsSame(kernel: BrepEngineApi, a: BrepHandle | undefined, b: BrepHandle | undefined): boolean {
@@ -437,6 +471,9 @@ export function recordRawHistory(trackedInputs: readonly TrackedSubShapeInput[],
     const outFaceSubs = kernel.getSubShapes(evo.result, 'face')
     const outEdgeSubs = kernel.getSubShapes(evo.result, 'edge')
     const outVertexSubs = kernel.getSubShapes(evo.result, 'vertex')
+    for (const v of outVertexSubs) {
+      try { kernel.release(v) } catch { /* 已释放 */ }
+    }
     frame.deliveries.push({
       resultHandle: evo.result,
       tracked,
@@ -690,8 +727,15 @@ export function writeOutputLineages(
       const outFaceSubs = kernel.getSubShapes(outHandle, 'face')
       const outEdgeSubs = kernel.getSubShapes(outHandle, 'edge')
       const outVertexSubs = kernel.getSubShapes(outHandle, 'vertex')
-      const outCounts = { face: outFaceSubs.length, edge: outEdgeSubs.length, vertex: outVertexSubs.length }
-      const lineage = buildLineageForOutput(frame, to, opName, activeEngine, outHandle, outFaceSubs, outEdgeSubs, outCounts)
+      let lineage: ShapeLineage
+      try {
+        const outCounts = { face: outFaceSubs.length, edge: outEdgeSubs.length, vertex: outVertexSubs.length }
+        lineage = buildLineageForOutput(frame, to, opName, activeEngine, outHandle, outFaceSubs, outEdgeSubs, outCounts)
+      } finally {
+        for (const h of [...outFaceSubs, ...outEdgeSubs, ...outVertexSubs]) {
+          try { kernel.release(h) } catch { /* 已释放 */ }
+        }
+      }
       lineageTickCounter += 1
       lineageTicks.set(to, lineageTickCounter)
       recordLineage(to, lineage)

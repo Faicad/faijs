@@ -26,18 +26,12 @@ import { parseThreadSpec } from '../../primitives/screw/thread-spec'
 import type { ResolvedThreadSpec } from '../../primitives/screw/thread-spec'
 import { Vec3 as Vec3C, Mat4, Quat } from '../../math3d'
 import { getBrepApi } from '../../brep/handle-bridge'
-import { attachJournal, attachNoTracking, propagateTrackedJournal } from '../../api/internal/topo-tracking'
-import { decodeDirectEditHistory } from '../../api/internal/native-journal'
-import { journalOfShape } from '../../topology/journal/shape-journal'
-import type { BrepEvolutionData } from '../../brep/engine/types'
-import { resolveOpBirthOrigin } from '../../topology/journal/origin-context'
 import { fromBrep, brepOf, resolveCompoundMember, replaceCompoundMember } from '../../shape'
 import { defineOp } from '../../sdk'
-import type { Provenance } from '../../topology/naming/part-lineage'
 import type { BrepHandle } from '../../brep/engine/types'
 import type { BrepEngineApi } from '../../brep/engine/primitives'
 import { assertPositiveNumber, assertNumber, assertVec3 } from '../../api/assert'
-import type { FaceTopoRef } from '../../topology/naming'
+import type { SelectorSpec } from '../../topology/entity/types'
 import { captureFaceHint } from '../../topology/naming'
 import { topoError } from '../../topology/entity/errors'
 import { resolveEntityInput } from '../../api/internal/resolve-entity-inputs'
@@ -107,9 +101,9 @@ export function inwardDirection(direction: Vec3, faceNormal: Vec3): Vec3 {
 
 /**
  * 面法向派生（§6.2）：钻孔轴向是「点击点的真实面法向」——曲面（圆柱面等）上
- * 仅凭 FaceTopoRef 的单一 hint 法向无法还原点击点的径向方向（引擎无 点→曲面
+ * 仅凭旧拓扑引用的单一 hint 法向无法还原点击点的径向方向（引擎无 点→曲面
  * 投影 API），故轴向优先使用宿主捕获的 `faceNormal` 快照（与 position 同为点击
- * 快照）；`face: FaceTopoRef` 作为持久化身份引用（跨重放追踪），仅在无
+ * 快照）；`face: SelectorSpec | EntityRef | Selection` 作为当前态引用，仅在无
  * `faceNormal` 的历史/手写脚本时才按其派生的法向兜底。
  *
  * @param input - the target geometry (used to resolve the face ref).
@@ -421,7 +415,7 @@ function producesThreadPmi(p: Record<string, unknown>): boolean {
  * @param th - resolved thread spec.
  * @param direction - inward axis (local space).
  * @param localPosition - hole entry point (local space).
- * @param target - optional BREP face ref of the hole wall (`hole:N`).
+ * @param target - optional persistent `SelectorSpec` of the hole wall.
  * @returns the PmiThreadHole item (label filled).
  */
 export function buildThreadHolePmi(
@@ -429,7 +423,7 @@ export function buildThreadHolePmi(
   th: ResolvedThreadSpec,
   direction: Vec3,
   localPosition: Vec3,
-  target?: FaceTopoRef,
+  target?: SelectorSpec,
 ): PmiThreadHole {
   const pilotDiameter = params.diameter as number
   const pilotDepth = typeof params.depth === 'number' ? params.depth : 0
@@ -548,12 +542,12 @@ function screwHoleBrep(
  *
  * @param input - 目标几何（须带 BREP 槽）。
  * @param params - 钻孔参数（`drillBrep` 同一面：diameter/depth/position/direction/faceNormal/holeType…）。
- * @returns 钻孔结果 shape 与可选的孔壁 FaceTopoRef（`hole:N`）。
+ * @returns 钻孔结果 shape。
  */
 export function drillBrepPath(
   input: Shape,
   params: Record<string, unknown>,
-): { shape: Shape; target?: FaceTopoRef } {
+): { shape: Shape } {
   const kernel = getBrepApi()
   const inputSolid = brepOf(input) as BrepHandle | undefined
   if (inputSolid === undefined) throw new Error('[extra/drill] input is not BREP')
@@ -567,9 +561,6 @@ export function drillBrepPath(
   const localPosition = params.position as [number, number, number]
 
   let resultSolid: BrepHandle
-  let faceEvolution: ReadonlyMap<number, readonly number[]> | undefined
-  let nativeEvo: BrepEvolutionData | undefined
-  let inputCounts: readonly { face: number; edge: number }[] | undefined
   if (holeType === 'screw') {
     const r = screwHoleBrep(
       kernel, inputSolid, params, direction, faceNormal, localPosition,
@@ -587,60 +578,12 @@ export function drillBrepPath(
       tolerance: params.tolerance as number | undefined,
     })
     const toolSolid = buildDrillToolSolid(kernel, geom)
-    const toolCounts = {
-      face: kernel.getSubShapes(toolSolid, 'face').length,
-      edge: kernel.getSubShapes(toolSolid, 'edge').length,
-    }
     const r = drillBrepWithHistory(kernel, inputSolid, toolSolid)
     kernel.release(toolSolid)
     resultSolid = r.result
-    faceEvolution = r.faceEvolution
-    nativeEvo = r.evolution
-    inputCounts = [
-      {
-        face: kernel.getSubShapes(inputSolid, 'face').length,
-        edge: kernel.getSubShapes(inputSolid, 'edge').length,
-      },
-      toolCounts,
-    ]
   }
 
-  const shape = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid })
-  const sourceJournal = journalOfShape(input)
-  if (
-    faceEvolution !== undefined &&
-    nativeEvo !== undefined &&
-    inputCounts !== undefined &&
-    sourceJournal !== undefined &&
-    sourceJournal.noTracking !== true
-  ) {
-    const origin = resolveOpBirthOrigin(shape)
-    const history = decodeDirectEditHistory({
-      kernel,
-      inputSolids: [inputSolid],
-      outputSolid: resultSolid,
-      evo: nativeEvo,
-      inputCountOverrides: inputCounts,
-    })
-    if (history === undefined) {
-      attachNoTracking(shape)
-    } else {
-      const journal = propagateTrackedJournal({
-        kernel,
-        inputs: [input],
-        outputShape: shape,
-        history,
-        ...(origin ? { origin } : {}),
-        lastOp: { op: 'fai_drill' },
-      })
-      if (journal !== undefined) attachJournal(shape, journal)
-      else attachNoTracking(shape)
-    }
-  } else {
-    // Screw holes / paths without authoritative history: explicit noTracking.
-    attachNoTracking(shape)
-  }
-  return { shape }
+  return { shape: fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid }) }
 }
 /**
  * 在几何体上钻孔（CSG 减除）。depth=0 为通孔，>0 为盲孔。
@@ -706,13 +649,12 @@ export const fai_drill = defineOp({
       const direction = inwardDirection(resolveDirection(p, fn), fn)
       appendPmiItem(
         drilled.shape,
-        buildThreadHolePmi(p, resolveThread(p), direction, p.position as Vec3, drilled.target),
+        buildThreadHolePmi(p, resolveThread(p), direction, p.position as Vec3),
       )
     }
     return replaceCompoundMember(input, p.partIndex, drilled.shape)
   },
   paramDims: { diameter: 'length', depth: 'length', tolerance: 'length', screwSpecIdx: 'plain', threadDepth: 'length', screwPitchCustom: 'length', offset: 'length' },
-  naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } } as Provenance,
   deprecated: 'deprecated: editor-only compatibility op (3d_editor); use cad.drill instead.',
   // 建模即标注：`tapped`/`screw` 在同一语句里既钻几何又产 `PmiThreadHole`。
   // 上游标注不需要搬运——它们归上游零件名所有，查询时沿血缘聚合得到。

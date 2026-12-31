@@ -395,7 +395,6 @@ describe('库级 platform：裸函数自动继承，fn.kernel 覆盖它', () => 
     const anOp = defineOp({
       name: 'libDualOp',
       brep: () => solid(cubeMesh(10)),
-      naming: { kind: 'unmodeled', reason: 'lib-declaration guard probe' },
     })
     await withEngine('occt')
     const rt = createRuntime(ports())
@@ -645,13 +644,11 @@ describe('LibLoader.libMetaFor — 逐库声明经自动装载进入装配期', 
     const lifted = compatOp(neutral as (...a: unknown[]) => unknown, {
       name: 'neutral',
       kernel: 'occt',
-      naming: { kind: 'unmodeled', reason: 'lib-declaration probe' },
     })
     expect(dualOpMetaOf(lifted)!.kernel).toBe('occt')
     // 反证控制：不传 kernel 时元数据为 undefined（不是把 'occt' 写死在某处）。
     const plain = compatOp(neutral as (...a: unknown[]) => unknown, {
       name: 'neutral',
-      naming: { kind: 'unmodeled', reason: 'lib-declaration probe' },
     })
     expect(dualOpMetaOf(plain)!.kernel).toBeUndefined()
   })

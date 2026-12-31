@@ -19,7 +19,6 @@ import type { PartName, StmtId } from './identity'
 import type { ImportModel } from './shape/import-model'
 import type { Shape, Vec3 } from './shape/types'
 import type { OpTraceSession } from './op-trace'
-import type { TopoJournal } from './topology/journal/types'
 
 /**
  * Lightweight execution anchor — carries only the fields consumed by
@@ -296,24 +295,8 @@ export interface FaijsRuntimeState {
   unbuiltSketchBuilders?: number
   /** Per-execution active op nesting depth (define-op). */
   opDepth?: number
-  /** Per-execution lineage graph (topology/naming/part-lineage proxy). */
-  lineage?: unknown
   /** Per-execution PMI registry state (api/pmi/registry). */
   pmiState?: unknown
-  /** One-shot root RHS variable bindings installed by the interpreter backend. */
-  currentRootOrigin?: string | readonly string[] | Readonly<Record<string, string>>
-  /** R2.3: identity-paired root-origin frames for nested user function calls. */
-  rootOriginFrames?: readonly RootOriginFrame[]
-  /** Reverse export-name table for the current script execution (`cad.importTopoKey` resolver). */
-  exportNameToShape?: Map<string, object>
-  /** Current script top-level variable table (for `cad.importTopoKey`). */
-  scriptTopLevelScope?: Record<string, unknown>
-}
-
-/** One root-call origin frame; identity is used to pop only its own frame. */
-export interface RootOriginFrame {
-  readonly bindings: string | readonly string[] | Readonly<Record<string, string>> | undefined
-  readonly site?: { readonly scriptSourceId: string; readonly bindingSiteId: string; readonly topLevel?: boolean }
 }
 
 /**
@@ -405,7 +388,6 @@ export function createExecutionContext(): ExecutionContext {
     opEffects: [],
     unbuiltSketchBuilders: 0,
     opDepth: 0,
-    lineage: undefined,
     pmiState: undefined,
   }
   return { id: nextExecutionContextId++, state }
@@ -567,7 +549,6 @@ export interface ShapeSlot {
    * `cad.extrude` 缺省方向的优先来源，缺省时回落内核 surfaceNormal。
    */
   planeNormal?: Vec3
-  /** 拓扑身份只在 BREP 形状自身的 TopoJournal 中；此槽不再承载命名表。 */
   /** mesh/primitive 面 hint 快照（§3.6 setTopology 注入时由 runtime 提炼写入，解析兜底用）。 */
   faceHints?: unknown
   /**
@@ -601,32 +582,6 @@ export interface ShapeSlot {
    * kernel must not release the `solid` handle.
    */
   nativeRef?: NativeRef
-  /** Process-local immutable topology identity journal (P1). */
-  topoJournal?: TopoJournal
-  /** Canonical export variable name bound to this Shape (export boundary only). */
-  exportName?: string
-  /** Multiple conflicting export names detected (invariant guard; export throws E_TOPO_ORIGIN_AMBIGUOUS). */
-  exportNames?: Set<string>
-}
-
-/** Process-local stable numeric identity for Shape objects used inside string role index keys. */
-const shapeIdentityIds = new WeakMap<object, number>()
-let nextShapeIdentityId = 1
-
-/**
- * Returns a stable process-local numeric id for a Shape object identity.
- * Used only to serialize nested TopoKey origins inside internal role index keys;
- * runtime TopoKey.origin always holds the Shape object itself.
- * @param shape - Shape object.
- * @returns positive integer id.
- */
-export function shapeIdentityId(shape: object): number {
-  let id = shapeIdentityIds.get(shape)
-  if (id === undefined) {
-    id = nextShapeIdentityId++
-    shapeIdentityIds.set(shape, id)
-  }
-  return id
 }
 
 // ── Native handle lifetime (GC-driven) ──
@@ -890,7 +845,6 @@ export function getGlobalRuntimeState(): FaijsRuntimeState {
     opEffects: [],
     unbuiltSketchBuilders: 0,
     opDepth: 0,
-    lineage: undefined,
     pmiState: undefined,
   }
   g[KEY] = created
@@ -1363,89 +1317,8 @@ export function setCurrentStmt(stmt: ExecutionAnchor | undefined): void {
   // 生效，嵌套调用正确跳过注册（见 define-op 的 isOuter 判定）。
   if (s.currentStmt?.id !== stmt?.id) {
     s.registeredStmtId = undefined
-    s.currentRootOrigin = undefined
   }
   s.currentStmt = stmt
-}
-
-/**
- *  Installs a one-shot root RHS binding for the interpreter call boundary.
- * @param bindings - bindings value.
- */
-export function setCurrentRootOrigin(
-  bindings: string | readonly string[] | Readonly<Record<string, string>> | undefined,
-): void {
-  pushRootOriginFrame({ bindings })
-  getRuntimeState().currentRootOrigin = bindings
-}
-
-/**
- *  Takes and clears the most recent root RHS binding.
- * @returns | string
-  | readonly string[]
-  | Readonly<Record<string, string>>
-  | undefined
- */
-export function takeCurrentRootOrigin():
-  | string
-  | readonly string[]
-  | Readonly<Record<string, string>>
-  | undefined {
-  const frame = consumeCurrentRootOriginFrame()
-  if (frame !== undefined) {
-    getRuntimeState().currentRootOrigin = undefined
-    return frame.bindings
-  }
-  const st = getRuntimeState()
-  const b = st.currentRootOrigin
-  st.currentRootOrigin = undefined
-  return b
-}
-
-/**
- * Pushes one root-call origin frame (never clears outer frames).
- * @param frame - identity-paired frame.
- */
-export function pushRootOriginFrame(frame: RootOriginFrame): void {
-  const st = getRuntimeState()
-  const frames = st.rootOriginFrames ? [...st.rootOriginFrames] : []
-  frames.push(frame)
-  st.rootOriginFrames = frames
-}
-
-/**
- * Removes exactly the given frame by object identity.
- * @param frame - frame to remove.
- */
-export function removeRootOriginFrame(frame: RootOriginFrame): void {
-  const st = getRuntimeState()
-  if (!st.rootOriginFrames) return
-  const i = st.rootOriginFrames.lastIndexOf(frame)
-  if (i < 0) return
-  const frames = [...st.rootOriginFrames]
-  frames.splice(i, 1)
-  st.rootOriginFrames = frames
-}
-
-/**
- * Consumes (pops) the most recent root-call origin frame.
- * @returns RootOriginFrame | undefined
- */
-export function consumeCurrentRootOriginFrame(): RootOriginFrame | undefined {
-  const st = getRuntimeState()
-  if (!st.rootOriginFrames || st.rootOriginFrames.length === 0) return undefined
-  const frames = [...st.rootOriginFrames]
-  const frame = frames.pop()!
-  st.rootOriginFrames = frames
-  return frame
-}
-
-/**
- * Clears all root-origin frames (new script run / test recovery).
- */
-export function clearRootOriginFrames(): void {
-  getRuntimeState().rootOriginFrames = []
-  getRuntimeState().currentRootOrigin = undefined
 }
 
 /**

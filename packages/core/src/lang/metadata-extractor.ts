@@ -22,7 +22,6 @@ import type { HostArg, HostCallRef, HostRef } from './host-arg'
 import { matchKeepCall, matchMisplacedKeepCall } from './keep-statement'
 import { isHostVarRef, isHostParamRef, isHostCallRef, isHostExprRef } from './host-arg'
 import { ParseError } from './parse-error'
-import { findOriginMultiBindings, formatOriginMultiBindMessage, type OriginBindingScope, type OriginBindingSite } from './origin-rules'
 import { HOF_WITH_CALLBACK } from './syntax-capabilities'
 import { isSimplePattern, collectPatternBindings } from './arrow-patterns'
 import { pureCallGlobalRoot } from './arrow-pure-calls'
@@ -2698,94 +2697,6 @@ function throwLanguageAwareSecurity(v: SecurityViolation, code: string): never {
  * @param code - faijs source text.
  * @param options - extraction options.
  * @returns extracted UI metadata.
- */
-/**
- * R2.5 S2: collect persistent shape binding sites per lexical scope.
- * Query functions (declared retDim) and `cad.topo` (pure TopoKey data) are
- * excluded; each function body is its own scope so independent helpers' local
- * names do not collide statically.
- * @param bodyNodes - top-level statement nodes.
- * @param lineOffset - wrapper header line offset.
- * @param symbols - script symbol table.
- * @param options - extractMetadata options.
- * @returns one scope entry per lexical block that declares shape bindings.
- */
-function collectOriginBindingScopes(
-  bodyNodes: readonly ASTNode[],
-  lineOffset: number,
-  symbols: SymbolTable,
-  options?: ExtractMetadataOptions,
-): readonly OriginBindingScope[] {
-  const scopes: OriginBindingScope[] = []
-  const vctx: ValueParseCtx = {
-    symbols,
-    looseVars: options?.looseVars === true,
-    looseLocalCalls: options?.looseLocalCalls === true,
-    sourceText: '',
-    computed: { value: false },
-    stmtId: asStmtId('s1'),
-    codeOffset: 0,
-    argSources: [],
-    opDims: options?.opDims,
-    dimErrors: [],
-    dimWarnings: [],
-    unitWraps: [],
-    scriptUnits: {},
-    bareNumberSites: [],
-    lineOffset,
-    dimEnv: new Map(),
-  }
-  const shapeBindingNames = (id: ASTNode | undefined): string[] => {
-    if (id?.type === 'Identifier') return [id.name]
-    const names: string[] = []
-    if (id?.type === 'ObjectPattern') {
-      for (const p of id.properties ?? []) if (p?.type === 'Property' && p.key?.type === 'Identifier') names.push(p.key.name)
-    } else if (id?.type === 'ArrayPattern') {
-      for (const el of id.elements ?? []) if (el?.type === 'Identifier') names.push(el.name)
-    }
-    return names
-  }
-  const isShapeRhs = (init: ASTNode | undefined, knownShapes: ReadonlySet<string>): boolean => {
-    if (init?.type === 'AwaitExpression') return isShapeRhs(init.argument, knownShapes)
-    if (init?.type === 'Identifier') return knownShapes.has(init.name)
-    if (init?.type !== 'CallExpression') return false
-    const callee = init.callee
-    if (callee?.type === 'MemberExpression' && callee.property?.type === 'Identifier' && callee.property.name === 'topo') {
-      return false
-    }
-    let calleeKey: string | undefined
-    if (callee?.type === 'MemberExpression' && callee.object?.type === 'Identifier' && callee.property?.type === 'Identifier') {
-      calleeKey = `${callee.object.name}.${callee.property.name}`
-    } else if (callee?.type === 'Identifier') {
-      calleeKey = callee.name
-    }
-    if (calleeKey !== undefined && vctx.opDims?.[calleeKey]?.retDim !== undefined) return false
-    return isOpCallCallee(init, vctx)
-  }
-  const visit = (nodes: readonly ASTNode[], inheritedShapes: ReadonlySet<string>): void => {
-    const sites: OriginBindingSite[] = []
-    const known = new Set(inheritedShapes)
-    for (const stmt of nodes) {
-      if (stmt.type === 'FunctionDeclaration') {
-        visit(stmt.body?.body ?? [], known)
-        continue
-      }
-      if (stmt.type !== 'VariableDeclaration') continue
-      for (const decl of stmt.declarations ?? []) {
-        if (!isShapeRhs(decl.init, known)) continue
-        const line = userLineOf(decl, lineOffset)
-        for (const name of shapeBindingNames(decl.id)) {
-          sites.push({ name, line })
-          known.add(name)
-        }
-      }
-    }
-    if (sites.length > 0) scopes.push({ sites })
-  }
-  visit(bodyNodes, new Set())
-  return scopes
-}
-
 /**
  * Extract script UI metadata (symbols, graph, units, diagnostics).
  * @param code - faijs source text.
@@ -3378,16 +3289,6 @@ export function extractMetadata(code: string, options?: ExtractMetadataOptions):
     throw allDimErrors[0]
   }
 
-  // R2.5 S2 (E_ORIGIN_MULTI_BIND): last gate so E_CONTROL_FLOW / E_STATEMENT /
-  // E_REFERENCE / E_VAR_REDECLARED / E_TOPO_ORIGIN_REBIND keep their priority.
-  const multiBind = findOriginMultiBindings(
-    collectOriginBindingScopes(bodyNodes, lineOffset, symbols, options),
-  )
-  if (multiBind.length > 0) {
-    const diag = multiBind[0]!
-    throw new ParseError(formatOriginMultiBindMessage(diag), diag.secondLine, diag.code)
-  }
-
   return { lines, params, imports, functions, blocks, keep: symbols.keep, meta, terminalShapes, argSources, names, dimWarnings: allDimWarnings, unitWraps: allUnitWraps, scriptUnits }
 }
 
@@ -3566,28 +3467,6 @@ function classifyImport(decl: ASTNode): ImportEntry {
   const bindings: string[] = specs.map((s: ASTNode) => s.local?.name as string)
   return { lineNo: line, specifier, kind: 'named', bindings, localName: bindings[0], packageName }
 }
-
-/**
- * Computes the variable name an op call writes back to, matching the runtime
- * writeback target rule: a member call on a declared (non-namespace) variable
- * targets its receiver; otherwise the first Identifier argument is the target.
- * @param call - CallExpression node (await already stripped).
- * @param ctx - value parse context.
- * @returns writeback target variable name, or undefined when none.
- */
-function rebindWritebackTarget(call: ASTNode, ctx: ValueParseCtx): string | undefined {
-  const callee = call.callee
-  if (callee?.type === 'MemberExpression' && callee.object?.type === 'Identifier') {
-    const objName = callee.object.name as string
-    if (ctx.symbols.declared.has(objName) && !ctx.symbols.nsBindings.has(objName) && objName !== ctx.symbols.defaultNsName) {
-      return objName
-    }
-  }
-  const first = call.arguments?.[0]
-  if (first?.type === 'Identifier') return first.name as string
-  return undefined
-}
-
 /** init 是否为 op 调用 callee（<ns>.<op> / 裸本机函数）。 */
 function isOpCallCallee(init: ASTNode, ctx: ValueParseCtx): boolean {
   const callee = init.callee
@@ -4105,13 +3984,6 @@ function classifyExpression(
     let init = expr.right
     if (init?.type === 'AwaitExpression') init = init.argument
     if (init?.type === 'CallExpression' && isOpCallCallee(init, vctx)) {
-      if (rebindWritebackTarget(init, vctx) !== varName) {
-        throw new ParseError(
-          `re-assignment of "${varName}" with an op call that does not write back to "${varName}" rebinds its topology origin`,
-          line,
-          'E_TOPO_ORIGIN_REBIND',
-        )
-      }
       const summary = classifyOpCall(init, line, vctx, { output: varName, hasAssignment: true })
       lines.push(summary)
       return

@@ -279,9 +279,13 @@
       "types": "./dist/occt-kernel/topologyExt.d.ts",
       "default": "./dist/occt-kernel/topologyExt.js"
     },
-    "./topology/journal": {
-      "types": "./dist/topology/journal/index.d.ts",
-      "default": "./dist/topology/journal/index.js"
+    "./topology/entity": {
+      "types": "./dist/topology/entity/index.d.ts",
+      "default": "./dist/topology/entity/index.js"
+    },
+    "./topology/evolution": {
+      "types": "./dist/topology/evolution/index.d.ts",
+      "default": "./dist/topology/evolution/index.js"
     },
     "./topology/naming": {
       "types": "./dist/topology/naming/index.d.ts",

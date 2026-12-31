@@ -21,10 +21,8 @@ import { loadBrep, loadBrepBinary } from '../brep/brep-ops'
 import { fromBrep } from '../shape'
 import { getBrepApi } from '../brep/handle-bridge'
 import { finishModelImport } from './internal/step-model-import'
-import { setUntrackedJournal } from '../topology/journal/shape-journal'
 import { handleImportResultToData, importModelViaHandlePort } from './internal/handle-import'
 import { defineOp } from '../sdk'
-import type { Provenance } from '../topology/naming/part-lineage'
 
 import type { BrepEngineApi } from '../brep/engine/primitives'
 
@@ -148,13 +146,12 @@ export async function importBrepImpl(params: Record<string, unknown>): Promise<S
       )
     }
     // E3（H12）：链根建 roleTable（与 primitives.ts 同源机制）——冻结资产是
-    // 无名形状，没有这张表下游 edgeRef/faceRef 无法解析（nameless-shape 缺陷）。
+    // 无名形状没有身份表，下游拓扑选择无法解析（历史 nameless-shape 缺陷）。
     // Phase 1.6：origin 用导入语句的 StmtId——同一资产导入两次是两条语句，
     // 各自产出的面天然分属不同 origin（旧实现用资产名，两次导入撞 origin）。
     // 3.8: imported:<i> — imported faces have no semantic names (arbitrary geometry),
     // named by enumeration order in the imported file (stable across re-import of same file).
     const out = fromBrep(shape, { solid: solidHandle })
-    setUntrackedJournal(out)
     return out
   })
 }
@@ -187,7 +184,7 @@ export async function importBrepImpl(params: Record<string, unknown>): Promise<S
  * const c = cad.import_brep({ data: cad.exportBrep(part0, { binary: true }) })
  * @note 非实体一等（C6）：wire/face/shell 一律可导入，本 op 不设 `allowNonSolid` 一类开关。需要实体的 op（布尔、up-to 目标面）在**使用点**报错，而不是在导入点拒绝。
  * @note 这是**平台**资产导入 op。编辑器 `cad.load` 是 `../3d_editor` 的「文件导入 Feature」（key/path/url 三键分流 + 画布语句位置语义），平台侧不要复用它（C7）。
- * @note GOTCHA（2026-09-30）：必须经 defineOp 包装进入 cad 命名空间，不能是裸 async 函数。part 键 roleTable（outputTablesByPart）只在 define-op.ts 包装层的 brep 分支登记（shape.ts attachBrep 只落语句键表，因为 fromBrep 时刻 shape 还没被 executor 命名）。裸函数产物没有 part 键表 → 下游 place 的 inputRoleTable（tableOfPart）拿到 undefined → place 产物 roleTable 断流 → edgeRef 报 "input shape has no role table (nameless shape)"（fcstd 语料 43 例，如 ISO4032_Hex_Nut_M10 的 chamfer(Pocket001__place)）。
+ * @note GOTCHA（2026-09-30）：必须经 defineOp 包装进入 cad 命名空间，不能是裸 async 函数。part 键 roleTable（outputTablesByPart）只在 define-op.ts 包装层的 brep 分支登记（shape.ts attachBrep 只落语句键表，因为 fromBrep 时刻 shape 还没被 executor 命名）。裸函数产物没有 part 键身份表 → 下游 place 输入身份断流 → 拓扑引用报 nameless shape（fcstd 语料 43 例，如 ISO4032_Hex_Nut_M10 的 chamfer(Pocket001__place)）。
  */
 export const import_brep = defineOp({
   name: 'import_brep',
@@ -195,8 +192,7 @@ export const import_brep = defineOp({
   kernel: 'occt',
   // `imported:0` 是 <i> 采样值（同 extrude 的 `wall:0`）：实际产出 imported:0..n-1，
   // 与上面 roleTable 的 `imported:${i}` 逐字对齐。不能写成 semantic 'imported'——
-  // 它是结构 kind，出现在串首会被 parseRoleName 读成结构而非语义名（见 role-name.ts RESERVED_KEYWORDS）。
-  naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [{ kind: 'imported', index: 0 }] } } as Provenance,
+  // 它是结构 kind，出现在串首会被读成结构而非语义名。
 
   paramDims: {},
 })

@@ -23,7 +23,6 @@ import { applyModelingAttach } from './api/modeling-attach'
 import type { ShapeModelingMethods } from './api/modeling-methods'
 import { getRuntimeState, registerFunctionBrep, nameOf, adoptNativeHandle, recordHandleAllocation, bindShapeExecutionContext, type ShapeSlot } from './runtime-state'
 import { kindOfHandle, type ShapeKind } from './shape-kind'
-import type { TopoJournal } from './topology/journal/types'
 
 // ── Shape 构造器 ──
 
@@ -263,7 +262,6 @@ function attachBrep(s: Shape, holder: BrepHolder): void {
   // must not release this handle. Returns undefined in the 'eager' mode.
   const nativeRef = adoptNativeHandle(holder.solid)
   if (nativeRef) slot.nativeRef = nativeRef
-  if (holder.topoJournal) slot.topoJournal = holder.topoJournal
   // 【缺省方向改造】平面法向提示（extrude 缺省方向的来源）：随 BREP 产物登记，
   // 变换链（translate/rotate/scale/mirror）负责共变传播。仅在存在时写入。
   if (holder.planeNormal) slot.planeNormal = holder.planeNormal
@@ -284,8 +282,6 @@ export interface BrepHolder {
    * 回落到内核 surfaceNormal。
    */
   planeNormal?: Vec3
-  /** Process-local durable topology journal for this shape (P1). */
-  topoJournal?: TopoJournal
 }
 
 /**

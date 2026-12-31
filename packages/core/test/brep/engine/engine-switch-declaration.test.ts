@@ -75,7 +75,6 @@ const PROBE_ENGINE_GATED = defineOp({
     return solid(cubeMesh(10))
   },
   kernel: 'occt',
-  naming: { kind: 'unmodeled', reason: 'engine-identity declaration probe' },
 })
 
 function ports(): HostPorts {

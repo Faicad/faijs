@@ -32,13 +32,9 @@ import { ParseError } from '../lang/parse-error'
 import { splitVariableDeclaration } from '../lang/ast-normalize'
 import { matchKeepStatement } from '../lang/keep-statement'
 import { traceKeep } from '../op-trace'
-import { setCurrentStmt, setKeepSink, setName, nameOf, takePendingAssemblyTransforms, takePendingAssemblyKinematics, takePendingDetectedUnits, takePendingMultiPartCounts, takePendingImportModels, reportRuntimeNoticeOnce, getMeasuredNames, withExecutionContext, bindNamespacesToExecutionContext, getGlobalExecutionContext, getRuntimeState, beginHandleScope, endHandleScope, type ExecutionContext, type AssemblyKinematicsPose, type ExecutionAnchor } from '../runtime-state'
+import { setCurrentStmt, setKeepSink, setName, nameOf, takePendingAssemblyTransforms, takePendingAssemblyKinematics, takePendingDetectedUnits, takePendingMultiPartCounts, takePendingImportModels, reportRuntimeNoticeOnce, getMeasuredNames, withExecutionContext, bindNamespacesToExecutionContext, getGlobalExecutionContext, beginHandleScope, endHandleScope, type ExecutionContext, type AssemblyKinematicsPose, type ExecutionAnchor } from '../runtime-state'
 import type { ImportModel } from '../shape/import-model'
 import { getBrepApi } from '../brep/handle-bridge'
-import { clearShapeExportNames } from '../topology/journal/origin'
-import { resetRootOriginBindings } from '../topology/journal/origin-context'
-import type { RootCallSite } from '../topology/journal/root-origin-call'
-import { runtimeLineage } from '../topology/naming/part-lineage'
 import { resetPmiRegistry } from '../api/pmi/registry'
 import { ExecutionLimitError } from './execution-limit-error'
 import { assertSecure, isSafeGlobalIdent, type SecurityPolicy } from '../lang/security-scanner'
@@ -46,6 +42,7 @@ import { BANNED_CONTROL_FLOW } from '../lang/metadata-extractor'
 import { HOF_WITH_CALLBACK } from '../lang/syntax-capabilities'
 import { isSimplePattern, collectPatternBindings } from '../lang/arrow-patterns'
 import { PURE_SYNC_GLOBAL_FNS } from '../lang/arrow-pure-calls'
+import { isEntityRef } from '../topology/entity/ref'
 import { getSlot, ensureSlot, brepOf, isShape, isCompoundLike, fromBrep, solid as wrapSolidShape } from '../shape'
 import { captureFaceHint } from '../topology/naming/geom-hint'
 import { volumetricOfValue } from '../shape-kind'
@@ -736,8 +733,6 @@ export class DirectExecutor {
     this.inplaceWrites.clear()
     this.writtenKeys.clear()
     this.consumeTracker.reset()
-    clearShapeExportNames()
-    resetRootOriginBindings()
   }
 
   /**
@@ -893,16 +888,13 @@ export class DirectExecutor {
    */
   private registerOutputIdentity(value: unknown, name: PartName): void {
     if (value === null || typeof value !== 'object') return
-    // TopoKey data objects carry a Shape `origin` (and may carry nested Shape
-    // origins through Role); naming them as output records would overwrite the
-    // source Shape's identity name (e.g. `const f0 = cad.topo(...)` turning
-    // `part0` into `f0.origin`).
+    // Topology reference values (`EntityRef` / `Selection`) carry a Shape
+    // (`value.shape`) that must never be renamed as an output record member
+    // (e.g. `const f0 = cad.face(part0, 'top')` would turn `part0` into
+    // `f0.shape`). They are pure queries, not multi-output Shape records.
     const rec = value as Record<string, unknown>
-    if (
-      (rec.kind === 'face' || rec.kind === 'edge' || rec.kind === 'vertex') &&
-      'origin' in rec &&
-      'role' in rec
-    ) return
+    if (isEntityRef(value)) return
+    if (!isShape(value) && isShape(rec.shape) && Array.isArray((rec as { _ordinals?: unknown })._ordinals)) return
     this.nameAndSyncSlot(value, name)
     // 非 Shape 的值：只可能是多产物 Record（成员是 Shape）或普通对象/数组。
     // 只认成员 Shape——普通对象（参数包等）不会被误命名。
@@ -931,15 +923,11 @@ export class DirectExecutor {
     // runCode — including append/update replays of the full code — self-contained,
     // so N3 never misfires on an edited statement from a prior run.
     this.withCtx(() => {
-      runtimeLineage.clear()
       // PMI 注册表与血缘图同生命周期：聚合靠回溯血缘，图清了表也必须清，
       // 否则上一轮执行的标注会挂到同名的 part 上串味。
       resetPmiRegistry()
       // R2.2: each script run owns fresh origin claims and root-binding stack.
-      clearShapeExportNames()
-      resetRootOriginBindings()
-      getRuntimeState().scriptTopLevelScope = this.ctx
-    })
+      })
     // 逐单元耗时只描述**本轮**：上一轮的条目不能冒充这一轮的（增量执行只重放
     // 后缀，留着旧行号会让宿主把"这次没跑的行"也当成耗时来源）。
     this.unitTimings.length = 0
@@ -1038,8 +1026,7 @@ export class DirectExecutor {
       // 任何路径（含 ExecutionLimitError / ParseError 中断）都清 sink，防泄漏到下一执行
       this.withCtx(() => {
         setKeepSink(undefined)
-        getRuntimeState().scriptTopLevelScope = undefined
-      })
+          })
     }
   }
 
@@ -1894,11 +1881,8 @@ export class DirectExecutor {
     // R2.3: inject one-shot root origin frames on statement-level RHS root
     // calls inside user function bodies (including `const b = cad.box(...)`).
     // Nested calls in argument positions are emitted without rootBindings.
-    const rootCallEdits = this.collectFnRootCallEdits(node, code, declared, lineNo, params)
     const awaitCalls = this.collectFnAwaitEdits(node, allCtxNames, nsNames)
-      .filter((c) => !rootCallEdits.some((e) => c.start >= e.start && c.start < e.end))
     awaitCalls.sort((a, b) => b.start - a.start)
-    rootCallEdits.sort((a, b) => b.start - a.start)
     const bodyStart = node.body.start + 1
     const paramsStart = (node.params?.[0]?.start ?? bodyStart)
     for (const c of awaitCalls) {
@@ -1909,10 +1893,6 @@ export class DirectExecutor {
         const rel = c.start - bodyStart
         bodyText = `${bodyText.slice(0, rel)}await ${bodyText.slice(rel)}`
       }
-    }
-    for (const e of rootCallEdits) {
-      const rel = e.start - bodyStart
-      bodyText = `${bodyText.slice(0, rel)}${e.text}${bodyText.slice(rel + (e.end - e.start))}`
     }
     const binds = nsNames.map((n) => `  const ${n} = __ns.${n}`).join('\n')
     // 约束 1：函数体读顶层变量——把函数体引用到的顶层名注入 call-time 守卫 + let 解构。
@@ -1937,105 +1917,6 @@ export class DirectExecutor {
     return { lineNo, body, writes: [name], refs: [], callee: name, endLine: 0, isFnDecl: true }
   }
 
-  /** Stable per-call AST binding-site coordinates. */
-  private rootSiteFor(node: ASTNode | undefined, code: string, lineNo: number): RootCallSite {
-    return {
-      scriptSourceId: `src:${code.length.toString(36)}:${node?.start ?? lineNo}`,
-      bindingSiteId: `site:${node?.start ?? lineNo}`,
-    }
-  }
-
-  /**
-   * R2.3: collect source edits that wrap statement-level RHS root calls inside
-   * a user function body with `__rootCall(..., bindings, site)`. The site key is
-   * the AST node offset, so different functions' same-named locals never collide.
-   */
-  private collectFnRootCallEdits(
-    fnNode: ASTNode,
-    code: string,
-    declared: Set<string>,
-    lineNo: number,
-    params: readonly string[],
-  ): Array<{ start: number; end: number; text: string }> {
-    const locals = new Set<string>(params)
-    const collectLocalNames = (n: unknown): void => {
-      if (!n || typeof n !== 'object') return
-      if (Array.isArray(n)) { for (const item of n) collectLocalNames(item); return }
-      const node = n as ASTNode
-      if (node.type === 'FunctionDeclaration' || node.type === 'FunctionExpression' || node.type === 'ArrowFunctionExpression') return
-      if (node.type === 'VariableDeclarator' && node.id?.type === 'Identifier') locals.add(node.id.name)
-      for (const k of Object.keys(node)) {
-        if (k === 'loc' || k === 'start' || k === 'end' || k === 'range' || k === 'parent' || k === 'type') continue
-        collectLocalNames(node[k])
-      }
-    }
-    collectLocalNames(fnNode.body)
-    const sourceId = `src:${code.length.toString(36)}:${fnNode.start ?? 0}`
-    const edits: Array<{ start: number; end: number; text: string }> = []
-    const visit = (stmt: ASTNode | undefined): void => {
-      if (!stmt || typeof stmt !== 'object') return
-      if (stmt.type === 'BlockStatement') {
-        for (const s of stmt.body ?? []) visit(s as ASTNode)
-        return
-      }
-      if (stmt.type === 'IfStatement') {
-        visit(stmt.consequent as ASTNode | undefined)
-        visit(stmt.alternate as ASTNode | undefined)
-        return
-      }
-      const emitRoot = (call: ASTNode, bindings: string | Readonly<Record<string, string>>): string =>
-        this.emitCall(call, code, declared, lineNo, locals, bindings, {
-          scriptSourceId: sourceId,
-          bindingSiteId: `site:${call.start ?? lineNo}`,
-          topLevel: false,
-        })
-      if (stmt.type === 'VariableDeclaration') {
-        const decls = (stmt.declarations ?? []) as ASTNode[]
-        if (decls.length !== 1) return
-        const d = decls[0]!
-        let init = d.init
-        if (init?.type === 'AwaitExpression') init = init.argument
-        if (init?.type !== 'CallExpression' || !d.id) return
-        let bindings: string | Readonly<Record<string, string>>
-        if (d.id.type === 'Identifier') {
-          bindings = d.id.name
-        } else if (d.id.type === 'ObjectPattern') {
-          const map: Record<string, string> = {}
-          for (const p of d.id.properties ?? []) {
-            if (p?.type === 'Property' && p.value?.type === 'Identifier') {
-              const key = p.key?.type === 'Identifier' ? p.key.name : p.key?.type === 'Literal' ? String(p.key.value) : undefined
-              if (key !== undefined) map[key] = p.value.name
-            }
-          }
-          bindings = map
-        } else {
-          return
-        }
-        const idText = code.slice(d.id.start, d.id.end)
-        edits.push({ start: stmt.start!, end: stmt.end!, text: `${stmt.kind} ${idText} = ${emitRoot(init, bindings)}` })
-        return
-      }
-      if (stmt.type === 'ExpressionStatement' && stmt.expression?.type === 'AssignmentExpression'
-        && stmt.expression.operator === '=' && stmt.expression.left?.type === 'Identifier') {
-        let init = stmt.expression.right
-        if (init?.type === 'AwaitExpression') init = init.argument
-        if (init?.type !== 'CallExpression') return
-        const name = stmt.expression.left.name as string
-        edits.push({ start: stmt.start!, end: stmt.end!, text: `${name} = ${emitRoot(init, name)}` })
-      }
-    }
-    for (const s of fnNode.body?.body ?? []) visit(s as ASTNode)
-    return edits
-  }
-
-  /**
-   * 约束 1 配套：收集函数体直接作用域内需要注入 await 的调用节点。
-   * 资格：callee 是 Identifier 且属于候选全集（顶层本机函数），或 callee 是
-   * MemberExpression 且 object 是命名空间名（cad.box 等）。已显式 await 的调用
-   * 不重复注入（其参数里的调用仍递归处理）。不下潜嵌套函数——嵌套 sync function
-   * 体内 await 是 SyntaxError，维持既有行为。参数默认值表达式同样覆盖
-   * （默认值在 async 函数作用域求值，await 合法）。
-   */
   private collectFnAwaitEdits(fnNode: ASTNode, allCtxNames: Set<string>, nsNames: string[]): ASTNode[] {
     const edits: ASTNode[] = []
     const ns = new Set<string>(nsNames)
@@ -2303,9 +2184,6 @@ export class DirectExecutor {
         refs: this.collectRefs(init),
         callee: this.calleeOf(init),
         endLine: 0,
-        rootCall: init,
-        rootOriginBindings: destructBindings,
-        rootBindingSite: this.rootSiteFor(init, code, lineNo),
       }
     }
     if (d?.id?.type !== 'Identifier') {
@@ -2328,9 +2206,6 @@ export class DirectExecutor {
         refs: this.collectRefs(init),
         callee: this.calleeOf(init),
         endLine: 0,
-        rootCall: init,
-        rootOriginBindings: name,
-        rootBindingSite: this.rootSiteFor(init, code, lineNo),
       }
     }
     if (init) {
@@ -2384,9 +2259,6 @@ export class DirectExecutor {
           refs: this.collectRefs(init),
           callee: this.calleeOf(init),
           endLine: 0,
-          rootCall: init,
-          rootOriginBindings: varName,
-          rootBindingSite: this.rootSiteFor(init, code, lineNo),
         }
       }
       // 变量→变量重赋值 / 表达式重赋值（`bp = bp2` / `x = a + b`）：合法 JS，
@@ -2417,9 +2289,6 @@ export class DirectExecutor {
           refs: this.collectRefs(expr),
           callee: this.calleeOf(expr),
           endLine: 0,
-          rootCall: expr,
-          rootOriginBindings: target,
-          rootBindingSite: this.rootSiteFor(expr, code, lineNo),
         }
       }
       // 命名空间裸调用 / 成员方法 / 本机函数副作用调用：都 await（无写入）
@@ -2457,8 +2326,8 @@ export class DirectExecutor {
     declared: Set<string>,
     lineNo: number,
     locals?: ReadonlySet<string>,
-    rootBindings?: string | Readonly<Record<string, string>>,
-    rootSite?: RootCallSite,
+    _rootBindings?: unknown,
+    _rootSite?: unknown,
   ): string {
     if (callNode?.type !== 'CallExpression') {
       throw new ParseError('expected call expression', lineNo, 'E_STATEMENT')
@@ -2518,35 +2387,11 @@ export class DirectExecutor {
       // 双后端可观察行为保持一致。computed 成员（`x[k](...)`）仍拒绝。
       const recv = this.transformArg(callee.object, code, declared, lineNo, locals)
       const args = this.emitCallArgs(callNode, code, declared, lineNo, locals)
-      if (rootBindings !== undefined) {
-        // Evaluate the receiver expression exactly once, then invoke the method
-        // with one-shot root origin bindings so chained calls (`cad.box(...).shell(...)`)
-        // resolve the assignment binding just like the nested functional form.
-        return `await (async (__r) => __rootCall(__r.${callee.property.name}, __r, [${args.join(', ')}], ${JSON.stringify(rootBindings)}, ${JSON.stringify(rootSite ?? null)}))(${recv})`
-      }
       return `await (${recv}).${callee.property.name}(${args.join(', ')})`
     } else {
       throw new ParseError('expected <ns>.<op>(...) or local function call', lineNo, 'E_STATEMENT')
     }
     const args = this.emitCallArgs(callNode, code, declared, lineNo, locals)
-    if (rootBindings !== undefined && callee?.type === 'Identifier') {
-      const fnGuard = (target: string, labelText: string): string =>
-        `(function (v) { if (typeof v !== 'function') throw new TypeError(${JSON.stringify(labelText)} + ' is not a function'); return v })(${target})`
-      return `await __rootCall(${fnGuard(head.replace(/^await\s+/, ''), callee.name)}, undefined, [${args.join(', ')}], ${JSON.stringify(rootBindings)}, ${JSON.stringify(rootSite ?? null)})`
-    }
-    if (rootBindings !== undefined && callee?.type === 'MemberExpression'
-      && callee.object?.type === 'Identifier' && callee.property?.type === 'Identifier') {
-      const objName = callee.object.name
-      const memberName = callee.property.name
-      const fnGuard = (target: string, labelText: string): string =>
-        `(function (v) { if (typeof v !== 'function') throw new TypeError(${JSON.stringify(labelText)} + ' is not a function'); return v })(${target})`
-      if (declared.has(objName) || this.ctxHas(objName)) {
-        return `await __rootCall(${fnGuard(`(__ctx.${objName}).${memberName}`, `__ctx.${objName}.${memberName}`)}, __ctx.${objName}, [${args.join(', ')}], ${JSON.stringify(rootBindings)}, ${JSON.stringify(rootSite ?? null)})`
-      }
-      if (Object.hasOwn(this.namespaces, objName)) {
-        return `await __rootCall(${fnGuard(`__ns.${objName}.${memberName}`, `${objName}.${memberName}`)}, undefined, [${args.join(', ')}], ${JSON.stringify(rootBindings)}, ${JSON.stringify(rootSite ?? null)})`
-      }
-    }
     return `${head}(${args.join(', ')})`
   }
 

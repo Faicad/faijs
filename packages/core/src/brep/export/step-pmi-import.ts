@@ -17,15 +17,15 @@
 import type { PmiSet, PmiItem, PmiDimension, PmiGdt, PmiDatum } from '../../api/pmi/types'
 
 /**
- * XCAF Label → TopoRef 反向映射（由导入器建立）。
+ * XCAF Label → EntityRef 反向映射（由导入器建立）。
  *
  * 导入时遍历 XCAF label 的子形状（face），根据面的几何特征（surface type、
- * normal、area 等）合成 hint，并尝试匹配回 TopoRef 的 origin/role。
+ * normal、area 等）合成 hint，并尝试匹配回 EntityRef 的 origin/role。
  *
  * 对于导入的 STEP 文件，origin/role 通常为 null（没有 faijs 语句上下文），
  * 此时 PMI 标注的 target 只保留 hint（几何兜底），身份字段为 null。
  */
-export type LabelToTopoRefMap = Map<number, import('../../topology/journal/types').TopoKey>
+export type LabelToEntityRefMap = Map<number, import('../../topology/entity/types').SelectorSpec>
 
 /**
  * Check if the XCAF document supports PMI reading (DimTolTool).
@@ -45,12 +45,12 @@ export function supportsXcafPmiRead(doc: unknown): boolean {
  * Read dimensions from XCAF document and convert to PmiDimension items.
  *
  * @param doc - the XCAF document (must support DimTolTool).
- * @param labelToTopoRef - XCAF label → TopoRef reverse mapping.
+ * @param labelToEntityRef - XCAF label → EntityRef reverse mapping.
  * @returns array of PmiDimension items (may be empty).
  */
 function readDimensions(
   doc: Record<string, (...args: unknown[]) => unknown>,
-  labelToTopoRef: LabelToTopoRefMap,
+  labelToEntityRef: LabelToEntityRefMap,
 ): PmiDimension[] {
   const items: PmiDimension[] = []
   if (typeof doc.getDimensions !== 'function') return items
@@ -66,7 +66,7 @@ function readDimensions(
   }>
 
   for (const dim of dims) {
-    const target = labelToTopoRef.get(dim.label)
+    const target = labelToEntityRef.get(dim.label)
     if (!target) continue // Target face not found in mapping — skip
 
     const dimType = mapStepDimensionType(dim.type)
@@ -89,12 +89,12 @@ function readDimensions(
  * Read GD&T annotations from XCAF document and convert to PmiGdt items.
  *
  * @param doc - the XCAF document (must support DimTolTool).
- * @param labelToTopoRef - XCAF label → TopoRef reverse mapping.
+ * @param labelToEntityRef - XCAF label → EntityRef reverse mapping.
  * @returns array of PmiGdt items (may be empty).
  */
 function readGdts(
   doc: Record<string, (...args: unknown[]) => unknown>,
-  labelToTopoRef: LabelToTopoRefMap,
+  labelToEntityRef: LabelToEntityRefMap,
 ): PmiGdt[] {
   const items: PmiGdt[] = []
   if (typeof doc.getGeomTolerances !== 'function') return items
@@ -109,7 +109,7 @@ function readGdts(
   }>
 
   for (const tol of tolerances) {
-    const target = labelToTopoRef.get(tol.label)
+    const target = labelToEntityRef.get(tol.label)
     if (!target) continue
 
     items.push({
@@ -129,12 +129,12 @@ function readGdts(
  * Read datums from XCAF document and convert to PmiDatum items.
  *
  * @param doc - the XCAF document (must support DimTolTool).
- * @param labelToTopoRef - XCAF label → TopoRef reverse mapping.
+ * @param labelToEntityRef - XCAF label → EntityRef reverse mapping.
  * @returns array of PmiDatum items (may be empty).
  */
 function readDatums(
   doc: Record<string, (...args: unknown[]) => unknown>,
-  labelToTopoRef: LabelToTopoRefMap,
+  labelToEntityRef: LabelToEntityRefMap,
 ): PmiDatum[] {
   const items: PmiDatum[] = []
   if (typeof doc.getDatums !== 'function') return items
@@ -146,7 +146,7 @@ function readDatums(
   }>
 
   for (const d of datums) {
-    const target = labelToTopoRef.get(d.label)
+    const target = labelToEntityRef.get(d.label)
     if (!target) continue
 
     items.push({
@@ -168,20 +168,20 @@ function readDatums(
  * 3. If not supported or no PMI found, returns undefined.
  *
  * @param doc - the XCAF document.
- * @param labelToTopoRef - XCAF label → TopoRef reverse mapping.
+ * @param labelToEntityRef - XCAF label → EntityRef reverse mapping.
  * @returns PmiSet if PMI was found, undefined otherwise.
  */
 export function readPmiFromXCAF(
   doc: unknown,
-  labelToTopoRef: LabelToTopoRefMap,
+  labelToEntityRef: LabelToEntityRefMap,
 ): PmiSet | undefined {
   if (!supportsXcafPmiRead(doc)) return undefined
 
   const d = doc as Record<string, (...args: unknown[]) => unknown>
   const items: PmiItem[] = [
-    ...readDimensions(d, labelToTopoRef),
-    ...readGdts(d, labelToTopoRef),
-    ...readDatums(d, labelToTopoRef),
+    ...readDimensions(d, labelToEntityRef),
+    ...readGdts(d, labelToEntityRef),
+    ...readDatums(d, labelToEntityRef),
   ]
 
   if (items.length === 0) return undefined

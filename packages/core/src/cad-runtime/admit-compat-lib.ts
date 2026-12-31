@@ -32,24 +32,9 @@ import { assertLibConforms, DUAL_OP_META } from '../define-op'
 import { compatOp } from '../api/internal/compat-op'
 import { resolveFunctionKernel, type LibKernel } from './lib-decl'
 import type { BrepEngineId } from '../brep/engine/types'
-import type { Provenance } from '../topology/naming/part-lineage'
 
 type OutputsCarrier = { outputs?: string[] }
 type KernelCarrier = { kernel?: LibKernel }
-
-/**
- * Default provenance for every bare library function (2026-09-23).
- *
- * Library functions are black-box part producers: no per-function or
- * per-library naming declaration exists (see file header). Faces of library
- * output get no stable identity — face references degrade to geometric
- * matching. The `default:` reason prefix distinguishes this implicit category
- * from a library author's explicit unmodeled accounting.
- */
-const BARE_LIFT_DEFAULT_NAMING: Provenance = {
-  kind: 'unmodeled',
-  reason: 'default: bare library function lift — library parts have no op-level face naming',
-}
 
 /**
  * Establish an admission-stage wrapper namespace for registerLib.
@@ -59,8 +44,7 @@ const BARE_LIFT_DEFAULT_NAMING: Provenance = {
  * function is lifted through compatOp so it cannot silently bypass the
  * statement-level boundary contract (B4).
  *
- * Every bare function is admitted with `BARE_LIFT_DEFAULT_NAMING`
- * (unmodeled); no naming declaration is read or required (2026-09-23).
+ * Every bare function is lifted through compatOp; no naming declaration is read or required (2026-09-23).
  *
  * @param ns the library namespace object being registered.
  * @param libPlatform the library-level positioning constraint (`faijs.lib.platform`).
@@ -86,7 +70,6 @@ export function admitCompatLib(
       outputs: (v as OutputsCarrier).outputs, // only fn.outputs; no other annotation name is recognized (§3.6)
       // 有效内核 = fn.kernel ?? libPlatform 推导 ?? 'common'（在此一次解析完，分派侧只读元数据）
       kernel: resolveFunctionKernel((v as KernelCarrier).kernel, libPlatform),
-      naming: BARE_LIFT_DEFAULT_NAMING,
     })
   }
   return out

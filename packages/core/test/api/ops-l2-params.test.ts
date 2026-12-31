@@ -29,7 +29,7 @@ import { CadRuntime } from '../../src/cad-runtime/runtime'
 import { configureTessellationTiming, getTessellationTiming } from '../../src/runtime-state'
 import { createRuntime } from '../../src/cad-runtime/runtime'
 import { ensureTestFontLoader } from '../../src/brep/text/fontTestHelper'
-import type { FaceTopoRef } from '../../src/topology/naming/types'
+import type { SelectorSpec } from '../../src/topology/entity/types'
 
 beforeAll(async () => {
   await initOcctWasm()
@@ -61,11 +61,7 @@ function zSpan(s: Shape): [number, number] {
   return [lo, hi]
 }
 
-const faceRef: FaceTopoRef = {
-  kind: 'face',
-  origin: 's1' as never,
-  role: { type: 'named', name: 'top' },
-}
+const faceRef: SelectorSpec = { kind: 'face', selector: 'top' }
 
 // ── PMI 标注构造器（纯数据，无需几何环境）─────────────────────────────
 

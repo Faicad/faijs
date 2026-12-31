@@ -33,7 +33,7 @@ const analyzeCode = (code: string) => extractMetadata(code).lines
 import { CadRuntime } from '../../../src/cad-runtime/runtime'
 import { createApiNamespaceWithEditorOps, registerEditorExtensions } from '../../support/editor-ops'
 import { brepOf } from '../../../src/shape'
-import { journalOfShape } from '../../../src/topology/journal/shape-journal'
+import { lineageOfShape } from '../../../src/topology/evolution/lineage'
 import type { Shape } from '../../../src/shape/types'
 import {
   loadBrepkitVersion,
@@ -85,7 +85,12 @@ async function runMeasure(): Promise<Measured> {
   return {
     volume,
     bbox: [bb.xmax - bb.xmin, bb.ymax - bb.ymin, bb.zmax - bb.zmin],
-    hasFaceEvolution: (journalOfShape(shape) !== undefined && journalOfShape(shape)?.noTracking !== true),
+    hasFaceEvolution: (() => {
+      const lineage = lineageOfShape(shape)
+      return (lineage?.incoming ?? []).some(
+        (e) => e.kindMaps.face.status === 'available' && e.kindMaps.face.byInput.size > 0,
+      )
+    })(),
   }
 }
 

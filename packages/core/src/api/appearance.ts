@@ -271,7 +271,7 @@ export function mergeFaceAppearance(shape: Shape, faceIds: number[], spec: PbrAp
     if (!Number.isInteger(id) || id < 0 || id >= ranges.length) {
       throw new FaijsError('E_FACE_INDEX',
         `[faijs/appearance] E_FACE_INDEX: face index ${id} out of range 0..${ranges.length - 1}`,
-      { hint: '面索引超出范围：用 0..面数-1 的整数索引，或改用 faceRef/面选择器定位。' })
+      { hint: '面索引超出范围：用 0..面数-1 的整数索引，或改用 cad.face(shape, selector) / 面选择器定位。' })
     }
     targets.push(ranges[id])
   }

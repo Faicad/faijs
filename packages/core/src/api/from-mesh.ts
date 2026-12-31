@@ -26,7 +26,6 @@ import { reconstructSolidFromMesh } from '../occt-kernel/meshReconstruct'
 import type { BrepEngineApi, BrepHandle } from '../brep/engine/primitives'
 import { OpError } from './internal/result-unwrap'
 import { getBackends } from '../runtime-state'
-import { setUntrackedJournal } from '../topology/journal/shape-journal'
 
 /** `fromMesh` 的选项（§6.2 签名）。 */
 export interface FromMeshOptions {
@@ -136,7 +135,6 @@ async function fromMeshImpl(
     solid: handle,
   })
   // R1.3: mesh reconstruction carries no durable causal face identity.
-  setUntrackedJournal(out)
   return out
 }
 
@@ -212,8 +210,4 @@ export const fromMesh = defineOp({
   },
   // 全新几何，没有上游面可继承：`imported:<i>` 按内核子形状哈希序枚举（与
   // `import_brep` 同口径）。
-  naming: {
-    kind: 'construct',
-    newFaces: { via: 'explicit', vocab: [{ kind: 'imported', index: 0 }] },
-  },
 })

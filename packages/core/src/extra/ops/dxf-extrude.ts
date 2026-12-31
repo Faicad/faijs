@@ -18,7 +18,6 @@ import { getActiveExecutionContext, getBackends, withExecutionContext } from '..
 import { placeOnFace } from '../../brep/text/face-place'
 import { fromBrep } from '../../shape'
 import { defineOp } from '../../sdk'
-import type { Provenance } from '../../topology/naming/part-lineage'
 import { assertNumber } from '../../api/assert'
 
 /**
@@ -87,7 +86,6 @@ export const dxfExtrude = defineOp({
     const dxfText = await (resolveAssetTextArg(params.dxf, { assets: getBackends().assets as AssetResolver | undefined }, 'DXF'))
     return inEntryCtx(() => dxfExtrudeBrep(params, dxfText))
   },
-  naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [] } } as Provenance,
   deprecated: 'deprecated: editor-only compatibility creator (3d_editor); prefer cad.profile + cad.extrude.',
 
   paramDims: { depth: 'length', targetLongSide: 'length', faceCenter: 'length', faceNormal: 'plain' },

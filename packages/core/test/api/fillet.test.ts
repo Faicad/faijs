@@ -6,12 +6,12 @@
  * E_ENTITY_KIND_MISMATCH, E_FILLET_BAD_RADIUS.
  */
 import { describe, it, expect } from 'vitest'
+import { solid } from '../../src/shape'
 import { assertFilletParams } from '../../src/api/fillet'
 import { Selection } from '../../src/api/selection'
 import type { EntityRef } from '../../src/topology/entity/types'
-import { fakeOriginShape } from '../topology-journal/_support/shape-origin'
 
-const baseShape = fakeOriginShape('rim')
+const baseShape = solid({ positions: new Float32Array([0,0,0,1,0,0,0,1,0]), indices: new Uint32Array([0,1,2]) })
 const edgeEntityRef: EntityRef = { shape: baseShape, kind: 'edge', ordinal: 0 }
 const legacyTopoKey = {
   kind: 'edge' as const,

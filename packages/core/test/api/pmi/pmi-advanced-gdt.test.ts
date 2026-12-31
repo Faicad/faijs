@@ -17,13 +17,9 @@ import {
 } from '../../../src/api/pmi/types'
 import { pmiItems, pmiDatums } from '../../../src/api/pmi/query'
 import { solid } from '../../../src/shape'
-import type { FaceTopoRef } from '../../../src/topology/naming/types'
+import type { SelectorSpec } from '../../../src/topology/entity/types'
 
-const faceRef: FaceTopoRef = {
-  kind: 'face',
-  origin: 's1' as never,
-  role: { type: 'named', name: 'top' },
-}
+const faceRef: SelectorSpec = { kind: 'face', selector: 'top' }
 
 function makeShape() {
   return solid({

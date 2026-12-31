@@ -20,8 +20,6 @@
 import { describe, expect, it } from 'vitest'
 import { runScriptOnEngine, type EngineRunResult } from '../support/engine-parity'
 import { QUERY_COVERED_OPS } from './query-covered-ops'
-import { exportTopoKey } from '../../src/topology/journal/role'
-import type { TopoKey } from '../../src/topology/journal/types'
 
 type ScalarRun = EngineRunResult<false>
 interface Pair {
@@ -480,18 +478,15 @@ const CASES: readonly QueryCase[] = [
     },
   },
   {
-    id: 'evolution / history（0 输入构造：lineage generated 全量枚举）',
-    ops: ['evolution', 'history'],
-    script: `${BOX}\nlet v = cad.evolution(a)\nlet h = cad.history(a)`,
+    id: 'evolution（0 输入构造：lineage generated 全量枚举）',
+    ops: ['evolution'],
+    script: `${BOX}\nlet v = cad.evolution(a)`,
     check: (p) => {
       type EvoView = { op: string | null; incoming: unknown[]; generated: { face: unknown; edge: unknown; vertex: unknown } }
       const proj = (e: EvoView): unknown => ({ op: e.op, inc: e.incoming.length, face: e.generated.face, edge: e.generated.edge, vertex: e.generated.vertex })
       const vo = valuesOf(p.o, 'occt').v as EvoView
       const vs = valuesOf(p.s, 'smlib').v as EvoView
-      const ho = valuesOf(p.o, 'occt').h as EvoView
-      const hs = valuesOf(p.s, 'smlib').h as EvoView
       expectParity(proj(vo), proj(vs))
-      expectParity(proj(ho), proj(hs))
       const expected = {
         op: 'box',
         inc: 0,
@@ -500,7 +495,6 @@ const CASES: readonly QueryCase[] = [
         vertex: [0, 1, 2, 3, 4, 5, 6, 7],
       }
       expectParity(proj(vo), expected)
-      expectParity(proj(ho), expected)
     },
   },
   {
@@ -543,59 +537,6 @@ const CASES: readonly QueryCase[] = [
       // 跨引擎定位面请用锚点或选择器（上一条用例）。
       expectParity(o, [-1, 0, 0], { abs: 1e-9 })
       expectParity(s, [0, 0, -1], { abs: 1e-9 })
-    },
-  },
-  {
-    id: 'faceBySelector',
-    ops: ['faceBySelector'],
-    script: box("cad.faceBySelector(a, '>Z')"),
-    check: (p) => {
-      const { o, s } = bothValues(p)
-      // Shape object origins cannot be compared across engine runs; compare on the
-      // export boundary (ExportedTopoKey) where origin is the variable name string.
-      const eo = exportTopoKey(o as TopoKey)
-      const es = exportTopoKey(s as TopoKey)
-      expectParity(eo, es)
-      expectParity(eo, { kind: 'face', origin: 'a', role: JSON.stringify({ type: 'named', name: 'top' }) })
-    },
-  },
-  {
-    id: 'edgeRef（序号 1 起：跨内核枚举序不同，已声明）',
-    ops: ['edgeRef'],
-    script: box('cad.edgeRef(a, 1)'),
-    check: (p) => {
-      const { o, s } = bothValues(p)
-      const oo = exportTopoKey(o as TopoKey)
-      const ss = exportTopoKey(s as TopoKey)
-      // 结构契约两边一致：持久 TopoKey（kind/origin/结构化 role），无 faces/hint 几何快照。
-      expect(oo.kind).toBe('edge')
-      expect(ss.kind).toBe('edge')
-      expect(oo.origin).toBe('a')
-      expect(ss.origin).toBe('a')
-      expect((JSON.parse(oo.role) as { type?: string }).type).toBe('adjacent')
-      expect((JSON.parse(ss.role) as { type?: string }).type).toBe('adjacent')
-      expect('faces' in (o as object)).toBe(false)
-      expect('hint' in (o as object)).toBe(false)
-      expect('hint' in (s as object)).toBe(false)
-    },
-  },
-  {
-    id: 'faceRef（序号 1 起：跨内核枚举序不同，已声明）',
-    ops: ['faceRef'],
-    script: box('cad.faceRef(a, 1)'),
-    check: (p) => {
-      const { o, s } = bothValues(p)
-      const oo = exportTopoKey(o as TopoKey)
-      const ss = exportTopoKey(s as TopoKey)
-      expect(oo.kind).toBe('face')
-      expect(ss.kind).toBe('face')
-      expect(oo.origin).toBe('a')
-      expect(ss.origin).toBe('a')
-      // 声明差异：序号 1 的面跨内核不同（occt: left / -X 面；smlib: bottom / -Z 面）。
-      expect(JSON.parse(oo.role)).toEqual({ type: 'named', name: 'left' })
-      expect(JSON.parse(ss.role)).toEqual({ type: 'named', name: 'bottom' })
-      expect('hint' in (o as object)).toBe(false)
-      expect('hint' in (s as object)).toBe(false)
     },
   },
   {
@@ -809,9 +750,9 @@ const CASES: readonly QueryCase[] = [
 /** 本文件用例表触达的 op 集合。 */
 const CASE_OPS: readonly string[] = [...new Set(CASES.flatMap((c) => c.ops))].sort()
 
-describe('P2-2 双引擎 query / measurement 标量对拍（OCCT ↔ smlib，46 个 common 成员）', () => {
-  it('用例覆盖 46 个成员（与 query-covered-ops 台账完全一致）', () => {
-    expect(QUERY_COVERED_OPS).toHaveLength(46)
+describe('P2-2 双引擎 query / measurement 标量对拍（OCCT ↔ smlib，42 个 common 成员）', () => {
+  it('用例覆盖 42 个成员（与 query-covered-ops 台账完全一致）', () => {
+    expect(QUERY_COVERED_OPS).toHaveLength(42)
     expect(CASE_OPS, '用例表触达的 op 与台账不一致（新增/删改用例时同步 query-covered-ops.ts）').toEqual([...QUERY_COVERED_OPS])
   })
 

@@ -17,7 +17,6 @@ import { getBrepApi } from '../brep/handle-bridge'
 import { solidToShape } from '../brep/brep-ops'
 import { fromBrep, fromBrepCurve, fromBrepFace } from '../shape'
 import { defineOp } from '../sdk'
-import type { Provenance } from '../topology/naming/part-lineage'
 import { Blueprint } from '../geometry2d/blueprint'
 import { CompoundBlueprint } from '../geometry2d/compound-blueprint'
 import { organiseBlueprints } from '../geometry2d/organise'
@@ -177,7 +176,6 @@ export const sketchOnPlane = defineOp({
     assertProfileParams(params)
     return buildSketchOnPlaneWith(getBrepApi(), params as unknown as SketchOnPlaneParams)
   },
-  naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [] } } as Provenance,
 
   spec: contoursDimSpec(),
 })

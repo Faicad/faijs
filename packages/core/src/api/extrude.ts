@@ -11,7 +11,7 @@
  * ① 参数表只有位置形参；D11 归一化只在「单 plain-object 形态」下按 params 表
  *    映射（api/internal/dual-form-args.ts），`(face, { upTo })` 属位置形态 →
  *    原样喂给 compat extrude → 报错，无法表达对象形态；
- * ② 生成投影没有 faijs 侧入参解析挂点，只把实参原样转发给源函数 → 依赖 faceRef 解析 /
+ * ② 生成投影没有 faijs 侧入参解析挂点，只把实参原样转发给源函数 → 依赖拓扑引用解析 /
  *    内核直调（extrudeUpToSolid）的 up-to 实现无法在生成投影里承载，落回本手写模块。
  * 先例：arg-spec 的 `fillet` 条目（faijs 侧由手写 dual-op 覆盖，生成模块符号为
  * 孤儿 by design）。
@@ -31,7 +31,6 @@ import { getFaceHashes } from '../brep/face-evolution'
 import { hasNativeHistory } from '../brep/engine/native-history'
 import { occtExtrudeWithHistory } from './brep-operations/sweepFns'
 import { getShapeKind } from '../shape-kind'
-import type { Provenance } from '../topology/naming/part-lineage'
 import { defineOp } from '../sdk'
 import { OpError } from './internal/result-unwrap'
 import { reportRuntimeNotice } from '../runtime-state'
@@ -39,13 +38,10 @@ import { normalizeUpToTarget, clipByUpToPlane, resolveUpToPlane, trimToPlane } f
 import type { Shape, Vec3 } from '../shape/types'
 import type { BrepHandle } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
-import type { FaceTopoRef } from '../topology/naming'
+import type { EntityRef } from '../topology/entity/types'
+import type { Selection } from './selection'
 import { assertNonZeroSolidCount } from './internal/contour-closure'
 import { FaijsError, faijsError } from './faijs-error'
-import { buildExtrudeJournalFromHistory } from './internal/native-journal'
-import type { BrepEvolutionData } from '../brep/engine/types'
-import { resolveOpBirthOrigin } from '../topology/journal/origin-context'
-import { journalOfShape, setJournalOfShape, setUntrackedJournal } from '../topology/journal/shape-journal'
 
 
 /** 显式平面目标（up-to 截断面）：点 + 法向（点在平面上即可，无需共面于面边界）。 */
@@ -58,7 +54,7 @@ export interface UpToPlaneSpec {
 
 /** up-to 目标：显式面引用 / 显式平面 / 支持体沿拉伸方向的远端（last）/近端（first）端面 /
  * CadQuery 面选择器字符串（在 baseFeature 上解析，如 `">Z"`，多面命中抛错）。 */
-export type ExtrudeUpTo = FaceTopoRef | import('../topology/journal/types').TopoKey | 'last' | 'first' | 'next' | { plane: UpToPlaneSpec } | string
+export type ExtrudeUpTo = EntityRef | Selection | 'last' | 'first' | 'next' | { plane: UpToPlaneSpec } | string
 
 /** `cad.extrude` 的对象形态参数（位置形态由 {@link normalizeExtrudeOptions} 归一到这里）。 */
 export interface ExtrudeOptions {
@@ -568,20 +564,20 @@ function extrudeBidirectionalUpTo(
  * @param params.normal - 拉伸方向（世界坐标）。type:[x,y,z] 默认输入面法向（无提示时取 UV 中点 surfaceNormal，再退 +Z）
  * @param params.mode - 沿 normal 的前进方向：forward 正向 / backward 反向。type:'forward' | 'backward' 默认 'forward'
  * @param params.backwardLength - 负向长度（mm，≥0，缺省 0 = 单向）。>0 时与 length 组成双向拉伸（输入面成为棱柱内部平面）；与 mode:'backward' / upTo 互斥。type:number 默认 0
- * @param params.upTo - 拉伸到面：持久面引用 TopoKey（cad.topo 或 faceRef 产物）/ 'last' 支持体远端面 / 'first' 近端面 / 'next' 沿方向遇到的下一个面（面中心投影近似）/ 面选择器字符串（如 ">Z"，在 baseFeature 上解析，多面命中抛错）。提供时忽略 length。type:'last' | 'first' | 'next' | string | object
+ * @param params.upTo - 拉伸到面：当前 Shape 的面 EntityRef（或单选 face Selection）/ 'last' 支持体远端面 / 'first' 近端面 / 'next' 沿方向遇到的下一个面（面中心投影近似）/ 面选择器字符串（如 ">Z"，在 baseFeature 上解析，多面命中抛错）。提供时忽略 length。type:EntityRef|Selection|'last' | 'first' | 'next' | string | object
  * @param params.baseFeature - upTo 目标 / combine:'cut' 的支持体几何（累积支持体）。type:Shape
  * @param params.offset - 截断面沿其法向的偏移（mm），仅在 upTo/backwardUpTo 模式生效；未给 upTo 时发 W_EXTRUDE_ORPHAN_OFFSET 警告。type:number 默认 0
  * @param params.upToOffset - offset 的语义化别名（mm），与 offset 同效。type:number
  * @param params.combine - 'union'（缺省，产出拉伸实体）/ 'cut'（拉伸体作刀具从 baseFeature 减去；需 baseFeature 与 upTo/backwardUpTo）。type:'union' | 'cut' 默认 'union'
- * @param params.backwardUpTo - 负向 up-to 目标：与 upTo/length 组成双向到面拉伸；与 backwardLength、mode:'backward' 互斥。type:FaceTopoRef | 'last' | 'first' | 'next' | string
+ * @param params.backwardUpTo - 负向 up-to 目标：与 upTo/length 组成双向到面拉伸；与 backwardLength、mode:'backward' 互斥。type:EntityRef|Selection|'last' | 'first' | 'next' | string
  * @param params.both - 关于草图面对称拉伸：数值 length 时为总长（两侧各 length/2）；与 `upTo:'next'|'last'` 组合时沿 ±normal 分别拉伸截断后融合（需 baseFeature，显式面/选择器/平面目标不支持）。与 through/backwardUpTo/backwardLength 互斥。type:boolean 默认 false
  * @example
  * const p = cad.extrude(part0, [0, 0, 10])
  * const p = cad.extrude(part0, { length: 10 })
  * // 双向到最近/最远目标面（如基体夹在两个平行面之间时向两侧各自截断）
  * const p = cad.extrude(sk, { upTo: 'next', both: true, baseFeature: base })
- * // upTo 接受持久面引用 TopoKey（cad.topo 或 faceRef 产物）或面选择器字符串
- * const p = cad.extrude(sk, { upTo: pickedUpToFace })
+ * // upTo 接受当前 Shape 的面 EntityRef（如 cad.face(base, 'top')）或面选择器字符串
+ * const p = cad.extrude(sk, { upTo: cad.face(base, 'top') })
  * const p = cad.extrude(sk, { upTo: 'last', baseFeature: part0 })
  * // AI 生成可写 CadQuery 面选择器字符串（在 baseFeature 上解析）
  * const p = cad.extrude(sk, { upTo: '>Z', baseFeature: part0 })
@@ -607,43 +603,10 @@ function extrudeRangeKernel(
   return kernel.extrude(face, normal.x * forward, normal.y * forward, normal.z * forward)
 }
 
-function attachExtrudeJournal(
-  kernel: BrepEngineApi,
-  shape: Shape,
-  solid: BrepHandle,
-  normal: Vec3C,
-  exact?: { profile: BrepHandle; evo: BrepEvolutionData },
-): void {
-  const origin = resolveOpBirthOrigin(shape)
-  if (origin === undefined) {
-    setUntrackedJournal(shape)
-    return
-  }
-  if (exact === undefined) {
-    // R3.2 fallback: paths without an authoritative profile-segment history
-    // (up-to / through / bidirectional bare kernel calls) emit explicit noTracking.
-    setUntrackedJournal(shape)
-    return
-  }
-  const journal = buildExtrudeJournalFromHistory({
-    kernel,
-    solid,
-    profile: exact.profile,
-    evo: exact.evo,
-    origin,
-    normal: normal.toArray() as [number, number, number],
-    op: 'extrude',
-  })
-  if (journal.noTracking !== true) setJournalOfShape(shape, journal)
-  else setUntrackedJournal(shape)
-}
-
-/** Wrap a BREP solid handle with the construct role table for downstream naming. */
-function wrapExtrudedSolid(kernel: BrepEngineApi, solid: BrepHandle, normal: Vec3C): Shape {
+/** Wrap a BREP solid handle. */
+function wrapExtrudedSolid(kernel: BrepEngineApi, solid: BrepHandle, _normal: Vec3C): Shape {
   assertNonZeroSolidCount(kernel, 'extrude', solid, { stage: 'extrude-result' })
-  const out = fromBrep(solidToShape(kernel, solid), { solid })
-  attachExtrudeJournal(kernel, out, solid, normal)
-  return out
+  return fromBrep(solidToShape(kernel, solid), { solid })
 }
 
 /** Emit the opt-in I_EXTRUDE_FRAME diagnostic. */
@@ -754,10 +717,9 @@ export const extrude = defineOp({
       if (o.combine === 'cut') return cutFromBase(kernel, solid, o.baseFeature!)
       // E3-b（2026-09-23，同 revolve 修法）：不能对投影产物再走一次 fromBrep——
       // 同语句 registeredStmtId 去重会吞掉第二次登记（part 键保持空表，下游
-      // fillet/chamfer 的 edgeRef 报 nameless shape）。upTo 路径不经过投影/
+      // fillet/chamfer 的拓扑引用报 nameless shape）。upTo 路径不经过投影/
       // adoptOut，fromBrep 只在此走一次，roleTable 直挂 + solid 句柄登记。
       const upToShape = fromBrep(solidToShape(kernel, solid), { solid })
-      attachExtrudeJournal(kernel, upToShape, solid, normal)
       return upToShape
     }
 
@@ -769,7 +731,6 @@ export const extrude = defineOp({
       const solid = extrudeBidirectionalUpTo(kernel, inputSolid, o, normal)
       if (o.combine === 'cut') return cutFromBase(kernel, solid, o.baseFeature!)
       const backUpToShape = fromBrep(solidToShape(kernel, solid), { solid })
-      attachExtrudeJournal(kernel, backUpToShape, solid, normal)
       return backUpToShape
     }
 
@@ -819,20 +780,9 @@ export const extrude = defineOp({
       // E3 后续：委托路径同样要建链根表（投影只给几何，命名是 faijs 语义）。
       // E3-b（2026-09-23，同 revolve 修法）：不能对投影产物再走一次 fromBrep——
       // 同语句 registeredStmtId 去重会吞掉第二次登记（part 键保持空表，下游
-      // fillet/chamfer 的 edgeRef 报 `input shape has no role table`）。改经
+      // fillet/chamfer 的拓扑引用报 absent identity table）。改经
       // runtimeLineage.recordOutput 落语句键表 + part 键权威位。
       // D12（2026-09-24）：取内核走 getBrepApi；引擎未初始化 → 跳过建表（纯 mesh 结果）。
-      let kernel: BrepEngineApi | null = null
-      try { kernel = getBrepApi() } catch { /* no engine -> skip role table */ }
-      const solid = kernel ? (brepOf(result) as BrepHandle | undefined) : undefined
-      // D13（2026-10-15）：solid 是 brepkit 0 基句柄，0 是合法实体句柄（首个实体恰为 0）。
-      // 必须用 `!== undefined` 判定存在性，禁止真值判断（真值判断在「草图拉伸为首个
-      // 实体语句」时跳过登记，下游 fillet/chamfer 的 edgeRef 报 nameless shape）。
-      if (kernel && solid !== undefined) {
-        // Branches that already attached a journal (native history / bidirectional
-        // wrap) must not re-attach it.
-        if (journalOfShape(result) === undefined) attachExtrudeJournal(kernel, result, solid, normal)
-      }
       return result
     }
     let result: Shape
@@ -882,10 +832,6 @@ export const extrude = defineOp({
         const solid = evo.result
         assertNonZeroSolidCount(kernel, 'extrude', solid, { stage: 'extrude-result' })
         result = fromBrep(solidToShape(kernel, solid), { solid })
-        attachExtrudeJournal(kernel, result, solid, normal, {
-          profile: profileHandle,
-          evo,
-        })
       } else if (engineId === 'brepkit') {
         if (profileHandle === undefined) throw new FaijsError('E_EXTRUDE_NO_BREP', '[api/extrude] brepkit path: input is not BREP', { hint: 'extrude 需要 BREP 面/轮廓；请传草图、wire/face 或由 BREP 内核生成的形状，不要传纯网格形状。' })
         const solid = kernel.extrude(profileHandle, v[0]!, v[1]!, v[2]!)
@@ -911,7 +857,6 @@ export const extrude = defineOp({
     }
     return finishLengthResult(result)
   },
-  naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [{ kind: 'semantic', name: 'top' }, { kind: 'semantic', name: 'bottom' }, { kind: 'wall', index: 0 }] } } as Provenance,
 
   paramDims: { length: 'length', offset: 'length', upToOffset: 'length', backwardLength: 'length', normal: 'plain', backwardUpTo: 'plain', both: 'plain', through: 'plain', diagnose: 'plain' },
   argKeys: ['length', 'normal', 'mode', 'backwardLength', 'upTo', 'baseFeature', 'offset', 'upToOffset', 'combine', 'backwardUpTo', 'both', 'through', 'diagnose'],

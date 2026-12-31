@@ -19,7 +19,6 @@ import type { Shape } from '../shape/types'
 import { getBrepApi } from '../brep/handle-bridge'
 import { fromBrep, brepOf, planeNormalOf } from '../shape'
 import { solidToShape, applyTransformBrep } from '../brep/brep-ops'
-import type { Provenance } from '../topology/naming/part-lineage'
 import { defineOp } from '../sdk'
 import type { BrepHandle } from '../brep/engine/types'
 import { Mat4, Quat } from '../math3d'
@@ -65,7 +64,6 @@ export const place = defineOp({
     return placeBrep(input, rotation, position)
   },
   schema: { position: 'vec3?', rotation: 'quat?' },
-  naming: { kind: 'identity' } as Provenance,
 
   pmiRemap: (p) => {
     const r = (p.rotation as [number, number, number, number]) ?? [0, 0, 0, 1]

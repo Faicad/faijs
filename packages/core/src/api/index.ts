@@ -116,8 +116,6 @@ export type { FromMeshOptions } from './from-mesh'
 export { compound } from './compound-geom'
 export { place } from './place'
 export { faceNormal, bboxCenter, bboxMin, bboxMax } from './geom'
-export { edgeRef } from './edge-ref'
-export { faceRef } from './face-ref'
 export { edgeN, faceN, vertexN } from './subshape'
 export { asset } from './asset'
 export { solid, isShape, isCompound } from '../shape'
@@ -161,7 +159,6 @@ export {
 export { formatThreadHole, formatThreadSpec } from './pmi/text'
 export { formatGeneralNote, generalNoteLines } from './pmi/general-note'
 export { normalizePmiKind, migratePmiItem, migratePmiSet } from './pmi/kind-alias'
-export { faceBySelector } from './face-by-selector'
 export { explainSelector, type SelectorExplanation, type SelectedEntitySummary } from './explain-selector'
 export {
   Selection,

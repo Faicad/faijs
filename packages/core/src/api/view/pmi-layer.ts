@@ -26,8 +26,8 @@
  * 显式传 `fontSize` 时按**模型单位**理解（与 viewBox 同一空间）。
  *
  * 标注锚点从哪来：
- * `TopoRef` 自带 `hint` 几何快照（FaceHint.center/normal/axis、EdgeHint.midpoint、
- * VertexHint.position）。运行时**优先**现场解析（`resolveFaceGeometry`，行快照优先，
+ * `EntityRef` 自带 `hint` 几何快照（FaceHint.center/normal/axis、EdgeHint.midpoint、
+ * VertexHint.position）。运行时**优先**现场解析（`resolveEntityFaceGeometry` / 当前态 EntityRef，行快照优先，
  * 避开 brepkit 的 center 退化），解析失败按既定契约「降级到 hint」而不是抛错
  * —— PMI 引用本来就允许失效（与 `pmi/methods.ts#carryPmi` 的注释同一口径）。
  *
@@ -70,9 +70,11 @@
 
 import type { Shape } from '../../shape/types'
 import type { Camera } from './cameraFns'
-import type { AxisHint, TopoRef } from '../../topology/naming/types'
+import type { AxisHint } from '../../topology/naming/types'
+import type { EntityRef } from '../../topology/entity/types'
 import type { BrepEngineApi } from '../../brep/engine/primitives'
 import type {
+  PmiTopologyTarget,
   PmiDatum,
   PmiDimension,
   PmiGdt,
@@ -88,8 +90,12 @@ import { formatThreadHole } from '../pmi/text'
 import { generalNoteLines } from '../pmi/general-note'
 import { pmiOf } from '../pmi/registry'
 import { getBrepApi } from '../../brep/handle-bridge'
-import { resolveTopoRef } from '../../topology/naming'
-import { buildShapeResolutionContext, resolveFaceGeometry } from '../topo-resolve'
+import { isEntityRef, subHandlesOf } from '../../topology/entity/ref'
+import { resolveEntity } from '../../topology/evolution/resolve'
+import { evaluateSelectorOrdinals } from '../../topology/selection'
+import { isSelection } from '../selection'
+import { brepOf } from '../../shape'
+import { edgeGeom, faceGeom } from '../cadquery-selectors/entity'
 
 // ── 公共类型 ──
 
@@ -415,82 +421,138 @@ function visibleFor(surfaceType: string | undefined, n: V3 | undefined, cam: Cam
   return isFacingCamera(n, cam)
 }
 
-/** 圆柱面半径：需活句柄（hint 不存半径）。任何一步失败按未知处理。 */
-function cylinderRadius(kernel: BrepEngineApi, shape: Shape, ref: TopoRef): number | undefined {
+/** Resolve a PMI target to concrete EntityRefs on the queried shape. */
+function targetEntityRefs(target: PmiTopologyTarget, shape: Shape): readonly EntityRef[] {
+  if (isSelection(target)) {
+    if (target.shape === shape) return target.items()
+    return target.items().flatMap((ref) => {
+      try {
+        return [resolveEntity(ref, shape)]
+      } catch {
+        return []
+      }
+    })
+  }
+  if (isEntityRef(target)) {
+    if (target.shape === shape) return [target]
+    try {
+      return [resolveEntity(target, shape)]
+    } catch {
+      return [target]
+    }
+  }
+  const spec = target as { kind?: unknown; selector?: unknown }
+  if (typeof spec.kind !== 'string' || typeof spec.selector !== 'string') return []
   try {
-    const ctx = buildShapeResolutionContext(kernel, shape)
-    if (!ctx) return undefined
-    const ent = resolveTopoRef(ref, ctx)
-    if (ent.handle === undefined) return undefined
-    const cyl = kernel.getFaceCylinderData(ent.handle as never)
-    return cyl === null ? undefined : cyl.radius
+    const kind = spec.kind as EntityRef['kind']
+    const ordinals = evaluateSelectorOrdinals(shape, kind, spec.selector).ordinals
+    return ordinals.map((ordinal) => ({ shape, kind, ordinal }))
   } catch {
-    return undefined
+    return []
   }
 }
 
-/** 面锚点：现场解析优先（行快照，避开 brepkit center 退化），失败降级到 hint。 */
+/** Face anchor resolved from a current-state EntityRef. */
 function faceAnchor(
-  ref: import('../../topology/naming/types').FaceTopoRef,
+  ref: EntityRef,
   shape: Shape,
   kernel: BrepEngineApi | undefined,
   cam: Camera,
   wantRadius: boolean,
 ): Anchor | undefined {
-  let center: V3 | undefined
+  const ownerShape = ref.shape ?? shape
+  const handles = subHandlesOf(ownerShape, 'face', 'pmi-layer')
+  const handle = handles[ref.ordinal]
+  if (handle === undefined) return undefined
+  let center: V3
   let normal: V3 | undefined
   let axis: AxisHint | undefined
   let surfaceType: string | undefined
-  if (kernel !== undefined) {
-    try {
-      const g = resolveFaceGeometry(kernel, shape, ref)
-      center = g.center ?? center
-      normal = g.normal ?? normal
-      axis = g.axis ?? axis
-      surfaceType = g.surfaceType ?? surfaceType
-    } catch {
-      // 引用失效 → 降级到 hint 快照（不抛错，与 carryPmi 的既有口径一致）
+  let radius: number | undefined
+  try {
+    const geom = faceGeom(handle)
+    const c = geom.center()
+    center = [c.x, c.y, c.z]
+    const owner = brepOf(ownerShape)
+    if (owner != null) {
+      const n = geom.direction(owner as never)
+      if (n) normal = [n.x, n.y, n.z]
     }
+    if (kernel !== undefined) {
+      surfaceType = String(kernel.surfaceType(handle)).toLowerCase()
+      const snap = kernel.surfaceData?.(handle)
+      if (snap && (snap.kind === 'cylinder' || snap.kind === 'cone')) {
+        axis = {
+          origin: [snap.location.x, snap.location.y, snap.location.z],
+          direction: [snap.axis.x, snap.axis.y, snap.axis.z],
+        }
+        if (snap.kind === 'cylinder') radius = snap.radius
+      }
+      if (wantRadius && surfaceType === 'cylinder' && radius === undefined) {
+        const cyl = kernel.getFaceCylinderData(handle)
+        if (cyl !== null) radius = cyl.radius
+      }
+    }
+  } catch {
+    return undefined
   }
-  if (center === undefined || normal === undefined) return undefined
-  const radius = wantRadius && surfaceType === 'cylinder' && kernel !== undefined
-    ? cylinderRadius(kernel, shape, ref)
-    : undefined
+  if (normal === undefined) return undefined
   return {
     uv: projectPoint(center, cam),
     p3: center,
     normal,
     axis,
-    radius,
+    radius: wantRadius ? radius : undefined,
     surfaceType,
     visible: visibleFor(surfaceType, normal, cam),
   }
 }
 
-/** 边锚点：优先圆边轴心（直径标注的圆心），否则取中点。 */
-function edgeAnchor(_ref: import('../../topology/naming/types').EdgeTopoRef, _cam: Camera): Anchor | undefined {
-  return undefined
+/** Edge anchor: midpoint (circle center is not used by current rendering paths). */
+function edgeAnchor(ref: EntityRef, cam: Camera): Anchor | undefined {
+  const handles = subHandlesOf(ref.shape, 'edge', 'pmi-layer')
+  const handle = handles[ref.ordinal]
+  if (handle === undefined) return undefined
+  try {
+    const c = edgeGeom(handle).center()
+    const p: V3 = [c.x, c.y, c.z]
+    return { uv: projectPoint(p, cam), p3: p, visible: true }
+  } catch {
+    return undefined
+  }
 }
 
-/** 顶点锚点。 */
-function vertexAnchor(_ref: import('../../topology/naming/types').VertexTopoRef, _cam: Camera): Anchor | undefined {
-  return undefined
+/** Vertex anchor. */
+function vertexAnchor(ref: EntityRef, cam: Camera): Anchor | undefined {
+  const handles = subHandlesOf(ref.shape, 'vertex', 'pmi-layer')
+  const handle = handles[ref.ordinal]
+  if (handle === undefined) return undefined
+  try {
+    const p = getBrepApi().vertexPosition(handle)
+    const v3: V3 = [p.x, p.y, p.z]
+    return { uv: projectPoint(v3, cam), p3: v3, visible: true }
+  } catch {
+    return undefined
+  }
 }
 
 function resolveAnchor(
-  ref: TopoRef,
+  target: PmiTopologyTarget,
   shape: Shape,
   kernel: BrepEngineApi | undefined,
   cam: Camera,
   wantRadius = false,
 ): Anchor | undefined {
+  const refs = targetEntityRefs(target, shape)
+  if (refs.length === 0) return undefined
+  const ref = refs[0]!
   switch (ref.kind) {
     case 'face':
-      return faceAnchor(ref as import('../../topology/naming/types').FaceTopoRef, shape, kernel, cam, wantRadius)
+      return faceAnchor(ref, shape, kernel, cam, wantRadius)
     case 'edge':
-      return edgeAnchor(ref as import('../../topology/naming/types').EdgeTopoRef, cam)
+      return edgeAnchor(ref, cam)
     case 'vertex':
-      return vertexAnchor(ref as import('../../topology/naming/types').VertexTopoRef, cam)
+      return vertexAnchor(ref, cam)
   }
 }
 
@@ -1101,7 +1163,7 @@ function itemAnchors(
   kernel: BrepEngineApi | undefined,
   cam: Camera,
 ): readonly Anchor[] | 'global' | undefined {
-  const anchorOf = (ref: TopoRef, wantRadius = false): readonly Anchor[] | undefined => {
+  const anchorOf = (ref: PmiTopologyTarget, wantRadius = false): readonly Anchor[] | undefined => {
     const a = resolveAnchor(ref, shape, kernel, cam, wantRadius)
     return a === undefined ? undefined : [a]
   }
@@ -1308,7 +1370,7 @@ function drawItem(
   globalNotes: string[],
 ): ItemOutcome {
   const cam = ctx.cam
-  const anchorsOf = (refs: readonly TopoRef[], wantRadius: boolean): Anchor[] =>
+  const anchorsOf = (refs: readonly PmiTopologyTarget[], wantRadius: boolean): Anchor[] =>
     refs
       .map((r) => resolveAnchor(r, shape, kernel, cam, wantRadius))
       .filter((a): a is Anchor => a !== undefined)
@@ -1351,7 +1413,7 @@ function drawItem(
         const a = resolveAnchor(item.target, shape, kernel, cam)
         if (a !== undefined) {
           if (anyHidden([a])) return 'skipped'
-          return drawNote(ctx, { kind: 'localNote', text: item.text, target: item.target }, a.uv)
+          return drawNote(ctx, { kind: 'localNote', text: item.text, target: item.target as never }, a.uv)
             ? 'rendered' : 'skipped'
         }
       }

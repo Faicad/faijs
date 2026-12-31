@@ -89,8 +89,8 @@ export function solveAssembly(
     const name = memberNames[i]
     if (name && !memberMap.has(name)) memberMap.set(name, m)
   })
-  // kernel 仅 TopoRef/边引用解析需要；backends 未配置（纯位姿场景/单测）→ null，
-  // 此时快照引用仍可解，TopoRef 引用按 E_TOPO_NOT_FOUND 显式报错
+  // kernel 仅 EntityRef/边引用解析需要；backends 未配置（纯位姿场景/单测）→ null，
+  // 此时快照引用仍可解，EntityRef 引用按 E_TOPO_NOT_FOUND 显式报错
   let kernel: BrepEngineApi | null = null
   try {
     kernel = getBrepApi()
