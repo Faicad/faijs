@@ -20,16 +20,38 @@ import { getOcctKernel } from '../occt-kernel/occtKernel'
 import { sampleEdgeAsHostUV } from '../geometry2d/bridge/on-surface'
 import { fixWireOnFaceBrep } from './brep-operations/healingFns'
 import { FaijsError, faijsError } from './faijs-error'
+import { reportRuntimeNotice } from '../runtime-state'
 
 /** Options for edgeOn / wireOn / faceOn UV sampling. */
 export interface EdgeOnOptions {
   /**
-   * UV interpolation tolerance (dimensionless/plain; on a cylinder U is an
-   * angular parameter, not a length). Default `1e-6`.
+   * Maximum allowed **3D model-space deviation** (length, mm / current length
+   * unit) between the sampled/interpolated edge and the exact mapped curve on
+   * the host surface. Default `1e-6`. When exceeded, a
+   * `W_WIREON_TOLERANCE_EXCEEDED` diagnostic is emitted (or
+   * `E_WIREON_TOLERANCE_EXCEEDED` is thrown with `strictTolerance: true`).
    */
   tol?: number
   /** Number of parameter intervals sampled per edge. Default `20`. */
   samples?: number
+  /** When `true`, exceeding `tol` throws `E_WIREON_TOLERANCE_EXCEEDED` instead of warning. Default `false`. */
+  strictTolerance?: boolean
+}
+
+/** Structured precision report for one mapped edge (see `EdgeOnOptions.tol`). */
+export interface EdgeOnPrecision {
+  /** Edge index within the call (per wire for wireOn/faceOn). */
+  edgeIndex: number
+  /** Max deviation in host UV space (u, v units of the host surface). */
+  maxUvDeviation: number
+  /** Max deviation in 3D model space (length units). */
+  max3dDeviation: number
+  /** Number of sample intervals actually used (`samples`). */
+  effectiveSamples: number
+  /** The tolerance target the caller asked for. */
+  targetTol: number
+  /** True when `max3dDeviation > targetTol`. */
+  toleranceExceeded: boolean
 }
 
 function handleOf(shape: Shape, op: string, which: string): BrepHandle {
@@ -60,16 +82,20 @@ function asList(input: Shape | Shape[], op: string, which: string): Shape[] {
   return Array.isArray(input) ? input : [input]
 }
 
-function resolveSamplesAndTol(opts?: EdgeOnOptions): { samples: number; tol: number } {
+function resolveSamplesAndTol(opts?: EdgeOnOptions): { samples: number; tol: number; strictTolerance: boolean } {
   const samples = opts?.samples ?? 20
   const tol = opts?.tol ?? 1e-6
+  const strictTolerance = opts?.strictTolerance === true
   if (!Number.isInteger(samples) || samples < 1) {
     throw faijsError('E_WIREON_BAD_SAMPLES', `samples must be a positive integer, got ${JSON.stringify(samples)}`, { hint: 'wireOn 的 samples 必须是正整数。' })
   }
   if (!Number.isFinite(tol) || !(tol > 0)) {
     throw faijsError('E_WIREON_BAD_TOL', `tol must be a positive finite number, got ${JSON.stringify(tol)}`, { hint: 'wireOn 的 tol 必须是正有限数。' })
   }
-  return { samples, tol }
+  if (opts?.strictTolerance !== undefined && typeof opts.strictTolerance !== 'boolean') {
+    throw faijsError('E_WIREON_BAD_STRICT_TOLERANCE', `strictTolerance must be a boolean, got ${JSON.stringify(opts.strictTolerance)}`, { hint: 'strictTolerance 为可选布尔值。' })
+  }
+  return { samples, tol, strictTolerance }
 }
 
 /** U period of a known full-period analytic surface (2π); undefined otherwise. */
@@ -95,15 +121,15 @@ function dedupeAdjacent(points: readonly BrepVec3[]): BrepVec3[] {
   return out
 }
 
-function buildEdgeOnFace(
+function buildEdgeOnFaceMeasured(
   hostFace: BrepHandle,
   edge: BrepHandle,
-  opts?: EdgeOnOptions,
-): BrepHandle {
+  opts: EdgeOnOptions | undefined,
+  edgeIndex: number,
+): { handle: BrepHandle; precision: EdgeOnPrecision } {
   const api = getBrepApi()
   const raw = getOcctKernel()
-  const { samples, tol } = resolveSamplesAndTol(opts)
-  void tol
+  const { samples, tol, strictTolerance } = resolveSamplesAndTol(opts)
   const closedProp = raw.curveIsClosed(edge as never)
   const periodicProp = raw.curveIsPeriodic(edge as never)
   const periodU = hostUPeriod(api, hostFace)
@@ -113,23 +139,115 @@ function buildEdgeOnFace(
   if (closed && pts.length > 1 && dist3(pts[0]!, pts[pts.length - 1]!) < 1e-9) {
     pts = pts.slice(0, -1)
   }
+  let handle: BrepHandle
   if (closed) {
     if (pts.length < 2) {
       throw faijsError('E_EDGE_ON_DEGENERATE', 'closed edge sampled to fewer than 2 distinct 3D points', { hint: '沿边采样的点不足或退化：检查边几何是否有效、采样数是否足够。' })
     }
-    if (periodicProp) {
-      return raw.interpolatePoints(pts as never, true) as unknown as BrepHandle
+    handle = periodicProp
+      ? raw.interpolatePoints(pts as never, true) as unknown as BrepHandle
+      : raw.interpolatePoints([...pts, pts[0]!] as never, false) as unknown as BrepHandle
+  } else {
+    if (pts.length < 2) {
+      throw faijsError('E_EDGE_ON_DEGENERATE', `edge sampled to ${pts.length} distinct 3D point(s); cannot build a non-degenerate edge`, { hint: '沿边采样的点不足或退化：检查边几何是否有效、采样数是否足够。' })
     }
-    return raw.interpolatePoints([...pts, pts[0]!] as never, false) as unknown as BrepHandle
+    handle = pts.length === 2
+      ? api.makeLineEdge(pts[0]!, pts[1]!) as unknown as BrepHandle
+      : raw.interpolatePoints(pts as never, false) as unknown as BrepHandle
   }
-  if (pts.length < 2) {
-    throw faijsError('E_EDGE_ON_DEGENERATE', `edge sampled to ${pts.length} distinct 3D point(s); cannot build a non-degenerate edge`, { hint: '沿边采样的点不足或退化：检查边几何是否有效、采样数是否足够。' })
+
+  // FAI-2：tol 不再被丢弃 —— 在输入边密采样点上比较「理想贴面曲线」与
+  // 「实际构造的插值边」之间的偏差（3D 模型空间 + 宿主 UV 空间），超差发诊断或抛错。
+  const { maxUvDeviation, max3dDeviation } = measureBuiltEdgeOnPrecision(api, raw, hostFace, edge, handle, samples, periodU)
+  const toleranceExceeded = max3dDeviation > tol
+  const precision: EdgeOnPrecision = {
+    edgeIndex,
+    maxUvDeviation,
+    max3dDeviation,
+    effectiveSamples: samples,
+    targetTol: tol,
+    toleranceExceeded,
   }
-  if (pts.length === 2) {
-    return api.makeLineEdge(pts[0]!, pts[1]!) as unknown as BrepHandle
+  if (toleranceExceeded) {
+    const details = {
+      edgeIndex,
+      measuredDeviation: max3dDeviation,
+      max3dDeviation,
+      maxUvDeviation,
+      targetTol: tol,
+      tol,
+      samples,
+      effectiveSamples: samples,
+    }
+    const msg =
+      `edge[${edgeIndex}] mapped onto host surface exceeds tol: 3D deviation ${max3dDeviation.toExponential(3)}` +
+      ` (UV deviation ${Number.isFinite(maxUvDeviation) ? maxUvDeviation.toExponential(3) : 'n/a'})` +
+      ` > tol ${tol.toExponential(3)} with samples=${samples}`
+    if (strictTolerance) {
+      throw faijsError('E_WIREON_TOLERANCE_EXCEEDED', `E_WIREON_TOLERANCE_EXCEEDED: ${msg}`, {
+        hint: '增大 samples、放宽 tol，或改用原生 pcurve 贴合（中期方案）；或去掉 strictTolerance 以仅告警。',
+        details,
+      })
+    }
+    reportRuntimeNotice(`[faijs] W_WIREON_TOLERANCE_EXCEEDED: ${msg}`, {
+      code: 'W_WIREON_TOLERANCE_EXCEEDED',
+      severity: 'warn',
+      details: { wireOn: details },
+    })
   }
-  return raw.interpolatePoints(pts as never, false) as unknown as BrepHandle
+  return { handle, precision }
 }
+
+/** Measure max deviation between the ideal mapped edge (input XY read as host UV)
+ * and the actually built interpolated edge, in 3D and host-UV space. */
+function measureBuiltEdgeOnPrecision(
+  api: ReturnType<typeof getBrepApi>,
+  raw: ReturnType<typeof getOcctKernel>,
+  hostFace: BrepHandle,
+  edge: BrepHandle,
+  built: BrepHandle,
+  samples: number,
+  periodU: number | undefined,
+): { maxUvDeviation: number; max3dDeviation: number } {
+  const pr = api.curveParameters(edge)
+  const dense = Math.min(1024, Math.max(64, samples * 4))
+  let max3d = 0
+  let maxUv = 0
+  let prevU: number | undefined
+  for (let i = 0; i <= dense; i++) {
+    const t = pr.first + ((pr.last - pr.first) * i) / dense
+    const p = raw.curvePointAtParam(edge as never, t)
+    let u = p.x
+    const v = p.y
+    if (periodU !== undefined && prevU !== undefined) {
+      let du = u - prevU
+      while (du > periodU / 2) { u -= periodU; du = u - prevU }
+      while (du < -periodU / 2) { u += periodU; du = u - prevU }
+    }
+    prevU = u
+    const ideal = api.pointOnSurface(hostFace, u, v)
+    let closest: { point: BrepVec3 }
+    try {
+      closest = raw.projectPointOnEdge(built as never, ideal as never) as unknown as { point: BrepVec3 }
+    } catch {
+      continue
+    }
+    const d3 = dist3(closest.point, ideal)
+    if (d3 > max3d) max3d = d3
+    try {
+      const uv = raw.uvFromPoint(hostFace as never, closest.point as never)
+      let du = uv.u - u
+      if (periodU !== undefined) du -= Math.round(du / periodU) * periodU
+      const dv = uv.v - v
+      const duv = Math.hypot(du, dv)
+      if (Number.isFinite(duv) && duv > maxUv) maxUv = duv
+    } catch {
+      // uvFromPoint unavailable for this surface type: UV deviation left as best-effort
+    }
+  }
+  return { maxUvDeviation: maxUv, max3dDeviation: max3d }
+}
+
 
 function buildWireOnFace(
   hostFace: BrepHandle,
@@ -142,7 +260,7 @@ function buildWireOnFace(
   if (edges.length === 0) {
     throw faijsError('E_WIREON_EMPTY_WIRE', 'wireOn input wire has no edges', { hint: 'wireOn 的输入 wire 没有边，无法贴附：检查 wire 构造。' })
   }
-  const built = edges.map((e) => buildEdgeOnFace(hostFace, e, opts))
+  const built = edges.map((e, i) => buildEdgeOnFaceMeasured(hostFace, e, opts, i).handle)
   const wire = api.makeWire(built)
   return fixWireOnFaceBrep(wire, hostFace)
 }
@@ -174,7 +292,7 @@ function edgeOnBrep(hostFace: Shape, edges: Shape | Shape[], opts?: EdgeOnOption
     if (String(api.shapeType(h)).toLowerCase() !== 'edge') {
       throw faijsError('E_EDGEON_INPUT_NOT_EDGE', `edgeOn input[${i}] must be an edge, got ${api.shapeType(h)}`, { hint: 'edgeOn 的所有输入都必须是 edge 形状（由 cad.edges 或线构造得到）。' })
     }
-    return buildEdgeOnFace(host, h, opts)
+    return buildEdgeOnFaceMeasured(host, h, opts, i).handle
   })
   if (built.length === 1) {
     return fromBrepCurve(solidToShape(api, built[0]!), { solid: built[0]! })
@@ -246,9 +364,10 @@ function faceOnBrep(host: Shape, faces: Shape | Shape[], opts?: EdgeOnOptions): 
  * @returns Shape 生成的边（单边直接返回，多条边返回 Compound）。
  * @param hostFace - 宿主面（承载曲面）。type:Shape required:true
  * @param edges - 输入边或边数组（其 XY 坐标作为宿主 UV）。type:Shape|Shape[] required:true
- * @param options - UV 采样选项。type:EdgeOnOptions required:false
- * @param options.tol - UV 插值容差（无量纲，圆柱 u 为弧度量纲）。type:number 默认 1e-6
- * @param options.samples - 每条边的采样区间数。type:number 默认 20
+ * @param options - 采样与精度选项（tol 为 3D 模型空间最大允许偏差）。type:EdgeOnOptions required:false
+ * @param options.tol - 3D 模型空间最大允许偏差（长度量纲 mm，非 UV；实测 3D 偏差超限时发 W_WIREON_TOLERANCE_EXCEEDED，strictTolerance=true 时抛 E_WIREON_TOLERANCE_EXCEEDED）。type:number 默认 1e-6
+ * @param options.samples - 每条边的采样区间数（effectiveSamples）。type:number 默认 20
+ * @param options.strictTolerance - true 时超差直接抛 E_WIREON_TOLERANCE_EXCEEDED。type:boolean 默认 false
  * @example
  * const e = await cad.edgeOn(hostFace, cad.edge([0,0,0],[0,10,0]))
  */
@@ -260,9 +379,9 @@ export const edgeOn = defineOp({
   },
   kernel: 'occt',
   argNames: ['hostFace', 'edges', 'opts'],
-  argKeys: ['tol', 'samples'],
-  schema: { tol: 'number?', samples: 'number?' },
-  paramDims: { tol: 'plain', samples: 'plain' },
+  argKeys: ['tol', 'samples', 'strictTolerance'],
+  schema: { tol: 'number?', samples: 'number?', strictTolerance: 'boolean?' },
+  paramDims: { tol: 'length', samples: 'plain' },
 })
 
 /**
@@ -276,9 +395,10 @@ export const edgeOn = defineOp({
  * @returns Shape 生成的 wire（单 wire 直接返回，多 wire 返回 Compound）。
  * @param hostFace - 宿主面（承载曲面）。type:Shape required:true
  * @param wires - 输入 wire 或 wire 数组。type:Shape|Shape[] required:true
- * @param options - UV 采样选项。type:EdgeOnOptions required:false
- * @param options.tol - UV 插值容差（无量纲）。type:number 默认 1e-6
+ * @param options - 采样与精度选项（tol 为 3D 模型空间最大允许偏差）。type:EdgeOnOptions required:false
+ * @param options.tol - 3D 模型空间最大允许偏差（长度量纲 mm）；超限发 W_WIREON_TOLERANCE_EXCEEDED 或抛 E_WIREON_TOLERANCE_EXCEEDED。type:number 默认 1e-6
  * @param options.samples - 每条边的采样区间数。type:number 默认 20
+ * @param options.strictTolerance - true 时超差直接抛错。type:boolean 默认 false
  * @example
  * const w = await cad.wireOn(hostFace, boundaryWire)
  */
@@ -290,9 +410,9 @@ export const wireOn = defineOp({
   },
   kernel: 'occt',
   argNames: ['hostFace', 'wires', 'opts'],
-  argKeys: ['tol', 'samples'],
-  schema: { tol: 'number?', samples: 'number?' },
-  paramDims: { tol: 'plain', samples: 'plain' },
+  argKeys: ['tol', 'samples', 'strictTolerance'],
+  schema: { tol: 'number?', samples: 'number?', strictTolerance: 'boolean?' },
+  paramDims: { tol: 'length', samples: 'plain' },
 })
 
 /**
@@ -307,9 +427,10 @@ export const wireOn = defineOp({
  * @returns Shape 生成的面（单面直接返回，多面返回 Compound）。
  * @param host - 宿主面（承载曲面）。type:Shape required:true
  * @param faces - 输入面或面数组（其边界 XY 作为宿主 UV）。type:Shape|Shape[] required:true
- * @param options - UV 采样选项。type:EdgeOnOptions required:false
- * @param options.tol - UV 插值容差（无量纲）。type:number 默认 1e-6
+ * @param options - 采样与精度选项（tol 为 3D 模型空间最大允许偏差）。type:EdgeOnOptions required:false
+ * @param options.tol - 3D 模型空间最大允许偏差（长度量纲 mm）；超限发 W_WIREON_TOLERANCE_EXCEEDED 或抛 E_WIREON_TOLERANCE_EXCEEDED。type:number 默认 1e-6
  * @param options.samples - 每条边的采样区间数。type:number 默认 20
+ * @param options.strictTolerance - true 时超差直接抛错。type:boolean 默认 false
  * @example
  * const f = await cad.faceOn(curvedHost, planarFace)
  */
@@ -321,7 +442,7 @@ export const faceOn = defineOp({
   },
   kernel: 'occt',
   argNames: ['host', 'faces', 'opts'],
-  argKeys: ['tol', 'samples'],
-  schema: { tol: 'number?', samples: 'number?' },
-  paramDims: { tol: 'plain', samples: 'plain' },
+  argKeys: ['tol', 'samples', 'strictTolerance'],
+  schema: { tol: 'number?', samples: 'number?', strictTolerance: 'boolean?' },
+  paramDims: { tol: 'length', samples: 'plain' },
 })

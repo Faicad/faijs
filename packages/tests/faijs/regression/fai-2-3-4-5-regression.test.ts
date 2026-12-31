@@ -12,19 +12,27 @@ import {
 } from './_support/fai-helpers'
 
 describe('FAI-2: wireOn / edgeOn / faceOn 的 tol 被丢弃', () => {
-  it('当前证据：偏离宿主面的边以 tol=1e-9 贴面仍静默成功，无任何超差诊断', async () => {
+  it('已修复：偏离宿主面的边以 tol=1e-9 贴面会发出 W_WIREON_TOLERANCE_EXCEEDED 诊断（仍返回结果）', async () => {
     const res = await runFai(`
 let host = cad.sphere(20 * MM)
 let face = occt.faceN(host, 1)
 let e = cad.circleArc([0, 0, 0], [1, 0, 0], 21, 0, Math.PI)
 let out = cad.edgeOn(face, e, { samples: 8, tol: 1e-9 })
 `)
-    assertNoFail(res, 'FAI-2 edgeOn evidence')
-    expect(res.diagnosticEntries.map((d) => d.code)).not.toContain('W_WIREON_TOLERANCE_EXCEEDED')
+    assertNoFail(res, 'FAI-2 edgeOn fixed')
+    expect(res.diagnosticEntries.map((d) => d.code)).toContain('W_WIREON_TOLERANCE_EXCEEDED')
+    const det = res.diagnosticEntries.find((d) => d.code === 'W_WIREON_TOLERANCE_EXCEEDED')?.details?.wireOn as {
+      measuredDeviation: number; targetTol: number; samples: number; edgeIndex: number;
+    } | undefined
+    expect(det).toBeDefined()
+    expect(det!.measuredDeviation).toBeGreaterThan(1e-9)
+    expect(det!.targetTol).toBe(1e-9)
+    expect(det!.samples).toBe(8)
+    expect(det!.edgeIndex).toBe(0)
     expect(activeValue(res, 'out')).toBeDefined()
   })
 
-  it.fails('修复目标：tol 参与精度控制或给出 W_WIREON_TOLERANCE_EXCEEDED / strictTolerance 抛错', async () => {
+  it('修复目标：strictTolerance 下 tol 超差抛 E_WIREON_TOLERANCE_EXCEEDED', async () => {
     const res = await runFai(`
 let host = cad.sphere(20 * MM)
 let face = occt.faceN(host, 1)

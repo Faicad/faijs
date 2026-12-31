@@ -1998,7 +1998,16 @@ async function runCompare(
       bbox: { a: bboxA, b: bboxB, match: bboxMatch, maxDiff: bboxDiff },
       volume: { a: volA, b: volB, match: volMatch, diff: volDiff, diffPct: volPct },
       centerOfMass: { a: comA, b: comB, match: comMatch, maxDiff: comDiff },
-      topology: { a: topoA, b: topoB, match: topoMatch },
+      topology: {
+        a: topoA,
+        b: topoB,
+        match: topoMatch,
+        exactCountsMatch:
+          topoA.faces === topoB.faces &&
+          topoA.edges === topoB.edges &&
+          topoA.vertices === topoB.vertices &&
+          topoA.solids === topoB.solids,
+      },
       details: [...details],
       ...(canonicalTwistAngle !== undefined
         ? { canonicalPose: { twistAngleDeg: canonicalTwistAngle, twistAngleRad: canonicalTwistAngle * Math.PI / 180, alignedBboxDiff: bboxDiff } }

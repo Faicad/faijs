@@ -262,6 +262,22 @@ describe('edgeOn / wireOn / faceOn (M4)', () => {
     expect(String(getBrepApi().shapeType(brepOf(w) as BrepHandle)).toLowerCase()).toBe('wire')
     expect(String(getBrepApi().shapeType(brepOf(f) as BrepHandle)).toLowerCase()).toBe('face')
   })
+
+  it('strictTolerance: exceeding tol throws E_WIREON_TOLERANCE_EXCEEDED; within tol succeeds (FAI-2)', async () => {
+    const api = cad()
+    const host = wrapFace(sphereFace(20))
+    const arc = (await api.circleArc([0, 0, 0], [1, 0, 0], 21, 0, Math.PI)) as Shape
+    await expect(api.edgeOn(host, arc, { samples: 8, tol: 1e-9, strictTolerance: true }))
+      .rejects.toThrow(/E_WIREON_TOLERANCE_EXCEEDED/)
+    const edge = (await api.edgeOn(host, arc, { samples: 64, tol: 1, strictTolerance: true })) as Shape
+    expect(edge).toBeDefined()
+    const wire = (await api.wireOn(host, arc, { samples: 64, tol: 1, strictTolerance: true })) as Shape
+    expect(wire).toBeDefined()
+    const planar = (await api.profile({ contours: [squareContour(0.25, 0.6, 0.8)] })) as Shape
+    const host10 = wrapFace(sphereFace(10))
+    const face = (await api.faceOn(host10, planar, { samples: 12, tol: 1, strictTolerance: true })) as Shape
+    expect(face).toBeDefined()
+  })
 })
 
 describe('edgeOn closed branches + M5 precision acceptance', () => {
