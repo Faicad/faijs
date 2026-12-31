@@ -102,7 +102,7 @@ import { draftPrism } from './solid-offset'
 import {
   containsPoint, distanceBetween, inertia, linearCenterOfMass,
   volumeCenterOfMass,
-  shapeInfo, faceDetails, edgeDetails,
+  shapeInfo, faceDetails, edgeDetails, pcurves,
   projectPointOnEdge, projectPointOnFace, classifyPointOnFace,
   uvFromPoint, vertexPosition, subShapeCount, iterShapes,
   liftCurve2d, commonCells,
@@ -271,7 +271,7 @@ export function createApiNamespace(): LibNamespace {
     // S4（occt-wasm op 接入）：测量与查询族（平台 op kernel: 'occt'，方案 §3.4.6）。
     containsPoint, isInside: containsPoint, distanceBetween, inertia, linearCenterOfMass,
     volumeCenterOfMass,
-    shapeInfo, faceDetails, edgeDetails,
+    shapeInfo, faceDetails, edgeDetails, pcurves,
     approximateEdge, approximateFace,
     projectPointOnEdge, projectPointOnFace, classifyPointOnFace,
     uvFromPoint, vertexPosition, subShapeCount, iterShapes,
@@ -388,7 +388,7 @@ export function createApiNamespace(): LibNamespace {
     'volumeCenterOfMass', 'linearCenterOfMass',
     'faceNormal', 'faceCount', 'edgeCount', 'vertexCount',
     'isSolid', 'shapeType', 'sections',
-    'faceDetails', 'edgeDetails', 'shapeInfo',
+    'faceDetails', 'edgeDetails', 'shapeInfo', 'pcurves',
     'booleanDiagnose', 'stepPlacements',
     'approximateEdge', 'approximateFace',
   ])

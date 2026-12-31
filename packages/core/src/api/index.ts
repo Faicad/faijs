@@ -78,13 +78,14 @@ export { checkSymmetry, type CheckSymmetryResult, type CheckSymmetryOptions } fr
 export {
   containsPoint, distanceBetween, inertia, linearCenterOfMass,
   volumeCenterOfMass,
-  shapeInfo, faceDetails, edgeDetails,
+  shapeInfo, faceDetails, edgeDetails, pcurves,
   projectPointOnEdge, projectPointOnFace, classifyPointOnFace,
   uvFromPoint, vertexPosition, subShapeCount, iterShapes,
   liftCurve2d, commonCells,
   type SubShapeType, type ShapeInfoResult, type SurfaceTypeCounts, type FaceDetail,
   type FaceParams, type EdgeDetail, type EdgeCurveParams,
   type FaceDetailOptions, type EdgeDetailOptions, type SurfaceSamples, type EdgeSamples,
+  type FaceUvDomain, type FacePcurves, type EdgePcurve, type PcurveData,
 } from './measure-query'
 export {
   approximateEdge, approximateFace,

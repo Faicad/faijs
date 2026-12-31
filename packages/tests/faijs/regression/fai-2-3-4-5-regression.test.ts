@@ -97,7 +97,7 @@ let f3 = cad.faceOnSurface(face, wo, { orientation: 'reversed', pcurveMode: 'nat
 describe('FAI-4: faceDetails 的 UV 采样范围与 NURBS 节点域不一致、缺 pcurve', () => {
   const IMP = `let imp = cad.import_step({ path: '${fixturePath('fai4_revolution_mismatch.step')}' })\nlet faces = cad.faceDetails(imp, { sample: { countU: 2, countV: 2 } })\n`
 
-  it('当前证据：revolution 面的 paramsU 首尾与 knotU 定义域相差 -2π，且无区分字段', async () => {
+  it('已修复：revolution 面明确返回 nativeUvBounds 与 bsplineUvDomain（差 2π 可区分）', async () => {
     const res = await runFai(IMP)
     assertNoFail(res, 'FAI-4 evidence')
     const revs = faceDetailsOf(res).filter((f) => f.surfaceType === 'revolution')
@@ -111,18 +111,40 @@ describe('FAI-4: faceDetails 的 UV 采样范围与 NURBS 节点域不一致、�
       const u1 = f.samples?.paramsU?.[f.samples.paramsU.length - 1] ?? NaN
       expect(kU0 - u0).toBeCloseTo(2 * Math.PI, 5)
       expect(kU1 - u1).toBeCloseTo(2 * Math.PI, 5)
-      expect(f).not.toHaveProperty('nativeUvBounds')
-      expect(f).not.toHaveProperty('bsplineUvDomain')
+      expect(f.nativeUvBounds).toBeDefined()
+      expect(f.bsplineUvDomain).toBeDefined()
+      expect(f.nativeUvBounds!.uMin).toBeCloseTo(u0, 5)
+      expect(f.nativeUvBounds!.uMax).toBeCloseTo(u1, 5)
+      expect(f.bsplineUvDomain!.uMin).toBeCloseTo(kU0, 5)
+      expect(f.bsplineUvDomain!.uMax).toBeCloseTo(kU1, 5)
+      expect(f.bsplineUvDomain!.uMin - f.nativeUvBounds!.uMin).toBeCloseTo(2 * Math.PI, 5)
     }
   })
 
-  it.fails('修复目标：明确返回 nativeUvBounds / bsplineUvDomain 并提供精确 pcurves 查询', async () => {
-    const res = await runFai(`${IMP}let pcurves = cad.pcurves ? cad.pcurves(imp) : null\n`)
+  it('修复目标：提供精确 pcurves 查询（每面一组 UV p-curve）', async () => {
+    const res = await runFai(`${IMP}let pcurves = cad.pcurves(imp)\n`)
     assertNoFail(res, 'FAI-4 expected')
     const rev = faceDetailsOf(res).find((f) => f.surfaceType === 'revolution')
     expect(rev).toHaveProperty('nativeUvBounds')
     expect(rev).toHaveProperty('bsplineUvDomain')
-    expect(activeValue(res, 'pcurves')).not.toBeNull()
+    const sets = activeValue(res, 'pcurves') as Array<{
+      faceIndex: number
+      surfaceType: string
+      nativeUvBounds?: { uMin: number; uMax: number; vMin: number; vMax: number }
+      pcurves: Array<{ edgeIndex: number; kind: string; first: number; last: number }>
+    }>
+    expect(Array.isArray(sets)).toBe(true)
+    expect(sets.length).toBeGreaterThanOrEqual(1)
+    const revSet = sets.find((s) => s.surfaceType === 'revolution')
+    expect(revSet).toBeDefined()
+    expect(revSet!.nativeUvBounds).toBeDefined()
+    expect(revSet!.pcurves.length).toBeGreaterThanOrEqual(1)
+    for (const pc of revSet!.pcurves) {
+      expect(typeof pc.edgeIndex).toBe('number')
+      expect(['line', 'circle', 'bspline']).toContain(pc.kind)
+      expect(Number.isFinite(pc.first)).toBe(true)
+      expect(Number.isFinite(pc.last)).toBe(true)
+    }
   })
 })
 

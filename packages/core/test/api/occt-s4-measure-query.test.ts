@@ -41,7 +41,7 @@ import {
   containsPoint, distanceBetween, inertia, linearCenterOfMass,
   projectPointOnEdge, projectPointOnFace, classifyPointOnFace,
   uvFromPoint, vertexPosition, subShapeCount, iterShapes,
-  liftCurve2d, commonCells,
+  liftCurve2d, commonCells, pcurves,
 } from '../../src/api/measure-query'
 import { getOcctKernel } from '../../src/occt-kernel/occtKernel'
 let backends: Backends
@@ -341,5 +341,35 @@ describe('S4 测量查询族 — mesh-only 输入', () => {
     expect(() => vertexPosition(meshOnly)).toThrow(/E_SHAPE_TYPE_NO_BREP/)
     expect(() => iterShapes(meshOnly)).toThrow(/E_SHAPE_TYPE_NO_BREP/)
     await expect(commonCells([meshOnly, meshOnly])).rejects.toThrow(/E_SHAPE_TYPE_NO_BREP/)
+  })
+})
+
+describe('S4 测量查询族 — pcurves（FAI-4 UV 重建 p-curve 查询）', () => {
+  beforeAll(async () => {
+    // 前面的平台身份测试会把活动引擎切到 smlib，这里恢复 occt 再查询。
+    __resetEngineRegistriesForTests()
+    await registerOcctBrepEngine()
+    configureBackends(backends)
+  })
+  it('box 的 6 张平面各含 4 条解析直线 p-curve，并带 nativeUvBounds', () => {
+    const sets = pcurves(box)
+    expect(sets.length).toBe(6)
+    for (const s of sets) {
+      expect(s.surfaceType.toLowerCase()).toBe('plane')
+      expect(s.nativeUvBounds).toBeDefined()
+      expect(s.pcurves.length).toBe(4)
+      for (const pc of s.pcurves) {
+        expect(pc.kind).toBe('line')
+        expect(pc.point).toHaveLength(2)
+        expect(pc.direction).toHaveLength(2)
+        expect(Number.isFinite(pc.fitError ?? NaN)).toBe(true)
+      }
+    }
+  })
+
+  it('单独 face handle 也返回单条 FacePcurves 且 pcurves 非空', () => {
+    const sets = pcurves(squareFace)
+    expect(sets.length).toBe(1)
+    expect(sets[0]!.pcurves.length).toBe(4)
   })
 })

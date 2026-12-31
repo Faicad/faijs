@@ -111,6 +111,7 @@ export default {
   "shapeInfo": {},
   "faceDetails": {},
   "edgeDetails": {},
+  "pcurves": {},
   "approximateEdge": {},
   "approximateFace": {},
   "projectPointOnEdge": {},

@@ -66,6 +66,8 @@ export interface FaceDetail {
   params?: Record<string, unknown>
   samples?: { paramsU?: number[]; paramsV?: number[] }
   uvBounds?: { uMin: number; uMax: number; vMin: number; vMax: number }
+  nativeUvBounds?: { uMin: number; uMax: number; vMin: number; vMax: number }
+  bsplineUvDomain?: { uMin: number; uMax: number; vMin: number; vMax: number }
 }
 
 /** 回归 fixture 的 POSIX 绝对路径（供 cad.import_step({ path }) 使用）。 */

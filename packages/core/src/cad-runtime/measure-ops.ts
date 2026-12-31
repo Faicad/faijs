@@ -16,6 +16,7 @@ export const MEASURE_OP_NAMES: ReadonlySet<string> = new Set([
   'shapeInfo',
   'faceDetails',
   'edgeDetails',
+  'pcurves',
   'bboxMin',
   'bboxMax',
   'bboxCenter',

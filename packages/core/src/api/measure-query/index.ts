@@ -40,6 +40,7 @@ import type {
   BrepHandle,
   BrepNurbsCurveData,
   BrepSurfaceSnapshot,
+  BrepUvBounds,
   BrepVec3,
 } from '../../brep/engine/types'
 import type { PointClassification } from 'occt-wasm'
@@ -52,6 +53,7 @@ import { defineOp } from '../../sdk'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
 import { assertKernelFor } from '../internal/l3-bridge'
 import { FaijsError, faijsError } from '../faijs-error'
+import { interpolateBSpline, toDistinctKnots } from '../../sketch/bspline'
 
 /** 子形状类型（与 occt 原生同名形参的字面量联合一致）。 */
 export type SubShapeType = 'vertex' | 'edge' | 'wire' | 'face' | 'shell' | 'solid'
@@ -560,6 +562,66 @@ export interface FaceDetailOptions {
   sample?: { countU?: number; countV?: number }
 }
 
+/** 2D UV 参数域矩形（原生宿主面参数空间或 NURBS 节点定义域）。 */
+export interface FaceUvDomain {
+  uMin: number
+  uMax: number
+  vMin: number
+  vMax: number
+}
+
+/** One reconstructed 2D parameter-space curve (p-curve) of an edge on its host face. */
+export interface PcurveData {
+  /** 2D curve kind: 'line' | 'circle' | 'bspline' (reconstructed from host UV evaluation). */
+  kind: string
+  /** Line: point at `first` in host UV. */
+  point?: [number, number]
+  /** Line: direction per unit edge parameter in host UV. */
+  direction?: [number, number]
+  /** Circle: centre in host UV. */
+  center?: [number, number]
+  /** Circle: radius in host UV. */
+  radius?: number
+  /** B-spline degree. */
+  degree?: number
+  /** B-spline distinct knots. */
+  knots?: number[]
+  /** B-spline knot multiplicities (same order as `knots`). */
+  multiplicities?: number[]
+  /** B-spline 2D poles `[u, v]`. */
+  poles?: Array<[number, number]>
+  /** B-spline weights (all 1 for non-rational). */
+  weights?: number[]
+  /** P-curve parameter domain start. */
+  first: number
+  /** P-curve parameter domain end. */
+  last: number
+  /** Max residual (UV units) of the reconstructed curve against projected edge samples. */
+  fitError?: number
+}
+
+/** One edge's p-curve on a host face. */
+export interface EdgePcurve extends PcurveData {
+  /** Edge index within the face (`getSubShapes(face, 'edge')`). */
+  edgeIndex: number
+  /** Original edge parameter domain start. */
+  edgeFirst?: number
+  /** Original edge parameter domain end. */
+  edgeLast?: number
+}
+
+/** Per-face p-curve set returned by `cad.pcurves`. */
+export interface FacePcurves {
+  /** Face index within the input shape (`getSubShapes(shape, 'face')`). */
+  faceIndex: number
+  /** Host face surface type. */
+  surfaceType: string
+  /** Exact native UV bounds (`BRepTools::UVBounds`) of the host face. */
+  nativeUvBounds?: FaceUvDomain
+  /** Reconstructed 2D p-curves, one per boundary edge on this face. */
+  pcurves: EdgePcurve[]
+}
+
 /** `faceDetails` 返回的按参数采样点（角度/参数均为内核原生单位）。 */
 export interface SurfaceSamples {
   /** U 参数序列。 */
@@ -585,6 +647,17 @@ export interface FaceDetail {
   normal?: Vec3
   /** Exact analytic surface parameters (absent when the engine has no `surfaceData`). */
   params?: FaceParams
+  /**
+   * 宿主面**原生参数空间**上的精确 UV 包围盒（`BRepTools::UVBounds(face)`，不是采样数组首尾近似）。
+   * 周期面跨缝时 `uMax - uMin` 可以大于/等于周期；用于 pcurve 与 `pointOnSurface` 求值。
+   */
+  nativeUvBounds?: FaceUvDomain
+  /**
+   * 当返回 `params.bspline` 时，该 NURBS 面自身的参数定义域
+   * `[knotsU[degreeU], knotsU[last-degreeU]] × [knotsV[degreeV], knotsV[last-degreeV]]`。
+   * 与 `nativeUvBounds` 可能相差平移/缩放（例如 revolution 面转 NURBS 后 U 平移 2π）。
+   */
+  bsplineUvDomain?: FaceUvDomain
   /** 按参数采样点（仅在调用 `faceDetails(shape, { sample })` 时给出）。 */
   samples?: SurfaceSamples
 }
@@ -908,18 +981,29 @@ export function faceDetails(shape: Shape, opts?: FaceDetailOptions): FaceDetail[
         }
       }
     }
-    // Outward unit normal at the centre of the UV bounds (kernel applies face orientation).
+    let ub: BrepUvBounds | undefined
     try {
-      const ub = api.uvBounds(f)
-      const n = api.surfaceNormal(f, (ub.uMin + ub.uMax) / 2, (ub.vMin + ub.vMax) / 2)
-      detail.normal = bpToVec3(n)
+      ub = api.uvBounds(f)
+      detail.nativeUvBounds = { uMin: ub.uMin, uMax: ub.uMax, vMin: ub.vMin, vMax: ub.vMax }
     } catch {
       /* best-effort */
     }
-    if (sampleCfg !== undefined) {
+    if (detail.params?.bspline !== undefined) {
+      const dom = bsplineDomainOf(detail.params.bspline)
+      if (dom !== undefined) detail.bsplineUvDomain = dom
+    }
+    // Outward unit normal at the centre of the UV bounds (kernel applies face orientation).
+    try {
+      if (ub !== undefined) {
+        const n = api.surfaceNormal(f, (ub.uMin + ub.uMax) / 2, (ub.vMin + ub.vMax) / 2)
+        detail.normal = bpToVec3(n)
+      }
+    } catch {
+      /* best-effort */
+    }
+    if (sampleCfg !== undefined && ub !== undefined) {
       const cu = sampleCfg.countU ?? 5
       const cv = sampleCfg.countV ?? 5
-      const ub = api.uvBounds(f)
       const paramsU: number[] = []
       const paramsV: number[] = []
       for (let iu = 0; iu < cu; iu++) paramsU.push(ub.uMin + ((ub.uMax - ub.uMin) * iu) / (cu - 1))
@@ -933,6 +1017,216 @@ export function faceDetails(shape: Shape, opts?: FaceDetailOptions): FaceDetail[
     try { api.release(f) } catch { /* best-effort */ }
   }
   return result
+}
+
+function expandedKnots(knots: readonly number[], mults: readonly number[]): number[] {
+  const out: number[] = []
+  for (let i = 0; i < knots.length; i++) {
+    const m = Math.max(1, Math.round(mults[i] ?? 1))
+    for (let j = 0; j < m; j++) out.push(knots[i]!)
+  }
+  return out
+}
+
+function bsplineDomainOf(b: NonNullable<FaceParams['bspline']>): FaceUvDomain | undefined {
+  const ku = expandedKnots(b.knotsU, b.multiplicitiesU)
+  const kv = expandedKnots(b.knotsV, b.multiplicitiesV)
+  if (ku.length < b.degreeU + 1 || kv.length < b.degreeV + 1) return undefined
+  const uMin = ku[b.degreeU]!
+  const uMax = ku[ku.length - 1 - b.degreeU]!
+  const vMin = kv[b.degreeV]!
+  const vMax = kv[kv.length - 1 - b.degreeV]!
+  if (![uMin, uMax, vMin, vMax].every((x) => Number.isFinite(x))) return undefined
+  return { uMin, uMax, vMin, vMax }
+}
+
+function isUPeriodicSurface(t: string): boolean {
+  const s = t.toLowerCase()
+  return s === 'cylinder' || s === 'sphere' || s === 'cone' || s === 'torus' || s === 'revolution'
+}
+
+function reconstructEdgePcurve(
+  api: ReturnType<typeof getBrepApi>,
+  raw: ReturnType<typeof getOcctKernel>,
+  face: BrepHandle,
+  edge: BrepHandle,
+  edgeIndex: number,
+  periodU: number | undefined,
+): EdgePcurve {
+  let pr: { first: number; last: number }
+  try {
+    pr = api.curveParameters(edge)
+  } catch {
+    return { edgeIndex, kind: 'unknown', first: 0, last: 1 }
+  }
+  const n = 32
+  const uvPts: Array<[number, number]> = []
+  let prevU: number | undefined
+  for (let i = 0; i <= n; i++) {
+    const t = pr.first + ((pr.last - pr.first) * i) / n
+    let p: { x: number; y: number; z: number }
+    try { p = api.curvePointAtParam(edge, t) } catch { continue }
+    let uv: { u: number; v: number }
+    try { uv = raw.uvFromPoint(face as never, p as never) } catch { continue }
+    let u = uv.u
+    if (periodU !== undefined && prevU !== undefined) {
+      let du = u - prevU
+      while (du > periodU / 2) { u -= periodU; du = u - prevU }
+      while (du < -periodU / 2) { u += periodU; du = u - prevU }
+    }
+    prevU = u
+    uvPts.push([u, uv.v])
+  }
+  if (uvPts.length < 2) {
+    return { edgeIndex, edgeFirst: pr.first, edgeLast: pr.last, kind: 'unknown', first: pr.first, last: pr.last }
+  }
+  // Closed edge: drop repeated end point for circle / periodic fit.
+  let closed = false
+  try { closed = raw.curveIsClosed(edge as never) } catch { closed = false }
+  const firstPt = uvPts[0]!
+  const lastPt = uvPts[uvPts.length - 1]!
+  if (closed && uvPts.length > 2 && Math.hypot(firstPt[0] - lastPt[0], firstPt[1] - lastPt[1]) < 1e-9 * Math.max(1, Math.abs(firstPt[0]), Math.abs(firstPt[1]))) {
+    uvPts.pop()
+  }
+  const span = pr.last - pr.first
+
+  // Line check.
+  if (!closed && span > 0) {
+    const a = uvPts[0]!
+    const b = uvPts[uvPts.length - 1]!
+    const dx = b[0] - a[0]
+    const dy = b[1] - a[1]
+    const len = Math.hypot(dx, dy)
+    if (len > 1e-12) {
+      let maxPerp = 0
+      for (const q of uvPts) {
+        const perp = Math.abs((q[0] - a[0]) * dy - (q[1] - a[1]) * dx) / len
+        if (perp > maxPerp) maxPerp = perp
+      }
+      if (maxPerp <= Math.max(1e-9, 1e-6 * len)) {
+        return {
+          edgeIndex,
+          edgeFirst: pr.first,
+          edgeLast: pr.last,
+          kind: 'line',
+          point: [a[0], a[1]],
+          direction: [dx / span, dy / span],
+          first: pr.first,
+          last: pr.last,
+          fitError: maxPerp,
+        }
+      }
+    }
+  }
+
+  // Circle check for closed UV loops.
+  if (closed && uvPts.length >= 6) {
+    let cu = 0
+    let cv = 0
+    for (const q of uvPts) { cu += q[0]; cv += q[1] }
+    cu /= uvPts.length
+    cv /= uvPts.length
+    let rMin = Infinity
+    let rMax = 0
+    for (const q of uvPts) {
+      const r = Math.hypot(q[0] - cu, q[1] - cv)
+      if (r < rMin) rMin = r
+      if (r > rMax) rMax = r
+    }
+    const rAvg = (rMin + rMax) / 2
+    if (rAvg > 1e-12 && rMax - rMin <= Math.max(1e-7, 1e-4 * rAvg)) {
+      return {
+        edgeIndex,
+        edgeFirst: pr.first,
+        edgeLast: pr.last,
+        kind: 'circle',
+        center: [cu, cv],
+        radius: rAvg,
+        first: 0,
+        last: 2 * Math.PI,
+        fitError: rMax - rAvg,
+      }
+    }
+  }
+
+  // Fallback: cubic interpolation of the sampled UV points as a 2D B-spline.
+  const fitPoints = uvPts.map(([x, y]) => ({ x, y }))
+  const deg = Math.min(3, fitPoints.length - 1)
+  const curve = interpolateBSpline(fitPoints, deg, closed)
+  const distinct = toDistinctKnots(curve.knots)
+  const weights = curve.weights ?? curve.poles.map(() => 1)
+  return {
+    edgeIndex,
+    edgeFirst: pr.first,
+    edgeLast: pr.last,
+    kind: 'bspline',
+    degree: curve.degree,
+    knots: distinct.knots,
+    multiplicities: distinct.multiplicities,
+    poles: curve.poles.map((p) => [p.x, p.y] as [number, number]),
+    weights: Array.from(weights),
+    first: curve.knots[curve.degree] ?? 0,
+    last: curve.knots[curve.knots.length - 1 - curve.degree] ?? 1,
+  }
+}
+
+/**
+ * 查询每条边界边在其宿主面上的二维 p-curve 参数（UV 参数空间）。
+ *
+ * 返回每张面一组 p-curves：来源是 `uvFromPoint(face, edgePoint)` 对宿主面原生 UV
+ * 的采样重建——直线/圆周边界给出解析 `kind:'line'|'circle'`（含 `point/direction` 或
+ * `center/radius`），其余给出 `kind:'bspline'`（含 `degree/knots/multiplicities/poles/
+ * weights/first/last`，按采样点做三次 B 样条插值，`first..last` 为归一化参数域）。
+ * 周期面跨缝 U 已做 ±2π unwrap；每条 p-curve 附 `edgeIndex/edgeFirst/edgeLast`。
+ * 注意：当前内核包装（occt-wasm 5.29）未暴露 `BRep_Tool::CurveOnSurface` 原生 pcurve
+ * 读取，因此这是基于宿主 UV 求值的重建结果（携带 `fitError` 残差），不是内核原生
+ * 2D 曲线对象。
+ *
+ * @group 测量
+ * @inputs 1
+ * @async false
+ * @qual ok
+ * @name pcurves
+ * @note 平台 op：仅 occt 引擎（依赖原生 `uvFromPoint` / 曲线采样）。
+ * @returns object[] 每张面一组 `{ faceIndex, surfaceType, nativeUvBounds?, pcurves: EdgePcurve[] }`。
+ * @param shape - 面或包含面的形状（实体/壳/compound）/type:Shape required:true
+ * @example
+ * const sets = cad.pcurves(part0)
+ * sets.forEach(set => console.log(set.faceIndex, set.pcurves.length))
+ */
+export function pcurves(shape: Shape): FacePcurves[] {
+  assertKernelFor('pcurves', 'occt')
+  const h0 = brepOf(shape) as BrepHandle | undefined
+  if (h0 === undefined) {
+    throw faijsError('E_SHAPE_TYPE_NO_BREP', 'pcurves requires a BREP handle (mesh-only shape has none)', { hint: '该 op 需要精确 BREP 实体，不能传仅有三角网格的 shape。' })
+  }
+  const api = getBrepApi()
+  const raw = getOcctKernel()
+  let faces: BrepHandle[]
+  if (String(api.shapeType(h0)).toLowerCase() === 'face') {
+    faces = [h0]
+  } else {
+    faces = api.getSubShapes(h0, 'face' as never)
+  }
+  const out: FacePcurves[] = []
+  for (let i = 0; i < faces.length; i++) {
+    const f = faces[i]!
+    const surfaceType = String(api.surfaceType(f))
+    let nativeUvBounds: FaceUvDomain | undefined
+    try {
+      const ub = api.uvBounds(f)
+      nativeUvBounds = { uMin: ub.uMin, uMax: ub.uMax, vMin: ub.vMin, vMax: ub.vMax }
+    } catch { /* best-effort */ }
+    const periodU = isUPeriodicSurface(surfaceType) ? 2 * Math.PI : undefined
+    let edges: BrepHandle[] = []
+    try { edges = api.getSubShapes(f, 'edge' as never) } catch { edges = [] }
+    const list: EdgePcurve[] = edges.map((e, j) => reconstructEdgePcurve(api, raw, f, e, j, periodU))
+    out.push({ faceIndex: i, surfaceType, ...(nativeUvBounds !== undefined ? { nativeUvBounds } : {}), pcurves: list })
+    if (faces.length > 1) {
+      try { api.release(f) } catch { /* best-effort */ }
+    }
+  }
+  return out
 }
 
 /**
