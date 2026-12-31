@@ -1,7 +1,7 @@
 # 方案：2D 视图投影保留内核原生曲线类型（OCCT / SMLib）+ 物理清除 brepkit 残留
 
 > 日期：2026-12-31
-> 状态：方案（未实施）
+> 状态：已落地（P0–P4）
 > 涉及仓库：`faijs`、`smlib-wasm`（`usd-brep` 为 SMLib 上游，只读参考）
 > 依据：本文件 §0 用户原话 + 2026-12-31 当日 HEAD 源码实查
 
@@ -505,3 +505,9 @@ TS 包装（`smlib-wasm/ts/src/index.ts`）暴露 `kernel.projectHlr(solid, fram
 **修改（faijs）**：`brep/engine/primitives.ts`（`projectCurves?`）、`api/view/{view-projection.ts, view-sheet.ts, index.ts, outline/hlr.ts}`、occt 与 smlib 适配器、脚本面 arg-schema/symbol-table/script-face-manifest、`packages/core/scripts/gen-api-dts.ts` 产物、测试与 test-d、`docs/api-contract.*`、`docs/library-dev-guide.*`、`docs/topology.*`、`docs/faq.*`、`docs/ops-api-inventory.*`（生成）、`AGENTS.md`、`package.json`、`scripts/**` 中 brepkit 清理项。
 
 **删除**：见 §6.1。
+## 12. 实施记录（2026-12-31）
+
+- P2（smlib-wasm）：新增 `Kind::Projection = 8` 与纯值 `ProjCurve`/`ProjectionData`（`facade/include/smlib_kernel.h`、`facade/src/{kernel,brep_lifecycle,projection}.cpp`），新增导出 `smw_project_hlr` 与 `smw_proj_*` 共 11 个 C-ABI；TS 包装 `SmlibKernel.projectHlr` 返回同构 2D 曲线对象（`ts/src/{raw,index}.ts`），测试 `test/p2-projection.mjs` 覆盖 box/cylinder/错误输入/确定性。
+- SMLib 曲线映射：`SmLine→line`；`SmCircle`/`SmEllipse` 用解析投影矩阵 SVD 分解为 `circle`/`ellipse`（侧看退化 `line`）；`SmBSplineCurve` 原样投影极点/权重/节点/重数（圆柱侧面剪影为 B 样条）；`SmHyperbola`/`SmParabola` 走其 NURB 形式无损投影为 `bspline`；`SmOffsetCurve` 采样为 1 次 B 样条。
+- P3（faijs）：`smlibKernel.ts` 的 `SmlibPrimitives.projectCurves` 调 `projectHlr` 并映射为 `ProjectedCurve2D`（仅 visible/hidden，无 category），默认 `tol3d = max(1e-4, min(0.1, bboxDiagonal * 1e-4))`、`angTolRad = 0.1`、displaySeams/displaySmoothEdges 开启；错误包装为 `FaijsError('E_BREP_KERNEL')`。新增 `test/api/view/project-view-curves-smlib.test.ts`（SMLib 类型保留 + 与 OCCT 在同 frame 下盒/圆柱 bbox 与 kind 集合 parity）。
+- P4：`docs/api-contract(.zh).md` 投影契约更新为 `occt` + `smlib` 双内核。

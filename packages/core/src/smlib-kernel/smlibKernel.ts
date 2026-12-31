@@ -18,6 +18,9 @@ import { initSmlibWasm, resetSmlibWasm, type SmlibKernel } from './smlibWasm'
 import type { BrepEngineApi, OcctBrepEngineApi } from '../brep/engine/primitives'
 import { toDegrees } from '../units'
 import { BREP_HASH_BOUND } from '../brep/engine/types'
+import type { ProjectedCurve2D, ProjectedViewCurves, ProjectionFrame } from '../brep/projection/types'
+import { bboxOfCurves } from '../brep/projection/bbox'
+import { FaijsError } from '../api/faijs-error'
 import type {
   BrepBoundingBox,
   BrepCurveParameters,
@@ -1848,6 +1851,112 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
       const result = primitives.intersect(a, b)
       const outHashes = new Set(primitives.subShapeHashes(result, 'face', hashUpperBound))
       return { result, modified: [], generated: [], deleted: inputFaceHashes.filter((h) => !outHashes.has(h)) }
+    },
+
+    /**
+     * 2D hidden-line projection via the smlib-wasm HCR facade (native curve
+     * types preserved: line / circle / ellipse / B-spline). The projection id
+     * is released immediately after the pure-value curves are read back.
+     */
+    projectCurves(shape: BrepHandle, frame: ProjectionFrame): ProjectedViewCurves {
+      let tol3d = 1e-3
+      try {
+        const bb = k.bbox(shape as never, false)
+        const dx = bb.max[0] - bb.min[0]
+        const dy = bb.max[1] - bb.min[1]
+        const dz = bb.max[2] - bb.min[2]
+        const diag = Math.sqrt(dx * dx + dy * dy + dz * dz)
+        tol3d = Math.max(1e-4, Math.min(0.1, diag * 1e-4))
+      } catch {
+        // Bbox is only used to scale the projection tolerance.
+      }
+      interface RawProjCurve {
+        kind: string
+        visibility: string
+        start?: number[]
+        end?: number[]
+        center?: number[]
+        vertex?: number[]
+        radius?: number
+        startAngle?: number
+        endAngle?: number
+        majorRadius?: number
+        minorRadius?: number
+        majorAxisAngle?: number
+        startParam?: number
+        endParam?: number
+        degree?: number
+        rational?: boolean
+        periodic?: boolean
+        knots?: number[]
+        multiplicities?: number[]
+        poles?: [number, number][]
+        weights?: number[]
+        first?: number
+        last?: number
+        axisAngle?: number
+        a?: number
+        b?: number
+        focal?: number
+      }
+      let p: { id: number; result: { curves: ReadonlyArray<RawProjCurve> } }
+      try {
+        p = k.projectHlr(shape as never, {
+          origin: frame.origin,
+          direction: frame.direction,
+          xAxis: frame.xAxis,
+        }, { tol3d, angTolRad: 0.1 })
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e)
+        throw new FaijsError('E_BREP_KERNEL', `[faijs/smlib] E_BREP_KERNEL: 2D projection failed: ${msg}`)
+      }
+      try {
+        const curves: ProjectedCurve2D[] = []
+        for (const c of p.result.curves) {
+          const visibility = c.visibility as 'visible' | 'hidden'
+          const kind = c.kind as string
+          if (kind === 'line') {
+            curves.push({ kind: 'line', visibility,
+              start: [c.start![0], c.start![1]], end: [c.end![0], c.end![1]] })
+          } else if (kind === 'circle') {
+            curves.push({ kind: 'circle', visibility,
+              center: [c.center![0], c.center![1]], radius: c.radius as number,
+              startAngle: c.startAngle as number, endAngle: c.endAngle as number })
+          } else if (kind === 'ellipse') {
+            curves.push({ kind: 'ellipse', visibility,
+              center: [c.center![0], c.center![1]],
+              majorRadius: c.majorRadius as number, minorRadius: c.minorRadius as number,
+              majorAxisAngle: c.majorAxisAngle as number,
+              startParam: c.startParam as number, endParam: c.endParam as number })
+          } else if (kind === 'bspline') {
+            const c2: ProjectedCurve2D = {
+              kind: 'bspline', visibility,
+              degree: c.degree as number,
+              rational: c.rational as boolean,
+              periodic: c.periodic as boolean,
+              knots: c.knots as number[],
+              multiplicities: c.multiplicities as number[],
+              poles: c.poles as [number, number][],
+              ...(c.rational === true ? { weights: c.weights as number[] } : {}),
+              first: c.first as number, last: c.last as number,
+            }
+            curves.push(c2)
+          } else if (kind === 'hyperbola') {
+            curves.push({ kind: 'hyperbola', visibility,
+              center: [c.center![0], c.center![1]],
+              axisAngle: c.axisAngle as number, a: c.a as number, b: c.b as number,
+              startParam: c.startParam as number, endParam: c.endParam as number })
+          } else if (kind === 'parabola') {
+            curves.push({ kind: 'parabola', visibility,
+              vertex: [c.vertex![0], c.vertex![1]],
+              axisAngle: c.axisAngle as number, focal: c.focal as number,
+              startParam: c.startParam as number, endParam: c.endParam as number })
+          }
+        }
+        return { frame, bbox: bboxOfCurves(curves), curves }
+      } finally {
+        k.tryRelease(p.id as never)
+      }
     },
   }
 

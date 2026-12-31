@@ -13,6 +13,7 @@
  *   - hyperbola, parabola, offset
  */
 
+import { FaijsError } from '../../api/faijs-error'
 import type {
   ProjectedBezier2D,
   ProjectedBSpline2D,
@@ -51,7 +52,7 @@ function splitHomBezier(poles: readonly HomPoint[], u: number): [HomPoint[], Hom
   const n = poles.length - 1
   const left: HomPoint[] = [poles[0]!]
   const right: HomPoint[] = [poles[n]!]
-  let d: HomPoint[] = poles.map((p) => [p[0], p[1], p[2]])
+  const d: HomPoint[] = poles.map((p) => [p[0], p[1], p[2]])
   for (let r = 1; r <= n; r += 1) {
     for (let i = 0; i <= n - r; i += 1) {
       const a = d[i]!
@@ -92,7 +93,7 @@ function bezierCommands(poles: readonly HomPoint[], startWithMove: boolean, out:
     out.push(`C ${pt(pts[1]!)} ${pt(pts[2]!)} ${pt(pts[3]!)}`)
   } else {
     // SVG has no degree > 3 Bezier: fall back to cubic approximation via points.
-    throw new Error(`bezier degree ${degree} cannot be emitted exactly`)
+    throw new FaijsError('E_PROJECTION_CURVE_UNSUPPORTED', `bezier degree ${degree} cannot be emitted exactly`)
   }
 }
 

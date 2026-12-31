@@ -707,7 +707,7 @@ export interface HostPorts {
 
 > STEP 导出：`exportStep` 走 `occt` 的 XCAF 装配通道（层级、成员名/颜色、`unit` 成对声明）；其他引擎在执行前静态拒绝（`E_BREP_UNSUPPORTED`）。
 
-> SVG 视图投影：`projectViewCurves` / `projectViewSvg` / `projectView` / `projectSheet` 要求当前 BREP 引擎的 L1 面提供 `projectCurves`（目前为 `occt`，经 HLR `projectEdges`）。投影保留原生曲线类型（`line` / `circle` / `ellipse` / `bezier` / `bspline` / 圆锥曲线 / offset），并带可见/隐藏与可选 category；只有导出 SVG 时才近似——line/circle/ellipse 及 3 次以内多项式 Bezier/B-spline 精确输出（`L` / `A` / `Q` / `C`），SVG 不支持的有理或高次 B-spline、双曲线、抛物线、offset 按 `curveTolerance`（默认 `1e-3`）近似。`projectViewPolylines` 对类型化曲线采样。未提供 `projectCurves` 的引擎报 `E_ENGINE_UNSUPPORTED`。
+> SVG 视图投影：`projectViewCurves` / `projectViewSvg` / `projectView` / `projectSheet` 要求当前 BREP 引擎的 L1 面提供 `projectCurves`：`occt`（HLR `projectEdges`，六组映射为 `category` 的 sharp/smooth/outline）与 `smlib`（通过 `@faicad/smlib-wasm` 的 `smw_project_hlr` 调用 SMLib `SmHCR`；仅有 visible/hidden，无 `category`）。投影保留原生曲线类型（`line` / `circle` / `ellipse` / `bezier` / `bspline` / 圆锥曲线 / offset），并带可见/隐藏与可选 category；只有导出 SVG 时才近似——line/circle/ellipse 及 3 次以内多项式 Bezier/B-spline 精确输出（`L` / `A` / `Q` / `C`），SVG 不支持的有理或高次 B-spline、双曲线、抛物线、offset 按 `curveTolerance`（默认 `1e-3`）近似。`projectViewPolylines` 对类型化曲线采样。SMLib 路径使用 `tol3d = max(1e-4, min(0.1, bboxDiagonal * 1e-4))`、`angTolRad = 0.1`，并开启 displaySeams 与 displaySmoothEdges。未提供 `projectCurves` 的引擎报 `E_ENGINE_UNSUPPORTED`。
 
 除手写集合外，`cad` 还承载**生成的第一方 BREP op**（`torus`、`viewCamera`、`projectView`、`shell`、`offset` 等），由 `defineOp({ brep: __own_* })` 直连构造；它们的归属地是 `docs/ops-api-inventory.md`。
 

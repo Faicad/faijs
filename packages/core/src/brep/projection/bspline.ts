@@ -251,7 +251,7 @@ function countEqual(knots: readonly number[], u: number): number {
  * @param u - input value.
  * @returns - result value.
  */export function evalHomBezier(poles: readonly HomPoint[], u: number): HomPoint {
-  let d: HomPoint[] = poles.map((p) => [p[0], p[1], p[2]])
+  const d: HomPoint[] = poles.map((p) => [p[0], p[1], p[2]])
   const n = d.length - 1
   for (let r = 1; r <= n; r += 1) {
     for (let i = 0; i <= n - r; i += 1) {
