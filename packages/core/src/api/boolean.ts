@@ -20,7 +20,7 @@ import { getBrepApi } from '../brep/handle-bridge'
 import { fromBrep, brepOf, isShape } from '../shape'
 import { getActiveBrepEngineId } from '../brep/engine/registry'
 import { OpError } from './internal/result-unwrap'
-import { shapeOpKeyOf } from './internal/shape-op-key'
+import { dedupeIdenticalBooleanTools } from '../boolean-operand-dedupe'
 import { defineOp } from '../sdk'
 import { hasNativeHistory } from '../brep/engine/native-history'
 import type { BrepEvolutionKind, BrepHandle } from '../brep/engine/types'
@@ -590,18 +590,9 @@ function booleanBrepImpl(inputs: Shape[], operation: BooleanOperation, options?:
     operation,
   )
   if ((globalThis as any).__FAIJS_SKIP_BOOL_JOURNAL && operands.length > 2 && operation !== 'intersect') {
-    // 重复操作数（例如 14 把完全相同的 CUT 刀）在布尔里是幂等的；按构造参数键
-    // 去重可把重复刀体从 OCCT BOP 中去掉，几何/体检结果不变。
-    const seen = new Set<string>()
-    const kept: Shape[] = [operands[0]!]
-    for (let i = 1; i < operands.length; i++) {
-      const key = shapeOpKeyOf(operands[i])
-      if (key !== undefined) {
-        if (seen.has(key)) continue
-        seen.add(key)
-      }
-      kept.push(operands[i]!)
-    }
+    // 重复操作数（同一 Shape 对象或共享同一 BREP handle 的包装器）在布尔里是幂等的；
+    // 按实时对象身份去重可把重复刀体从 OCCT BOP 中去掉，几何/体检结果不变。
+    const kept = dedupeIdenticalBooleanTools(operands)
     if (kept.length !== operands.length) operands = kept
   }
   assertSolidBooleanTools(operands, operation)

@@ -34,7 +34,6 @@ import {
   getActiveExecutionContext,
   withExecutionContext,
 } from './runtime-state'
-import { computeOpArgsKey, setShapeOpKey } from './api/internal/shape-op-key'
 import { asPartName, asStmtId, type PartName, type StmtId } from './identity'
 import { isShape, fromBrep, type CompoundShape } from './shape'
 import { isMeshShape } from './shape/types'
@@ -717,10 +716,6 @@ export function defineOp<A extends unknown[]>(
     const finalize = (out: Shape | Record<string, Shape>): Shape | Record<string, Shape> => {
       const outShapes = outputShapesOf(out)
       const outShape = outShapes[0]
-      const opKey = computeOpArgsKey(meta.name ?? opPublicNameOf(wrapped) ?? '', callArgs)
-      if (opKey !== undefined) {
-        for (const s of outShapes) setShapeOpKey(s, opKey)
-      }
       // Phase 2 lineage: write WeakMap ShapeLineage (incoming EvolutionEdge + generated) for every
       // BREP output Shape (including nested op products, arrays and records). The capture frame
       // stays on the capture stack until cleanup() so finalize can read its decoded deliveries.

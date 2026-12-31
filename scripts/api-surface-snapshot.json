@@ -240,7 +240,6 @@
       "./api/internal/section-placement",
       "./api/internal/selector-attach",
       "./api/internal/shape-health",
-      "./api/internal/shape-op-key",
       "./api/internal/sketch-plane-spec",
       "./api/internal/spine-analysis",
       "./api/internal/step-model-import",
@@ -335,7 +334,7 @@
     ]
   },
   "missingSources": [],
-  "subpathCount": 326,
+  "subpathCount": 325,
   "subpaths": {
     ".": {
       "valueExports": [
@@ -16280,28 +16279,6 @@
         "parseBrepTolerances": {
           "kind": "value",
           "sig": "fn: (brepText: string) => { vertex: number[]; edge: number[]; }"
-        }
-      }
-    },
-    "./api/internal/shape-op-key": {
-      "valueExports": [
-        "computeOpArgsKey",
-        "setShapeOpKey",
-        "shapeOpKeyOf"
-      ],
-      "typeExports": [],
-      "signatures": {
-        "computeOpArgsKey": {
-          "kind": "value",
-          "sig": "fn: (op: string, args: readonly unknown[]) => string | undefined"
-        },
-        "setShapeOpKey": {
-          "kind": "value",
-          "sig": "fn: (shape: unknown, key: string) => void"
-        },
-        "shapeOpKeyOf": {
-          "kind": "value",
-          "sig": "fn: (value: unknown) => string | undefined"
         }
       }
     },
