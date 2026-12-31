@@ -908,21 +908,34 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
     },
 
     // ── 布尔与分割（包壳 facade 深拷贝；输入句柄保持存活）──
+    // SMLib boolean results may leave newly created faces (e.g. cut hole walls)
+    // with surface normals pointing into material; unifyNormals restores the
+    // outward-normal contract OCCT exposes (orientedFaceNormal relies on it).
     fuse(a: BrepHandle, b: BrepHandle): BrepHandle {
-      return track(k.fuse(a as never, b as never)) as unknown as BrepHandle
+      const result = track(k.fuse(a as never, b as never)) as unknown as BrepHandle
+      try { k.unifyNormals(result as never, 16) } catch { /* geometry remains valid */ }
+      return result
     },
     cut(a: BrepHandle, b: BrepHandle): BrepHandle {
-      return track(k.cut(a as never, b as never)) as unknown as BrepHandle
+      const result = track(k.cut(a as never, b as never)) as unknown as BrepHandle
+      try { k.unifyNormals(result as never, 16) } catch { /* geometry remains valid */ }
+      return result
     },
     common(a: BrepHandle, b: BrepHandle): BrepHandle {
-      return track(k.common(a as never, b as never)) as unknown as BrepHandle
+      const result = track(k.common(a as never, b as never)) as unknown as BrepHandle
+      try { k.unifyNormals(result as never, 16) } catch { /* geometry remains valid */ }
+      return result
     },
     intersect(a: BrepHandle, b: BrepHandle): BrepHandle {
-      return track(k.common(a as never, b as never)) as unknown as BrepHandle
+      const result = track(k.common(a as never, b as never)) as unknown as BrepHandle
+      try { k.unifyNormals(result as never, 16) } catch { /* geometry remains valid */ }
+      return result
     },
     fuseAll(shapes: BrepHandle[]): BrepHandle {
       if (shapes.length < 2) throw new Error('[smlib-kernel] fuseAll: need >= 2 shapes')
-      return track(k.mergeBreps(shapes.map((s) => s as never), SmwMergeOp.Union)) as unknown as BrepHandle
+      const result = track(k.mergeBreps(shapes.map((s) => s as never), SmwMergeOp.Union)) as unknown as BrepHandle
+      try { k.unifyNormals(result as never, 16) } catch { /* geometry remains valid */ }
+      return result
     },
     sectionByPlane(shape: BrepHandle, point: BrepVec3, normal: BrepVec3): BrepHandle[] {
       const curves = k.sectionPlane(shape as never, asArray(point), asArray(normal))

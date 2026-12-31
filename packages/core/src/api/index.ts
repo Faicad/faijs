@@ -169,9 +169,17 @@ export {
   selectFromSelection,
   explainSelectionObject,
   explainOwnerSelection,
+  type ExplainField,
+  type ExplainOptions,
   type SelectionStepExplanation,
 } from './selection'
 export { faces, edges, vertices, explainSelection } from './selection-shape'
+export {
+  selectionGeometry,
+  type SelectionGeometryField,
+  type SelectionGeometryItem,
+  type SelectionGeometryOptions,
+} from './selection-geometry'
 export {
   face as selectFace,
   edge as selectEdgeEntity,

@@ -62,6 +62,8 @@ describe('shape.faces/edges/vertices chain', () => {
     expect(expl.steps.length).toBe(2)
     expect(expl.steps[0].kind).toBe('face')
     expect(expl.steps[1].kind).toBe('edge')
+    expect(expl.summarized).toBe(false)
+    expect('selected' in expl).toBe(false)
     expect(explainSelection(sel).selectedCount).toBe(2)
   })
 

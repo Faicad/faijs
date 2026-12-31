@@ -176,7 +176,7 @@ export function assertPositionalKernelOptions(options: unknown): void {
     throw topoError(
       'E_SELECTOR_KERNEL_REQUIRED',
       'Selection positional access (nth/first/items) depends on engine enumeration order; pass { kernel: \'occt\' } explicitly to run on OCCT',
-      '跨核可移植代码请用唯一选择器 + .unique()、.count 或 .explain()；确需按位置取值时显式传 { kernel: \'occt\' }。',
+      '跨核可移植代码请用唯一选择器 + .unique()、.count，或用 .explain() 查看选择过程（默认不含几何摘要）；需要按选择取几何请用 cad.selectionGeometry(sel)；确需按位置取值时显式传 { kernel: \'occt\' }。',
     )
   }
   assertOcctEngineAllowed('Selection positional access')

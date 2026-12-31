@@ -49,7 +49,7 @@ flowchart LR
 |---|---|---|
 | 实体模型 | `topology/entity/types.ts`、`errors.ts`、`ref.ts`、`index.ts` | `EntityKind`、`EntityRef`、`EntityLocatorDTO`、`SelectorSpec`、`TopoErrorCode`、`topoError`/`throwTopoError`、`entityRefOf`、`isEntityRef`、`sameEntityRef`、`isEntityKind`、`subHandlesOf`、`entityRefHandle`、`handlesToOwnerOrdinals`，并 re-export `resolveEntity` |
 | 当前态选择 | `topology/selection/index.ts`、`api/cadquery-selectors/*` | 选择器语法、谓词、Z-up 命名方向词、聚簇求值，以及返回升序 0 基 owner ordinal 与步骤 trace 的 `evaluateSelectorOrdinals` |
-| 脚本 API | `api/entity.ts`、`api/selection.ts`、`api/selection-shape.ts`、`api/explain-selector.ts`、`api/evolution.ts` | `cad.face/edge/vertex`、`cad.faces/edges/vertices`、`cad.select`、`cad.sharedEdge/sharedEdges`、`cad.created`、`cad.evolution`、`Selection` 类、`cad.explainSelector`、`cad.explainSelection` |
+| 脚本 API | `api/entity.ts`、`api/selection.ts`、`api/selection-shape.ts`、`api/selection-geometry.ts`、`api/explain-selector.ts`、`api/evolution.ts` | `cad.face/edge/vertex`、`cad.faces/edges/vertices`、`cad.select`、`cad.sharedEdge/sharedEdges`、`cad.created`、`cad.evolution`、`Selection` 类、`cad.explainSelector`、`cad.explainSelection`、`cad.selectionGeometry` |
 | op 实体槽位 | `api/internal/resolve-entity-inputs.ts` | 建模 op（`fillet`、`chamfer`、`shell`、`draft`、`sketchOnFace`、`punchHole`、`faceFrame`、`upTo`、`fai_drill`）共用的统一 `EntityInput` 解析器与 `EntitySlotSpec` 选项 |
 | 演化与保留 | `topology/evolution/types.ts`、`lineage.ts`、`capture.ts`、`resolve.ts`、`capability.ts`、`index.ts`、`define-op.ts`、`brep/face-evolution.ts`、`brep/subshape-evolution.ts` | 每 op 捕获 frame、经 `recordRawHistory` 投递原始 `BrepEvolutionData`、`byInput`/`generated` 解码、WeakMap lineage 存储、能力表、`resolveEntity`、`evolutionOf` |
 | 命名行 | `topology/naming/types.ts`、`geom-hint.ts`、`build-naming.ts`、`index.ts` | 只含 hint 的 `ExecutionResult.naming` 行，按 0 基 ordinal 索引 |
@@ -114,13 +114,14 @@ interface EntityLocatorDTO {
 | `nth(index, options?)` | 位置访问（须传 `kernel: 'occt'`）：0 基下标；通过 kernel 门禁后非整数、负数或 `>= count` 抛 `E_SELECTION_OUT_OF_RANGE` |
 | `unique()` | 要求唯一命中；0 条抛 `E_SELECTION_EMPTY`，多于 1 条抛 `E_SELECTION_NOT_UNIQUE`；无 kernel 门禁 |
 | `faces(selector?, options?)`、`edges(selector?, options?)`、`vertices(selector?, options?)` | 链式收窄（见下）；OCCT 专属选择器可传 `SelectorKernelOptions` |
-| `explain()` | 返回包含全部步骤与选中实体摘要的 `SelectorExplanation` |
+| `explain(options?)` | 返回 `SelectorExplanation` 诊断；默认 `summarized: false` 且不含 `selected` 键；传 `{ summarize: true }` 才附带逐实体几何摘要（见下） |
 
 - 构造器校验 `shape` 是对象（`E_SELECTION_BAD_INPUT`）、`kind` 合法（`E_SELECTOR_BAD_KIND`）、ordinal 为非负整数（否则 `E_ENTITY_STALE`），并把 ordinal 去重升序存储。
 - 链式收窄（`selection.edges('|X')`）：从当前选中实体收集目标 kind 的子实体，经 `isSame` 映射回原始 `Selection.shape` 的 ordinal，再在该候选 ordinal 子集上求值选择器。结果仍归原始 Shape 快照所有。收集到不属于 owner 枚举的子实体抛 `E_ENTITY_STALE`。
 - 位置方法（`items`/`first`/`nth`）依赖内核的子形状枚举顺序。未传 `{ kernel: 'occt' }`（含省略 options 或传 `{}`）时在任意引擎上都抛 `E_SELECTOR_KERNEL_REQUIRED`；options 本身非法（如 `{ kernel: 'smlib' }`、非对象或数组）抛 `E_SELECTOR_BAD_INPUT`；传 `{ kernel: 'occt' }` 但当前不是 OCCT 引擎时抛 `E_BREP_UNSUPPORTED`。kernel 门禁永远先于空集或越界检查。`unique()`、`count` 与 `explain()` 无位置门禁。
 - 框架内部消费路径（链式选择、op 槽位解析、`sharedEdges`、PMI target 解析、装配引用与 `explain`）统一通过无门禁的内部 ordinal 访问器 `selectionRefsOf` 读取，不会在 SMLib 上误触发 `E_SELECTOR_KERNEL_REQUIRED`。
 - `Selection` 与 `EntityRef` 是脚本运行期临时值：不提供 `toJSON`、不提供持久化入口、序列化后不能作为身份恢复，也不提供 `[Symbol.iterator]` 可迭代接口。
+- `explain(options?)` 默认是轻量诊断：返回 `summarized: false`，不触碰内核几何枚举，且完全省略 `selected` 键（`'selected' in expl === false`）。传 `{ summarize: true }` 时 `summarized: true` 并附带按 owner ordinal 升序排列的 `selected` 行（长度等于 `count`；空选择返回 `[]`）；`fields?: readonly ExplainField[]`（`'hash' | 'center' | 'direction' | 'geomType'`，缺省全部四项）控制计算并写出的字段，未请求的键不会出现。face 的 `direction` 是 UV 中点处的朝外单位法向，edge 的 `center`/`direction` 是参数中点处的曲线点/切向，vertex 行的 `direction` 为 `null` 且没有 `geomType`。`hash` 只在本次运行内区分实体。非法 options 抛 `E_SELECTOR_BAD_INPUT`，消息带 `explain options:` 前缀。若目标是按 `Selection` 测量几何，请使用 `cad.selectionGeometry(sel)`。
 
 ### 3.3 ShapeLineage、EvolutionEdge 与 KindEvolutionMap
 
@@ -310,8 +311,9 @@ interface ShapeEvolution {
 | `cad.sharedEdges(faceA, faceB)` | `→ Selection` | 面 `EntityRef` 或面 `Selection` 参数的共享边并集；可空 |
 | `cad.created(shape, kind)` | `→ Selection` | 产出 `shape` 的 op 新建的实体；可空；集合不可知抛 `E_EVOLUTION_UNAVAILABLE` |
 | `cad.evolution(shape)` | `→ ShapeEvolution` | 只读 lineage 诊断（见 5.3） |
-| `cad.explainSelector(shape, kind, selector, options?)` | `→ SelectorExplanation` | 使用同一求值器与 kernel 门禁的单步诊断；0 匹配返回 `selectedCount: 0` 不抛错 |
-| `cad.explainSelection(selection)` | `→ SelectorExplanation` | 链式选择诊断；非 `Selection` 输入抛 `E_SELECTION_BAD_INPUT`；无 kernel 门禁 |
+| `cad.explainSelector(shape, kind, selector, options?, explainOptions?)` | `→ SelectorExplanation` | 使用同一求值器与 kernel 门禁的单步诊断；`options` 是内核声明，`explainOptions` 是可选的 `{ summarize?, fields? }` 摘要选项（默认为轻量诊断）；0 匹配返回 `selectedCount: 0` 不抛错 |
+| `cad.explainSelection(selection, options?)` | `→ SelectorExplanation` | 链式选择诊断；非 `Selection` 输入抛 `E_SELECTION_BAD_INPUT`；无 kernel 门禁；`options?: ExplainOptions` 默认轻量诊断且不含 `selected` |
+| `cad.selectionGeometry(selection, options?)` | `→ SelectionGeometryItem[]` | 按选择测量的正式入口，接受 `Selection` 或同一 shape、同一 kind 的 `EntityRef[]`（按 ordinal 升序去重；空数组返回 `[]`）；默认 `fields: ['center', 'direction']`，其余字段（`hash`、`geomType`、`area`、`length`）按需开启；数值与 `explain({ summarize: true })` 行一致；非法输入/选项抛 `E_SELECTION_BAD_INPUT`，越界 ordinal 抛 `E_ENTITY_STALE`，mesh 形状抛 `E_TOPO_MESH_UNSUPPORTED` |
 | `shape.faces(selector?, options?)`、`shape.edges(selector?, options?)`、`shape.vertices(selector?, options?)` | `→ Selection` | Shape 实例方法，等价于 `cad.faces(shape, selector, options)` 等；非 BREP 抛 `E_TOPO_MESH_UNSUPPORTED` |
 | `occt.faceN(shape, n)`、`occt.edgeN(shape, n)`、`occt.vertexN(shape, n)` | `→ Shape` | OCCT 专属脚本入口，按 1 基序号 `n` 返回几何子 Shape（序号与 FreeCAD `FaceN`/`EdgeN`/`VertexN` 一致）；在 SMLib 抛 `E_ENGINE_MISMATCH`（先于序号检查，即使 `n = 0` 也如此）。不属于 `cad`：脚本调用 `cad.faceN(...)` 报 `E_UNKNOWN_MEMBER`。TypeScript 中从 `@faicad/faijs/api` 具名导入（`import { faceN, edgeN, vertexN } from '@faicad/faijs/api'`） |
 

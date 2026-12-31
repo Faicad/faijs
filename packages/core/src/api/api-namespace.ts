@@ -181,6 +181,7 @@ import { formatGeneralNote } from './pmi/general-note'
 // 语义选择器求值诊断（普通查询函数，非 op）
 import { explainSelector } from './explain-selector'
 import { faces, edges, vertices, explainSelection } from './selection-shape'
+import { selectionGeometry } from './selection-geometry'
 import { face as selectFaceEntity, edgeEntityOrCurve, vertex as selectVertexEntity, select as selectEntities, sharedEdge, sharedEdges, created } from './entity'
 import { checkProfile } from './profile-check'
 import { checkSymmetry } from './symmetry-check'
@@ -358,6 +359,7 @@ export function createApiNamespace(): LibNamespace {
     edges,
     vertices,
     explainSelection,
+    selectionGeometry,
     // 当前态实体引用与拓扑关系（普通查询函数，非 op）；edge 键替代原曲线 edge 槽位并由分派器兼容曲线调用。
     face: selectFaceEntity,
     edge: edgeEntityOrCurve,

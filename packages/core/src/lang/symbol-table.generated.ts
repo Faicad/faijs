@@ -181,6 +181,7 @@ export default {
   "edges": {},
   "vertices": {},
   "explainSelection": {},
+  "selectionGeometry": {},
   "face": {},
   "edge": {},
   "vertex": {},

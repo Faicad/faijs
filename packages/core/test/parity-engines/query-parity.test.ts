@@ -194,7 +194,10 @@ function normalizeValidateSolid(v: unknown): Record<string, unknown> {
 
 function normalizeExplain(v: unknown): Record<string, unknown> {
   const stripped = stripKeys(v as Record<string, unknown>, new Set(['hash']))
-  const selected = stripped.selected as Array<Record<string, unknown>>
+  expect(stripped.summarized).toBe(true)
+  // ordinal is the per-kernel sub-shape enumeration index (declared difference,
+  // see the faceNormal ordinal case) — compare geometry by center/direction.
+  const selected = (stripped.selected as Array<Record<string, unknown>>).map(({ ordinal: _ordinal, ...rest }) => rest)
   stripped.selected = [...selected].sort((a, b) => `${vkey(a.center)}|${vkey(a.direction)}`.localeCompare(`${vkey(b.center)}|${vkey(b.direction)}`))
   return stripped
 }
@@ -560,7 +563,7 @@ const CASES: readonly QueryCase[] = [
   {
     id: 'explainSelection（结构一致；剥离 hash、selected 按中心排序）',
     ops: ['explainSelection'],
-    script: `${BOX}\nlet es = cad.edges(a, '>Z')\nlet v = cad.explainSelection(es)`,
+    script: `${BOX}\nlet es = cad.edges(a, '>Z')\nlet v = cad.explainSelection(es, { summarize: true })`,
     check: (p) => {
       const { o, s } = bothValues(p)
       expectParity(normalizeExplain(o), normalizeExplain(s), { abs: 1e-9, rel: 1e-9 })
@@ -574,7 +577,7 @@ const CASES: readonly QueryCase[] = [
   {
     id: 'explainSelector（结构一致；剥离 hash、cluster key 浮点容差）',
     ops: ['explainSelector'],
-    script: box("cad.explainSelector(a, 'face', '>Z')"),
+    script: `${BOX}\nlet s = cad.faces(a, '>Z')\nlet v = s.explain({ summarize: true })`,
     check: (p) => {
       const { o, s } = bothValues(p)
       expectParity(normalizeExplain(o), normalizeExplain(s), { abs: 1e-9, rel: 1e-9 })

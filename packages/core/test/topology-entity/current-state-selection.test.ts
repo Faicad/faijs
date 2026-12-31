@@ -205,7 +205,9 @@ describe('选择器语法、整数 [k]、空候选与空白规则', () => {
   it('cad.explainSelector 0 匹配返回 selectedCount: 0 而不抛错', () => {
     const expl = explainSelector(box, 'face', '%CYLINDER')
     expect(expl.selectedCount).toBe(0)
-    expect(expl.selected).toEqual([])
+    expect(expl.summarized).toBe(false)
+    expect(expl.selected).toBeUndefined()
+    expect(explainSelector(box, 'face', '%CYLINDER', undefined, { summarize: true }).selected).toEqual([])
   })
 })
 

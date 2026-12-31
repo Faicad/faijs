@@ -1,0 +1,26 @@
+{
+  "engine": "occt",
+  "runs": 5,
+  "shape": {
+    "bigFaces": 1002,
+    "boxFaces": 6
+  },
+  "timingsMs": {
+    "defaultExplain1000": 0.000297,
+    "defaultExplainBox": 0.000297,
+    "summarize1000": 73.5,
+    "summarizeBox": 0.231579,
+    "selectionGeometry1000": 67.8,
+    "selectionGeometryBox": 0.203065
+  },
+  "ratios": {
+    "summarize1000OverBox": 317.386292,
+    "selectionGeometry1000OverBox": 333.883239
+  },
+  "thresholds": {
+    "defaultExplainMs": 500,
+    "summarizeMs": 30000,
+    "selectionGeometryMs": 10000,
+    "ratioMax": 400
+  }
+}

@@ -341,10 +341,10 @@ describe('common 选择器与位置无关接口跨核一致', () => {
       })
 
       // explainSelector 与 explainSelection 在无位置门禁下工作
-      const exp = explainSelector(box, 'face', '>Z')
-      expect(exp.selected.length).toBe(1)
-      expect(explainSelection(topSel).selected.length).toBe(1)
-      expect(topSel.explain().selected.length).toBe(1)
+      const exp = explainSelector(box, 'face', '>Z', undefined, { summarize: true })
+      expect(exp.selected!.length).toBe(1)
+      expect(explainSelection(topSel, { summarize: true }).selected!.length).toBe(1)
+      expect(topSel.explain({ summarize: true }).selected!.length).toBe(1)
 
       // Selection 上的公共成员快照：位置读取方法恰为 nth / first / items，且无迭代器
       const protoNames = Object.getOwnPropertyNames(Selection.prototype)
@@ -785,8 +785,8 @@ describe('Selection 位置访问门禁与内部无门禁消费路径', () => {
       expect(sel.count).toBe(1)
       const u = sel.unique()
       expect(u.kind).toBe('face')
-      expect(sel.explain().selected).toHaveLength(1)
-      expect(explainSelection(sel).selected).toHaveLength(1)
+      expect(sel.explain({ summarize: true }).selected).toHaveLength(1)
+      expect(explainSelection(sel, { summarize: true }).selected).toHaveLength(1)
     }
 
     // 脚本内位置访问

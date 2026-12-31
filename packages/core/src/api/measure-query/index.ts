@@ -1081,7 +1081,7 @@ function reconstructEdgePcurve(
     return { edgeIndex, edgeFirst: pr.first, edgeLast: pr.last, kind: 'unknown', first: pr.first, last: pr.last }
   }
   // Closed edge: drop repeated end point for circle / periodic fit.
-  let closed = false
+  let closed: boolean
   try { closed = raw.curveIsClosed(edge as never) } catch { closed = false }
   const firstPt = uvPts[0]!
   const lastPt = uvPts[uvPts.length - 1]!
@@ -1218,7 +1218,7 @@ export function pcurves(shape: Shape): FacePcurves[] {
       nativeUvBounds = { uMin: ub.uMin, uMax: ub.uMax, vMin: ub.vMin, vMax: ub.vMax }
     } catch { /* best-effort */ }
     const periodU = isUPeriodicSurface(surfaceType) ? 2 * Math.PI : undefined
-    let edges: BrepHandle[] = []
+    let edges: BrepHandle[]
     try { edges = api.getSubShapes(f, 'edge' as never) } catch { edges = [] }
     const list: EdgePcurve[] = edges.map((e, j) => reconstructEdgePcurve(api, raw, f, e, j, periodU))
     out.push({ faceIndex: i, surfaceType, ...(nativeUvBounds !== undefined ? { nativeUvBounds } : {}), pcurves: list })

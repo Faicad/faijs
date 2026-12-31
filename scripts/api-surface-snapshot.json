@@ -289,6 +289,7 @@
       "./api/sections/sections-to-json",
       "./api/sections/segments",
       "./api/selection",
+      "./api/selection-geometry",
       "./api/selection-shape",
       "./api/set-units",
       "./api/shape-type/index",
@@ -334,7 +335,7 @@
     ]
   },
   "missingSources": [],
-  "subpathCount": 325,
+  "subpathCount": 326,
   "subpaths": {
     ".": {
       "valueExports": [
@@ -722,6 +723,7 @@
         "parseStepText",
         "parseSvgNaturalSize",
         "parseThreadSpec",
+        "pcurves",
         "place",
         "planeFrame",
         "pmiDatums",
@@ -783,12 +785,15 @@
         "screw",
         "scriptUnitCtorOf",
         "sectionByPlane",
+        "segmentBSplineSurface",
+        "segmentCurve",
         "selectEdgeEntity",
         "selectEntities",
         "selectFace",
         "selectFromSelection",
         "selectVertex",
         "selectionFromOwner",
+        "selectionGeometry",
         "selectionHandles",
         "setCurrentStmt",
         "setFontLoader",
@@ -999,6 +1004,7 @@
         "EdgeId",
         "EdgeNaming",
         "EdgeOnOptions",
+        "EdgePcurve",
         "EdgeRef",
         "EdgeRow",
         "EdgeSamples",
@@ -1018,6 +1024,8 @@
         "ExecutionStats",
         "ExpandChainsOptions",
         "ExpandChainsResult",
+        "ExplainField",
+        "ExplainOptions",
         "ExportStlOptions",
         "ExprTrace",
         "ExtractMetadataOptions",
@@ -1031,9 +1039,11 @@
         "FaceMateFace",
         "FaceNaming",
         "FaceParams",
+        "FacePcurves",
         "FaceRef",
         "FaceRow",
         "FaceSelector",
+        "FaceUvDomain",
         "FaijsQuat",
         "FaijsRuntimeState",
         "FaijsTrajectorySample",
@@ -1161,6 +1171,7 @@
         "PbrAlphaMode",
         "PbrAppearance",
         "PbrColor",
+        "PcurveData",
         "PerpendicularConstraint",
         "Plane",
         "PlaneInput",
@@ -1246,6 +1257,9 @@
         "SecurityViolation",
         "SelStep",
         "SelectedEntitySummary",
+        "SelectionGeometryField",
+        "SelectionGeometryItem",
+        "SelectionGeometryOptions",
         "SelectionStepExplanation",
         "SelectorBuffers",
         "SelectorBundle",
@@ -1887,7 +1901,11 @@
         },
         "EdgeOnOptions": {
           "kind": "type",
-          "sig": "interface {samples?: number | undefined; tol?: number | undefined}"
+          "sig": "interface {samples?: number | undefined; strictTolerance?: boolean | undefined; tol?: number | undefined}"
+        },
+        "EdgePcurve": {
+          "kind": "type",
+          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; edgeFirst?: number | undefined; edgeIndex: number; edgeLast?: number | undefined; first: number; fitError?: number | undefined; kind: string; knots?: number[] | undefined; last: number; multiplicities?: number[] | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; weights?: number[] | undefined}"
         },
         "EdgeRef": {
           "kind": "type",
@@ -1969,6 +1987,14 @@
           "kind": "type",
           "sig": "interface {code: string; expanded: boolean; steps: number}"
         },
+        "ExplainField": {
+          "kind": "type",
+          "sig": "type = \"center\" | \"direction\" | \"geomType\" | \"hash\""
+        },
+        "ExplainOptions": {
+          "kind": "type",
+          "sig": "interface {fields?: readonly ExplainField[] | undefined; summarize?: boolean | undefined}"
+        },
         "ExportStlOptions": {
           "kind": "type",
           "sig": "interface {ascii?: boolean | undefined; name?: string | undefined}"
@@ -1995,7 +2021,7 @@
         },
         "FaceDetail": {
           "kind": "type",
-          "sig": "interface {area: number; axis?: Vec3 | undefined; index: number; location?: Vec3 | undefined; normal?: Vec3 | undefined; params?: FaceParams | undefined; radius?: number | undefined; samples?: SurfaceSamples | undefined; surfaceType: string}"
+          "sig": "interface {area: number; axis?: Vec3 | undefined; bsplineUvDomain?: FaceUvDomain | undefined; index: number; location?: Vec3 | undefined; nativeUvBounds?: FaceUvDomain | undefined; normal?: Vec3 | undefined; params?: FaceParams | undefined; radius?: number | undefined; samples?: SurfaceSamples | undefined; surfaceType: string}"
         },
         "FaceDetailOptions": {
           "kind": "type",
@@ -2025,6 +2051,10 @@
           "kind": "type",
           "sig": "interface {axis?: Vec3 | undefined; bspline?: { degreeU: number; degreeV: number; poles: Vec3[][]; weights?: number[][]; knotsU: number[]; knotsV: number[]; multiplicitiesU: number[]; multiplicitiesV: number[]; periodicU: boolean; periodicV: boolean; } | undefined; isDirect?: boolean | undefined; kind: string; location?: Vec3 | undefined; majorRadius?: number | undefined; minorRadius?: number | undefined; normal?: Vec3 | undefined; radius?: number | undefined; refRadius?: number | undefined; semiAngle?: number | undefined; xDirection?: Vec3 | undefined}"
         },
+        "FacePcurves": {
+          "kind": "type",
+          "sig": "interface {faceIndex: number; nativeUvBounds?: FaceUvDomain | undefined; pcurves: EdgePcurve[]; surfaceType: string}"
+        },
         "FaceRef": {
           "kind": "type",
           "sig": "type = TopoEntityRef | Selection | { selector: AssemblyTopoSelector; } | { surfaceType?: string; center: AssemblyVec3; normal: AssemblyVec3; }"
@@ -2036,6 +2066,10 @@
         "FaceSelector": {
           "kind": "type",
           "sig": "type = string & { readonly [__faceId]: true; }"
+        },
+        "FaceUvDomain": {
+          "kind": "type",
+          "sig": "interface {uMax: number; uMin: number; vMax: number; vMin: number}"
         },
         "FaijsError": {
           "kind": "value+type",
@@ -2597,6 +2631,10 @@
           "kind": "type",
           "sig": "type = string | [number, number, number] | [number, number, number, number]"
         },
+        "PcurveData": {
+          "kind": "type",
+          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; first: number; fitError?: number | undefined; kind: string; knots?: number[] | undefined; last: number; multiplicities?: number[] | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; weights?: number[] | undefined}"
+        },
         "PerpendicularConstraint": {
           "kind": "type",
           "sig": "interface {a: { part: PartName; face: FaceRef; } | { part: PartName; edge: EdgeRef; } | { part: PartName; point: AssemblyVec3; } | { part: PartName; faceIndex: number; }; b: { part: PartName; face: FaceRef; } | { part: PartName; edge: EdgeRef; } | { part: PartName; point: AssemblyVec3; } | { part: PartName; faceIndex: number; }; type: \"perpendicular\"}"
@@ -2979,11 +3017,23 @@
         },
         "SelectedEntitySummary": {
           "kind": "type",
-          "sig": "interface {center: { x: number; y: number; z: number; }; direction: P3 | null; geomType?: string | undefined; hash: number; kind: \"edge\" | \"face\" | \"vertex\"}"
+          "sig": "interface {center: { x: number; y: number; z: number; }; direction: P3 | null; geomType?: string | undefined; hash: number; kind: \"edge\" | \"face\" | \"vertex\"; ordinal: number}"
         },
         "Selection": {
           "kind": "value+type",
-          "sig": "class ctor((shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection) static{construct (shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection} instance{_itemAt(index: number) => EntityRef; _ordinals: number[]; _steps: SelectionStepExplanation[]; count: number; edges(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection; explain() => SelectorExplanation; faces(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection; first(options?: SelectorKernelOptions | undefined) => EntityRef; items(options?: SelectorKernelOptions | undefined) => readonly EntityRef[]; kind: \"edge\" | \"face\" | \"vertex\"; nth(index: number, options?: SelectorKernelOptions | undefined) => EntityRef; shape: Shape; unique() => EntityRef; vertices(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection} ; decl: Selection"
+          "sig": "class ctor((shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection) static{construct (shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection} instance{_itemAt(index: number) => EntityRef; _ordinals: number[]; _steps: SelectionStepExplanation[]; count: number; edges(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection; explain(options?: ExplainOptions | undefined) => SelectorExplanation; faces(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection; first(options?: SelectorKernelOptions | undefined) => EntityRef; items(options?: SelectorKernelOptions | undefined) => readonly EntityRef[]; kind: \"edge\" | \"face\" | \"vertex\"; nth(index: number, options?: SelectorKernelOptions | undefined) => EntityRef; shape: Shape; unique() => EntityRef; vertices(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection} ; decl: Selection"
+        },
+        "SelectionGeometryField": {
+          "kind": "type",
+          "sig": "type = \"area\" | \"center\" | \"direction\" | \"geomType\" | \"hash\" | \"length\""
+        },
+        "SelectionGeometryItem": {
+          "kind": "type",
+          "sig": "interface {area?: number | undefined; center?: P3 | undefined; direction?: P3 | null | undefined; geomType?: string | undefined; hash?: number | undefined; kind: \"edge\" | \"face\" | \"vertex\"; length?: number | undefined; ordinal: number}"
+        },
+        "SelectionGeometryOptions": {
+          "kind": "type",
+          "sig": "interface {fields?: readonly SelectionGeometryField[] | undefined}"
         },
         "SelectionStepExplanation": {
           "kind": "type",
@@ -3003,7 +3053,7 @@
         },
         "SelectorExplanation": {
           "kind": "type",
-          "sig": "interface {candidateCount: number; kind: \"edge\" | \"face\" | \"vertex\"; selected: SelectedEntitySummary[]; selectedCount: number; selector: string; steps: SelectionStepExplanation[]; trace: ExprTrace | null}"
+          "sig": "interface {candidateCount: number; kind: \"edge\" | \"face\" | \"vertex\"; selected?: SelectedEntitySummary[] | undefined; selectedCount: number; selector: string; steps: SelectionStepExplanation[]; summarized: boolean; trace: ExprTrace | null}"
         },
         "SelectorExpr": {
           "kind": "type",
@@ -3167,7 +3217,7 @@
         },
         "StepCompareResult": {
           "kind": "type",
-          "sig": "interface {auditChannels?: string[] | undefined; bbox: MetricResult<BrepBoundingBox> & { maxDiff: number; }; booleanDiff: { aMinusB: { volume: number; nonEmpty: boolean; }; bMinusA: { volume: number; nonEmpty: boolean; }; match: boolean; status?: \"measured\" | \"unavailable\"; method?: \"perturbed\"; perturbation?: { epsilonMm?: number; shift?: { axis: \"x\" | \"y\" | \"z\"; sign: 1 | -1; vector: [number, number, number]; }; surfaceArea?: number; sliverBoundMm3?: number; attempts: BooleanPerturbationAttempt[]; }; degenerateReason?: \"degenerate-tangent\" | \"epsilon-below-kernel-precision\" | \"perturbation-inconsistent\"; diagnostics?: BooleanDiffDiagnostics; }; canonicalPose?: { twistAngleDeg: number; twistAngleRad: number; alignedBboxDiff: number; } | undefined; centerOfMass: MetricResult<BrepVec3> & { maxDiff: number; }; compareOptions?: { linearTolerance: number; volumeRelativeTolerance: number; booleanVolumeTolerance: number; booleanSliverFactor: number; strictTopology: boolean; booleanMode: \"auto\" | \"paired\" | \"whole\"; pairingStrategy: PairingStrategy; poseMode: \"bitwise\" | \"canonical-pose\"; } | undefined; details: string[]; engineVersion?: string | undefined; equivalent: boolean; fileA: string; fileB: string; firstDifference?: FirstSolidDifference | undefined; labelA: string; labelB: string; pairingStrategy?: PairingStrategy | undefined; residualSteps?: ResidualStepsReport | undefined; solidDetails?: SolidPairDetail[] | undefined; topology: MetricResult<TopologyStats>; volume: MetricResult<number> & { diff: number; diffPct: number; }}"
+          "sig": "interface {auditChannels?: string[] | undefined; bbox: MetricResult<BrepBoundingBox> & { maxDiff: number; bypassedByBoolean?: boolean; }; booleanDiff: { aMinusB: { volume: number; nonEmpty: boolean; }; bMinusA: { volume: number; nonEmpty: boolean; }; match: boolean; status?: \"measured\" | \"unavailable\"; method?: \"perturbed\"; perturbation?: { epsilonMm?: number; shift?: { axis: \"x\" | \"y\" | \"z\"; sign: 1 | -1; vector: [number, number, number]; }; surfaceArea?: number; sliverBoundMm3?: number; attempts: BooleanPerturbationAttempt[]; }; degenerateReason?: \"degenerate-tangent\" | \"epsilon-below-kernel-precision\" | \"perturbation-inconsistent\"; diagnostics?: BooleanDiffDiagnostics; }; canonicalPose?: { twistAngleDeg: number; twistAngleRad: number; alignedBboxDiff: number; } | undefined; centerOfMass: MetricResult<BrepVec3> & { maxDiff: number; }; compareOptions?: { linearTolerance: number; volumeRelativeTolerance: number; booleanVolumeTolerance: number; booleanSliverFactor: number; strictTopology: boolean; booleanMode: \"auto\" | \"paired\" | \"whole\"; pairingStrategy: PairingStrategy; poseMode: \"bitwise\" | \"canonical-pose\"; } | undefined; details: string[]; engineVersion?: string | undefined; equivalent: boolean; failedChecks?: string[] | undefined; fileA: string; fileB: string; firstDifference?: FirstSolidDifference | undefined; labelA: string; labelB: string; pairingStrategy?: PairingStrategy | undefined; residualSteps?: ResidualStepsReport | undefined; solidDetails?: SolidPairDetail[] | undefined; summary: string; topology: MetricResult<TopologyStats> & { exactCountsMatch: boolean; }; volume: MetricResult<number> & { diff: number; diffPct: number; }}"
         },
         "StepCurveInfo": {
           "kind": "type",
@@ -4043,19 +4093,19 @@
         },
         "explainOwnerSelection": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, kind: EntityKind, selector: string, options?: SelectorKernelOptions | undefined) => SelectorExplanation"
+          "sig": "fn: (shape: Shape, kind: EntityKind, selector: string, options?: SelectorKernelOptions | undefined, explainOptions?: ExplainOptions | undefined) => SelectorExplanation"
         },
         "explainSelection": {
           "kind": "value",
-          "sig": "fn: (selection: Selection) => SelectorExplanation"
+          "sig": "fn: (selection: Selection, options?: ExplainOptions | undefined) => SelectorExplanation"
         },
         "explainSelectionObject": {
           "kind": "value",
-          "sig": "fn: (sel: Selection) => SelectorExplanation"
+          "sig": "fn: (sel: Selection, options?: ExplainOptions | undefined) => SelectorExplanation"
         },
         "explainSelector": {
           "kind": "value",
-          "sig": "fn: (of: Shape, kind: EntityKind, selector: string, options?: SelectorKernelOptions | undefined) => SelectorExplanation"
+          "sig": "fn: (of: Shape, kind: EntityKind, selector: string, options?: SelectorKernelOptions | undefined, explainOptions?: ExplainOptions | undefined) => SelectorExplanation"
         },
         "explainStepSelection": {
           "kind": "value",
@@ -4151,7 +4201,7 @@
         },
         "faceOnSurface": {
           "kind": "value",
-          "sig": "val: ((hostFace: Shape, wire: Shape) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
+          "sig": "val: ((hostFace: Shape, wire: Shape, options?: FaceOnSurfaceOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
         "faceRowToHint": {
           "kind": "value",
@@ -4775,7 +4825,7 @@
         },
         "orientedFaceNormal": {
           "kind": "value",
-          "sig": "fn: (k: BrepEngineApi, face: BrepHandle, owner: BrepHandle) => P3"
+          "sig": "fn: (k: BrepEngineApi, face: BrepHandle, _owner?: BrepHandle | undefined, surfaceType?: string | undefined) => P3"
         },
         "outerWire": {
           "kind": "value",
@@ -4808,6 +4858,10 @@
         "parseThreadSpec": {
           "kind": "value",
           "sig": "fn: (spec: string) => ResolvedThreadSpec"
+        },
+        "pcurves": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape) => FacePcurves[]"
         },
         "place": {
           "kind": "value",
@@ -5053,6 +5107,14 @@
           "kind": "value",
           "sig": "val: ((input: Shape, params: SectionByPlaneParams) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
+        "segmentBSplineSurface": {
+          "kind": "value",
+          "sig": "val: ((bspline: NurbsSurfaceOptions, u0: number, u1: number, v0: number, v1: number) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
+        },
+        "segmentCurve": {
+          "kind": "value",
+          "sig": "val: ((curveOrParams: Shape | NurbsCurveOptions, first: number, last: number) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
+        },
         "selectEdgeEntity": {
           "kind": "value",
           "sig": "fn: (shape: Shape, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => EntityRef"
@@ -5076,6 +5138,10 @@
         "selectionFromOwner": {
           "kind": "value",
           "sig": "fn: (shape: Shape, kind: EntityKind, selector?: string, options?: SelectorKernelOptions | undefined) => Selection"
+        },
+        "selectionGeometry": {
+          "kind": "value",
+          "sig": "fn: (sel: Selection | readonly EntityRef[], options?: SelectionGeometryOptions | undefined) => SelectionGeometryItem[]"
         },
         "selectionHandles": {
           "kind": "value",
@@ -5687,6 +5753,7 @@
         "outerWire",
         "ownPmiOf",
         "parseSelector",
+        "pcurves",
         "place",
         "planeFrame",
         "pmiDatums",
@@ -5730,12 +5797,15 @@
         "scale",
         "screw",
         "sectionByPlane",
+        "segmentBSplineSurface",
+        "segmentCurve",
         "selectEdgeEntity",
         "selectEntities",
         "selectFace",
         "selectFromSelection",
         "selectVertex",
         "selectionFromOwner",
+        "selectionGeometry",
         "selectionHandles",
         "sew",
         "sewAndSolidify",
@@ -5845,6 +5915,7 @@
         "EdgeDetail",
         "EdgeDetailOptions",
         "EdgeOnOptions",
+        "EdgePcurve",
         "EdgeRef",
         "EdgeSamples",
         "EntityGeom",
@@ -5853,6 +5924,8 @@
         "EntityRef",
         "EntityResolutionEnv",
         "Err",
+        "ExplainField",
+        "ExplainOptions",
         "ExportStlOptions",
         "ExprTrace",
         "FaceAnalyticFit",
@@ -5861,7 +5934,9 @@
         "FaceMateConstraint",
         "FaceMateFace",
         "FaceParams",
+        "FacePcurves",
         "FaceRef",
+        "FaceUvDomain",
         "FaijsQuat",
         "FaijsTrajectorySample",
         "FileMeta",
@@ -5905,6 +5980,7 @@
         "PbrAlphaMode",
         "PbrAppearance",
         "PbrColor",
+        "PcurveData",
         "PerpendicularConstraint",
         "Plane",
         "PlaneInput",
@@ -5950,6 +6026,9 @@
         "SectionByPlaneParams",
         "SelStep",
         "SelectedEntitySummary",
+        "SelectionGeometryField",
+        "SelectionGeometryItem",
+        "SelectionGeometryOptions",
         "SelectionStepExplanation",
         "SelectorCandidateSet",
         "SelectorExplanation",
@@ -6187,7 +6266,11 @@
         },
         "EdgeOnOptions": {
           "kind": "type",
-          "sig": "interface {samples?: number | undefined; tol?: number | undefined}"
+          "sig": "interface {samples?: number | undefined; strictTolerance?: boolean | undefined; tol?: number | undefined}"
+        },
+        "EdgePcurve": {
+          "kind": "type",
+          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; edgeFirst?: number | undefined; edgeIndex: number; edgeLast?: number | undefined; first: number; fitError?: number | undefined; kind: string; knots?: number[] | undefined; last: number; multiplicities?: number[] | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; weights?: number[] | undefined}"
         },
         "EdgeRef": {
           "kind": "type",
@@ -6225,6 +6308,14 @@
           "kind": "type",
           "sig": "interface {error: E; ok: false}"
         },
+        "ExplainField": {
+          "kind": "type",
+          "sig": "type = \"center\" | \"direction\" | \"geomType\" | \"hash\""
+        },
+        "ExplainOptions": {
+          "kind": "type",
+          "sig": "interface {fields?: readonly ExplainField[] | undefined; summarize?: boolean | undefined}"
+        },
         "ExportStlOptions": {
           "kind": "type",
           "sig": "interface {ascii?: boolean | undefined; name?: string | undefined}"
@@ -6239,7 +6330,7 @@
         },
         "FaceDetail": {
           "kind": "type",
-          "sig": "interface {area: number; axis?: Vec3 | undefined; index: number; location?: Vec3 | undefined; normal?: Vec3 | undefined; params?: FaceParams | undefined; radius?: number | undefined; samples?: SurfaceSamples | undefined; surfaceType: string}"
+          "sig": "interface {area: number; axis?: Vec3 | undefined; bsplineUvDomain?: FaceUvDomain | undefined; index: number; location?: Vec3 | undefined; nativeUvBounds?: FaceUvDomain | undefined; normal?: Vec3 | undefined; params?: FaceParams | undefined; radius?: number | undefined; samples?: SurfaceSamples | undefined; surfaceType: string}"
         },
         "FaceDetailOptions": {
           "kind": "type",
@@ -6257,9 +6348,17 @@
           "kind": "type",
           "sig": "interface {axis?: Vec3 | undefined; bspline?: { degreeU: number; degreeV: number; poles: Vec3[][]; weights?: number[][]; knotsU: number[]; knotsV: number[]; multiplicitiesU: number[]; multiplicitiesV: number[]; periodicU: boolean; periodicV: boolean; } | undefined; isDirect?: boolean | undefined; kind: string; location?: Vec3 | undefined; majorRadius?: number | undefined; minorRadius?: number | undefined; normal?: Vec3 | undefined; radius?: number | undefined; refRadius?: number | undefined; semiAngle?: number | undefined; xDirection?: Vec3 | undefined}"
         },
+        "FacePcurves": {
+          "kind": "type",
+          "sig": "interface {faceIndex: number; nativeUvBounds?: FaceUvDomain | undefined; pcurves: EdgePcurve[]; surfaceType: string}"
+        },
         "FaceRef": {
           "kind": "type",
           "sig": "type = TopoEntityRef | Selection | { selector: AssemblyTopoSelector; } | { surfaceType?: string; center: AssemblyVec3; normal: AssemblyVec3; }"
+        },
+        "FaceUvDomain": {
+          "kind": "type",
+          "sig": "interface {uMax: number; uMin: number; vMax: number; vMin: number}"
         },
         "FaijsError": {
           "kind": "value+type",
@@ -6444,6 +6543,10 @@
         "PbrColor": {
           "kind": "type",
           "sig": "type = string | [number, number, number] | [number, number, number, number]"
+        },
+        "PcurveData": {
+          "kind": "type",
+          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; first: number; fitError?: number | undefined; kind: string; knots?: number[] | undefined; last: number; multiplicities?: number[] | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; weights?: number[] | undefined}"
         },
         "PerpendicularConstraint": {
           "kind": "type",
@@ -6631,11 +6734,23 @@
         },
         "SelectedEntitySummary": {
           "kind": "type",
-          "sig": "interface {center: { x: number; y: number; z: number; }; direction: P3 | null; geomType?: string | undefined; hash: number; kind: \"edge\" | \"face\" | \"vertex\"}"
+          "sig": "interface {center: { x: number; y: number; z: number; }; direction: P3 | null; geomType?: string | undefined; hash: number; kind: \"edge\" | \"face\" | \"vertex\"; ordinal: number}"
         },
         "Selection": {
           "kind": "value+type",
-          "sig": "class ctor((shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection) static{construct (shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection} instance{_itemAt(index: number) => EntityRef; _ordinals: number[]; _steps: SelectionStepExplanation[]; count: number; edges(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection; explain() => SelectorExplanation; faces(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection; first(options?: SelectorKernelOptions | undefined) => EntityRef; items(options?: SelectorKernelOptions | undefined) => readonly EntityRef[]; kind: \"edge\" | \"face\" | \"vertex\"; nth(index: number, options?: SelectorKernelOptions | undefined) => EntityRef; shape: Shape; unique() => EntityRef; vertices(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection} ; decl: Selection"
+          "sig": "class ctor((shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection) static{construct (shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection} instance{_itemAt(index: number) => EntityRef; _ordinals: number[]; _steps: SelectionStepExplanation[]; count: number; edges(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection; explain(options?: ExplainOptions | undefined) => SelectorExplanation; faces(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection; first(options?: SelectorKernelOptions | undefined) => EntityRef; items(options?: SelectorKernelOptions | undefined) => readonly EntityRef[]; kind: \"edge\" | \"face\" | \"vertex\"; nth(index: number, options?: SelectorKernelOptions | undefined) => EntityRef; shape: Shape; unique() => EntityRef; vertices(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection} ; decl: Selection"
+        },
+        "SelectionGeometryField": {
+          "kind": "type",
+          "sig": "type = \"area\" | \"center\" | \"direction\" | \"geomType\" | \"hash\" | \"length\""
+        },
+        "SelectionGeometryItem": {
+          "kind": "type",
+          "sig": "interface {area?: number | undefined; center?: P3 | undefined; direction?: P3 | null | undefined; geomType?: string | undefined; hash?: number | undefined; kind: \"edge\" | \"face\" | \"vertex\"; length?: number | undefined; ordinal: number}"
+        },
+        "SelectionGeometryOptions": {
+          "kind": "type",
+          "sig": "interface {fields?: readonly SelectionGeometryField[] | undefined}"
         },
         "SelectionStepExplanation": {
           "kind": "type",
@@ -6647,7 +6762,7 @@
         },
         "SelectorExplanation": {
           "kind": "type",
-          "sig": "interface {candidateCount: number; kind: \"edge\" | \"face\" | \"vertex\"; selected: SelectedEntitySummary[]; selectedCount: number; selector: string; steps: SelectionStepExplanation[]; trace: ExprTrace | null}"
+          "sig": "interface {candidateCount: number; kind: \"edge\" | \"face\" | \"vertex\"; selected?: SelectedEntitySummary[] | undefined; selectedCount: number; selector: string; steps: SelectionStepExplanation[]; summarized: boolean; trace: ExprTrace | null}"
         },
         "SelectorExpr": {
           "kind": "type",
@@ -7075,19 +7190,19 @@
         },
         "explainOwnerSelection": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, kind: EntityKind, selector: string, options?: SelectorKernelOptions | undefined) => SelectorExplanation"
+          "sig": "fn: (shape: Shape, kind: EntityKind, selector: string, options?: SelectorKernelOptions | undefined, explainOptions?: ExplainOptions | undefined) => SelectorExplanation"
         },
         "explainSelection": {
           "kind": "value",
-          "sig": "fn: (selection: Selection) => SelectorExplanation"
+          "sig": "fn: (selection: Selection, options?: ExplainOptions | undefined) => SelectorExplanation"
         },
         "explainSelectionObject": {
           "kind": "value",
-          "sig": "fn: (sel: Selection) => SelectorExplanation"
+          "sig": "fn: (sel: Selection, options?: ExplainOptions | undefined) => SelectorExplanation"
         },
         "explainSelector": {
           "kind": "value",
-          "sig": "fn: (of: Shape, kind: EntityKind, selector: string, options?: SelectorKernelOptions | undefined) => SelectorExplanation"
+          "sig": "fn: (of: Shape, kind: EntityKind, selector: string, options?: SelectorKernelOptions | undefined, explainOptions?: ExplainOptions | undefined) => SelectorExplanation"
         },
         "explainStepSelection": {
           "kind": "value",
@@ -7147,7 +7262,7 @@
         },
         "faceOnSurface": {
           "kind": "value",
-          "sig": "val: ((hostFace: Shape, wire: Shape) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
+          "sig": "val: ((hostFace: Shape, wire: Shape, options?: FaceOnSurfaceOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
         "faces": {
           "kind": "value",
@@ -7503,7 +7618,7 @@
         },
         "orientedFaceNormal": {
           "kind": "value",
-          "sig": "fn: (k: BrepEngineApi, face: BrepHandle, owner: BrepHandle) => P3"
+          "sig": "fn: (k: BrepEngineApi, face: BrepHandle, _owner?: BrepHandle | undefined, surfaceType?: string | undefined) => P3"
         },
         "outerWire": {
           "kind": "value",
@@ -7516,6 +7631,10 @@
         "parseSelector": {
           "kind": "value",
           "sig": "fn: (expr: string) => SelectorExpr"
+        },
+        "pcurves": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape) => FacePcurves[]"
         },
         "place": {
           "kind": "value",
@@ -7689,6 +7808,14 @@
           "kind": "value",
           "sig": "val: ((input: Shape, params: SectionByPlaneParams) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
+        "segmentBSplineSurface": {
+          "kind": "value",
+          "sig": "val: ((bspline: NurbsSurfaceOptions, u0: number, u1: number, v0: number, v1: number) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
+        },
+        "segmentCurve": {
+          "kind": "value",
+          "sig": "val: ((curveOrParams: Shape | NurbsCurveOptions, first: number, last: number) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
+        },
         "selectEdgeEntity": {
           "kind": "value",
           "sig": "fn: (shape: Shape, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => EntityRef"
@@ -7712,6 +7839,10 @@
         "selectionFromOwner": {
           "kind": "value",
           "sig": "fn: (shape: Shape, kind: EntityKind, selector?: string, options?: SelectorKernelOptions | undefined) => Selection"
+        },
+        "selectionGeometry": {
+          "kind": "value",
+          "sig": "fn: (sel: Selection | readonly EntityRef[], options?: SelectionGeometryOptions | undefined) => SelectionGeometryItem[]"
         },
         "selectionHandles": {
           "kind": "value",
@@ -10500,7 +10631,7 @@
         },
         "orientedFaceNormal": {
           "kind": "value",
-          "sig": "fn: (k: BrepEngineApi, face: BrepHandle, owner: BrepHandle) => P3"
+          "sig": "fn: (k: BrepEngineApi, face: BrepHandle, _owner?: BrepHandle | undefined, surfaceType?: string | undefined) => P3"
         },
         "parseSelector": {
           "kind": "value",
@@ -10634,7 +10765,7 @@
         },
         "orientedFaceNormal": {
           "kind": "value",
-          "sig": "fn: (k: BrepEngineApi, face: BrepHandle, owner: BrepHandle) => P3"
+          "sig": "fn: (k: BrepEngineApi, face: BrepHandle, _owner?: BrepHandle | undefined, surfaceType?: string | undefined) => P3"
         },
         "subShapeHandles": {
           "kind": "value",
@@ -10894,7 +11025,7 @@
         },
         "orientedFaceNormal": {
           "kind": "value",
-          "sig": "fn: (k: BrepEngineApi, face: BrepHandle, owner: BrepHandle) => P3"
+          "sig": "fn: (k: BrepEngineApi, face: BrepHandle, _owner?: BrepHandle | undefined, surfaceType?: string | undefined) => P3"
         },
         "parseSelector": {
           "kind": "value",
@@ -11179,6 +11310,7 @@
         "ellipseEdge",
         "interpolateCurve",
         "nurbsCurve",
+        "segmentCurve",
         "tangentArc"
       ],
       "typeExports": [
@@ -11237,6 +11369,10 @@
         "nurbsCurve": {
           "kind": "value",
           "sig": "val: ((opts: NurbsCurveOptions) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
+        },
+        "segmentCurve": {
+          "kind": "value",
+          "sig": "val: ((curveOrParams: Shape | NurbsCurveOptions, first: number, last: number) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
         "tangentArc": {
           "kind": "value",
@@ -11397,21 +11533,26 @@
         "explainSelector"
       ],
       "typeExports": [
+        "ExplainOptions",
         "SelectedEntitySummary",
         "SelectorExplanation"
       ],
       "signatures": {
+        "ExplainOptions": {
+          "kind": "type",
+          "sig": "interface {fields?: readonly ExplainField[] | undefined; summarize?: boolean | undefined}"
+        },
         "SelectedEntitySummary": {
           "kind": "type",
-          "sig": "interface {center: { x: number; y: number; z: number; }; direction: P3 | null; geomType?: string | undefined; hash: number; kind: \"edge\" | \"face\" | \"vertex\"}"
+          "sig": "interface {center: { x: number; y: number; z: number; }; direction: P3 | null; geomType?: string | undefined; hash: number; kind: \"edge\" | \"face\" | \"vertex\"; ordinal: number}"
         },
         "SelectorExplanation": {
           "kind": "type",
-          "sig": "interface {candidateCount: number; kind: \"edge\" | \"face\" | \"vertex\"; selected: SelectedEntitySummary[]; selectedCount: number; selector: string; steps: SelectionStepExplanation[]; trace: ExprTrace | null}"
+          "sig": "interface {candidateCount: number; kind: \"edge\" | \"face\" | \"vertex\"; selected?: SelectedEntitySummary[] | undefined; selectedCount: number; selector: string; steps: SelectionStepExplanation[]; summarized: boolean; trace: ExprTrace | null}"
         },
         "explainSelector": {
           "kind": "value",
-          "sig": "fn: (of: Shape, kind: EntityKind, selector: string, options?: SelectorKernelOptions | undefined) => SelectorExplanation"
+          "sig": "fn: (of: Shape, kind: EntityKind, selector: string, options?: SelectorKernelOptions | undefined, explainOptions?: ExplainOptions | undefined) => SelectorExplanation"
         }
       }
     },
@@ -13028,6 +13169,7 @@
         "outerWire",
         "ownPmiOf",
         "parseSelector",
+        "pcurves",
         "place",
         "planeFrame",
         "pmiDatums",
@@ -13071,12 +13213,15 @@
         "scale",
         "screw",
         "sectionByPlane",
+        "segmentBSplineSurface",
+        "segmentCurve",
         "selectEdgeEntity",
         "selectEntities",
         "selectFace",
         "selectFromSelection",
         "selectVertex",
         "selectionFromOwner",
+        "selectionGeometry",
         "selectionHandles",
         "sew",
         "sewAndSolidify",
@@ -13186,6 +13331,7 @@
         "EdgeDetail",
         "EdgeDetailOptions",
         "EdgeOnOptions",
+        "EdgePcurve",
         "EdgeRef",
         "EdgeSamples",
         "EntityGeom",
@@ -13194,6 +13340,8 @@
         "EntityRef",
         "EntityResolutionEnv",
         "Err",
+        "ExplainField",
+        "ExplainOptions",
         "ExportStlOptions",
         "ExprTrace",
         "FaceAnalyticFit",
@@ -13202,7 +13350,9 @@
         "FaceMateConstraint",
         "FaceMateFace",
         "FaceParams",
+        "FacePcurves",
         "FaceRef",
+        "FaceUvDomain",
         "FaijsQuat",
         "FaijsTrajectorySample",
         "FileMeta",
@@ -13246,6 +13396,7 @@
         "PbrAlphaMode",
         "PbrAppearance",
         "PbrColor",
+        "PcurveData",
         "PerpendicularConstraint",
         "Plane",
         "PlaneInput",
@@ -13291,6 +13442,9 @@
         "SectionByPlaneParams",
         "SelStep",
         "SelectedEntitySummary",
+        "SelectionGeometryField",
+        "SelectionGeometryItem",
+        "SelectionGeometryOptions",
         "SelectionStepExplanation",
         "SelectorCandidateSet",
         "SelectorExplanation",
@@ -13528,7 +13682,11 @@
         },
         "EdgeOnOptions": {
           "kind": "type",
-          "sig": "interface {samples?: number | undefined; tol?: number | undefined}"
+          "sig": "interface {samples?: number | undefined; strictTolerance?: boolean | undefined; tol?: number | undefined}"
+        },
+        "EdgePcurve": {
+          "kind": "type",
+          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; edgeFirst?: number | undefined; edgeIndex: number; edgeLast?: number | undefined; first: number; fitError?: number | undefined; kind: string; knots?: number[] | undefined; last: number; multiplicities?: number[] | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; weights?: number[] | undefined}"
         },
         "EdgeRef": {
           "kind": "type",
@@ -13566,6 +13724,14 @@
           "kind": "type",
           "sig": "interface {error: E; ok: false}"
         },
+        "ExplainField": {
+          "kind": "type",
+          "sig": "type = \"center\" | \"direction\" | \"geomType\" | \"hash\""
+        },
+        "ExplainOptions": {
+          "kind": "type",
+          "sig": "interface {fields?: readonly ExplainField[] | undefined; summarize?: boolean | undefined}"
+        },
         "ExportStlOptions": {
           "kind": "type",
           "sig": "interface {ascii?: boolean | undefined; name?: string | undefined}"
@@ -13580,7 +13746,7 @@
         },
         "FaceDetail": {
           "kind": "type",
-          "sig": "interface {area: number; axis?: Vec3 | undefined; index: number; location?: Vec3 | undefined; normal?: Vec3 | undefined; params?: FaceParams | undefined; radius?: number | undefined; samples?: SurfaceSamples | undefined; surfaceType: string}"
+          "sig": "interface {area: number; axis?: Vec3 | undefined; bsplineUvDomain?: FaceUvDomain | undefined; index: number; location?: Vec3 | undefined; nativeUvBounds?: FaceUvDomain | undefined; normal?: Vec3 | undefined; params?: FaceParams | undefined; radius?: number | undefined; samples?: SurfaceSamples | undefined; surfaceType: string}"
         },
         "FaceDetailOptions": {
           "kind": "type",
@@ -13598,9 +13764,17 @@
           "kind": "type",
           "sig": "interface {axis?: Vec3 | undefined; bspline?: { degreeU: number; degreeV: number; poles: Vec3[][]; weights?: number[][]; knotsU: number[]; knotsV: number[]; multiplicitiesU: number[]; multiplicitiesV: number[]; periodicU: boolean; periodicV: boolean; } | undefined; isDirect?: boolean | undefined; kind: string; location?: Vec3 | undefined; majorRadius?: number | undefined; minorRadius?: number | undefined; normal?: Vec3 | undefined; radius?: number | undefined; refRadius?: number | undefined; semiAngle?: number | undefined; xDirection?: Vec3 | undefined}"
         },
+        "FacePcurves": {
+          "kind": "type",
+          "sig": "interface {faceIndex: number; nativeUvBounds?: FaceUvDomain | undefined; pcurves: EdgePcurve[]; surfaceType: string}"
+        },
         "FaceRef": {
           "kind": "type",
           "sig": "type = TopoEntityRef | Selection | { selector: AssemblyTopoSelector; } | { surfaceType?: string; center: AssemblyVec3; normal: AssemblyVec3; }"
+        },
+        "FaceUvDomain": {
+          "kind": "type",
+          "sig": "interface {uMax: number; uMin: number; vMax: number; vMin: number}"
         },
         "FaijsError": {
           "kind": "value+type",
@@ -13785,6 +13959,10 @@
         "PbrColor": {
           "kind": "type",
           "sig": "type = string | [number, number, number] | [number, number, number, number]"
+        },
+        "PcurveData": {
+          "kind": "type",
+          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; first: number; fitError?: number | undefined; kind: string; knots?: number[] | undefined; last: number; multiplicities?: number[] | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; weights?: number[] | undefined}"
         },
         "PerpendicularConstraint": {
           "kind": "type",
@@ -13972,11 +14150,23 @@
         },
         "SelectedEntitySummary": {
           "kind": "type",
-          "sig": "interface {center: { x: number; y: number; z: number; }; direction: P3 | null; geomType?: string | undefined; hash: number; kind: \"edge\" | \"face\" | \"vertex\"}"
+          "sig": "interface {center: { x: number; y: number; z: number; }; direction: P3 | null; geomType?: string | undefined; hash: number; kind: \"edge\" | \"face\" | \"vertex\"; ordinal: number}"
         },
         "Selection": {
           "kind": "value+type",
-          "sig": "class ctor((shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection) static{construct (shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection} instance{_itemAt(index: number) => EntityRef; _ordinals: number[]; _steps: SelectionStepExplanation[]; count: number; edges(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection; explain() => SelectorExplanation; faces(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection; first(options?: SelectorKernelOptions | undefined) => EntityRef; items(options?: SelectorKernelOptions | undefined) => readonly EntityRef[]; kind: \"edge\" | \"face\" | \"vertex\"; nth(index: number, options?: SelectorKernelOptions | undefined) => EntityRef; shape: Shape; unique() => EntityRef; vertices(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection} ; decl: Selection"
+          "sig": "class ctor((shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection) static{construct (shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection} instance{_itemAt(index: number) => EntityRef; _ordinals: number[]; _steps: SelectionStepExplanation[]; count: number; edges(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection; explain(options?: ExplainOptions | undefined) => SelectorExplanation; faces(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection; first(options?: SelectorKernelOptions | undefined) => EntityRef; items(options?: SelectorKernelOptions | undefined) => readonly EntityRef[]; kind: \"edge\" | \"face\" | \"vertex\"; nth(index: number, options?: SelectorKernelOptions | undefined) => EntityRef; shape: Shape; unique() => EntityRef; vertices(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection} ; decl: Selection"
+        },
+        "SelectionGeometryField": {
+          "kind": "type",
+          "sig": "type = \"area\" | \"center\" | \"direction\" | \"geomType\" | \"hash\" | \"length\""
+        },
+        "SelectionGeometryItem": {
+          "kind": "type",
+          "sig": "interface {area?: number | undefined; center?: P3 | undefined; direction?: P3 | null | undefined; geomType?: string | undefined; hash?: number | undefined; kind: \"edge\" | \"face\" | \"vertex\"; length?: number | undefined; ordinal: number}"
+        },
+        "SelectionGeometryOptions": {
+          "kind": "type",
+          "sig": "interface {fields?: readonly SelectionGeometryField[] | undefined}"
         },
         "SelectionStepExplanation": {
           "kind": "type",
@@ -13988,7 +14178,7 @@
         },
         "SelectorExplanation": {
           "kind": "type",
-          "sig": "interface {candidateCount: number; kind: \"edge\" | \"face\" | \"vertex\"; selected: SelectedEntitySummary[]; selectedCount: number; selector: string; steps: SelectionStepExplanation[]; trace: ExprTrace | null}"
+          "sig": "interface {candidateCount: number; kind: \"edge\" | \"face\" | \"vertex\"; selected?: SelectedEntitySummary[] | undefined; selectedCount: number; selector: string; steps: SelectionStepExplanation[]; summarized: boolean; trace: ExprTrace | null}"
         },
         "SelectorExpr": {
           "kind": "type",
@@ -14416,19 +14606,19 @@
         },
         "explainOwnerSelection": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, kind: EntityKind, selector: string, options?: SelectorKernelOptions | undefined) => SelectorExplanation"
+          "sig": "fn: (shape: Shape, kind: EntityKind, selector: string, options?: SelectorKernelOptions | undefined, explainOptions?: ExplainOptions | undefined) => SelectorExplanation"
         },
         "explainSelection": {
           "kind": "value",
-          "sig": "fn: (selection: Selection) => SelectorExplanation"
+          "sig": "fn: (selection: Selection, options?: ExplainOptions | undefined) => SelectorExplanation"
         },
         "explainSelectionObject": {
           "kind": "value",
-          "sig": "fn: (sel: Selection) => SelectorExplanation"
+          "sig": "fn: (sel: Selection, options?: ExplainOptions | undefined) => SelectorExplanation"
         },
         "explainSelector": {
           "kind": "value",
-          "sig": "fn: (of: Shape, kind: EntityKind, selector: string, options?: SelectorKernelOptions | undefined) => SelectorExplanation"
+          "sig": "fn: (of: Shape, kind: EntityKind, selector: string, options?: SelectorKernelOptions | undefined, explainOptions?: ExplainOptions | undefined) => SelectorExplanation"
         },
         "explainStepSelection": {
           "kind": "value",
@@ -14488,7 +14678,7 @@
         },
         "faceOnSurface": {
           "kind": "value",
-          "sig": "val: ((hostFace: Shape, wire: Shape) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
+          "sig": "val: ((hostFace: Shape, wire: Shape, options?: FaceOnSurfaceOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
         "faces": {
           "kind": "value",
@@ -14844,7 +15034,7 @@
         },
         "orientedFaceNormal": {
           "kind": "value",
-          "sig": "fn: (k: BrepEngineApi, face: BrepHandle, owner: BrepHandle) => P3"
+          "sig": "fn: (k: BrepEngineApi, face: BrepHandle, _owner?: BrepHandle | undefined, surfaceType?: string | undefined) => P3"
         },
         "outerWire": {
           "kind": "value",
@@ -14857,6 +15047,10 @@
         "parseSelector": {
           "kind": "value",
           "sig": "fn: (expr: string) => SelectorExpr"
+        },
+        "pcurves": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape) => FacePcurves[]"
         },
         "place": {
           "kind": "value",
@@ -15030,6 +15224,14 @@
           "kind": "value",
           "sig": "val: ((input: Shape, params: SectionByPlaneParams) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
+        "segmentBSplineSurface": {
+          "kind": "value",
+          "sig": "val: ((bspline: NurbsSurfaceOptions, u0: number, u1: number, v0: number, v1: number) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
+        },
+        "segmentCurve": {
+          "kind": "value",
+          "sig": "val: ((curveOrParams: Shape | NurbsCurveOptions, first: number, last: number) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
+        },
         "selectEdgeEntity": {
           "kind": "value",
           "sig": "fn: (shape: Shape, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => EntityRef"
@@ -15053,6 +15255,10 @@
         "selectionFromOwner": {
           "kind": "value",
           "sig": "fn: (shape: Shape, kind: EntityKind, selector?: string, options?: SelectorKernelOptions | undefined) => Selection"
+        },
+        "selectionGeometry": {
+          "kind": "value",
+          "sig": "fn: (sel: Selection | readonly EntityRef[], options?: SelectionGeometryOptions | undefined) => SelectionGeometryItem[]"
         },
         "selectionHandles": {
           "kind": "value",
@@ -16584,6 +16790,7 @@
         "iterShapes",
         "liftCurve2d",
         "linearCenterOfMass",
+        "pcurves",
         "projectPointOnEdge",
         "projectPointOnFace",
         "shapeInfo",
@@ -16596,10 +16803,14 @@
         "EdgeCurveParams",
         "EdgeDetail",
         "EdgeDetailOptions",
+        "EdgePcurve",
         "EdgeSamples",
         "FaceDetail",
         "FaceDetailOptions",
         "FaceParams",
+        "FacePcurves",
+        "FaceUvDomain",
+        "PcurveData",
         "ShapeInfoResult",
         "SubShapeType",
         "SurfaceSamples",
@@ -16618,13 +16829,17 @@
           "kind": "type",
           "sig": "interface {sample?: { count?: number; params?: number[]; } | undefined}"
         },
+        "EdgePcurve": {
+          "kind": "type",
+          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; edgeFirst?: number | undefined; edgeIndex: number; edgeLast?: number | undefined; first: number; fitError?: number | undefined; kind: string; knots?: number[] | undefined; last: number; multiplicities?: number[] | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; weights?: number[] | undefined}"
+        },
         "EdgeSamples": {
           "kind": "type",
           "sig": "interface {params: number[]; points: Vec3[]}"
         },
         "FaceDetail": {
           "kind": "type",
-          "sig": "interface {area: number; axis?: Vec3 | undefined; index: number; location?: Vec3 | undefined; normal?: Vec3 | undefined; params?: FaceParams | undefined; radius?: number | undefined; samples?: SurfaceSamples | undefined; surfaceType: string}"
+          "sig": "interface {area: number; axis?: Vec3 | undefined; bsplineUvDomain?: FaceUvDomain | undefined; index: number; location?: Vec3 | undefined; nativeUvBounds?: FaceUvDomain | undefined; normal?: Vec3 | undefined; params?: FaceParams | undefined; radius?: number | undefined; samples?: SurfaceSamples | undefined; surfaceType: string}"
         },
         "FaceDetailOptions": {
           "kind": "type",
@@ -16633,6 +16848,18 @@
         "FaceParams": {
           "kind": "type",
           "sig": "interface {axis?: Vec3 | undefined; bspline?: { degreeU: number; degreeV: number; poles: Vec3[][]; weights?: number[][]; knotsU: number[]; knotsV: number[]; multiplicitiesU: number[]; multiplicitiesV: number[]; periodicU: boolean; periodicV: boolean; } | undefined; isDirect?: boolean | undefined; kind: string; location?: Vec3 | undefined; majorRadius?: number | undefined; minorRadius?: number | undefined; normal?: Vec3 | undefined; radius?: number | undefined; refRadius?: number | undefined; semiAngle?: number | undefined; xDirection?: Vec3 | undefined}"
+        },
+        "FacePcurves": {
+          "kind": "type",
+          "sig": "interface {faceIndex: number; nativeUvBounds?: FaceUvDomain | undefined; pcurves: EdgePcurve[]; surfaceType: string}"
+        },
+        "FaceUvDomain": {
+          "kind": "type",
+          "sig": "interface {uMax: number; uMin: number; vMax: number; vMin: number}"
+        },
+        "PcurveData": {
+          "kind": "type",
+          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; first: number; fitError?: number | undefined; kind: string; knots?: number[] | undefined; last: number; multiplicities?: number[] | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; weights?: number[] | undefined}"
         },
         "ShapeInfoResult": {
           "kind": "type",
@@ -16689,6 +16916,10 @@
         "linearCenterOfMass": {
           "kind": "value",
           "sig": "fn: (shape: Shape) => Vec3"
+        },
+        "pcurves": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape) => FacePcurves[]"
         },
         "projectPointOnEdge": {
           "kind": "value",
@@ -16858,7 +17089,8 @@
     },
     "./api/nurbs-surface": {
       "valueExports": [
-        "nurbsSurface"
+        "nurbsSurface",
+        "segmentBSplineSurface"
       ],
       "typeExports": [
         "NurbsSurfaceOptions"
@@ -16871,6 +17103,10 @@
         "nurbsSurface": {
           "kind": "value",
           "sig": "val: ((opts: NurbsSurfaceOptions) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
+        },
+        "segmentBSplineSurface": {
+          "kind": "value",
+          "sig": "val: ((bspline: NurbsSurfaceOptions, u0: number, u1: number, v0: number, v1: number) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         }
       }
     },
@@ -18738,6 +18974,7 @@
         "explainOwnerSelection",
         "explainSelectionObject",
         "isSelection",
+        "projectedEntity",
         "selectFromSelection",
         "selectionFromOwner",
         "selectionHandles",
@@ -18746,7 +18983,10 @@
       "typeExports": [
         "AtomTrace",
         "EntityKind",
+        "ExplainField",
+        "ExplainOptions",
         "ExprTrace",
+        "ProjectedEntity",
         "SelectedEntitySummary",
         "SelectionStepExplanation",
         "SelectorExplanation",
@@ -18761,17 +19001,29 @@
           "kind": "type",
           "sig": "type = \"edge\" | \"face\" | \"vertex\""
         },
+        "ExplainField": {
+          "kind": "type",
+          "sig": "type = \"center\" | \"direction\" | \"geomType\" | \"hash\""
+        },
+        "ExplainOptions": {
+          "kind": "type",
+          "sig": "interface {fields?: readonly ExplainField[] | undefined; summarize?: boolean | undefined}"
+        },
         "ExprTrace": {
           "kind": "type",
           "sig": "type = AtomTrace | SetTrace"
         },
+        "ProjectedEntity": {
+          "kind": "type",
+          "sig": "interface {center() => P3; direction() => P3 | null; geomType() => string | undefined; hash() => number}"
+        },
         "SelectedEntitySummary": {
           "kind": "type",
-          "sig": "interface {center: { x: number; y: number; z: number; }; direction: P3 | null; geomType?: string | undefined; hash: number; kind: \"edge\" | \"face\" | \"vertex\"}"
+          "sig": "interface {center: { x: number; y: number; z: number; }; direction: P3 | null; geomType?: string | undefined; hash: number; kind: \"edge\" | \"face\" | \"vertex\"; ordinal: number}"
         },
         "Selection": {
           "kind": "value+type",
-          "sig": "class ctor((shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection) static{construct (shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection} instance{_itemAt(index: number) => EntityRef; _ordinals: number[]; _steps: SelectionStepExplanation[]; count: number; edges(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection; explain() => SelectorExplanation; faces(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection; first(options?: SelectorKernelOptions | undefined) => EntityRef; items(options?: SelectorKernelOptions | undefined) => readonly EntityRef[]; kind: \"edge\" | \"face\" | \"vertex\"; nth(index: number, options?: SelectorKernelOptions | undefined) => EntityRef; shape: Shape; unique() => EntityRef; vertices(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection} ; decl: Selection"
+          "sig": "class ctor((shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection) static{construct (shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection} instance{_itemAt(index: number) => EntityRef; _ordinals: number[]; _steps: SelectionStepExplanation[]; count: number; edges(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection; explain(options?: ExplainOptions | undefined) => SelectorExplanation; faces(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection; first(options?: SelectorKernelOptions | undefined) => EntityRef; items(options?: SelectorKernelOptions | undefined) => readonly EntityRef[]; kind: \"edge\" | \"face\" | \"vertex\"; nth(index: number, options?: SelectorKernelOptions | undefined) => EntityRef; shape: Shape; unique() => EntityRef; vertices(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection} ; decl: Selection"
         },
         "SelectionStepExplanation": {
           "kind": "type",
@@ -18779,7 +19031,7 @@
         },
         "SelectorExplanation": {
           "kind": "type",
-          "sig": "interface {candidateCount: number; kind: \"edge\" | \"face\" | \"vertex\"; selected: SelectedEntitySummary[]; selectedCount: number; selector: string; steps: SelectionStepExplanation[]; trace: ExprTrace | null}"
+          "sig": "interface {candidateCount: number; kind: \"edge\" | \"face\" | \"vertex\"; selected?: SelectedEntitySummary[] | undefined; selectedCount: number; selector: string; steps: SelectionStepExplanation[]; summarized: boolean; trace: ExprTrace | null}"
         },
         "StepTrace": {
           "kind": "type",
@@ -18787,15 +19039,19 @@
         },
         "explainOwnerSelection": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, kind: EntityKind, selector: string, options?: SelectorKernelOptions | undefined) => SelectorExplanation"
+          "sig": "fn: (shape: Shape, kind: EntityKind, selector: string, options?: SelectorKernelOptions | undefined, explainOptions?: ExplainOptions | undefined) => SelectorExplanation"
         },
         "explainSelectionObject": {
           "kind": "value",
-          "sig": "fn: (sel: Selection) => SelectorExplanation"
+          "sig": "fn: (sel: Selection, options?: ExplainOptions | undefined) => SelectorExplanation"
         },
         "isSelection": {
           "kind": "value",
           "sig": "fn: (v: unknown) => boolean"
+        },
+        "projectedEntity": {
+          "kind": "value",
+          "sig": "fn: (kind: EntityKind, handle: BrepHandle, owner: BrepHandle, vertexCache?: Map<BrepHandle, P3> | undefined) => ProjectedEntity"
         },
         "selectFromSelection": {
           "kind": "value",
@@ -18815,6 +19071,34 @@
         }
       }
     },
+    "./api/selection-geometry": {
+      "valueExports": [
+        "selectionGeometry"
+      ],
+      "typeExports": [
+        "SelectionGeometryField",
+        "SelectionGeometryItem",
+        "SelectionGeometryOptions"
+      ],
+      "signatures": {
+        "SelectionGeometryField": {
+          "kind": "type",
+          "sig": "type = \"area\" | \"center\" | \"direction\" | \"geomType\" | \"hash\" | \"length\""
+        },
+        "SelectionGeometryItem": {
+          "kind": "type",
+          "sig": "interface {area?: number | undefined; center?: P3 | undefined; direction?: P3 | null | undefined; geomType?: string | undefined; hash?: number | undefined; kind: \"edge\" | \"face\" | \"vertex\"; length?: number | undefined; ordinal: number}"
+        },
+        "SelectionGeometryOptions": {
+          "kind": "type",
+          "sig": "interface {fields?: readonly SelectionGeometryField[] | undefined}"
+        },
+        "selectionGeometry": {
+          "kind": "value",
+          "sig": "fn: (sel: Selection | readonly EntityRef[], options?: SelectionGeometryOptions | undefined) => SelectionGeometryItem[]"
+        }
+      }
+    },
     "./api/selection-shape": {
       "valueExports": [
         "edges",
@@ -18830,7 +19114,7 @@
         },
         "explainSelection": {
           "kind": "value",
-          "sig": "fn: (selection: Selection) => SelectorExplanation"
+          "sig": "fn: (selection: Selection, options?: ExplainOptions | undefined) => SelectorExplanation"
         },
         "faces": {
           "kind": "value",
@@ -19193,12 +19477,27 @@
         "reverseSurfaceU"
       ],
       "typeExports": [
+        "FaceOnSurfaceOptions",
+        "FaceOnSurfaceOrientation",
+        "FaceOnSurfacePcurveMode",
         "FillSurfaceBoundaryInput",
         "FillSurfaceBoundarySpec",
         "FillSurfaceContinuity",
         "FillSurfaceOptions"
       ],
       "signatures": {
+        "FaceOnSurfaceOptions": {
+          "kind": "type",
+          "sig": "interface {holes?: Shape[] | undefined; orientation?: FaceOnSurfaceOrientation | undefined; pcurveMode?: FaceOnSurfacePcurveMode | undefined; tol?: number | undefined}"
+        },
+        "FaceOnSurfaceOrientation": {
+          "kind": "type",
+          "sig": "type = \"auto\" | \"forward\" | \"reversed\""
+        },
+        "FaceOnSurfacePcurveMode": {
+          "kind": "type",
+          "sig": "type = \"native\" | \"project\""
+        },
         "FillSurfaceBoundaryInput": {
           "kind": "type",
           "sig": "type = Shape | (Shape | FillSurfaceBoundarySpec)[]"
@@ -19217,7 +19516,7 @@
         },
         "faceOnSurface": {
           "kind": "value",
-          "sig": "val: ((hostFace: Shape, wire: Shape) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
+          "sig": "val: ((hostFace: Shape, wire: Shape, options?: FaceOnSurfaceOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
         "fillSurface": {
           "kind": "value",
@@ -20677,12 +20976,17 @@
         "wireOn"
       ],
       "typeExports": [
-        "EdgeOnOptions"
+        "EdgeOnOptions",
+        "EdgeOnPrecision"
       ],
       "signatures": {
         "EdgeOnOptions": {
           "kind": "type",
-          "sig": "interface {samples?: number | undefined; tol?: number | undefined}"
+          "sig": "interface {samples?: number | undefined; strictTolerance?: boolean | undefined; tol?: number | undefined}"
+        },
+        "EdgeOnPrecision": {
+          "kind": "type",
+          "sig": "interface {edgeIndex: number; effectiveSamples: number; max3dDeviation: number; maxUvDeviation: number; targetTol: number; toleranceExceeded: boolean}"
         },
         "edgeOn": {
           "kind": "value",
@@ -22120,6 +22424,7 @@
         "parseStepBuffer",
         "parseStepText",
         "parseThreadSpec",
+        "pcurves",
         "place",
         "planeFrame",
         "pmiDatums",
@@ -22175,12 +22480,15 @@
         "scanSource",
         "screw",
         "sectionByPlane",
+        "segmentBSplineSurface",
+        "segmentCurve",
         "selectEdgeEntity",
         "selectEntities",
         "selectFace",
         "selectFromSelection",
         "selectVertex",
         "selectionFromOwner",
+        "selectionGeometry",
         "selectionHandles",
         "setCurrentStmt",
         "setFontLoader",
@@ -22367,6 +22675,7 @@
         "EdgeId",
         "EdgeNaming",
         "EdgeOnOptions",
+        "EdgePcurve",
         "EdgeRef",
         "EdgeRow",
         "EdgeSamples",
@@ -22385,6 +22694,8 @@
         "ExecutionStats",
         "ExpandChainsOptions",
         "ExpandChainsResult",
+        "ExplainField",
+        "ExplainOptions",
         "ExportStepOptions",
         "ExportStlOptions",
         "ExprTrace",
@@ -22401,9 +22712,11 @@
         "FaceMateFace",
         "FaceNaming",
         "FaceParams",
+        "FacePcurves",
         "FaceRef",
         "FaceRow",
         "FaceSelector",
+        "FaceUvDomain",
         "FaijsQuat",
         "FaijsRuntimeState",
         "FaijsTrajectorySample",
@@ -22514,6 +22827,7 @@
         "PbrAlphaMode",
         "PbrAppearance",
         "PbrColor",
+        "PcurveData",
         "PerpendicularConstraint",
         "Plane",
         "PlaneInput",
@@ -22593,6 +22907,9 @@
         "SecurityViolation",
         "SelStep",
         "SelectedEntitySummary",
+        "SelectionGeometryField",
+        "SelectionGeometryItem",
+        "SelectionGeometryOptions",
         "SelectionStepExplanation",
         "SelectorBuffers",
         "SelectorBundle",
@@ -23136,7 +23453,11 @@
         },
         "EdgeOnOptions": {
           "kind": "type",
-          "sig": "interface {samples?: number | undefined; tol?: number | undefined}"
+          "sig": "interface {samples?: number | undefined; strictTolerance?: boolean | undefined; tol?: number | undefined}"
+        },
+        "EdgePcurve": {
+          "kind": "type",
+          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; edgeFirst?: number | undefined; edgeIndex: number; edgeLast?: number | undefined; first: number; fitError?: number | undefined; kind: string; knots?: number[] | undefined; last: number; multiplicities?: number[] | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; weights?: number[] | undefined}"
         },
         "EdgeRef": {
           "kind": "type",
@@ -23214,6 +23535,14 @@
           "kind": "type",
           "sig": "interface {code: string; expanded: boolean; steps: number}"
         },
+        "ExplainField": {
+          "kind": "type",
+          "sig": "type = \"center\" | \"direction\" | \"geomType\" | \"hash\""
+        },
+        "ExplainOptions": {
+          "kind": "type",
+          "sig": "interface {fields?: readonly ExplainField[] | undefined; summarize?: boolean | undefined}"
+        },
         "ExportStepOptions": {
           "kind": "type",
           "sig": "interface {tolerance?: number | undefined}"
@@ -23248,7 +23577,7 @@
         },
         "FaceDetail": {
           "kind": "type",
-          "sig": "interface {area: number; axis?: Vec3 | undefined; index: number; location?: Vec3 | undefined; normal?: Vec3 | undefined; params?: FaceParams | undefined; radius?: number | undefined; samples?: SurfaceSamples | undefined; surfaceType: string}"
+          "sig": "interface {area: number; axis?: Vec3 | undefined; bsplineUvDomain?: FaceUvDomain | undefined; index: number; location?: Vec3 | undefined; nativeUvBounds?: FaceUvDomain | undefined; normal?: Vec3 | undefined; params?: FaceParams | undefined; radius?: number | undefined; samples?: SurfaceSamples | undefined; surfaceType: string}"
         },
         "FaceDetailOptions": {
           "kind": "type",
@@ -23278,6 +23607,10 @@
           "kind": "type",
           "sig": "interface {axis?: Vec3 | undefined; bspline?: { degreeU: number; degreeV: number; poles: Vec3[][]; weights?: number[][]; knotsU: number[]; knotsV: number[]; multiplicitiesU: number[]; multiplicitiesV: number[]; periodicU: boolean; periodicV: boolean; } | undefined; isDirect?: boolean | undefined; kind: string; location?: Vec3 | undefined; majorRadius?: number | undefined; minorRadius?: number | undefined; normal?: Vec3 | undefined; radius?: number | undefined; refRadius?: number | undefined; semiAngle?: number | undefined; xDirection?: Vec3 | undefined}"
         },
+        "FacePcurves": {
+          "kind": "type",
+          "sig": "interface {faceIndex: number; nativeUvBounds?: FaceUvDomain | undefined; pcurves: EdgePcurve[]; surfaceType: string}"
+        },
         "FaceRef": {
           "kind": "type",
           "sig": "type = TopoEntityRef | Selection | { selector: AssemblyTopoSelector; } | { surfaceType?: string; center: AssemblyVec3; normal: AssemblyVec3; }"
@@ -23289,6 +23622,10 @@
         "FaceSelector": {
           "kind": "type",
           "sig": "type = string & { readonly [__faceId]: true; }"
+        },
+        "FaceUvDomain": {
+          "kind": "type",
+          "sig": "interface {uMax: number; uMin: number; vMax: number; vMin: number}"
         },
         "FaijsError": {
           "kind": "value+type",
@@ -23770,6 +24107,10 @@
           "kind": "type",
           "sig": "type = string | [number, number, number] | [number, number, number, number]"
         },
+        "PcurveData": {
+          "kind": "type",
+          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; first: number; fitError?: number | undefined; kind: string; knots?: number[] | undefined; last: number; multiplicities?: number[] | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; weights?: number[] | undefined}"
+        },
         "PerpendicularConstraint": {
           "kind": "type",
           "sig": "interface {a: { part: PartName; face: FaceRef; } | { part: PartName; edge: EdgeRef; } | { part: PartName; point: AssemblyVec3; } | { part: PartName; faceIndex: number; }; b: { part: PartName; face: FaceRef; } | { part: PartName; edge: EdgeRef; } | { part: PartName; point: AssemblyVec3; } | { part: PartName; faceIndex: number; }; type: \"perpendicular\"}"
@@ -24116,11 +24457,23 @@
         },
         "SelectedEntitySummary": {
           "kind": "type",
-          "sig": "interface {center: { x: number; y: number; z: number; }; direction: P3 | null; geomType?: string | undefined; hash: number; kind: \"edge\" | \"face\" | \"vertex\"}"
+          "sig": "interface {center: { x: number; y: number; z: number; }; direction: P3 | null; geomType?: string | undefined; hash: number; kind: \"edge\" | \"face\" | \"vertex\"; ordinal: number}"
         },
         "Selection": {
           "kind": "value+type",
-          "sig": "class ctor((shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection) static{construct (shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection} instance{_itemAt(index: number) => EntityRef; _ordinals: number[]; _steps: SelectionStepExplanation[]; count: number; edges(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection; explain() => SelectorExplanation; faces(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection; first(options?: SelectorKernelOptions | undefined) => EntityRef; items(options?: SelectorKernelOptions | undefined) => readonly EntityRef[]; kind: \"edge\" | \"face\" | \"vertex\"; nth(index: number, options?: SelectorKernelOptions | undefined) => EntityRef; shape: Shape; unique() => EntityRef; vertices(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection} ; decl: Selection"
+          "sig": "class ctor((shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection) static{construct (shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection} instance{_itemAt(index: number) => EntityRef; _ordinals: number[]; _steps: SelectionStepExplanation[]; count: number; edges(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection; explain(options?: ExplainOptions | undefined) => SelectorExplanation; faces(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection; first(options?: SelectorKernelOptions | undefined) => EntityRef; items(options?: SelectorKernelOptions | undefined) => readonly EntityRef[]; kind: \"edge\" | \"face\" | \"vertex\"; nth(index: number, options?: SelectorKernelOptions | undefined) => EntityRef; shape: Shape; unique() => EntityRef; vertices(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection} ; decl: Selection"
+        },
+        "SelectionGeometryField": {
+          "kind": "type",
+          "sig": "type = \"area\" | \"center\" | \"direction\" | \"geomType\" | \"hash\" | \"length\""
+        },
+        "SelectionGeometryItem": {
+          "kind": "type",
+          "sig": "interface {area?: number | undefined; center?: P3 | undefined; direction?: P3 | null | undefined; geomType?: string | undefined; hash?: number | undefined; kind: \"edge\" | \"face\" | \"vertex\"; length?: number | undefined; ordinal: number}"
+        },
+        "SelectionGeometryOptions": {
+          "kind": "type",
+          "sig": "interface {fields?: readonly SelectionGeometryField[] | undefined}"
         },
         "SelectionStepExplanation": {
           "kind": "type",
@@ -24140,7 +24493,7 @@
         },
         "SelectorExplanation": {
           "kind": "type",
-          "sig": "interface {candidateCount: number; kind: \"edge\" | \"face\" | \"vertex\"; selected: SelectedEntitySummary[]; selectedCount: number; selector: string; steps: SelectionStepExplanation[]; trace: ExprTrace | null}"
+          "sig": "interface {candidateCount: number; kind: \"edge\" | \"face\" | \"vertex\"; selected?: SelectedEntitySummary[] | undefined; selectedCount: number; selector: string; steps: SelectionStepExplanation[]; summarized: boolean; trace: ExprTrace | null}"
         },
         "SelectorExpr": {
           "kind": "type",
@@ -24304,7 +24657,7 @@
         },
         "StepCompareResult": {
           "kind": "type",
-          "sig": "interface {auditChannels?: string[] | undefined; bbox: MetricResult<BrepBoundingBox> & { maxDiff: number; }; booleanDiff: { aMinusB: { volume: number; nonEmpty: boolean; }; bMinusA: { volume: number; nonEmpty: boolean; }; match: boolean; status?: \"measured\" | \"unavailable\"; method?: \"perturbed\"; perturbation?: { epsilonMm?: number; shift?: { axis: \"x\" | \"y\" | \"z\"; sign: 1 | -1; vector: [number, number, number]; }; surfaceArea?: number; sliverBoundMm3?: number; attempts: BooleanPerturbationAttempt[]; }; degenerateReason?: \"degenerate-tangent\" | \"epsilon-below-kernel-precision\" | \"perturbation-inconsistent\"; diagnostics?: BooleanDiffDiagnostics; }; canonicalPose?: { twistAngleDeg: number; twistAngleRad: number; alignedBboxDiff: number; } | undefined; centerOfMass: MetricResult<BrepVec3> & { maxDiff: number; }; compareOptions?: { linearTolerance: number; volumeRelativeTolerance: number; booleanVolumeTolerance: number; booleanSliverFactor: number; strictTopology: boolean; booleanMode: \"auto\" | \"paired\" | \"whole\"; pairingStrategy: PairingStrategy; poseMode: \"bitwise\" | \"canonical-pose\"; } | undefined; details: string[]; engineVersion?: string | undefined; equivalent: boolean; fileA: string; fileB: string; firstDifference?: FirstSolidDifference | undefined; labelA: string; labelB: string; pairingStrategy?: PairingStrategy | undefined; residualSteps?: ResidualStepsReport | undefined; solidDetails?: SolidPairDetail[] | undefined; topology: MetricResult<TopologyStats>; volume: MetricResult<number> & { diff: number; diffPct: number; }}"
+          "sig": "interface {auditChannels?: string[] | undefined; bbox: MetricResult<BrepBoundingBox> & { maxDiff: number; bypassedByBoolean?: boolean; }; booleanDiff: { aMinusB: { volume: number; nonEmpty: boolean; }; bMinusA: { volume: number; nonEmpty: boolean; }; match: boolean; status?: \"measured\" | \"unavailable\"; method?: \"perturbed\"; perturbation?: { epsilonMm?: number; shift?: { axis: \"x\" | \"y\" | \"z\"; sign: 1 | -1; vector: [number, number, number]; }; surfaceArea?: number; sliverBoundMm3?: number; attempts: BooleanPerturbationAttempt[]; }; degenerateReason?: \"degenerate-tangent\" | \"epsilon-below-kernel-precision\" | \"perturbation-inconsistent\"; diagnostics?: BooleanDiffDiagnostics; }; canonicalPose?: { twistAngleDeg: number; twistAngleRad: number; alignedBboxDiff: number; } | undefined; centerOfMass: MetricResult<BrepVec3> & { maxDiff: number; }; compareOptions?: { linearTolerance: number; volumeRelativeTolerance: number; booleanVolumeTolerance: number; booleanSliverFactor: number; strictTopology: boolean; booleanMode: \"auto\" | \"paired\" | \"whole\"; pairingStrategy: PairingStrategy; poseMode: \"bitwise\" | \"canonical-pose\"; } | undefined; details: string[]; engineVersion?: string | undefined; equivalent: boolean; failedChecks?: string[] | undefined; fileA: string; fileB: string; firstDifference?: FirstSolidDifference | undefined; labelA: string; labelB: string; pairingStrategy?: PairingStrategy | undefined; residualSteps?: ResidualStepsReport | undefined; solidDetails?: SolidPairDetail[] | undefined; summary: string; topology: MetricResult<TopologyStats> & { exactCountsMatch: boolean; }; volume: MetricResult<number> & { diff: number; diffPct: number; }}"
         },
         "StepCurveInfo": {
           "kind": "type",
@@ -25120,19 +25473,19 @@
         },
         "explainOwnerSelection": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, kind: EntityKind, selector: string, options?: SelectorKernelOptions | undefined) => SelectorExplanation"
+          "sig": "fn: (shape: Shape, kind: EntityKind, selector: string, options?: SelectorKernelOptions | undefined, explainOptions?: ExplainOptions | undefined) => SelectorExplanation"
         },
         "explainSelection": {
           "kind": "value",
-          "sig": "fn: (selection: Selection) => SelectorExplanation"
+          "sig": "fn: (selection: Selection, options?: ExplainOptions | undefined) => SelectorExplanation"
         },
         "explainSelectionObject": {
           "kind": "value",
-          "sig": "fn: (sel: Selection) => SelectorExplanation"
+          "sig": "fn: (sel: Selection, options?: ExplainOptions | undefined) => SelectorExplanation"
         },
         "explainSelector": {
           "kind": "value",
-          "sig": "fn: (of: Shape, kind: EntityKind, selector: string, options?: SelectorKernelOptions | undefined) => SelectorExplanation"
+          "sig": "fn: (of: Shape, kind: EntityKind, selector: string, options?: SelectorKernelOptions | undefined, explainOptions?: ExplainOptions | undefined) => SelectorExplanation"
         },
         "explainStepSelection": {
           "kind": "value",
@@ -25228,7 +25581,7 @@
         },
         "faceOnSurface": {
           "kind": "value",
-          "sig": "val: ((hostFace: Shape, wire: Shape) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
+          "sig": "val: ((hostFace: Shape, wire: Shape, options?: FaceOnSurfaceOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
         "faceRowToHint": {
           "kind": "value",
@@ -25812,7 +26165,7 @@
         },
         "orientedFaceNormal": {
           "kind": "value",
-          "sig": "fn: (k: BrepEngineApi, face: BrepHandle, owner: BrepHandle) => P3"
+          "sig": "fn: (k: BrepEngineApi, face: BrepHandle, _owner?: BrepHandle | undefined, surfaceType?: string | undefined) => P3"
         },
         "outerWire": {
           "kind": "value",
@@ -25841,6 +26194,10 @@
         "parseThreadSpec": {
           "kind": "value",
           "sig": "fn: (spec: string) => ResolvedThreadSpec"
+        },
+        "pcurves": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape) => FacePcurves[]"
         },
         "place": {
           "kind": "value",
@@ -26062,6 +26419,14 @@
           "kind": "value",
           "sig": "val: ((input: Shape, params: SectionByPlaneParams) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
+        "segmentBSplineSurface": {
+          "kind": "value",
+          "sig": "val: ((bspline: NurbsSurfaceOptions, u0: number, u1: number, v0: number, v1: number) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
+        },
+        "segmentCurve": {
+          "kind": "value",
+          "sig": "val: ((curveOrParams: Shape | NurbsCurveOptions, first: number, last: number) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
+        },
         "selectEdgeEntity": {
           "kind": "value",
           "sig": "fn: (shape: Shape, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => EntityRef"
@@ -26085,6 +26450,10 @@
         "selectionFromOwner": {
           "kind": "value",
           "sig": "fn: (shape: Shape, kind: EntityKind, selector?: string, options?: SelectorKernelOptions | undefined) => Selection"
+        },
+        "selectionGeometry": {
+          "kind": "value",
+          "sig": "fn: (sel: Selection | readonly EntityRef[], options?: SelectionGeometryOptions | undefined) => SelectionGeometryItem[]"
         },
         "selectionHandles": {
           "kind": "value",
@@ -30239,6 +30608,7 @@
         "parseStepText",
         "parseSvgNaturalSize",
         "parseThreadSpec",
+        "pcurves",
         "place",
         "planeFrame",
         "pmiDatums",
@@ -30305,12 +30675,15 @@
         "screw",
         "scriptUnitCtorOf",
         "sectionByPlane",
+        "segmentBSplineSurface",
+        "segmentCurve",
         "selectEdgeEntity",
         "selectEntities",
         "selectFace",
         "selectFromSelection",
         "selectVertex",
         "selectionFromOwner",
+        "selectionGeometry",
         "selectionHandles",
         "setCurrentStmt",
         "setFontLoader",
@@ -30526,6 +30899,7 @@
         "EdgeId",
         "EdgeNaming",
         "EdgeOnOptions",
+        "EdgePcurve",
         "EdgeRef",
         "EdgeRow",
         "EdgeSamples",
@@ -30547,6 +30921,8 @@
         "ExecutionStats",
         "ExpandChainsOptions",
         "ExpandChainsResult",
+        "ExplainField",
+        "ExplainOptions",
         "ExportStlOptions",
         "ExprTrace",
         "ExtractMetadataOptions",
@@ -30560,9 +30936,11 @@
         "FaceMateFace",
         "FaceNaming",
         "FaceParams",
+        "FacePcurves",
         "FaceRef",
         "FaceRow",
         "FaceSelector",
+        "FaceUvDomain",
         "FaijsQuat",
         "FaijsRuntimeState",
         "FaijsTrajectorySample",
@@ -30692,6 +31070,7 @@
         "PbrAlphaMode",
         "PbrAppearance",
         "PbrColor",
+        "PcurveData",
         "PerpendicularConstraint",
         "Plane",
         "PlaneInput",
@@ -30779,6 +31158,9 @@
         "SecurityViolation",
         "SelStep",
         "SelectedEntitySummary",
+        "SelectionGeometryField",
+        "SelectionGeometryItem",
+        "SelectionGeometryOptions",
         "SelectionStepExplanation",
         "SelectorBuffers",
         "SelectorBundle",
@@ -31447,7 +31829,11 @@
         },
         "EdgeOnOptions": {
           "kind": "type",
-          "sig": "interface {samples?: number | undefined; tol?: number | undefined}"
+          "sig": "interface {samples?: number | undefined; strictTolerance?: boolean | undefined; tol?: number | undefined}"
+        },
+        "EdgePcurve": {
+          "kind": "type",
+          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; edgeFirst?: number | undefined; edgeIndex: number; edgeLast?: number | undefined; first: number; fitError?: number | undefined; kind: string; knots?: number[] | undefined; last: number; multiplicities?: number[] | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; weights?: number[] | undefined}"
         },
         "EdgeRef": {
           "kind": "type",
@@ -31537,6 +31923,14 @@
           "kind": "type",
           "sig": "interface {code: string; expanded: boolean; steps: number}"
         },
+        "ExplainField": {
+          "kind": "type",
+          "sig": "type = \"center\" | \"direction\" | \"geomType\" | \"hash\""
+        },
+        "ExplainOptions": {
+          "kind": "type",
+          "sig": "interface {fields?: readonly ExplainField[] | undefined; summarize?: boolean | undefined}"
+        },
         "ExportStlOptions": {
           "kind": "type",
           "sig": "interface {ascii?: boolean | undefined; name?: string | undefined}"
@@ -31563,7 +31957,7 @@
         },
         "FaceDetail": {
           "kind": "type",
-          "sig": "interface {area: number; axis?: Vec3 | undefined; index: number; location?: Vec3 | undefined; normal?: Vec3 | undefined; params?: FaceParams | undefined; radius?: number | undefined; samples?: SurfaceSamples | undefined; surfaceType: string}"
+          "sig": "interface {area: number; axis?: Vec3 | undefined; bsplineUvDomain?: FaceUvDomain | undefined; index: number; location?: Vec3 | undefined; nativeUvBounds?: FaceUvDomain | undefined; normal?: Vec3 | undefined; params?: FaceParams | undefined; radius?: number | undefined; samples?: SurfaceSamples | undefined; surfaceType: string}"
         },
         "FaceDetailOptions": {
           "kind": "type",
@@ -31593,6 +31987,10 @@
           "kind": "type",
           "sig": "interface {axis?: Vec3 | undefined; bspline?: { degreeU: number; degreeV: number; poles: Vec3[][]; weights?: number[][]; knotsU: number[]; knotsV: number[]; multiplicitiesU: number[]; multiplicitiesV: number[]; periodicU: boolean; periodicV: boolean; } | undefined; isDirect?: boolean | undefined; kind: string; location?: Vec3 | undefined; majorRadius?: number | undefined; minorRadius?: number | undefined; normal?: Vec3 | undefined; radius?: number | undefined; refRadius?: number | undefined; semiAngle?: number | undefined; xDirection?: Vec3 | undefined}"
         },
+        "FacePcurves": {
+          "kind": "type",
+          "sig": "interface {faceIndex: number; nativeUvBounds?: FaceUvDomain | undefined; pcurves: EdgePcurve[]; surfaceType: string}"
+        },
         "FaceRef": {
           "kind": "type",
           "sig": "type = TopoEntityRef | Selection | { selector: AssemblyTopoSelector; } | { surfaceType?: string; center: AssemblyVec3; normal: AssemblyVec3; }"
@@ -31604,6 +32002,10 @@
         "FaceSelector": {
           "kind": "type",
           "sig": "type = string & { readonly [__faceId]: true; }"
+        },
+        "FaceUvDomain": {
+          "kind": "type",
+          "sig": "interface {uMax: number; uMin: number; vMax: number; vMin: number}"
         },
         "FaijsError": {
           "kind": "value+type",
@@ -32181,6 +32583,10 @@
           "kind": "type",
           "sig": "type = string | [number, number, number] | [number, number, number, number]"
         },
+        "PcurveData": {
+          "kind": "type",
+          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; first: number; fitError?: number | undefined; kind: string; knots?: number[] | undefined; last: number; multiplicities?: number[] | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; weights?: number[] | undefined}"
+        },
         "PerpendicularConstraint": {
           "kind": "type",
           "sig": "interface {a: { part: PartName; face: FaceRef; } | { part: PartName; edge: EdgeRef; } | { part: PartName; point: AssemblyVec3; } | { part: PartName; faceIndex: number; }; b: { part: PartName; face: FaceRef; } | { part: PartName; edge: EdgeRef; } | { part: PartName; point: AssemblyVec3; } | { part: PartName; faceIndex: number; }; type: \"perpendicular\"}"
@@ -32571,11 +32977,23 @@
         },
         "SelectedEntitySummary": {
           "kind": "type",
-          "sig": "interface {center: { x: number; y: number; z: number; }; direction: P3 | null; geomType?: string | undefined; hash: number; kind: \"edge\" | \"face\" | \"vertex\"}"
+          "sig": "interface {center: { x: number; y: number; z: number; }; direction: P3 | null; geomType?: string | undefined; hash: number; kind: \"edge\" | \"face\" | \"vertex\"; ordinal: number}"
         },
         "Selection": {
           "kind": "value+type",
-          "sig": "class ctor((shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection) static{construct (shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection} instance{_itemAt(index: number) => EntityRef; _ordinals: number[]; _steps: SelectionStepExplanation[]; count: number; edges(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection; explain() => SelectorExplanation; faces(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection; first(options?: SelectorKernelOptions | undefined) => EntityRef; items(options?: SelectorKernelOptions | undefined) => readonly EntityRef[]; kind: \"edge\" | \"face\" | \"vertex\"; nth(index: number, options?: SelectorKernelOptions | undefined) => EntityRef; shape: Shape; unique() => EntityRef; vertices(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection} ; decl: Selection"
+          "sig": "class ctor((shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection) static{construct (shape: Shape, kind: EntityKind, ordinals: readonly number[], steps: SelectionStepExplanation[]) => Selection} instance{_itemAt(index: number) => EntityRef; _ordinals: number[]; _steps: SelectionStepExplanation[]; count: number; edges(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection; explain(options?: ExplainOptions | undefined) => SelectorExplanation; faces(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection; first(options?: SelectorKernelOptions | undefined) => EntityRef; items(options?: SelectorKernelOptions | undefined) => readonly EntityRef[]; kind: \"edge\" | \"face\" | \"vertex\"; nth(index: number, options?: SelectorKernelOptions | undefined) => EntityRef; shape: Shape; unique() => EntityRef; vertices(selector?: string | undefined, options?: SelectorKernelOptions | undefined) => Selection} ; decl: Selection"
+        },
+        "SelectionGeometryField": {
+          "kind": "type",
+          "sig": "type = \"area\" | \"center\" | \"direction\" | \"geomType\" | \"hash\" | \"length\""
+        },
+        "SelectionGeometryItem": {
+          "kind": "type",
+          "sig": "interface {area?: number | undefined; center?: P3 | undefined; direction?: P3 | null | undefined; geomType?: string | undefined; hash?: number | undefined; kind: \"edge\" | \"face\" | \"vertex\"; length?: number | undefined; ordinal: number}"
+        },
+        "SelectionGeometryOptions": {
+          "kind": "type",
+          "sig": "interface {fields?: readonly SelectionGeometryField[] | undefined}"
         },
         "SelectionStepExplanation": {
           "kind": "type",
@@ -32595,7 +33013,7 @@
         },
         "SelectorExplanation": {
           "kind": "type",
-          "sig": "interface {candidateCount: number; kind: \"edge\" | \"face\" | \"vertex\"; selected: SelectedEntitySummary[]; selectedCount: number; selector: string; steps: SelectionStepExplanation[]; trace: ExprTrace | null}"
+          "sig": "interface {candidateCount: number; kind: \"edge\" | \"face\" | \"vertex\"; selected?: SelectedEntitySummary[] | undefined; selectedCount: number; selector: string; steps: SelectionStepExplanation[]; summarized: boolean; trace: ExprTrace | null}"
         },
         "SelectorExpr": {
           "kind": "type",
@@ -32767,7 +33185,7 @@
         },
         "StepCompareResult": {
           "kind": "type",
-          "sig": "interface {auditChannels?: string[] | undefined; bbox: MetricResult<BrepBoundingBox> & { maxDiff: number; }; booleanDiff: { aMinusB: { volume: number; nonEmpty: boolean; }; bMinusA: { volume: number; nonEmpty: boolean; }; match: boolean; status?: \"measured\" | \"unavailable\"; method?: \"perturbed\"; perturbation?: { epsilonMm?: number; shift?: { axis: \"x\" | \"y\" | \"z\"; sign: 1 | -1; vector: [number, number, number]; }; surfaceArea?: number; sliverBoundMm3?: number; attempts: BooleanPerturbationAttempt[]; }; degenerateReason?: \"degenerate-tangent\" | \"epsilon-below-kernel-precision\" | \"perturbation-inconsistent\"; diagnostics?: BooleanDiffDiagnostics; }; canonicalPose?: { twistAngleDeg: number; twistAngleRad: number; alignedBboxDiff: number; } | undefined; centerOfMass: MetricResult<BrepVec3> & { maxDiff: number; }; compareOptions?: { linearTolerance: number; volumeRelativeTolerance: number; booleanVolumeTolerance: number; booleanSliverFactor: number; strictTopology: boolean; booleanMode: \"auto\" | \"paired\" | \"whole\"; pairingStrategy: PairingStrategy; poseMode: \"bitwise\" | \"canonical-pose\"; } | undefined; details: string[]; engineVersion?: string | undefined; equivalent: boolean; fileA: string; fileB: string; firstDifference?: FirstSolidDifference | undefined; labelA: string; labelB: string; pairingStrategy?: PairingStrategy | undefined; residualSteps?: ResidualStepsReport | undefined; solidDetails?: SolidPairDetail[] | undefined; topology: MetricResult<TopologyStats>; volume: MetricResult<number> & { diff: number; diffPct: number; }}"
+          "sig": "interface {auditChannels?: string[] | undefined; bbox: MetricResult<BrepBoundingBox> & { maxDiff: number; bypassedByBoolean?: boolean; }; booleanDiff: { aMinusB: { volume: number; nonEmpty: boolean; }; bMinusA: { volume: number; nonEmpty: boolean; }; match: boolean; status?: \"measured\" | \"unavailable\"; method?: \"perturbed\"; perturbation?: { epsilonMm?: number; shift?: { axis: \"x\" | \"y\" | \"z\"; sign: 1 | -1; vector: [number, number, number]; }; surfaceArea?: number; sliverBoundMm3?: number; attempts: BooleanPerturbationAttempt[]; }; degenerateReason?: \"degenerate-tangent\" | \"epsilon-below-kernel-precision\" | \"perturbation-inconsistent\"; diagnostics?: BooleanDiffDiagnostics; }; canonicalPose?: { twistAngleDeg: number; twistAngleRad: number; alignedBboxDiff: number; } | undefined; centerOfMass: MetricResult<BrepVec3> & { maxDiff: number; }; compareOptions?: { linearTolerance: number; volumeRelativeTolerance: number; booleanVolumeTolerance: number; booleanSliverFactor: number; strictTopology: boolean; booleanMode: \"auto\" | \"paired\" | \"whole\"; pairingStrategy: PairingStrategy; poseMode: \"bitwise\" | \"canonical-pose\"; } | undefined; details: string[]; engineVersion?: string | undefined; equivalent: boolean; failedChecks?: string[] | undefined; fileA: string; fileB: string; firstDifference?: FirstSolidDifference | undefined; labelA: string; labelB: string; pairingStrategy?: PairingStrategy | undefined; residualSteps?: ResidualStepsReport | undefined; solidDetails?: SolidPairDetail[] | undefined; summary: string; topology: MetricResult<TopologyStats> & { exactCountsMatch: boolean; }; volume: MetricResult<number> & { diff: number; diffPct: number; }}"
         },
         "StepCompareVerdict": {
           "kind": "type",
@@ -33683,19 +34101,19 @@
         },
         "explainOwnerSelection": {
           "kind": "value",
-          "sig": "fn: (shape: Shape, kind: EntityKind, selector: string, options?: SelectorKernelOptions | undefined) => SelectorExplanation"
+          "sig": "fn: (shape: Shape, kind: EntityKind, selector: string, options?: SelectorKernelOptions | undefined, explainOptions?: ExplainOptions | undefined) => SelectorExplanation"
         },
         "explainSelection": {
           "kind": "value",
-          "sig": "fn: (selection: Selection) => SelectorExplanation"
+          "sig": "fn: (selection: Selection, options?: ExplainOptions | undefined) => SelectorExplanation"
         },
         "explainSelectionObject": {
           "kind": "value",
-          "sig": "fn: (sel: Selection) => SelectorExplanation"
+          "sig": "fn: (sel: Selection, options?: ExplainOptions | undefined) => SelectorExplanation"
         },
         "explainSelector": {
           "kind": "value",
-          "sig": "fn: (of: Shape, kind: EntityKind, selector: string, options?: SelectorKernelOptions | undefined) => SelectorExplanation"
+          "sig": "fn: (of: Shape, kind: EntityKind, selector: string, options?: SelectorKernelOptions | undefined, explainOptions?: ExplainOptions | undefined) => SelectorExplanation"
         },
         "explainStepSelection": {
           "kind": "value",
@@ -33791,7 +34209,7 @@
         },
         "faceOnSurface": {
           "kind": "value",
-          "sig": "val: ((hostFace: Shape, wire: Shape) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
+          "sig": "val: ((hostFace: Shape, wire: Shape, options?: FaceOnSurfaceOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
         "faceRowToHint": {
           "kind": "value",
@@ -34427,7 +34845,7 @@
         },
         "orientedFaceNormal": {
           "kind": "value",
-          "sig": "fn: (k: BrepEngineApi, face: BrepHandle, owner: BrepHandle) => P3"
+          "sig": "fn: (k: BrepEngineApi, face: BrepHandle, _owner?: BrepHandle | undefined, surfaceType?: string | undefined) => P3"
         },
         "outerWire": {
           "kind": "value",
@@ -34464,6 +34882,10 @@
         "parseThreadSpec": {
           "kind": "value",
           "sig": "fn: (spec: string) => ResolvedThreadSpec"
+        },
+        "pcurves": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape) => FacePcurves[]"
         },
         "place": {
           "kind": "value",
@@ -34729,6 +35151,14 @@
           "kind": "value",
           "sig": "val: ((input: Shape, params: SectionByPlaneParams) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
+        "segmentBSplineSurface": {
+          "kind": "value",
+          "sig": "val: ((bspline: NurbsSurfaceOptions, u0: number, u1: number, v0: number, v1: number) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
+        },
+        "segmentCurve": {
+          "kind": "value",
+          "sig": "val: ((curveOrParams: Shape | NurbsCurveOptions, first: number, last: number) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
+        },
         "selectEdgeEntity": {
           "kind": "value",
           "sig": "fn: (shape: Shape, selector?: string | undefined, options?: SelectorKernelOptions | undefined) => EntityRef"
@@ -34752,6 +35182,10 @@
         "selectionFromOwner": {
           "kind": "value",
           "sig": "fn: (shape: Shape, kind: EntityKind, selector?: string, options?: SelectorKernelOptions | undefined) => Selection"
+        },
+        "selectionGeometry": {
+          "kind": "value",
+          "sig": "fn: (sel: Selection | readonly EntityRef[], options?: SelectionGeometryOptions | undefined) => SelectionGeometryItem[]"
         },
         "selectionHandles": {
           "kind": "value",
@@ -37362,7 +37796,7 @@
         },
         "CONSTRAINT_KIND_TO_CADQUERY": {
           "kind": "value",
-          "sig": "val: { angle?: string | undefined; length?: string | undefined; text?: string | undefined; radius?: string | undefined; fixed?: string | undefined; tangent?: string | undefined; symmetric?: string | undefined; diameter?: string | undefined; parallel?: string | undefined; perpendicular?: string | undefined; coincident?: string | undefined; distance?: string | undefined; horizontal?: string | undefined; vertical?: string | undefined; distanceX?: string | undefined; distanceY?: string | undefined; orientation?: string | undefined; arcAngle?: string | undefined; equal?: string | undefined; pointOnObject?: string | undefined; block?: string | undefined; weight?: string | undefined; snellsLaw?: string | undefined; internalAlignment?: string | undefined; }"
+          "sig": "val: { angle?: string | undefined; length?: string | undefined; text?: string | undefined; radius?: string | undefined; fixed?: string | undefined; tangent?: string | undefined; orientation?: string | undefined; symmetric?: string | undefined; diameter?: string | undefined; parallel?: string | undefined; perpendicular?: string | undefined; coincident?: string | undefined; distance?: string | undefined; horizontal?: string | undefined; vertical?: string | undefined; distanceX?: string | undefined; distanceY?: string | undefined; arcAngle?: string | undefined; equal?: string | undefined; pointOnObject?: string | undefined; block?: string | undefined; weight?: string | undefined; snellsLaw?: string | undefined; internalAlignment?: string | undefined; }"
         },
         "CONSTRAINT_NAMES": {
           "kind": "value",
@@ -38419,7 +38853,7 @@
         },
         "StepCompareResult": {
           "kind": "type",
-          "sig": "interface {auditChannels?: string[] | undefined; bbox: MetricResult<BrepBoundingBox> & { maxDiff: number; }; booleanDiff: { aMinusB: { volume: number; nonEmpty: boolean; }; bMinusA: { volume: number; nonEmpty: boolean; }; match: boolean; status?: \"measured\" | \"unavailable\"; method?: \"perturbed\"; perturbation?: { epsilonMm?: number; shift?: { axis: \"x\" | \"y\" | \"z\"; sign: 1 | -1; vector: [number, number, number]; }; surfaceArea?: number; sliverBoundMm3?: number; attempts: BooleanPerturbationAttempt[]; }; degenerateReason?: \"degenerate-tangent\" | \"epsilon-below-kernel-precision\" | \"perturbation-inconsistent\"; diagnostics?: BooleanDiffDiagnostics; }; canonicalPose?: { twistAngleDeg: number; twistAngleRad: number; alignedBboxDiff: number; } | undefined; centerOfMass: MetricResult<BrepVec3> & { maxDiff: number; }; compareOptions?: { linearTolerance: number; volumeRelativeTolerance: number; booleanVolumeTolerance: number; booleanSliverFactor: number; strictTopology: boolean; booleanMode: \"auto\" | \"paired\" | \"whole\"; pairingStrategy: PairingStrategy; poseMode: \"bitwise\" | \"canonical-pose\"; } | undefined; details: string[]; engineVersion?: string | undefined; equivalent: boolean; fileA: string; fileB: string; firstDifference?: FirstSolidDifference | undefined; labelA: string; labelB: string; pairingStrategy?: PairingStrategy | undefined; residualSteps?: ResidualStepsReport | undefined; solidDetails?: SolidPairDetail[] | undefined; topology: MetricResult<TopologyStats>; volume: MetricResult<number> & { diff: number; diffPct: number; }}"
+          "sig": "interface {auditChannels?: string[] | undefined; bbox: MetricResult<BrepBoundingBox> & { maxDiff: number; bypassedByBoolean?: boolean; }; booleanDiff: { aMinusB: { volume: number; nonEmpty: boolean; }; bMinusA: { volume: number; nonEmpty: boolean; }; match: boolean; status?: \"measured\" | \"unavailable\"; method?: \"perturbed\"; perturbation?: { epsilonMm?: number; shift?: { axis: \"x\" | \"y\" | \"z\"; sign: 1 | -1; vector: [number, number, number]; }; surfaceArea?: number; sliverBoundMm3?: number; attempts: BooleanPerturbationAttempt[]; }; degenerateReason?: \"degenerate-tangent\" | \"epsilon-below-kernel-precision\" | \"perturbation-inconsistent\"; diagnostics?: BooleanDiffDiagnostics; }; canonicalPose?: { twistAngleDeg: number; twistAngleRad: number; alignedBboxDiff: number; } | undefined; centerOfMass: MetricResult<BrepVec3> & { maxDiff: number; }; compareOptions?: { linearTolerance: number; volumeRelativeTolerance: number; booleanVolumeTolerance: number; booleanSliverFactor: number; strictTopology: boolean; booleanMode: \"auto\" | \"paired\" | \"whole\"; pairingStrategy: PairingStrategy; poseMode: \"bitwise\" | \"canonical-pose\"; } | undefined; details: string[]; engineVersion?: string | undefined; equivalent: boolean; failedChecks?: string[] | undefined; fileA: string; fileB: string; firstDifference?: FirstSolidDifference | undefined; labelA: string; labelB: string; pairingStrategy?: PairingStrategy | undefined; residualSteps?: ResidualStepsReport | undefined; solidDetails?: SolidPairDetail[] | undefined; summary: string; topology: MetricResult<TopologyStats> & { exactCountsMatch: boolean; }; volume: MetricResult<number> & { diff: number; diffPct: number; }}"
         },
         "StepCurveInfo": {
           "kind": "type",

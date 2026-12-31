@@ -1,7 +1,7 @@
 /**
  * FAI-1～FAI-9 回归测试公共辅助（Node / OCCT 通道）。
  *
- * 证据来源：faijs-step/docs/2026-12-31-faijs-surface-partial-and-wire-on-improvements.md
+ * 证据来源：faijs-step 仓的 2026-12-31-faijs-surface-partial-and-wire-on-improvements.md
  * 所有测试通过 @faicad/faijs/node 的一等 executeScript / compareStepFiles 入口复现，
  * 与下游 faijs-step 逆向管线使用同一套 Host 装配与测量口径。
  */

@@ -4,7 +4,7 @@
  */
 import { expectTypeOf } from 'vitest'
 import type { Shape, TopoErrorCode, SelectorSpec, EntityRef } from '@faicad/faijs'
-import { Selection, faces, edges, vertices, explainSelector } from '@faicad/faijs/api'
+import { Selection, faces, edges, vertices, explainSelector, type SelectedEntitySummary, type ExplainOptions } from '@faicad/faijs/api'
 import { edgeN, faceN, vertexN } from '@faicad/faijs/api'
 import {
   face as entityFace,
@@ -33,7 +33,11 @@ expectTypeOf(entityEdge(shape, '>Z', { kernel: 'occt' })).toEqualTypeOf<EntityRe
 expectTypeOf(entityVertex(shape, '<Z', {})).toEqualTypeOf<EntityRef>()
 expectTypeOf(entitySelect(shape, { kind: 'face', selector: '%PLANE' }, { kernel: 'occt' })).toEqualTypeOf<Selection>()
 expectTypeOf(edgeEntityOrCurve(shape, '>Z', { kernel: 'occt' })).toBeUnknown()
-expectTypeOf(explainSelector(shape, 'face', '%PLANE', { kernel: 'occt' })).toHaveProperty('selected')
+expectTypeOf(explainSelector(shape, 'face', '%PLANE', { kernel: 'occt' })).toHaveProperty('summarized')
+expectTypeOf(explainSelector(shape, 'face', '%PLANE', { kernel: 'occt' }, { summarize: true }).selected)
+  .toEqualTypeOf<SelectedEntitySummary[] | undefined>()
+const explainOptions: ExplainOptions = { summarize: true, fields: ['center', 'direction'] }
+expectTypeOf(sel.explain(explainOptions)).toHaveProperty('selected')
 
 // Positive: positional Selection methods accept optional { kernel: 'occt' }
 expectTypeOf(sel.nth(0, { kernel: 'occt' })).toEqualTypeOf<EntityRef>()

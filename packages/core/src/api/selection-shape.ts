@@ -14,6 +14,7 @@ import {
   isSelection,
   selectFromSelection,
   selectionFromOwner,
+  type ExplainOptions,
   type SelectorExplanation,
 } from './selection'
 
@@ -69,14 +70,17 @@ export function vertices(target: Shape | Selection, selector?: string, options?:
 
 /**
  * Explain a chainable Selection (equivalent to selection.explain()).
+ * Returns lightweight diagnostics by default; pass `{ summarize: true }` to
+ * include per-entity geometry summaries.
  * @param selection - chainable Selection.
+ * @param options - optional summary projection options.
  * @returns selector explanation.
  */
-export function explainSelection(selection: Selection): SelectorExplanation {
+export function explainSelection(selection: Selection, options?: ExplainOptions): SelectorExplanation {
   if (!isSelection(selection)) {
     throw faijsError('E_SELECTION_BAD_INPUT', 'input must be a Selection (use shape.faces(...).edges(...) or cad.edges(...))', {
       hint: 'pass a Selection produced by shape.faces(...), shape.edges(...), or cad.edges(...)',
     })
   }
-  return explainSelectionObject(selection)
+  return explainSelectionObject(selection, options)
 }

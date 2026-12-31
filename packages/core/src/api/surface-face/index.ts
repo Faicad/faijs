@@ -145,7 +145,7 @@ function resolveFaceOnSurfaceHost(hostFace: Shape): BrepHandle {
   const api = getBrepApi()
   const h = handleOf(hostFace, 'faceOnSurface', 'host face')
   if (String(api.shapeType(h)).toLowerCase() === 'face') return h
-  let faces: BrepHandle[] = []
+  let faces: BrepHandle[]
   try { faces = api.getSubShapes(h, 'face') } catch { faces = [] }
   if (faces.length === 1) return faces[0]!
   throw faijsError('E_FACEONSURFACE_HOST_NOT_SINGLE_FACE',

@@ -6,8 +6,8 @@
  *   · `Vertex.Center()`      → vertex position
  *   · `Edge.Center()`        → linear centre of mass (LinearProperties centroid)
  *   · `Face.Center()`        → surface centre of mass (SurfaceProperties centroid)
- *   · `Face.normalAt(None)`  → parametric surface normal at the uv midpoint,
- *                              oriented outward via `containsPoint` on the owner
+ *   · `Face.normalAt(None)`  → oriented surface normal at the uv midpoint
+ *                              (`surfaceNormal` already honors face orientation)
  *   · `Edge.tangentAt()`     → curve tangent at the parameter midpoint,
  *                              oriented along the edge parameter direction
  *   · `Face/Edge.geomType()` → kernel surface/curve kind mapped to the CadQuery
@@ -148,33 +148,32 @@ export function faceGeom(face: BrepHandle): EntityGeom {
 }
 
 /**
- * Orient a parametric face normal outward: offset probe → inside ⇒ flip.
+ * Oriented face normal evaluated once at the UV midpoint. The kernel's
+ * `surfaceNormal` already applies the face's topological orientation, so no
+ * owner containment probe is needed (parity with the old probe formula is
+ * pinned by `test/api/oriented-normal-parity.test.ts`).
  *
- * @param k - The active engine instance used for surface/containment queries.
+ * @param k - The active engine instance used for surface queries.
  * @param face - The engine face handle whose normal is oriented.
- * @param owner - The owning shape handle used for the containment probe.
- * @returns The outward-facing unit normal of `face`.
+ * @param _owner - Retained for call-site compatibility; intentionally unused.
+ * @param surfaceType - Optional pre-fetched face surface type; when it is
+ *   `'plane'` the constant plane normal is evaluated directly (skipping the
+ *   costly UV-bounds traversal) while preserving exact orientation.
+ * @returns The oriented unit normal of `face`.
  */
 export function orientedFaceNormal(
   k: BrepEngineApi,
   face: BrepHandle,
-  owner: BrepHandle,
+  _owner?: BrepHandle,
+  surfaceType?: string,
 ): P3 {
+  if (surfaceType === 'plane') {
+    return v(k.surfaceNormal(face, 0, 0))
+  }
   const uv = k.uvBounds(face)
   const u = (uv.uMin + uv.uMax) / 2
   const vv = (uv.vMin + uv.vMax) / 2
-  const n = k.surfaceNormal(face, u, vv)
-  const db = k.getBoundingBox(face)
-  const ext = [db.xmax - db.xmin, db.ymax - db.ymin, db.zmax - db.zmin]
-  const minExt = Math.min(...ext, 1)
-  const eps = minExt * 1e-3 + 1e-6
-  const center = k.pointOnSurface(face, u, vv)
-  const probe = { x: center.x + n.x * eps, y: center.y + n.y * eps, z: center.z + n.z * eps }
-  // inside owner ⇒ the candidate normal points inward, so flip it.
-  if (k.containsPoint(owner, probe, 1e-9)) {
-    return { x: -n.x, y: -n.y, z: -n.z }
-  }
-  return v(n)
+  return v(k.surfaceNormal(face, u, vv))
 }
 
 /**
