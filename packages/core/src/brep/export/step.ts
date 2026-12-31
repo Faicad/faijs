@@ -297,27 +297,9 @@ export function exportStepFromSolids(
     throw new FaijsError('E_STEP_EXPORT_NO_GEOMETRY', 'No exportable geometry', { hint: '没有可导出的几何：确认输入非空且包含实体/网格/装配叶子。' })
   }
 
-  // Fast path: a single unnamed, uncolored exact solid in millimetres needs no
-  // XCAF document/attributes; the kernel's direct STEP writer emits the same
-  // geometry without the heavy XCAF label/assembly translation pass.
-  const onlyEntry = entries.length === 1 ? entries[0]! : undefined
-  const directUnitOk = opts?.unit === undefined || opts.unit === 'mm'
-  if (
-    onlyEntry !== undefined &&
-    onlyEntry.solid !== undefined &&
-    !onlyEntry.color &&
-    onlyEntry.opacity === undefined &&
-    !onlyEntry.pmi &&
-    !(onlyEntry.children && onlyEntry.children.length > 0) &&
-    directUnitOk &&
-    !(fileMeta && fileMetaHasHeaderFields(fileMeta))
-  ) {
-    const text = kernel.exportStep(onlyEntry.solid)
-    if (typeof text === 'string' && text.length > 0) {
-      return new TextEncoder().encode(text).buffer
-    }
-  }
-
+  // NOTE: a direct kernel.exportStep fast path for a single unnamed solid was
+  // removed: it ignored entry names, changed the OCCT product-name counter
+  // across calls, and therefore broke byte-identical script/library export.
   const doc = getOcctKernel().createXCAFDocument()
   // Native OCCT unit declaration: entries are already expressed in the target
   // unit (exportModel scales them in lockstep), so tell the document which unit
