@@ -34,28 +34,30 @@ let tool = cad.revolve(pr, { axis: [1, 0, 0], axisPoint: [C1[0] * MM, C1[1] * MM
 const FAI8_ROT_Y15 = `base = cad.rotate(base, 15 * Math.PI / 180, { axis: [0, 1, 0], at: [0, 0, 0] })\ntool = cad.rotate(tool, 15 * Math.PI / 180, { axis: [0, 1, 0], at: [0, 0, 0] })\n`
 
 describe('FAI-8: 布尔后置守卫用非最优包围盒误杀合法回转扇体刀', () => {
-  it('当前证据：结果 isValid=true 且切除体积精确为 3/4 整球，仍仅因 bbox 越界抛 E_BOOLEAN_SUSPECT', async () => {
+  it('已修复：结果 isValid=true 且切除体积精确为 3/4 整球，bbox 越界降级为 W_BOOLEAN_BBOX_NONOPTIMAL 警告而非 E_BOOLEAN_SUSPECT', async () => {
     const res = await runFai(`${FAI8_SETUP}${FAI8_ROT_Y15}let part = cad.cut(base, tool)\n`)
-    expect(res.failedAt?.code).toBe('E_BOOLEAN_SUSPECT')
-    const det = res.failedAt?.details?.boolean as {
-      reasons: string[]; isValid: boolean; solidCount: number;
-      resultVolume: number; inputVolumes: number[]
-    } | undefined
-    expect(det).toBeDefined()
-    expect(det!.reasons.join(' ')).toContain('结果包围盒超出基体包围盒')
-    expect(det!.isValid).toBe(true)
-    expect(det!.solidCount).toBe(1)
+    assertNoFail(res, 'FAI-8 fixed')
+    expect(strictFailures(res)).not.toContain('E_BOOLEAN_SUSPECT')
+    const codes = (res.diagnosticEntries ?? []).map((d) => String(d.code ?? ''))
+    expect(codes).toContain('W_BOOLEAN_BBOX_NONOPTIMAL')
     const expectCut = 0.75 * (4 / 3) * Math.PI * 5 ** 3 // 392.6987 mm³（实测 392.7075，spline 半圆母线数值积分差 ~0.0085）
-    expect(det!.inputVolumes[0]! - det!.resultVolume).toBeCloseTo(expectCut, 1)
-    expect(det!.inputVolumes[0]! - det!.inputVolumes[1]!).toBeCloseTo(det!.resultVolume, 1)
+    const baseV = measured(res, 'base')!.volume!
+    const partV = measured(res, 'part')!.volume!
+    expect(baseV - partV).toBeCloseTo(expectCut, 1)
+    expect(measured(res, 'tool')!.volume!).toBeCloseTo(expectCut, 1)
+    expect(partV).toBeCloseTo(baseV - measured(res, 'tool')!.volume!, 1)
   })
 
-  it.fails('修复目标：isValid=true 且体积守恒时 cut 不再因非最优 bbox 越界被 E_BOOLEAN_SUSPECT 中断', async () => {
+  it('修复目标：isValid=true 且体积守恒时 cut 不再因非最优 bbox 越界被 E_BOOLEAN_SUSPECT 中断', async () => {
     const res = await runFai(`${FAI8_SETUP}${FAI8_ROT_Y15}let part = cad.cut(base, tool)\n`)
     assertNoFail(res, 'FAI-8 expected')
     expect(strictFailures(res)).not.toContain('E_BOOLEAN_SUSPECT')
     const expectCut = 0.75 * (4 / 3) * Math.PI * 5 ** 3
-    expect(measured(res, 'part')?.volume).toBeCloseTo(measured(res, 'base')!.volume! - expectCut, 2)
+    // 实测与理想 3/4 球体积差 0.0085（spline 半圆母线数值积分差），落在 ±0.01 内
+    expect(Math.abs(measured(res, 'part')!.volume! - (measured(res, 'base')!.volume! - expectCut))).toBeLessThan(0.01)
+    expect(measured(res, 'part')!.volume!).toBeCloseTo(
+      measured(res, 'base')!.volume! - measured(res, 'tool')!.volume!, 1,
+    )
   })
 })
 

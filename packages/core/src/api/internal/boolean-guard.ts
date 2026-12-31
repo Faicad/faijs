@@ -560,15 +560,70 @@ export function guardCutReport(
       // OCCT 容差噪声带（相对对角线 1e-4）：真实件 033 的斜切贯穿刀把结果
       // 顶点放到基体面外 7.8e-5（体积正确），旧口径误杀。超过噪声带仍判坏壳。
       const soft = Math.max(tolOf(diag), diag * CUT_BBOX_OVERSHOOT_REL)
+      const overshoots = {
+        xmin: Math.max(0, bb.xmin - rb.xmin),
+        xmax: Math.max(0, rb.xmax - bb.xmax),
+        ymin: Math.max(0, bb.ymin - rb.ymin),
+        ymax: Math.max(0, rb.ymax - bb.ymax),
+        zmin: Math.max(0, bb.zmin - rb.zmin),
+        zmax: Math.max(0, rb.zmax - bb.zmax),
+      }
+      const overshoot = Math.max(
+        0,
+        overshoots.xmin, overshoots.xmax,
+        overshoots.ymin, overshoots.ymax,
+        overshoots.zmin, overshoots.zmax,
+      )
+      const fmtOvershoots = () =>
+        `x:-${overshoots.xmin.toExponential(2)}/+${overshoots.xmax.toExponential(2)} ` +
+        `y:-${overshoots.ymin.toExponential(2)}/+${overshoots.ymax.toExponential(2)} ` +
+        `z:-${overshoots.zmin.toExponential(2)}/+${overshoots.zmax.toExponential(2)}`
       if (!boxContains(bb, rb, soft)) {
-        reasons.push(`结果包围盒超出基体包围盒 —— 减法不可能越出基体`)
-      } else {
-        const overshoot = Math.max(
-          0,
-          bb.xmin - rb.xmin, rb.xmax - bb.xmax,
-          bb.ymin - rb.ymin, rb.ymax - bb.ymax,
-          bb.zmin - rb.zmin, rb.zmax - bb.zmax,
+        // FAI-8：剪裁后的回转面/非解析曲面在刚体旋转后，内核紧包围盒仍可能外扩
+        // （实测 ~0.14 mm），但 isValid=true 且体积守恒（切除量 ≤ 刀具体积之和、
+        // 结果不超基体体积）——几何正确，仅 bbox 口径偏松。此时降级为 warning 诊断，
+        // 不再用 bbox 单独否决一个有效实体。
+        const inspection = inspectBooleanResult(api, result)
+        const t = baseV !== undefined && resV !== undefined
+          ? tolOf(Math.max(baseV, Math.abs(resV), 1))
+          : 0
+        const volumeConserved = baseV !== undefined && resV !== undefined && resV >= -t && resV <= baseV + t
+        const toolVolSum = toolVols.every((v) => v !== undefined)
+          ? (toolVols as number[]).reduce((a, b) => a + b, 0)
+          : undefined
+        const removalPlausible = volumeConserved && (
+          toolVolSum === undefined ||
+          (baseV! - resV!) <= toolVolSum + Math.max(t, toolVolSum * 1e-3)
         )
+        if (inspection.valid === true && inspection.solidCount >= 1 && removalPlausible) {
+          reportRuntimeNoticeOnce(
+            'boolean:cut-bbox-nonoptimal',
+            `[faijs] boolean cut: 结果包围盒越出基体 ${overshoot.toExponential(2)}（逐轴 ${fmtOvershoots()}，对角线 ` +
+              `${diag.toFixed(4)}）—— isValid=true 且体积守恒（切除量 ${fmt(baseV! - resV!)}、刀具体积和 ${fmt(toolVolSum)}），` +
+              `判为曲面控件/非最优包围盒外扩放行（W_BOOLEAN_BBOX_NONOPTIMAL）。`,
+            {
+              code: 'W_BOOLEAN_BBOX_NONOPTIMAL',
+              severity: 'warn',
+              details: {
+                boolean: {
+                  overshoot,
+                  overshoots,
+                  diagonal: diag,
+                  isValid: inspection.valid,
+                  solidCount: inspection.solidCount,
+                  resultVolume: resV,
+                  inputVolumes: [baseV, ...toolVols],
+                },
+              },
+            },
+          )
+        } else {
+          reasons.push(
+            `结果包围盒超出基体包围盒 —— 减法不可能越出基体（外扩 ${overshoot.toExponential(3)}，逐轴 ${fmtOvershoots()}，` +
+              `isValid=${String(inspection.valid)}，solidCount=${inspection.solidCount}）`,
+          )
+        }
+      } else {
         reportRuntimeNoticeOnce(
           'boolean:cut-bbox-overshoot',
           `[faijs] boolean cut: 结果包围盒越出基体 ${overshoot.toExponential(2)}（对角线 ` +
@@ -576,7 +631,7 @@ export function guardCutReport(
             `判为 OCCT 容差噪声放行；若伴随体积异常请检查刀具是否近切触/共面退化。`,
           {
             code: 'W_BOOLEAN_BBOX_OVERSHOOT',
-            details: { boolean: { overshoot, diagonal: diag } },
+            details: { boolean: { overshoot, overshoots, diagonal: diag } },
           },
         )
       }
