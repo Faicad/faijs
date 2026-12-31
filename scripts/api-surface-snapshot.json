@@ -240,6 +240,7 @@
       "./api/internal/section-placement",
       "./api/internal/selector-attach",
       "./api/internal/shape-health",
+      "./api/internal/shape-op-key",
       "./api/internal/sketch-plane-spec",
       "./api/internal/spine-analysis",
       "./api/internal/step-model-import",
@@ -334,7 +335,7 @@
     ]
   },
   "missingSources": [],
-  "subpathCount": 325,
+  "subpathCount": 326,
   "subpaths": {
     ".": {
       "valueExports": [
@@ -15486,7 +15487,7 @@
         },
         "finalizeBooleanHealth": {
           "kind": "value",
-          "sig": "fn: (result: Shape, options?: { expectSolids?: number | \"any\"; } | undefined, op?: string, requireValid?: boolean) => void"
+          "sig": "fn: (result: Shape, options?: { expectSolids?: number | \"any\"; } | undefined, op?: string, requireValid?: boolean, precomputed?: BooleanGuardReport | undefined) => void"
         },
         "guardBooleanReport": {
           "kind": "value",
@@ -16279,6 +16280,28 @@
         "parseBrepTolerances": {
           "kind": "value",
           "sig": "fn: (brepText: string) => { vertex: number[]; edge: number[]; }"
+        }
+      }
+    },
+    "./api/internal/shape-op-key": {
+      "valueExports": [
+        "computeOpArgsKey",
+        "setShapeOpKey",
+        "shapeOpKeyOf"
+      ],
+      "typeExports": [],
+      "signatures": {
+        "computeOpArgsKey": {
+          "kind": "value",
+          "sig": "fn: (op: string, args: readonly unknown[]) => string | undefined"
+        },
+        "setShapeOpKey": {
+          "kind": "value",
+          "sig": "fn: (shape: unknown, key: string) => void"
+        },
+        "shapeOpKeyOf": {
+          "kind": "value",
+          "sig": "fn: (value: unknown) => string | undefined"
         }
       }
     },
@@ -18412,7 +18435,7 @@
         },
         "buildSectionFace": {
           "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, curves: BrepHandle[], planePoint: BrepVec3, normal: BrepVec3) => BrepHandle"
+          "sig": "fn: (kernel: BrepEngineApi, curves: BrepHandle[], planePoint: BrepVec3, normal: BrepVec3, preEdges?: SectionEdge[] | undefined) => BrepHandle"
         },
         "chainLoops": {
           "kind": "value",
@@ -18744,16 +18767,21 @@
         "loopSegments"
       ],
       "typeExports": [
+        "LoopCurveInfo",
         "SegmentPlaneContext"
       ],
       "signatures": {
+        "LoopCurveInfo": {
+          "kind": "type",
+          "sig": "interface {pFirst: BrepVec3; pLast: BrepVec3; range: { first: number; last: number; }; snap: BrepCurveSnapshot | undefined}"
+        },
         "SegmentPlaneContext": {
           "kind": "type",
           "sig": "interface {normal: [number, number, number]; point: [number, number, number]; u: [number, number, number]; v: [number, number, number]}"
         },
         "loopSegments": {
           "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, loop: Loop, ctx: SegmentPlaneContext) => SectionSegment[] | undefined"
+          "sig": "fn: (kernel: BrepEngineApi, loop: Loop, ctx: SegmentPlaneContext, curveCache?: Map<BrepHandle, LoopCurveInfo> | undefined) => SectionSegment[] | undefined"
         }
       }
     },

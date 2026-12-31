@@ -815,7 +815,6 @@ export const extrude = defineOp({
         const solid = kernel.extrude(profileHandle, v[0]!, v[1]!, v[2]!)
         assertNonZeroSolidCount(kernel, 'extrude', solid, { stage: 'extrude-result' })
         result = fromBrep(solidToShape(kernel, solid), { solid })
-        setUntrackedJournal(result)
       } else if (
         engineId === 'occt' &&
         hasNativeHistory('extrudeWithHistory') &&

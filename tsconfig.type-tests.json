@@ -421,6 +421,9 @@
       "@faicad/faijs/api/internal/shape-health": [
         "./packages/core/src/api/internal/shape-health.ts"
       ],
+      "@faicad/faijs/api/internal/shape-op-key": [
+        "./packages/core/src/api/internal/shape-op-key.ts"
+      ],
       "@faicad/faijs/api/internal/sketch-plane-spec": [
         "./packages/core/src/api/internal/sketch-plane-spec.ts"
       ],

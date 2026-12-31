@@ -685,9 +685,11 @@ function chainLoopsBand(edges: SectionEdge[]): Loop[] {
     })
   }
   if (openEnd !== undefined) {
-    throw new Error(
+    throw faijsError(
+      'E_BAND_PROFILES_OPEN_CHAIN',
       `section edge chain is open: ${edges.length} edge(s) could not be closed into a loop ` +
         `(stuck at [${openEnd.map((v) => v.toFixed(3)).join(', ')}])`,
+      { hint: '截面交线不闭合（平面与体相切或半开），请检查轴与模型是否为闭合实体。' },
     )
   }
   return loops
