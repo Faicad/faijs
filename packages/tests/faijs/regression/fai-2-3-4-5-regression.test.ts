@@ -1,0 +1,128 @@
+/**
+ * FAI-2 / FAI-3 / FAI-4 / FAI-5 内核回归测试。
+ *
+ * 证据来源：faijs-step/docs/2026-12-31-faijs-surface-partial-and-wire-on-improvements.md
+ * `it.fails` 锁定期望的正确行为（当前内核未修复 ⇒ 预期失败即测试通过；内核修复后转红提示移除 `.fails`）。
+ *
+ * Run: npx vitest run faijs/regression/fai-2-3-4-5-regression.test.ts
+ */
+import { describe, it, expect } from 'vitest'
+import {
+  runFai, activeValue, assertNoFail, faceDetailsOf, surfaceAreaOf, fixturePath,
+} from './_support/fai-helpers'
+
+describe('FAI-2: wireOn / edgeOn / faceOn 的 tol 被丢弃', () => {
+  it('当前证据：偏离宿主面的边以 tol=1e-9 贴面仍静默成功，无任何超差诊断', async () => {
+    const res = await runFai(`
+let host = cad.sphere(20 * MM)
+let face = occt.faceN(host, 1)
+let e = cad.circleArc([0, 0, 0], [1, 0, 0], 21, 0, Math.PI)
+let out = cad.edgeOn(face, e, { samples: 8, tol: 1e-9 })
+`)
+    assertNoFail(res, 'FAI-2 edgeOn evidence')
+    expect(res.diagnosticEntries.map((d) => d.code)).not.toContain('W_WIREON_TOLERANCE_EXCEEDED')
+    expect(activeValue(res, 'out')).toBeDefined()
+  })
+
+  it.fails('修复目标：tol 参与精度控制或给出 W_WIREON_TOLERANCE_EXCEEDED / strictTolerance 抛错', async () => {
+    const res = await runFai(`
+let host = cad.sphere(20 * MM)
+let face = occt.faceN(host, 1)
+let e = cad.circleArc([0, 0, 0], [1, 0, 0], 21, 0, Math.PI)
+let out = cad.edgeOn(face, e, { samples: 8, tol: 1e-9, strictTolerance: true })
+`)
+    expect(res.failedAt?.code ?? res.diagnosticEntries.map((d) => d.code).join(','))
+      .toMatch(/E_WIREON_TOLERANCE_EXCEEDED|W_WIREON_TOLERANCE_EXCEEDED/)
+  })
+})
+
+describe('FAI-3: faceOnSurface / faceOn / nonPlanarFace 边界合同', () => {
+  it('当前证据：faceOnSurface 静默产出 valid=false / area=0 的空面且无诊断；不贴宿主面时只透传 E_KERNEL_ERROR', async () => {
+    const empty = await runFai(`
+let host = cad.sphere(20 * MM)
+let face = occt.faceN(host, 1)
+let outer = cad.circleArc([0, 0, 10], [0, 0, 1], Math.sqrt(300), 0, 2 * Math.PI)
+let inner = cad.circleArc([0, 0, 14], [0, 0, 1], Math.sqrt(204), 0, 2 * Math.PI)
+let wo = cad.wireFromEdges([outer], { closed: true })
+let wi = cad.wireFromEdges([inner], { closed: true })
+let f = cad.faceOnSurface(face, wo, { holes: [wi] })
+let info = cad.shapeInfo(f)
+`)
+    assertNoFail(empty, 'FAI-3 silent empty face')
+    expect(empty.diagnosticEntries).toEqual([])
+    expect(surfaceAreaOf(empty, 'f')).toBe(0)
+    expect((activeValue(empty, 'info') as { valid?: boolean }).valid).toBe(false)
+    const bad = await runFai(`
+let host = cad.sphere(20 * MM)
+let circ = cad.circleArc([19, 0, 0], [1, 0, 0], 5, 0, 2 * Math.PI)
+let w = cad.wireFromEdges([circ], { closed: true })
+let f = cad.faceOnSurface(host, w)
+`)
+    expect(bad.failedAt?.code).toBe('E_KERNEL_ERROR')
+    expect(JSON.stringify(bad.failedAt?.message ?? '')).not.toContain('E_FACEONSURFACE_BUILD_FAILED')
+  })
+
+  it.fails('修复目标：faceOnSurface 支持 holes 与显式 orientation，产出带内孔裁剪面', async () => {
+    const res = await runFai(`
+let host = cad.sphere(20 * MM)
+let face = occt.faceN(host, 1)
+let outer = cad.circleArc([0, 0, 10], [0, 0, 1], Math.sqrt(300), 0, 2 * Math.PI)
+let inner = cad.circleArc([0, 0, 14], [0, 0, 1], Math.sqrt(204), 0, 2 * Math.PI)
+let wo = cad.wireFromEdges([outer], { closed: true })
+let wi = cad.wireFromEdges([inner], { closed: true })
+let f = cad.faceOnSurface(face, wo, { holes: [wi], orientation: 'forward' })
+`)
+    assertNoFail(res, 'FAI-3 multi-loop expected')
+    // 球冠面积 2πR(R-z)：外环 z=10 → 1256.637，内孔 z=14 → 753.982，剩余 502.655
+    expect(surfaceAreaOf(res, 'f')).toBeCloseTo(2 * Math.PI * 20 * (20 - 10) - 2 * Math.PI * 20 * (20 - 14), 1)
+  })
+})
+
+describe('FAI-4: faceDetails 的 UV 采样范围与 NURBS 节点域不一致、缺 pcurve', () => {
+  const IMP = `let imp = cad.import_step({ path: '${fixturePath('fai4_revolution_mismatch.step')}' })\nlet faces = cad.faceDetails(imp, { sample: { countU: 2, countV: 2 } })\n`
+
+  it('当前证据：revolution 面的 paramsU 首尾与 knotU 定义域相差 -2π，且无区分字段', async () => {
+    const res = await runFai(IMP)
+    assertNoFail(res, 'FAI-4 evidence')
+    const revs = faceDetailsOf(res).filter((f) => f.surfaceType === 'revolution')
+    expect(revs.length).toBeGreaterThanOrEqual(1)
+    for (const f of revs) {
+      const bs = f.params?.bspline as { knotsU?: number[]; multiplicitiesU?: number[]; degreeU?: number } | undefined
+      const ku = (bs?.knotsU ?? []).flatMap((v, i) => Array(Math.max(1, Math.round(bs?.multiplicitiesU?.[i] ?? 1))).fill(v))
+      const kU0 = ku[bs?.degreeU ?? 0]!
+      const kU1 = ku[ku.length - 1 - (bs?.degreeU ?? 0)]!
+      const u0 = f.samples?.paramsU?.[0] ?? NaN
+      const u1 = f.samples?.paramsU?.[f.samples.paramsU.length - 1] ?? NaN
+      expect(kU0 - u0).toBeCloseTo(2 * Math.PI, 5)
+      expect(kU1 - u1).toBeCloseTo(2 * Math.PI, 5)
+      expect(f).not.toHaveProperty('nativeUvBounds')
+      expect(f).not.toHaveProperty('bsplineUvDomain')
+    }
+  })
+
+  it.fails('修复目标：明确返回 nativeUvBounds / bsplineUvDomain 并提供精确 pcurves 查询', async () => {
+    const res = await runFai(`${IMP}let pcurves = cad.pcurves ? cad.pcurves(imp) : null\n`)
+    assertNoFail(res, 'FAI-4 expected')
+    const rev = faceDetailsOf(res).find((f) => f.surfaceType === 'revolution')
+    expect(rev).toHaveProperty('nativeUvBounds')
+    expect(rev).toHaveProperty('bsplineUvDomain')
+    expect(activeValue(res, 'pcurves')).not.toBeNull()
+  })
+})
+
+describe('FAI-5: 精确曲线/曲面参数子区间分段 API 缺失', () => {
+  it('当前证据：cad.segmentCurve 不存在（E_UNKNOWN_MEMBER）', async () => {
+    const res = await runFai('let s = cad.segmentCurve([0, 0, 0], [1, 0, 0], 0, 1)\n')
+    expect(res.failedAt?.code).toBe('E_UNKNOWN_MEMBER')
+  })
+
+  it.fails('修复目标：cad.segmentCurve 精确分段 B 样条子区间且越界抛 E_CURVE_SEGMENT_RANGE', async () => {
+    const res = await runFai(`
+const sq = Math.SQRT1_2
+let base = cad.nurbsCurve({ degree: 2, poles: [-5, 0, 0, -5, 5, 0, 0, 5, 0, 5, 5, 0, 5, 0, 0], knots: [0, Math.PI/2, Math.PI], multiplicities: [3, 2, 3], weights: [1, sq, 1, sq, 1] })
+let sub = cad.segmentCurve(base, Math.PI / 4, 3 * Math.PI / 4)
+let bad = cad.segmentCurve(base, 2 * Math.PI, 3 * Math.PI)
+`)
+    expect(res.failedAt?.code).toBe('E_CURVE_SEGMENT_RANGE')
+  })
+})
