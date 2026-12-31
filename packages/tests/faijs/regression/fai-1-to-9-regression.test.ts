@@ -46,8 +46,50 @@ let rev_${tag} = cad.revolve(rp_${tag}, { axis: [1, 0, 0], axisPoint: ${ap}, ang
 `
 }
 
+/** 球面带楔形实体：球带 z∈[-2,2] 与方位角跨度 spanDeg 求交/切除，边界同时含纬圆弧与大圆半圆弧。 */
+function sectorPrismCode(centerDeg: number, spanDeg: number): string {
+  const a1 = ((centerDeg - spanDeg / 2) * Math.PI) / 180
+  const a2 = ((centerDeg + spanDeg / 2) * Math.PI) / 180
+  const L = 20
+  const x1 = L * Math.cos(a1)
+  const y1 = L * Math.sin(a1)
+  const x2 = L * Math.cos(a2)
+  const y2 = L * Math.sin(a2)
+  return `cad.extrude(cad.profile({
+  close: true,
+  plane: { origin: [0, 0, -10 * MM], normal: [0, 0, 1], xAxis: [1, 0, 0] },
+  contours: [{ segments: [
+    { kind: 'line', x1: 0, y1: 0, x2: ${x1} * MM, y2: ${y1} * MM },
+    { kind: 'line', x1: ${x1} * MM, y1: ${y1} * MM, x2: ${x2} * MM, y2: ${y2} * MM },
+    { kind: 'line', x1: ${x2} * MM, y1: ${y2} * MM, x2: 0, y2: 0 },
+  ] }]
+}), { length: 20 * MM })`
+}
+
+/** 外凸球面带扇 + 内凹球腔（box 布尔减），并整体平移到 FAI-1 坐标以覆盖重定心修复路径。 */
+function sphericalBandCaseCode(spanDeg: number): string {
+  const tool = spanDeg === 180
+    ? `cad.box({ from: [0, -20 * MM, -20 * MM], to: [20 * MM, 20 * MM, 20 * MM] })`
+    : spanDeg > 180
+      ? sectorPrismCode(180, 360 - spanDeg)
+      : sectorPrismCode(0, spanDeg)
+  const patchOp = spanDeg === 180 || spanDeg < 180 ? 'cad.intersect(band, tool)' : 'cad.cut(band, tool)'
+  return `
+let sp = cad.sphere(5 * MM)
+let top = cad.halfSpace({ origin: [0, 0, 2 * MM], normal: [0, 0, -1] })
+let bot = cad.halfSpace({ origin: [0, 0, -2 * MM], normal: [0, 0, 1] })
+let band = cad.intersect(sp, top, bot)
+let tool = ${tool}
+let patch0 = ${patchOp}
+let patch = cad.translate(patch0, [${C1.join(', ')}])
+let blk0 = cad.box({ from: [-6 * MM, -6 * MM, -6 * MM], to: [6 * MM, 6 * MM, 6 * MM] })
+let cav0 = cad.cut(blk0, patch0)
+let cav = cad.translate(cav0, [${C1.join(', ')}])
+`
+}
+
 describe('FAI-1: cad.sphere 凹球腔 STEP 导出后裁剪域翻转', () => {
-  it('当前证据：内存 part 体积 9876.84279、两块球面面积 235.619449；导出重导入体积 +1047.19755、球面面积退为 78.539816', async () => {
+  it('已修复：内存与导出重导入的体积、两块球面面积保持一致', async () => {
     const res = await runFai(`${BASE_U_JOINTS}
 let b1 = cad.sphere(5 * MM, { pnt: C1 })
 let b2 = cad.sphere(5 * MM, { pnt: C2 })
@@ -67,18 +109,17 @@ let faces = cad.faceDetails(part)
     try {
       const imp = await runFai(`let imp = cad.import_step({ path: '${tmp.path}' })\nlet faces = cad.faceDetails(imp)\n`)
       assertNoFail(imp, 'FAI-1 reimport')
-      expect(measured(imp, 'imp')?.volume).toBeCloseTo(10924.04034200653, 3)
-      expect((measured(imp, 'imp')?.volume ?? NaN) - 9876.84279081035).toBeCloseTo(1047.1975511966, 4)
+      expect(measured(imp, 'imp')?.volume).toBeCloseTo(9876.84279081035, 2)
       const impSpheres = faceDetailsOf(imp).filter((f) => f.surfaceType === 'sphere').map((f) => f.area!)
       expect(impSpheres.length).toBe(2)
-      expect(impSpheres[0]).toBeCloseTo(78.539816, 4)
-      expect(impSpheres[1]).toBeCloseTo(78.539816, 4)
+      expect(impSpheres[0]).toBeCloseTo(235.619449, 3)
+      expect(impSpheres[1]).toBeCloseTo(235.619449, 3)
     } finally {
       tmp.cleanup()
     }
   })
 
-  it.fails('修复目标：exportStep → import_step 后体积与两块球面面积保持不变（9876.84279 / 235.619449）', async () => {
+  it('修复目标：exportStep → import_step 后体积与两块球面面积保持不变（9876.84279 / 235.619449）', async () => {
     const res = await runFai(`${BASE_U_JOINTS}
 let b1 = cad.sphere(5 * MM, { pnt: C1 })
 let b2 = cad.sphere(5 * MM, { pnt: C2 })
@@ -95,6 +136,7 @@ let step = cad.exportStep(part)
       const spheres = faceDetailsOf(imp).filter((f) => f.surfaceType === 'sphere').map((f) => f.area!)
       expect(spheres.length).toBe(2)
       expect(Math.min(...spheres)).toBeCloseTo(235.619449, 3)
+      expect(Math.max(...spheres)).toBeCloseTo(235.619449, 3)
     } finally {
       tmp.cleanup()
     }
@@ -123,6 +165,63 @@ let faces = cad.faceDetails(part)
       tmp.cleanup()
     }
   })
+
+  it.each([90, 180, 270, 330])(
+    '参数化回归：球面外凸球带扇与内凹球腔（跨度 %i°，纬圆+大圆边界）往返保持体积/面数/面积/双向布尔差≈0',
+    async (spanDeg) => {
+      const baseCode = sphericalBandCaseCode(spanDeg)
+      const res = await runFai(`${baseCode}
+let stepOut = cad.exportStep(patch)
+let facesOut = cad.faceDetails(patch)
+let stepIn = cad.exportStep(cav)
+let facesIn = cad.faceDetails(cav)
+`)
+      assertNoFail(res, `FAI-1 band ${spanDeg} base`)
+
+      const tmpOut = writeTempStep(activeText(res, 'stepOut'), `fai1-band-${spanDeg}-out`)
+      const tmpIn = writeTempStep(activeText(res, 'stepIn'), `fai1-band-${spanDeg}-in`)
+      try {
+        const cmp = await runFai(`${baseCode}
+let facesOut = cad.faceDetails(patch)
+let facesIn = cad.faceDetails(cav)
+let impOut = cad.import_step({ path: '${tmpOut.path}' })
+let impIn = cad.import_step({ path: '${tmpIn.path}' })
+let facesImpOut = cad.faceDetails(impOut)
+let facesImpIn = cad.faceDetails(impIn)
+let diffOut1 = cad.cut(patch, impOut)
+let diffOut2 = cad.cut(impOut, patch)
+let diffIn1 = cad.cut(cav, impIn)
+let diffIn2 = cad.cut(impIn, cav)
+`)
+        assertNoFail(cmp, `FAI-1 band ${spanDeg} compare`)
+
+        const checkRoundTrip = (memName: string, faceName: string, impName: string, impFaceName: string, diff1: string, diff2: string) => {
+          const memVol = measured(res, memName)?.volume
+          const impVol = measured(cmp, impName)?.volume
+          expect(memVol).toBeGreaterThan(0)
+          expect(impVol).toBeDefined()
+          expect(Math.abs(impVol! - memVol!) / Math.abs(memVol!)).toBeLessThan(1e-5)
+
+          const memAreas = faceDetailsOf(res, faceName).map((f) => f.area ?? NaN).sort((a, b) => a - b)
+          const impAreas = faceDetailsOf(cmp, impFaceName).map((f) => f.area ?? NaN).sort((a, b) => a - b)
+          expect(impAreas.length).toBe(memAreas.length)
+          memAreas.forEach((a, i) => {
+            expect(Number.isFinite(a)).toBe(true)
+            expect(Math.abs(a - impAreas[i]!) / Math.max(1, Math.abs(a))).toBeLessThan(1e-4)
+          })
+
+          expect(Math.abs(measured(cmp, diff1)?.volume ?? 0)).toBeLessThan(1e-6)
+          expect(Math.abs(measured(cmp, diff2)?.volume ?? 0)).toBeLessThan(1e-6)
+        }
+
+        checkRoundTrip('patch', 'facesOut', 'impOut', 'facesImpOut', 'diffOut1', 'diffOut2')
+        checkRoundTrip('cav', 'facesIn', 'impIn', 'facesImpIn', 'diffIn1', 'diffIn2')
+      } finally {
+        tmpOut.cleanup()
+        tmpIn.cleanup()
+      }
+    },
+  )
 })
 
 describe('FAI-6: 基本体局部角参数一致性', () => {
