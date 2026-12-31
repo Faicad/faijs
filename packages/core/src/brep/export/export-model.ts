@@ -100,6 +100,16 @@ export interface ExportOptions {
   schema?: 'AP214' | 'AP242'
   /** STEP 导出静默（默认 true）：屏蔽 OCCT 的传输统计横幅；false 时原样打印内核日志。 */
   quiet?: boolean
+  /**
+   * 启用 STEP 直写内核快路径（默认 false）。仅当一次导出恰好是一个匿名、无色、
+   * 无位姿变换、无 PMI/子节点/文件头元数据的毫米制精确实体时生效，直接调用
+   * `kernel.exportStep` 跳过 XCAF 文档/标签构造；否则自动回退 XCAF 通道。
+   *
+   * 该路径只保证几何等价，不保证与默认 XCAF 通道逐字节一致（OCCT 默认 PRODUCT
+   * 名称带调用计数），因此默认关闭，仅由明确不需要名称/颜色/程序集语义且追求
+   * 导出速度的调用方（如转换器临时验证导出）显式开启。非 STEP 格式忽略本选项。
+   */
+  stepFastPath?: boolean
 }
 
 const LEGACY_OCCT_LOG = /Statistics on Transfer|Transfer Mode\s*=|Transferring Shape|\*{10,}/
@@ -521,7 +531,7 @@ export function exportModelSync(
     // 层级映射（步骤 7 / P3）：ExportEntry 树 → StepExportEntry 树（映射器见
     // makeStepEntryMapper——同步/异步分支共用，单一真源）。
     const stepEntries: StepExportEntry[] = entries.map(makeStepEntryMapper(kernel, scale, ownedHandles))
-    const buffer = runWithQuietOcct(opts?.quiet !== false, () => exportStepFromSolids(kernel, stepEntries, undefined, { unit }))
+    const buffer = runWithQuietOcct(opts?.quiet !== false, () => exportStepFromSolids(kernel, stepEntries, undefined, { unit, ...(opts?.stepFastPath === true ? { stepFastPath: true } : {}) }))
     for (const h of ownedHandles) {
       try { kernel.release(h) } catch { /* already released */ }
     }
@@ -631,7 +641,7 @@ export async function exportModel(
       const ownedHandles: BrepHandle[] = []
       // 同步分支同一映射器（单一真源）。
       const stepEntries: StepExportEntry[] = entries.map(makeStepEntryMapper(kernel, scale, ownedHandles))
-      const buffer = runWithQuietOcct(opts?.quiet !== false, () => exportStepFromSolids(kernel, stepEntries, undefined, { unit }))
+      const buffer = runWithQuietOcct(opts?.quiet !== false, () => exportStepFromSolids(kernel, stepEntries, undefined, { unit, ...(opts?.stepFastPath === true ? { stepFastPath: true } : {}) }))
       for (const h of ownedHandles) {
         try { kernel.release(h) } catch { /* already released */ }
       }

@@ -4096,7 +4096,7 @@
         },
         "exportStepFromSolids": {
           "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, entries: StepExportEntry[], fileMeta?: FileMeta | undefined, opts?: { unit?: import(\"../../units\").UnitName; } | undefined) => ArrayBuffer"
+          "sig": "fn: (kernel: BrepEngineApi, entries: StepExportEntry[], fileMeta?: FileMeta | undefined, opts?: { unit?: import(\"../../units\").UnitName; stepFastPath?: boolean; } | undefined) => ArrayBuffer"
         },
         "exportStepFromSolidsHighLevel": {
           "kind": "value",
@@ -11508,7 +11508,7 @@
         },
         "ExportStepOptions": {
           "kind": "type",
-          "sig": "interface {quiet?: boolean | undefined; schema?: \"AP214\" | \"AP242\" | undefined; unit?: UnitName | undefined}"
+          "sig": "interface {quiet?: boolean | undefined; schema?: \"AP214\" | \"AP242\" | undefined; stepFastPath?: boolean | undefined; unit?: UnitName | undefined}"
         },
         "exportStep": {
           "kind": "value",
@@ -21142,7 +21142,7 @@
         },
         "ExportOptions": {
           "kind": "type",
-          "sig": "interface {fileMeta?: FileMeta | undefined; printConfig?: unknown; quiet?: boolean | undefined; schema?: \"AP214\" | \"AP242\" | undefined; unit?: UnitName | undefined}"
+          "sig": "interface {fileMeta?: FileMeta | undefined; printConfig?: unknown; quiet?: boolean | undefined; schema?: \"AP214\" | \"AP242\" | undefined; stepFastPath?: boolean | undefined; unit?: UnitName | undefined}"
         },
         "UNIT_NAME_TO_3MF": {
           "kind": "value",
@@ -21193,7 +21193,7 @@
         },
         "exportStepFromSolids": {
           "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, entries: StepExportEntry[], fileMeta?: FileMeta | undefined, opts?: { unit?: import(\"../../units\").UnitName; } | undefined) => ArrayBuffer"
+          "sig": "fn: (kernel: BrepEngineApi, entries: StepExportEntry[], fileMeta?: FileMeta | undefined, opts?: { unit?: import(\"../../units\").UnitName; stepFastPath?: boolean; } | undefined) => ArrayBuffer"
         }
       }
     },
@@ -25041,7 +25041,7 @@
         },
         "exportStepFromSolids": {
           "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, entries: StepExportEntry[], fileMeta?: FileMeta | undefined, opts?: { unit?: import(\"../../units\").UnitName; } | undefined) => ArrayBuffer"
+          "sig": "fn: (kernel: BrepEngineApi, entries: StepExportEntry[], fileMeta?: FileMeta | undefined, opts?: { unit?: import(\"../../units\").UnitName; stepFastPath?: boolean; } | undefined) => ArrayBuffer"
         },
         "exportStepFromSolidsHighLevel": {
           "kind": "value",
@@ -27978,7 +27978,7 @@
         },
         "ExportOptions": {
           "kind": "type",
-          "sig": "interface {fileMeta?: FileMeta | undefined; printConfig?: unknown; quiet?: boolean | undefined; schema?: \"AP214\" | \"AP242\" | undefined; unit?: UnitName | undefined}"
+          "sig": "interface {fileMeta?: FileMeta | undefined; printConfig?: unknown; quiet?: boolean | undefined; schema?: \"AP214\" | \"AP242\" | undefined; stepFastPath?: boolean | undefined; unit?: UnitName | undefined}"
         },
         "UNIT_NAME_TO_3MF": {
           "kind": "value",
@@ -33624,7 +33624,7 @@
         },
         "exportStepFromSolids": {
           "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, entries: StepExportEntry[], fileMeta?: FileMeta | undefined, opts?: { unit?: import(\"../../units\").UnitName; } | undefined) => ArrayBuffer"
+          "sig": "fn: (kernel: BrepEngineApi, entries: StepExportEntry[], fileMeta?: FileMeta | undefined, opts?: { unit?: import(\"../../units\").UnitName; stepFastPath?: boolean; } | undefined) => ArrayBuffer"
         },
         "exportStepFromSolidsHighLevel": {
           "kind": "value",

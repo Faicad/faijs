@@ -1165,11 +1165,14 @@ cad.faceDetails(shape: Shape): Array<{
 ```ts ignore-check
 cad.exportStep(shape: Shape | CompoundShape, options?: {
   unit?: UnitName,
-  schema?: 'AP214' | 'AP242'   // default: AP214 (AUTOMOTIVE_DESIGN)
+  schema?: 'AP214' | 'AP242',  // default: AP214 (AUTOMOTIVE_DESIGN)
+  stepFastPath?: boolean       // default: false
 }): string
 ```
 
 `schema` 选项控制 STEP `FILE_SCHEMA` 头。缺省 `AP214`（OCCT 原生输出）。指定 `schema: 'AP242'` 时，`FILE_SCHEMA` 实体升级为 `AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF`。PMI 驱动的自动升级（有 semantic PMI 时）优先于此显式选项。
+
+`stepFastPath` 用于显式开启直写内核 STEP 快路径（缺省 `false`，走 XCAF 通道）。仅当一次导出恰好是一个匿名、无色、无位姿变换、无 PMI/子节点/文件头元数据的毫米制精确实体时生效，否则自动回退 XCAF。快路径输出几何等价，但不保证与 XCAF 通道逐字节一致（OCCT 默认 PRODUCT 名称带调用计数）。库面 `ExportOptions`（`exportModel` / `exportModelSync`）提供同名选项。
 
 **`exportStepInfo(shape, options?)`（FA-7）**：与 `exportStep` 共用一次导出实现，返回 `{ text, bytes, members, requestedSchema?, requestedUnit, detectedSchema, warnings }`。分工：`exportStep` 只要 STEP 文本；`exportStepInfo` 额外给出 UTF-8 字节数、装配成员名列表（`member.name ?? '<unnamed>'`）、`detectedSchema`（`AP242`/`AP214`/`unknown`）与请求的 schema/unit，供审计与落盘前检查。host gate skip 返回 `undefined`。
 

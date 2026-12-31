@@ -165,6 +165,90 @@ describe('exportStepFromSolids', () => {
     }
   })
 
+  it('stepFastPath: opt-in direct kernel export for one anonymous solid', async () => {
+    const box = makeBox(0, 0, 0)
+    try {
+      let directCalls = 0
+      const countingKernel = new Proxy(kernel, {
+        get(target, prop, receiver) {
+          if (prop === 'exportStep') {
+            return (...args: unknown[]) => {
+              directCalls += 1
+              return (target.exportStep as (...a: unknown[]) => string)(...args)
+            }
+          }
+          const value = Reflect.get(target, prop, receiver)
+          return typeof value === 'function' ? value.bind(target) : value
+        },
+      }) as BrepEngineApi
+      const buffer = exportStepFromSolids(countingKernel, [{ solid: box }], undefined, { stepFastPath: true })
+      const text = decodeStep(buffer)
+      expect(directCalls).toBe(1)
+      expect(text).toContain('ADVANCED_FACE')
+      const nodes = await importAssemblyFromStep(buffer)
+      try {
+        expect(collectLeaves(nodes)).toHaveLength(1)
+      } finally {
+        releaseAssemblyTree(kernel as unknown as OcctKernel, nodes)
+      }
+    } finally {
+      kernel.release(box)
+    }
+  })
+
+  it('stepFastPath: named entry falls back to XCAF to preserve the name', async () => {
+    const box = makeBox(0, 0, 0)
+    try {
+      let directCalls = 0
+      const countingKernel = new Proxy(kernel, {
+        get(target, prop, receiver) {
+          if (prop === 'exportStep') {
+            return (...args: unknown[]) => {
+              directCalls += 1
+              return (target.exportStep as (...a: unknown[]) => string)(...args)
+            }
+          }
+          const value = Reflect.get(target, prop, receiver)
+          return typeof value === 'function' ? value.bind(target) : value
+        },
+      }) as BrepEngineApi
+      const buffer = exportStepFromSolids(countingKernel, [{ solid: box, name: 'solo' }], undefined, { stepFastPath: true })
+      expect(directCalls).toBe(0)
+      const nodes = await importAssemblyFromStep(buffer)
+      try {
+        expect(collectLeaves(nodes).map(l => l.name)).toEqual(['solo'])
+      } finally {
+        releaseAssemblyTree(kernel as unknown as OcctKernel, nodes)
+      }
+    } finally {
+      kernel.release(box)
+    }
+  })
+
+  it('stepFastPath: default (unset) stays on the XCAF path', () => {
+    const box = makeBox(0, 0, 0)
+    try {
+      let directCalls = 0
+      const countingKernel = new Proxy(kernel, {
+        get(target, prop, receiver) {
+          if (prop === 'exportStep') {
+            return (...args: unknown[]) => {
+              directCalls += 1
+              return (target.exportStep as (...a: unknown[]) => string)(...args)
+            }
+          }
+          const value = Reflect.get(target, prop, receiver)
+          return typeof value === 'function' ? value.bind(target) : value
+        },
+      }) as BrepEngineApi
+      const buffer = exportStepFromSolids(countingKernel, [{ solid: box }])
+      expect(directCalls).toBe(0)
+      expect(decodeStep(buffer)).toContain('ADVANCED_FACE')
+    } finally {
+      kernel.release(box)
+    }
+  })
+
   it('compound with a detached face: the free face is exported (no silent face loss)', async () => {
     // 复现 cq-compat test_sewing__res3：混合 compound（solid + 游离 face）
     // 在旧级联分派下只写 solid、丢掉平级的游离 face。此处用「一个 box +

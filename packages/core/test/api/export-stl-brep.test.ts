@@ -477,6 +477,21 @@ describe('cad.exportStep / cad.export3mf — 脚本面 step / 3mf 出口（§2.6
     expect(productCount(scriptText)).toBe(1)
   })
 
+  it('B12b stepFastPath 可选：脚本面与库面显式开启均可导出匿名实体', async () => {
+    await useOcct()
+    const r = await runtimeOn('node').execute(`${BOX}let out = cad.exportStep(part0, { stepFastPath: true })\n`)
+    expect(r.failedAt).toBeUndefined()
+    const scriptText = r.activeValues?.get('out' as never) as string
+    expect(scriptText.startsWith('ISO-10303-21')).toBe(true)
+    expect(scriptText).toContain('ADVANCED_FACE')
+    const box = r.outputs.get(asPartName('part0')) as Shape
+    const libText = new TextDecoder().decode(
+      new Uint8Array(exportModelSync([{ solid: brepOf(box) as never }], 'step', { stepFastPath: true })),
+    )
+    expect(libText.startsWith('ISO-10303-21')).toBe(true)
+    expect(libText).toContain('ADVANCED_FACE')
+  })
+
   it('B17 单位成对写出：cad.exportStep(part0,{unit:"inch"}) 的声明单位回读为 inch', async () => {
     await useOcct()
     // 修复前的错误值（2026-10-08 实测）：`rewriteStepUnitEntities` 的 inch/foot 分支

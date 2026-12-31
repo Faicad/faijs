@@ -1162,11 +1162,14 @@ Returns per-face details (surface type, area). `radius`/`axis`/`location` are `u
 ```ts ignore-check
 cad.exportStep(shape: Shape | CompoundShape, options?: {
   unit?: UnitName,
-  schema?: 'AP214' | 'AP242'   // default: AP214 (AUTOMOTIVE_DESIGN)
+  schema?: 'AP214' | 'AP242',  // default: AP214 (AUTOMOTIVE_DESIGN)
+  stepFastPath?: boolean       // default: false
 }): string
 ```
 
 The `schema` option controls the STEP `FILE_SCHEMA` header. Default `AP214` (OCCT's native output). When `schema: 'AP242'` is specified, the `FILE_SCHEMA` entity is upgraded to `AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF`. PMI-driven automatic upgrade (when semantic PMI is present) takes priority over the explicit option.
+
+`stepFastPath` opts into the direct-kernel STEP writer (default `false`, XCAF path). It applies only when the export is exactly one anonymous, uncolored, untransformed exact solid in millimetres without PMI, children, or file-header metadata; otherwise it falls back to XCAF. Fast-path output is geometrically equivalent but not guaranteed byte-identical to the XCAF path (OCCT's default PRODUCT name carries a per-call counter). The same option exists on library `ExportOptions` (`exportModel` / `exportModelSync`).
 
 **`exportStepInfo(shape, options?)` (FA-7)**: shares the single export implementation with `exportStep` and returns `{ text, bytes, members, requestedSchema?, requestedUnit, detectedSchema, warnings }`. Division of labor: `exportStep` returns only STEP text; `exportStepInfo` adds the UTF-8 byte count, assembly member names (`member.name ?? '<unnamed>'`), `detectedSchema` (`AP242`/`AP214`/`unknown`), and requested schema/unit for auditing and pre-write checks. Host gate skip returns `undefined`.
 

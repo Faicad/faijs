@@ -41,6 +41,8 @@ import type { BrepError, BrepErrorKind } from '@faicad/faijs/result/errors'
 import type { CompoundShape } from '@faicad/faijs/shape'
 import type { PbrAppearance } from '@faicad/faijs/api/appearance'
 import { stepPlacements, type StepPlacement } from '@faicad/faijs/api/step-placements'
+import type { ExportOptions } from '@faicad/faijs/export'
+import type { ExportStepOptions } from '@faicad/faijs/api/export-step'
 
 // ── 1. createRuntime 与 HostPorts 端口契约 ───────────────────────────────────
 
@@ -283,5 +285,19 @@ expectTypeOf<StepPlacement['location']>().toEqualTypeOf<number[] | null>()
 declare const placement: StepPlacement
 // @ts-expect-error stepPlacements no longer exposes member measurement summaries
 placement.volume
+
+// ── export fast-path option contract ────────────────────────────────────────
+expectTypeOf<ExportOptions['stepFastPath']>().toEqualTypeOf<boolean | undefined>()
+expectTypeOf<ExportStepOptions['stepFastPath']>().toEqualTypeOf<boolean | undefined>()
+const validExportFastPath: ExportOptions = { stepFastPath: true }
+const validScriptExportFastPath: ExportStepOptions = { stepFastPath: false }
+// @ts-expect-error stepFastPath must be a boolean
+const badExportFastPath: ExportOptions = { stepFastPath: 'yes' }
+// @ts-expect-error stepFastPath must be a boolean
+const badScriptExportFastPath: ExportStepOptions = { stepFastPath: 1 }
+void validExportFastPath
+void validScriptExportFastPath
+void badExportFastPath
+void badScriptExportFastPath
 // @ts-expect-error stepPlacements no longer exposes member measurement summaries
 placement.bbox

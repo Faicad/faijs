@@ -65,6 +65,12 @@ export interface ExportStepOptions {
    * STEP 文本、字节数与 unit/schema 行为。
    */
   quiet?: boolean
+  /**
+   * 启用 STEP 直写内核快路径（默认 `false`）。语义同库面 `ExportOptions.stepFastPath`：
+   * 仅单个匿名、无色、无位姿变换、无 PMI/子节点/文件头元数据的毫米制精确实体生效，
+   * 否则自动回退 XCAF 通道；开启后输出不保证与默认 XCAF 通道逐字节一致。
+   */
+  stepFastPath?: boolean
 }
 
 type StepEntrySource = 'solid' | 'mesh'
@@ -172,10 +178,11 @@ function exportStepInternal(
   if (entries.length === 0) {
     throw faijsError('E_EXPORT_STEP_EMPTY', 'exportStep input has no exportable member (empty assembly or payload-less members)', { hint: 'exportStep 输入没有可导出的实体：确认装配非空且成员含有效 BREP 实体。' })
   }
-  const buffer = exportModelSync(entries, 'step', options === undefined ? undefined : {
-    unit: options.unit,
-    schema: options.schema,
-    quiet: options.quiet ?? true,
+  const buffer = exportModelSync(entries, 'step', {
+    ...(options?.unit === undefined ? {} : { unit: options.unit }),
+    ...(options?.schema === undefined ? {} : { schema: options.schema }),
+    quiet: options?.quiet ?? true,
+    ...(options?.stepFastPath === true ? { stepFastPath: true } : {}),
   })
   const text = new TextDecoder().decode(new Uint8Array(buffer))
   if (text.length === 0) {
