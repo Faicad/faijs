@@ -188,3 +188,354 @@ export const nurbsSurface = defineOp({
     periodicV: 'plain',
   },
 })
+
+// ─────────────────────────────────────────────────────────────────────────────
+// segmentBSplineSurface — 精确参数矩形域 NURBS 子面（FAI-5）
+// ─────────────────────────────────────────────────────────────────────────────
+
+type HPoint = [number, number, number, number]
+
+function expandKnots(knots: readonly number[], mults: readonly number[]): number[] {
+  const out: number[] = []
+  for (let i = 0; i < knots.length; i++) {
+    const m = Math.max(1, Math.round(mults[i] ?? 1))
+    for (let j = 0; j < m; j++) out.push(knots[i]!)
+  }
+  return out
+}
+
+function countKnotOccurrences(U: readonly number[], u: number): { count: number; first: number } {
+  const tol = 1e-12 * Math.max(1, Math.abs(u))
+  let first = -1
+  let count = 0
+  for (let i = 0; i < U.length; i++) {
+    if (Math.abs(U[i]! - u) <= tol) {
+      if (first < 0) first = i
+      count++
+    }
+  }
+  return { count, first }
+}
+
+/**
+ * Insert knot u once into a 1D B-spline (expanded knots U, control vectors P), returning new U/P.
+ * Booth/Boehm homogeneous knot insertion (The NURBS Book A5.1); each P entry is a vector (e.g. 4D homogeneous).
+ */
+function insertKnotOnce(U: readonly number[], P: readonly number[][], p: number, u: number): { U: number[]; P: number[][] } {
+  const N = P.length
+  const n = N - 1
+  // k = largest index with U[k] <= u (within active support; u < U[N] for non-end knots)
+  let lo = 0
+  let hi = U.length - 1
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2)
+    if (U[mid]! <= u) lo = mid
+    else hi = mid - 1
+  }
+  let k = lo
+  if (k > n) k = n
+  if (k < p) k = p
+  const Q: number[][] = new Array(N + 1)
+  for (let i = 0; i <= k; i++) {
+    if (i <= k - p) {
+      Q[i] = [...P[i]!]
+    } else {
+      const denom = U[i + p]! - U[i]!
+      const alpha = Math.abs(denom) < 1e-15 ? 0 : (u - U[i]!) / denom
+      const prev = P[i - 1]!
+      Q[i] = P[i]!.map((v, d) => alpha * v + (1 - alpha) * prev[d]!)
+    }
+  }
+  for (let i = k + 1; i <= N; i++) {
+    Q[i] = [...P[i - 1]!]
+  }
+  const newU = [...U.slice(0, k + 1), u, ...U.slice(k + 1)]
+  return { U: newU, P: Q }
+}
+
+function refineKnotToMultiplicity(
+  U: readonly number[],
+  P: readonly number[][],
+  p: number,
+  u: number,
+  targetMult: number,
+): { U: number[]; P: number[][] } {
+  let cur = { U: [...U], P: P.map((v) => [...v]) }
+  let guard = 0
+  while (guard++ < targetMult + 2) {
+    const occ = countKnotOccurrences(cur.U, u)
+    if (occ.count >= targetMult) break
+    cur = insertKnotOnce(cur.U, cur.P, p, u)
+  }
+  return cur
+}
+
+function normalizeSurfaceData(opts: NurbsSurfaceOptions): {
+  pU: number
+  pV: number
+  U: number[]
+  V: number[]
+  H: HPoint[][]
+  rational: boolean
+} {
+  const op = 'segmentBSplineSurface'
+  const o = opts ?? ({} as NurbsSurfaceOptions)
+  if (!Number.isInteger(o.degreeU) || o.degreeU < 1 || !Number.isInteger(o.degreeV) || o.degreeV < 1) {
+    throw faijsError('E_SURFACE_SEGMENT_BAD_DEGREE', `${op}.degreeU / degreeV must be integers >= 1`, {
+      hint: 'segmentBSplineSurface 需要完整 NURBS 面数据（degreeU/degreeV/poles/knots/multiplicities）。',
+    })
+  }
+  if (o.periodicU === true || o.periodicV === true) {
+    throw faijsError('E_SURFACE_SEGMENT_UNSUPPORTED_PERIODIC', `${op} does not support periodic surfaces yet`, {
+      hint: '当前仅支持非周期 NURBS 面的参数矩形裁剪；周期面请先拆分为非周期段。',
+    })
+  }
+  if (!Array.isArray(o.poles) || o.poles.length === 0) {
+    throw faijsError('E_SURFACE_SEGMENT_BAD_POLES', `${op}.poles must be a non-empty 2D grid`, {
+      hint: 'segmentBSplineSurface 的 poles 必须是二维控制点网格 [[[x,y,z],...],...]。',
+    })
+  }
+  checkKnots(op, 'knotsU', o.knotsU, o.multiplicitiesU)
+  checkKnots(op, 'knotsV', o.knotsV, o.multiplicitiesV)
+  const U = expandKnots(o.knotsU, o.multiplicitiesU)
+  const V = expandKnots(o.knotsV, o.multiplicitiesV)
+  if (U.length !== o.poles.length + o.degreeU + 1) {
+    throw faijsError('E_SURFACE_SEGMENT_BAD_KNOTS', `${op}.knotsU total multiplicity mismatch`, {
+      hint: 'U 方向展开节点数应等于 poles 行数 + degreeU + 1。',
+    })
+  }
+  const rows = o.poles.length
+  const cols = o.poles[0]?.length ?? 0
+  if (cols === 0) {
+    throw faijsError('E_SURFACE_SEGMENT_BAD_POLES', `${op}.poles rows must be non-empty`, {
+      hint: 'segmentBSplineSurface 的 poles 每行必须非空。',
+    })
+  }
+  if (V.length !== cols + o.degreeV + 1) {
+    throw faijsError('E_SURFACE_SEGMENT_BAD_KNOTS', `${op}.knotsV total multiplicity mismatch`, {
+      hint: 'V 方向展开节点数应等于 poles 列数 + degreeV + 1。',
+    })
+  }
+  const rational = o.weights !== undefined
+  const H: HPoint[][] = []
+  for (let i = 0; i < rows; i++) {
+    const row = o.poles[i]!
+    if (!Array.isArray(row) || row.length !== cols) {
+      throw faijsError('E_SURFACE_SEGMENT_BAD_POLES', `${op}.poles must be a rectangular grid`, {
+        hint: 'segmentBSplineSurface 的 poles 必须是矩形网格。',
+      })
+    }
+    const wrow = rational ? o.weights![i] : undefined
+    if (rational && (!Array.isArray(wrow) || wrow.length !== cols)) {
+      throw faijsError('E_SURFACE_SEGMENT_BAD_WEIGHTS', `${op}.weights must match poles shape`, {
+        hint: 'segmentBSplineSurface 的 weights 若提供必须与 poles 同形状。',
+      })
+    }
+    const hrow: HPoint[] = []
+    for (let j = 0; j < cols; j++) {
+      const p = row[j]!
+      if (!isFiniteTriple(p)) {
+        throw faijsError('E_SURFACE_SEGMENT_BAD_POLES', `${op}.poles contains non-finite point`, {
+          hint: 'segmentBSplineSurface 的每个控制点必须是有限 [x,y,z]。',
+        })
+      }
+      const w = rational ? wrow![j]! : 1
+      if (rational && (!isFiniteNumber(w) || !(w > 0))) {
+        throw faijsError('E_SURFACE_SEGMENT_BAD_WEIGHTS', `${op}.weights must be positive finite numbers`, {
+          hint: 'segmentBSplineSurface 的 weights 必须为正有限数。',
+        })
+      }
+      hrow.push([p[0] * w, p[1] * w, p[2] * w, w])
+    }
+    H.push(hrow)
+  }
+  return { pU: o.degreeU, pV: o.degreeV, U, V, H, rational }
+}
+
+function segmentSurfaceData(
+  data: { pU: number; pV: number; U: number[]; V: number[]; H: HPoint[][]; rational: boolean },
+  u0: number,
+  u1: number,
+  v0: number,
+  v1: number,
+): { pU: number; pV: number; U: number[]; V: number[]; H: HPoint[][]; rational: boolean } {
+  const checkRange = (first: number, last: number, min: number, max: number, axis: string) => {
+    const eps = 1e-12 * Math.max(1, Math.abs(min), Math.abs(max))
+    if (
+      typeof first !== 'number' ||
+      typeof last !== 'number' ||
+      !Number.isFinite(first) ||
+      !Number.isFinite(last) ||
+      !(last > first) ||
+      first < min - eps ||
+      last > max + eps
+    ) {
+      throw faijsError(
+        'E_SURFACE_SEGMENT_RANGE',
+        `segmentBSplineSurface ${axis} range [${String(first)}, ${String(last)}] is invalid or outside domain [${min}, ${max}]`,
+        {
+          hint: '参数矩形必须满足 last > first 且完全落在曲面参数域内（U/V 域由 knots/degree 决定）。',
+          details: { axis, first, last, domainMin: min, domainMax: max },
+        },
+      )
+    }
+    return [Math.max(min, first), Math.min(max, last)] as const
+  }
+  const nu = data.H.length
+  const nv = data.H[0]!.length
+  const domUmin = data.U[data.pU]!
+  const domUmax = data.U[nu]!
+  const domVmin = data.V[data.pV]!
+  const domVmax = data.V[nv]!
+  const [a0, a1] = checkRange(u0, u1, domUmin, domUmax, 'U')
+  const [b0, b1] = checkRange(v0, v1, domVmin, domVmax, 'V')
+
+  // Refine U direction: work per column j (vectors are H[i][j] along i).
+  let Uexp = [...data.U]
+  let H = data.H.map((row) => row.map((p) => [...p] as HPoint))
+  for (const knot of [a0, a1]) {
+    const multNeeded = data.pU + 1
+    const occ = countKnotOccurrences(Uexp, knot)
+    if (occ.count >= multNeeded) continue
+    // all columns share U; insert simultaneously using same U/k on each column then take first column's U.
+    const colsVectors: number[][][] = []
+    for (let j = 0; j < nv; j++) colsVectors.push(H.map((row) => [...row[j]!]))
+    let newU: number[] | undefined
+    for (let j = 0; j < nv; j++) {
+      const res = refineKnotToMultiplicity(Uexp, colsVectors[j]!, data.pU, knot, multNeeded)
+      if (newU === undefined) newU = res.U
+      colsVectors[j] = res.P
+    }
+    Uexp = newU ?? Uexp
+    const newNu = colsVectors[0]!.length
+    H = []
+    for (let i = 0; i < newNu; i++) {
+      const row: HPoint[] = []
+      for (let j = 0; j < nv; j++) row.push(colsVectors[j]![i]! as HPoint)
+      H.push(row)
+    }
+  }
+  // Slice U.
+  const uStart = countKnotOccurrences(Uexp, a0).first
+  const uEnd = countKnotOccurrences(Uexp, a1).first
+  if (uStart < 0 || uEnd < 0 || uEnd <= uStart) {
+    throw faijsError('E_SURFACE_SEGMENT_FAILED', 'segmentBSplineSurface failed to locate refined U knots', {
+      hint: 'NURBS 面数据无效。',
+    })
+  }
+  const Usub = Uexp.slice(uStart, uEnd + data.pU + 1)
+  H = H.slice(uStart, uEnd)
+
+  // Refine V direction on the already U-sliced grid.
+  let Vexp = [...data.V]
+  const rowsNu = H.length
+  for (const knot of [b0, b1]) {
+    const multNeeded = data.pV + 1
+    const occ = countKnotOccurrences(Vexp, knot)
+    if (occ.count >= multNeeded) continue
+    let newV: number[] | undefined
+    const newRows: HPoint[][] = []
+    for (let i = 0; i < rowsNu; i++) {
+      const vecs = H[i]!.map((p) => [...p])
+      const res = refineKnotToMultiplicity(Vexp, vecs, data.pV, knot, multNeeded)
+      if (newV === undefined) newV = res.U
+      newRows.push(res.P as HPoint[])
+    }
+    Vexp = newV ?? Vexp
+    H = newRows
+  }
+  const vStart = countKnotOccurrences(Vexp, b0).first
+  const vEnd = countKnotOccurrences(Vexp, b1).first
+  if (vStart < 0 || vEnd < 0 || vEnd <= vStart) {
+    throw faijsError('E_SURFACE_SEGMENT_FAILED', 'segmentBSplineSurface failed to locate refined V knots', {
+      hint: 'NURBS 面数据无效。',
+    })
+  }
+  const Vsub = Vexp.slice(vStart, vEnd + data.pV + 1)
+  H = H.map((row) => row.slice(vStart, vEnd))
+  return { pU: data.pU, pV: data.pV, U: Usub, V: Vsub, H, rational: data.rational }
+}
+
+function surfaceDataToOptions(seg: { pU: number; pV: number; U: number[]; V: number[]; H: HPoint[][]; rational: boolean }): NurbsSurfaceOptions {
+  const { knots: ku, mults: mu } = toDistinct(seg.U)
+  const { knots: kv, mults: mv } = toDistinct(seg.V)
+  const poles: Array<Array<readonly [number, number, number]>> = []
+  const weights: number[][] | undefined = seg.rational ? [] : undefined
+  for (const row of seg.H) {
+    const prow: Array<readonly [number, number, number]> = []
+    const wrow: number[] = []
+    for (const h of row) {
+      const w = h[3]
+      prow.push([h[0] / w, h[1] / w, h[2] / w])
+      wrow.push(w)
+    }
+    poles.push(prow)
+    if (weights !== undefined) weights.push(wrow)
+  }
+  return {
+    degreeU: seg.pU,
+    degreeV: seg.pV,
+    poles,
+    knotsU: ku,
+    knotsV: kv,
+    multiplicitiesU: mu,
+    multiplicitiesV: mv,
+    ...(weights !== undefined ? { weights } : {}),
+  }
+}
+
+function toDistinct(expanded: readonly number[]): { knots: number[]; mults: number[] } {
+  const knots: number[] = []
+  const mults: number[] = []
+  for (const k of expanded) {
+    if (knots.length > 0 && k === knots[knots.length - 1]) {
+      mults[mults.length - 1]!++
+    } else {
+      knots.push(k)
+      mults.push(1)
+    }
+  }
+  return { knots, mults }
+}
+
+function segmentBSplineSurfaceBrep(bspline: NurbsSurfaceOptions, u0: number, u1: number, v0: number, v1: number): Shape {
+  const data = normalizeSurfaceData(bspline)
+  const seg = segmentSurfaceData(data, u0, u1, v0, v1)
+  const opts = surfaceDataToOptions(seg)
+  return nurbsSurfaceBrep(opts)
+}
+
+/**
+ * 将一张精确 NURBS 面按其原始参数矩形 `[u0,u1] × [v0,v1]` 裁剪成同次数的精确子 NURBS 面。
+ *
+ * 纯数学 Böhm 节点插入（U/V 分别把边界参数插至重数 `degree+1` 后截取控制点/节点/权值），
+ * 保持 `degreeU/degreeV` 与有理权重不变；结果参数域保持母曲面的原始 UV 数值（不重新归一化），
+ * 即子面在 `(u,v)` 处的求值与原面一致。输入与 `cad.faceDetails().params.bspline` /
+ * `cad.nurbsSurface` 同构（`poles[i][j]`，i 沿 U，j 沿 V）；越界或 `last <= first` 抛
+ * `E_SURFACE_SEGMENT_RANGE`（details 带 `axis,first,last,domainMin,domainMax`）。当前不支持
+ * 周期面（`periodicU/V=true` 抛 `E_SURFACE_SEGMENT_UNSUPPORTED_PERIODIC`）。
+ *
+ * @group 创建
+ * @inputs 0
+ * @async false
+ * @qual ok
+ * @name segmentBSplineSurface
+ * @note 平台 op：`kernel: 'occt'`（结果经 `nurbsSurface` 收养为面 Shape）。
+ * @returns Shape 精确子 NURBS 面（完整参数矩形）。
+ * @param bspline - NURBS 面定义数据（同 nurbsSurface 参数）。type:NurbsSurfaceOptions required:true
+ * @param u0 - U 子区间起点（母曲面参数）。type:number required:true
+ * @param u1 - U 子区间终点（母曲面参数）。type:number required:true
+ * @param v0 - V 子区间起点（母曲面参数）。type:number required:true
+ * @param v1 - V 子区间终点（母曲面参数）。type:number required:true
+ * @example
+ * const big = { degreeU: 1, degreeV: 1, poles: [[[0,0,0],[0,10,0]],[[10,0,0],[10,10,0]]], knotsU: [0,1], knotsV: [0,1], multiplicitiesU: [2,2], multiplicitiesV: [2,2] }
+ * const patch = cad.segmentBSplineSurface(big, 0.25, 0.75, 0, 1)
+ */
+export const segmentBSplineSurface = defineOp({
+  name: 'segmentBSplineSurface',
+  paramDims: { u0: 'plain', u1: 'plain', v0: 'plain', v1: 'plain' },
+  brep(bspline: NurbsSurfaceOptions, u0: number, u1: number, v0: number, v1: number) {
+    return segmentBSplineSurfaceBrep(bspline, u0, u1, v0, v1)
+  },
+  kernel: 'occt',
+})

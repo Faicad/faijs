@@ -815,6 +815,136 @@ export const nurbsCurve = defineOp({
 })
 
 // ─────────────────────────────────────────────────────────────────────────────
+// segmentCurve — 精确参数子区间分段（FAI-5）
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * 把一个 NURBS 曲线/边按其参数区间 `[first, last]` 精确分段（几何不变、degree/weights 保持）。
+ *
+ * 内核使用 OCCT 原生 `curveSplit`（等价 `Geom_BSplineCurve::Segment`），输出为**非周期夹持**
+ * B 样条（输入为周期曲线时，子区间结果同样 `periodic:false` 且几何精确一致）。参数沿用
+ * 母曲线参数区间 `[first, last]`（不归一化）。越界/倒置（`last <= first` 或超出母曲线
+ * 参数域）抛 `E_CURVE_SEGMENT_RANGE`（details 带 `first,last,domainMin,domainMax`），
+ * 不做静默截断。
+ *
+ * @group 创建
+ * @inputs 1
+ * @async false
+ * @qual ok
+ * @name segmentCurve
+ * @note 平台 op：`kernel: 'occt'`（原生 `curveSplit`）。`curveOrParams` 可以是
+ *       `cad.nurbsCurve`/边/曲线 Shape，也可以是 `nurbsCurve` 的参数对象
+ *       `{ degree, poles, knots, multiplicities, weights?, periodic? }`。
+ * @returns Shape 分段后的 1D 曲线（kind:'curve'，参数域 `[first,last]`）。
+ * @param curveOrParams - 母曲线 Shape 或 NURBS 参数对象。type:Shape|NurbsCurveOptions required:true
+ * @param first - 子区间起点参数（母曲线参数，有限数）。type:number required:true
+ * @param last - 子区间终点参数（母曲线参数，有限数）。type:number required:true
+ * @example
+ * const base = cad.nurbsCurve({ degree: 2, poles: [[-5,0,0],[-5,5,0],[0,5,0],[5,5,0],[5,0,0]], knots: [0, Math.PI/2, Math.PI], multiplicities: [3,2,3], weights: [1, Math.SQRT1_2, 1, Math.SQRT1_2, 1] })
+ * const sub = cad.segmentCurve(base, Math.PI / 4, 3 * Math.PI / 4)
+ */
+export const segmentCurve = defineOp({
+  name: 'segmentCurve',
+  paramDims: { first: 'plain', last: 'plain' },
+  brep(curveOrParams: Shape | NurbsCurveOptions, first: number, last: number) {
+    return segmentCurveBrep(curveOrParams, first, last)
+  },
+  kernel: 'occt',
+})
+
+function isNurbsCurveParams(v: unknown): v is NurbsCurveOptions {
+  return typeof v === 'object' && v !== null && 'poles' in v && 'degree' in v && 'knots' in v
+}
+
+function segmentCurveBrep(curveOrParams: Shape | NurbsCurveOptions, first: number, last: number): Shape {
+  const raw = getOcctKernel() as unknown as {
+    curveParameters(h: unknown): { first: number; last: number }
+    curveSplit(h: unknown, param: number): [BrepHandle, BrepHandle]
+    curveIsPeriodic(h: unknown): boolean
+    getNurbsCurveData(h: unknown): {
+      degree: number
+      rational: boolean
+      periodic: boolean
+      knots: number[]
+      multiplicities: number[]
+      poles: number[]
+      weights: number[]
+    }
+    makeBSplineEdge(
+      poles: number[],
+      weights: number[],
+      knots: number[],
+      multiplicities: number[],
+      degree: number,
+      periodic?: boolean,
+    ): BrepHandle
+  }
+  let h: BrepHandle
+  if (isNurbsCurveParams(curveOrParams)) {
+    h = curveHandleOf(nurbsCurveBrep(curveOrParams), 'segmentCurve')
+  } else if (curveOrParams !== null && typeof curveOrParams === 'object') {
+    h = curveHandleOf(curveOrParams as Shape, 'segmentCurve')
+  } else {
+    throw faijsError('E_CURVE_SEGMENT_BAD_INPUT', 'segmentCurve expects a curve Shape or NURBS params object', {
+      hint: 'curveOrParams 必须是曲线/边 Shape，或 { degree, poles, knots, multiplicities, weights?, periodic? } 参数对象。',
+    })
+  }
+  const domain = raw.curveParameters(h)
+  const domainMin = domain.first
+  const domainMax = domain.last
+  const eps = 1e-12 * Math.max(1, Math.abs(domainMin), Math.abs(domainMax))
+  if (
+    typeof first !== 'number' ||
+    typeof last !== 'number' ||
+    !Number.isFinite(first) ||
+    !Number.isFinite(last) ||
+    !(last > first) ||
+    first < domainMin - eps ||
+    last > domainMax + eps
+  ) {
+    throw faijsError(
+      'E_CURVE_SEGMENT_RANGE',
+      `segmentCurve range [${String(first)}, ${String(last)}] is invalid or outside curve domain [${domainMin}, ${domainMax}]`,
+      {
+        hint: '分段区间必须满足 last > first，且完全落在母曲线参数域 [domainMin, domainMax] 内（用 cad.edgeDetails / curveParameters 查询参数域）。',
+        details: { first, last, domainMin, domainMax },
+      },
+    )
+  }
+  const lo = Math.max(domainMin, Math.min(domainMax, first))
+  const hi = Math.max(domainMin, Math.min(domainMax, last))
+  let result: BrepHandle
+  try {
+    if (lo <= domainMin + eps && hi >= domainMax - eps && raw.curveIsPeriodic(h)) {
+      // Periodic full-domain segment: un-periodize to an exactly equivalent clamped B-spline.
+      const d = raw.getNurbsCurveData(h)
+      const poles = [...d.poles, ...d.poles.slice(0, 3)]
+      const weights = d.rational ? [...d.weights, d.weights[0] ?? 1] : []
+      const mults = [...d.multiplicities]
+      mults[0] = (mults[0] ?? 0) + 1
+      mults[mults.length - 1] = (mults[mults.length - 1] ?? 0) + 1
+      result = raw.makeBSplineEdge(poles, weights, [...d.knots], mults, d.degree, false)
+    } else {
+      let cur: BrepHandle = h
+      if (hi < domainMax - eps) {
+        cur = raw.curveSplit(cur, hi)[0]
+      }
+      if (lo > domainMin + eps) {
+        cur = raw.curveSplit(cur, lo)[1]
+      }
+      result = cur
+    }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    throw new FaijsError('E_CURVE_SEGMENT_FAILED', `E_CURVE_SEGMENT_FAILED: curveSplit failed: ${message}`, {
+      hint: '曲线分段仅支持 B 样条/可转换为 B 样条的精确曲线；检查输入曲线类型与参数范围。',
+      cause: err,
+    })
+  }
+  return adoptCurve(result)
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // NURBS 精修族 — curveDegreeElevate / curveKnotInsert / curveKnotRemove
 // ─────────────────────────────────────────────────────────────────────────────
 

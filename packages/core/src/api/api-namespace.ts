@@ -51,7 +51,7 @@ import { bandProfiles, formatBandProfilesSummary, sliceBandProfiles } from './ba
 import { faceFromWire } from './face-from-wire'
 import { helix } from './helix'
 import { interpolateSurface } from './surface'
-import { nurbsSurface } from './nurbs-surface'
+import { nurbsSurface, segmentBSplineSurface } from './nurbs-surface'
 import { offset2d } from './offset2d'
 import { solidFromFaces } from './solid-from-faces'
 import { halfSpace } from './half-space'
@@ -80,7 +80,7 @@ import { toSVG, toMultiviewSVG, toPNG, toMultiviewPNG } from './view-export'
 import {
   circleArc, ellipseEdge, ellipseArc, tangentArc,
   approximateCurve, interpolateCurve,
-  nurbsCurve,
+  nurbsCurve, segmentCurve,
   curveDegreeElevate, curveKnotInsert, curveKnotRemove, curveIsPeriodic,
 } from './curve-sketch'
 // S4（occt-wasm op 接入）：曲面与面构造族（平台 op kernel: 'occt'，方案 §3.4.2）。
@@ -238,7 +238,7 @@ export function createApiNamespace(): LibNamespace {
     // 所以这里不是 override 而是唯一实现（同 extrude / revolve 口径）。
     sweep, sweepRaw, loft, loftAdvanced,
     // S3（occt-wasm op 接入）：点阵 → 插值 B 样条面 / 极点+节点精确 NURBS 面；kernel:'occt'。
-    interpolateSurface, nurbsSurface,
+    interpolateSurface, nurbsSurface, segmentBSplineSurface,
     // S3（occt-wasm op 接入）：2D 轮廓偏置（平台 op kernel: 'occt'，原生 offsetWire2D）。
     offset2d,
     // S3（occt-wasm op 接入）：面集一次成型为实体（平台 op kernel: 'occt'，原生 buildSolidFromFaces）。
@@ -261,7 +261,7 @@ export function createApiNamespace(): LibNamespace {
     // S4（occt-wasm op 接入）：曲线与草图构造族（平台 op kernel:'occt'，方案 §3.4.1）。
     circleArc, ellipseEdge, ellipseArc, tangentArc,
     approximateCurve, interpolateCurve,
-    nurbsCurve,
+    nurbsCurve, segmentCurve,
     curveDegreeElevate, curveKnotInsert, curveKnotRemove, curveIsPeriodic,
     // S4（occt-wasm op 接入）：曲面与面构造族（平台 op kernel: 'occt'，方案 §3.4.2）。
     faceOnSurface, nonPlanarFace, makeSolid, reverseSurfaceU, outerWire, fillSurface,

@@ -149,12 +149,17 @@ describe('FAI-4: faceDetails 的 UV 采样范围与 NURBS 节点域不一致、�
 })
 
 describe('FAI-5: 精确曲线/曲面参数子区间分段 API 缺失', () => {
-  it('当前证据：cad.segmentCurve 不存在（E_UNKNOWN_MEMBER）', async () => {
-    const res = await runFai('let s = cad.segmentCurve([0, 0, 0], [1, 0, 0], 0, 1)\n')
-    expect(res.failedAt?.code).toBe('E_UNKNOWN_MEMBER')
+  it('已修复：cad.segmentCurve 精确分段有理圆弧 B 样条子区间', async () => {
+    const res = await runFai(`
+const sq = Math.SQRT1_2
+let base = cad.nurbsCurve({ degree: 2, poles: [-5, 0, 0, -5, 5, 0, 0, 5, 0, 5, 5, 0, 5, 0, 0], knots: [0, Math.PI/2, Math.PI], multiplicities: [3, 2, 3], weights: [1, sq, 1, sq, 1] })
+let sub = cad.segmentCurve(base, Math.PI / 4, 3 * Math.PI / 4)
+`)
+    assertNoFail(res, 'FAI-5 segmentCurve')
+    expect(activeValue(res, 'sub')).toBeTruthy()
   })
 
-  it.fails('修复目标：cad.segmentCurve 精确分段 B 样条子区间且越界抛 E_CURVE_SEGMENT_RANGE', async () => {
+  it('修复目标：cad.segmentCurve 精确分段 B 样条子区间且越界抛 E_CURVE_SEGMENT_RANGE', async () => {
     const res = await runFai(`
 const sq = Math.SQRT1_2
 let base = cad.nurbsCurve({ degree: 2, poles: [-5, 0, 0, -5, 5, 0, 0, 5, 0, 5, 5, 0, 5, 0, 0], knots: [0, Math.PI/2, Math.PI], multiplicities: [3, 2, 3], weights: [1, sq, 1, sq, 1] })
@@ -162,5 +167,6 @@ let sub = cad.segmentCurve(base, Math.PI / 4, 3 * Math.PI / 4)
 let bad = cad.segmentCurve(base, 2 * Math.PI, 3 * Math.PI)
 `)
     expect(res.failedAt?.code).toBe('E_CURVE_SEGMENT_RANGE')
+    expect(JSON.stringify(res.failedAt)).toContain('domainMin')
   })
 })
