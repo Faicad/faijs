@@ -13,8 +13,8 @@
 
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { createRuntime, createBrowserPorts, setOcctWasmInitFn, ensureOcctKernel, exportStepFromSolid, exportStep, buildStlBufferFromMesh, deriveNormals, setManifoldWasmUrl, isMeshShape } from '@faicad/faijs/browser'
-import type { ExecutionMode, HostPorts, ShapeHandle, OcctKernel, ExecutionResult, LibLoader, LibNamespace } from '@faicad/faijs/browser'
+import { createRuntime, createBrowserPorts, setOcctWasmInitFn, ensureOcctKernel, exportStepFromSolid, exportStep, buildStlBufferFromMesh, deriveNormals, isMeshShape } from '@faicad/faijs/browser'
+import type { HostPorts, BrepHandle, BrepEngineApi, ExecutionResult, LibLoader, LibNamespace } from '@faicad/faijs/browser'
 // 2026-10-13 merge：编辑器扩展库（fai_* / group / assembly / copy / load / text /
 // svgExtrude）与 sketch 已并入 core，由 `createRuntime` 在**单点**装配进内置的
 // `cad` 命名空间。宿主不再有 `createEditorCadNamespace` / `registerEditorSymbols`
@@ -42,7 +42,7 @@ const DEMO_SCOPED_PREFIX = '@faicad/'
 // 因此首次 CDN 装载成功后，把 init/wasm 挂点同步绑到 CDN 份（其 +esm 导出同名函数）。
 type CdnFaijsBindings = {
   setOcctWasmInitFn: (fn: () => Promise<never>) => void
-  setManifoldWasmUrl: (url: string) => void
+  setManifoldWasmUrl?: (url: string) => void
 }
 let cdnFaijsBound = false
 
@@ -106,7 +106,7 @@ async function bindKernelToCdnFaijs(): Promise<void> {
     if (probe) faijsUrl = `${CDN_BASE}@faicad/faijs@${probe.version}/+esm`
     const cdnFaijs = (await import(/* @vite-ignore */ faijsUrl)) as unknown as CdnFaijsBindings
     cdnFaijs.setOcctWasmInitFn(initOcct)
-    cdnFaijs.setManifoldWasmUrl(
+    cdnFaijs.setManifoldWasmUrl?.(
       import.meta.env.DEV
         ? '/wasm/manifold.wasm'
         : 'https://cdn.jsdelivr.net/npm/manifold-3d@3.5.1/manifold.wasm',
@@ -251,7 +251,6 @@ const editorPanel = document.querySelector('.editor-panel') as HTMLElement
 // ── 3D viewer factory ──
 
 interface Viewer3D {
-  mode: ExecutionMode
   canvas: HTMLCanvasElement
   scene: THREE.Scene
   camera: THREE.PerspectiveCamera
@@ -260,10 +259,10 @@ interface Viewer3D {
   meshGroup: THREE.Group
   // 最近一次成功运行的结果（供导出按钮使用）
   lastShapes?: Array<{ id: string; positions: Float32Array; indices: Uint32Array }>
-  lastBrepSolid?: { solid: ShapeHandle; kernel: OcctKernel }
+  lastBrepSolid?: { solid: BrepHandle; kernel: BrepEngineApi }
 }
 
-function createViewer(canvas: HTMLCanvasElement, mode: ExecutionMode): Viewer3D {
+function createViewer(canvas: HTMLCanvasElement): Viewer3D {
   const scene = new THREE.Scene()
   scene.background = new THREE.Color(0x0d0d1a)
 
@@ -309,11 +308,11 @@ function createViewer(canvas: HTMLCanvasElement, mode: ExecutionMode): Viewer3D 
   const meshGroup = new THREE.Group()
   scene.add(meshGroup)
 
-  return { mode, canvas, scene, camera, renderer, controls, meshGroup }
+  return { canvas, scene, camera, renderer, controls, meshGroup }
 }
 
-const brepView = createViewer(document.getElementById('canvas-brep') as HTMLCanvasElement, 'brep')
-const meshView = createViewer(document.getElementById('canvas-mesh') as HTMLCanvasElement, 'mesh')
+const brepView = createViewer(document.getElementById('canvas-brep') as HTMLCanvasElement)
+const meshView = createViewer(document.getElementById('canvas-mesh') as HTMLCanvasElement)
 const viewers: Viewer3D[] = [brepView, meshView]
 
 // ── Resize handling ──
@@ -502,14 +501,14 @@ async function runMode(
 ): Promise<string> {
   // createRuntime 是唯一的 cad 装配点：平台面 ∪ 编辑器扩展面（fai_* / group /
   // assembly / copy / load / text / svgExtrude）∪ sketch 全部内置，宿主不再二次注册。
-  const runtime = createRuntime(ports, view.mode)
+  const runtime = createRuntime(ports)
   const result = await runtime.execute(code, entryKey ? { entryKey } : undefined)
 
   if (result.failedAt) {
     clearMeshes(view)
     view.lastShapes = undefined
     view.lastBrepSolid = undefined
-    return `Failed at op "${result.failedAt.op}": ${result.failedAt.message}`
+    return `Failed at op "${result.failedAt.callee}": ${result.failedAt.message}`
   }
 
   let shapes = extractShapes(result)
@@ -578,7 +577,7 @@ async function runCode() {
 
     // 公共校验 API（宿主规范用法）：parse + 符号/引用预检，零几何副作用。
     // 无效代码在此直接以 Error 呈现，不进执行流程（避免误报 "OK"）。
-    const checkResult = createRuntime(portsMesh, 'auto').check(code)
+    const checkResult = createRuntime(portsMesh).check(code)
     if (!checkResult.ok) {
       const first = checkResult.errors[0]
       setStatus(
@@ -942,15 +941,6 @@ const initOcct = (() =>
       : 'https://cdn.jsdelivr.net/npm/occt-wasm@5.6.0/dist/occt-wasm.wasm',
   })) as unknown as () => Promise<never>
 setOcctWasmInitFn(initOcct)
-
-// Manifold WASM：经 faijs 的 manifold-loader 单一挂点指定（Worker/Inline 后端共用）。
-// 注意：manifold.wasm 位于包根（lib/ 下没有该文件），dev 与 CDN 路径均指向包根。
-// 必须在 faijs 首次加载 manifold 模块前调用（本模块顶层即早于运行时动态 import）。
-setManifoldWasmUrl(
-  import.meta.env.DEV
-    ? '/wasm/manifold.wasm'
-    : 'https://cdn.jsdelivr.net/npm/manifold-3d@3.5.1/manifold.wasm',
-)
 
 codeEditor.value = EXAMPLES['box-boolean']
 

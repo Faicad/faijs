@@ -1,5 +1,4 @@
 import { readFile, readdir } from 'node:fs/promises'
-import { join } from 'node:path'
 import { test, expect, type Page } from '@playwright/test'
 import { writeZipEntries } from '@faicad/faijs/io/zip'
 
@@ -38,11 +37,6 @@ const EXAMPLE_SNIPPETS: Record<string, string> = {
 async function waitForStatusOk(page: Page, timeout = 180_000) {
   await expect(page.locator(SELECTOR.statusBar)).toContainText('OK — brep:', { timeout })
   await expect(page.locator(SELECTOR.statusBar)).toContainText('| mesh:', { timeout })
-}
-
-async function runCode(page: Page) {
-  await page.locator(SELECTOR.runBtn).click()
-  await waitForStatusOk(page)
 }
 
 // ── Open Folder（browser ProjectLoader 多文件 §4.5）e2e helpers ──

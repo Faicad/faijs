@@ -20,7 +20,8 @@ test('probe: globalThis kernel registry state on demo page', async ({ page }) =>
     let cdnErr = ''
     let cdnOk = false
     try {
-      const sm = (await import('https://cdn.jsdelivr.net/npm/@faicad/sheetmetal@0.13.2/+esm')) as {
+      const cdnUrl: string = 'https://cdn.jsdelivr.net/npm/@faicad/sheetmetal@0.13.2/+esm'
+      const sm = (await import(/* @vite-ignore */ cdnUrl)) as {
         author: (p: unknown) => unknown
         solidOf: (p: unknown) => unknown
       }
@@ -41,7 +42,7 @@ test('probe: globalThis kernel registry state on demo page', async ({ page }) =>
       stateVersion: reg?.stateVersion,
       defaultKernelId: reg?.defaultKernelId ?? null,
       frozen: reg?.frozen ?? null,
-      kernelCount: Array.isArray(reg?.kernels) ? reg.kernels.length : (reg?.kernels as { size?: number })?.size ?? null,
+      kernelCount: Array.isArray(reg?.kernels) ? reg.kernels.length : ((reg?.kernels as unknown as { size?: number } | undefined)?.size ?? null),
       cdnOk,
       cdnErr,
     }
