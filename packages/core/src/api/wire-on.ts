@@ -267,20 +267,31 @@ function buildWireOnFace(
 
 function orientOnHostCenter(api: ReturnType<typeof getBrepApi>, host: BrepHandle, face: BrepHandle): BrepHandle {
   try {
-    const fb = api.uvBounds(face)
-    const uc = (fb.uMin + fb.uMax) / 2
-    const vc = (fb.vMin + fb.vMax) / 2
-    // Compare normals at the same UV centre on the host and the new face.
-    // Evaluating the host at its own bounds midpoint fails away from that point
-    // on curved periodic surfaces (e.g. a patch on a cylinder's far side).
-    const hn = api.surfaceNormal(host, uc, vc)
-    const fn = api.surfaceNormal(face, uc, vc)
+    // FAI-3：用面自身采样内点（面积质心投影到参数域）而不是 UV bbox 中点 ——
+    // 带大内孔 / U 型域 / 月牙域时 bbox 中点可能落在孔内或域外。
+    const raw = getOcctKernel()
+    const center = api.surfaceCenterOfMass(face)
+    const uv = raw.uvFromPoint(face as never, center as never)
+    const hn = api.surfaceNormal(host, uv.u, uv.v)
+    const fn = api.surfaceNormal(face, uv.u, uv.v)
     const dot = hn.x * fn.x + hn.y * fn.y + hn.z * fn.z
+    if (!Number.isFinite(dot) || Math.abs(dot) < 1e-12) {
+      reportRuntimeNotice(
+        `[faijs] W_FACEON_ORIENT_UNVERIFIED: faceOn could not verify face orientation against host (dot=${String(dot)}); keeping as built.`,
+        { code: 'W_FACEON_ORIENT_UNVERIFIED', severity: 'warn', op: 'faceOn', details: { op: 'faceOn', dot } },
+      )
+      return face
+    }
     if (dot < 0) return api.reverseShape(face)
-  } catch {
-    // orientation fallback: leave face as built
+    return face
+  } catch (err) {
+    // FAI-3：方向修正失败不再静默吞掉。
+    reportRuntimeNotice(
+      `[faijs] W_FACEON_ORIENT_UNVERIFIED: faceOn orientation check failed (${err instanceof Error ? err.message : String(err)}); keeping as built.`,
+      { code: 'W_FACEON_ORIENT_UNVERIFIED', severity: 'warn', op: 'faceOn', details: { op: 'faceOn', reason: err instanceof Error ? err.message : String(err) } },
+    )
+    return face
   }
-  return face
 }
 
 function edgeOnBrep(hostFace: Shape, edges: Shape | Shape[], opts?: EdgeOnOptions): Shape {
@@ -333,11 +344,11 @@ function faceOnBrep(host: Shape, faces: Shape | Shape[], opts?: EdgeOnOptions): 
     }
     const outerRaw = raw.outerWire(fh as never) as unknown as BrepHandle
     const outerFixed = fixWireOnFaceBrep(buildWireOnFace(hostFace, outerRaw, opts), hostFace)
-    const outerHash = api.hashCode(outerRaw, 2147483647)
+    // FAI-3：按拓扑同一性（isSame）排除外环，不再依赖数值 hashCode 碰撞风险。
     const innerWires = api
       .getSubShapes(fh, 'wire')
       .filter((w) => {
-        try { return api.hashCode(w, 2147483647) !== outerHash } catch { return true }
+        try { return !api.isSame(w, outerRaw) } catch { return true }
       })
     const holes = innerWires.map((w) => fixWireOnFaceBrep(buildWireOnFace(hostFace, w, opts), hostFace))
     let f = raw.makeFaceOnSurface(hostFace as never, outerFixed as never) as unknown as BrepHandle
@@ -418,6 +429,14 @@ export const wireOn = defineOp({
 /**
  * Build faces on a host surface from planar face inputs by reinterpreting their
  * boundary XY coordinates as host UV coordinates.
+ *
+ * 与 `cad.faceOnSurface` / `cad.nonPlanarFace` 的区别：本 op 的输入是**平面 Face**（其边界
+ * XY 被当作宿主 UV 映射到曲面），天然支持内孔（平面 face 的多个 wire）；若手上是真实落在
+ * 曲面上的 3D 空间环，用 `cad.faceOnSurface(hostFace, wire, { holes })`；`cad.nonPlanarFace`
+ * 只由空间 wire 求自由填充面、不指定宿主曲面。
+ * 反例：把空间圆环直接传给 `cad.faceOn(host, circle3d)` 期待贴到球面 —— `faceOn` 只收 Face
+ * 且把 X/Y 当 UV；空间环请用 `cad.faceOnSurface(hostFace, wire)`。
+ * 方向：内部按面带符号的面积质心处法向对齐宿主（失败发 `W_FACEON_ORIENT_UNVERIFIED` 诊断，不静默）。
  * @group 创建
  * @inputs 2
  * @async true

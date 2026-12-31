@@ -45,7 +45,7 @@ let out = cad.edgeOn(face, e, { samples: 8, tol: 1e-9, strictTolerance: true })
 })
 
 describe('FAI-3: faceOnSurface / faceOn / nonPlanarFace 边界合同', () => {
-  it('当前证据：faceOnSurface 静默产出 valid=false / area=0 的空面且无诊断；不贴宿主面时只透传 E_KERNEL_ERROR', async () => {
+  it('已修复：faceOnSurface 带 holes 产出有效裁剪面；不贴宿主面时报 E_FACEONSURFACE_BUILD_FAILED（含贴合摘要）', async () => {
     const empty = await runFai(`
 let host = cad.sphere(20 * MM)
 let face = occt.faceN(host, 1)
@@ -56,21 +56,25 @@ let wi = cad.wireFromEdges([inner], { closed: true })
 let f = cad.faceOnSurface(face, wo, { holes: [wi] })
 let info = cad.shapeInfo(f)
 `)
-    assertNoFail(empty, 'FAI-3 silent empty face')
-    expect(empty.diagnosticEntries).toEqual([])
-    expect(surfaceAreaOf(empty, 'f')).toBe(0)
-    expect((activeValue(empty, 'info') as { valid?: boolean }).valid).toBe(false)
+    assertNoFail(empty, 'FAI-3 holed face fixed')
+    expect(surfaceAreaOf(empty, 'f')).toBeCloseTo(2 * Math.PI * 20 * (20 - 10) - 2 * Math.PI * 20 * (20 - 14), 1)
+    expect((activeValue(empty, 'info') as { valid?: boolean }).valid).toBe(true)
     const bad = await runFai(`
 let host = cad.sphere(20 * MM)
 let circ = cad.circleArc([19, 0, 0], [1, 0, 0], 5, 0, 2 * Math.PI)
 let w = cad.wireFromEdges([circ], { closed: true })
 let f = cad.faceOnSurface(host, w)
 `)
-    expect(bad.failedAt?.code).toBe('E_KERNEL_ERROR')
-    expect(JSON.stringify(bad.failedAt?.message ?? '')).not.toContain('E_FACEONSURFACE_BUILD_FAILED')
+    expect(bad.failedAt?.code).toBe('E_FACEONSURFACE_BUILD_FAILED')
+    const msg = JSON.stringify(bad.failedAt?.message ?? '')
+    expect(msg).toContain('E_FACEONSURFACE_BUILD_FAILED')
+    const det = bad.failedAt?.details as { hostFaceArea?: number; wireLength?: number; avgFitDistance?: number } | undefined
+    expect(det?.hostFaceArea).toBeGreaterThan(0)
+    expect(det?.wireLength).toBeGreaterThan(0)
+    expect(det?.avgFitDistance).toBeGreaterThan(0)
   })
 
-  it.fails('修复目标：faceOnSurface 支持 holes 与显式 orientation，产出带内孔裁剪面', async () => {
+  it('修复目标：faceOnSurface 支持 holes 与显式 orientation，产出带内孔裁剪面', async () => {
     const res = await runFai(`
 let host = cad.sphere(20 * MM)
 let face = occt.faceN(host, 1)
@@ -79,10 +83,14 @@ let inner = cad.circleArc([0, 0, 14], [0, 0, 1], Math.sqrt(204), 0, 2 * Math.PI)
 let wo = cad.wireFromEdges([outer], { closed: true })
 let wi = cad.wireFromEdges([inner], { closed: true })
 let f = cad.faceOnSurface(face, wo, { holes: [wi], orientation: 'forward' })
+let f2 = cad.faceOnSurface(face, wo, { holes: [wi], orientation: 'auto', pcurveMode: 'project', tol: 1e-5 })
+let f3 = cad.faceOnSurface(face, wo, { orientation: 'reversed', pcurveMode: 'native' })
 `)
     assertNoFail(res, 'FAI-3 multi-loop expected')
     // 球冠面积 2πR(R-z)：外环 z=10 → 1256.637，内孔 z=14 → 753.982，剩余 502.655
     expect(surfaceAreaOf(res, 'f')).toBeCloseTo(2 * Math.PI * 20 * (20 - 10) - 2 * Math.PI * 20 * (20 - 14), 1)
+    expect(surfaceAreaOf(res, 'f2')).toBeCloseTo(2 * Math.PI * 20 * (20 - 10) - 2 * Math.PI * 20 * (20 - 14), 1)
+    expect(surfaceAreaOf(res, 'f3')).toBeCloseTo(2 * Math.PI * 20 * (20 - 10), 1)
   })
 })
 

@@ -31,6 +31,8 @@ import type {
 } from 'occt-wasm'
 import { assertClosedBrepWire } from '../internal/contour-closure'
 import { FaijsError, faijsError } from '../faijs-error'
+import { reportRuntimeNotice } from '../../runtime-state'
+import { fixWireOnFaceBrep } from '../brep-operations/healingFns'
 
 /** 输入 Shape → 内核句柄（无 BREP 槽报错）。判空用 undefined 比较：句柄可为 0。 */
 function handleOf(shape: Shape, op: string, which: string): BrepHandle {
@@ -45,41 +47,385 @@ function handleOf(shape: Shape, op: string, which: string): BrepHandle {
 // faceOnSurface — 在已有面上建面（宿主面 + 曲面上的闭合 wire）
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** BREP 路径：occt 原生 makeFaceOnSurface。 */
-function faceOnSurfaceBrep(hostFace: Shape, wire: Shape): Shape {
+/** Direction choice for `faceOnSurface` result orientation relative to the host face. */
+export type FaceOnSurfaceOrientation = 'forward' | 'reversed' | 'auto'
+/** How boundary wires are attached to the host surface: keep native 3D edges + ShapeFix (`native`), or re-project onto host UV (`project`). */
+export type FaceOnSurfacePcurveMode = 'native' | 'project'
+
+/** Options for `faceOnSurface(hostFace, wireOrSpec, options?)`. */
+export interface FaceOnSurfaceOptions {
+  /** Extra closed 3D wires on the host surface treated as inner holes (added via `addHolesInFace`). */
+  holes?: Shape[]
+  /** Result orientation: `'forward'` = as built on host, `'reversed'` = flipped, `'auto'` = verify via interior-point normal (default). */
+  orientation?: FaceOnSurfaceOrientation
+  /** Fitting tolerance (length, mm) passed to wire-on-surface repair; default `1e-6`. */
+  tol?: number
+  /** P-curve attachment mode: `'native'` (default) keeps input edges + `fixWireOnFace`; `'project'` re-projects edges via host UV. */
+  pcurveMode?: FaceOnSurfacePcurveMode
+}
+
+function safeAreaOf(api: ReturnType<typeof getBrepApi>, h: BrepHandle): number {
+  try {
+    const a = api.getSurfaceArea(h)
+    return Number.isFinite(a) ? a : 0
+  } catch { return 0 }
+}
+
+function wireLengthOf(api: ReturnType<typeof getBrepApi>, wire: BrepHandle): number {
+  try {
+    const l = api.getLength(wire)
+    if (Number.isFinite(l) && l > 0) return l
+  } catch { /* fall through */ }
+  let sum = 0
+  try {
+    for (const e of api.getSubShapes(wire, 'edge')) {
+      try { sum += api.getLength(e) } catch { /* skip */ }
+    }
+  } catch { /* skip */ }
+  return sum
+}
+
+function wireFitMetrics(
+  api: ReturnType<typeof getBrepApi>,
+  hostFace: BrepHandle,
+  wire: BrepHandle,
+): { avgFitDistance: number; maxFitDistance: number } {
+  let sum = 0
+  let max = 0
+  let count = 0
+  for (const e of api.getSubShapes(wire, 'edge')) {
+    let pr: { first: number; last: number }
+    try { pr = api.curveParameters(e) } catch { continue }
+    const n = 16
+    for (let i = 0; i <= n; i++) {
+      const t = pr.first + ((pr.last - pr.first) * i) / n
+      let p: { x: number; y: number; z: number }
+      try { p = api.curvePointAtParam(e, t) } catch { continue }
+      let q: { x: number; y: number; z: number }
+      try { q = api.projectPointOnFace(hostFace, p) } catch { continue }
+      const d = Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z)
+      sum += d
+      if (d > max) max = d
+      count++
+    }
+  }
+  return { avgFitDistance: count > 0 ? sum / count : 0, maxFitDistance: max }
+}
+
+/** 同宿主同参数化：把 wire 逐边采样重投影到宿主 UV 后重建贴面 wire（`pcurveMode: 'project'`）。 */
+function projectWireOnHost(
+  api: ReturnType<typeof getBrepApi>,
+  raw: ReturnType<typeof getOcctKernel>,
+  hostFace: BrepHandle,
+  wire: BrepHandle,
+): BrepHandle {
+  const built: BrepHandle[] = []
+  for (const e of api.getSubShapes(wire, 'edge')) {
+    const pr = api.curveParameters(e)
+    const pts: Array<{ x: number; y: number; z: number }> = []
+    const n = 64
+    for (let i = 0; i <= n; i++) {
+      const t = pr.first + ((pr.last - pr.first) * i) / n
+      const p = api.curvePointAtParam(e, t)
+      const uv = raw.uvFromPoint(hostFace as never, p as never)
+      pts.push(api.pointOnSurface(hostFace, uv.u, uv.v))
+    }
+    let handle: BrepHandle
+    try {
+      handle = raw.interpolatePoints(pts as never, false) as unknown as BrepHandle
+    } catch {
+      handle = api.makeLineEdge(pts[0]!, pts[pts.length - 1]!) as unknown as BrepHandle
+    }
+    built.push(handle)
+  }
+  return api.makeWire(built)
+}
+
+function resolveFaceOnSurfaceHost(hostFace: Shape): BrepHandle {
+  const api = getBrepApi()
+  const h = handleOf(hostFace, 'faceOnSurface', 'host face')
+  if (String(api.shapeType(h)).toLowerCase() === 'face') return h
+  let faces: BrepHandle[] = []
+  try { faces = api.getSubShapes(h, 'face') } catch { faces = [] }
+  if (faces.length === 1) return faces[0]!
+  throw faijsError('E_FACEONSURFACE_HOST_NOT_SINGLE_FACE',
+    `E_FACEONSURFACE_HOST_NOT_SINGLE_FACE: faceOnSurface requires a face or a shape with exactly one face, got ${faces.length}`,
+    { hint: '宿主必须是单张面（当前不是）：先用 occt.faceN 或 cad.faces 选取单张面再调用。' })
+}
+
+function normalizeFaceOnSurfaceOptions(options: unknown): {
+  holes: Shape[]; orientation: FaceOnSurfaceOrientation; tol: number; pcurveMode: FaceOnSurfacePcurveMode
+} {
+  const out = {
+    holes: [] as Shape[],
+    orientation: 'auto' as FaceOnSurfaceOrientation,
+    tol: 1e-6,
+    pcurveMode: 'native' as FaceOnSurfacePcurveMode,
+  }
+  if (options === undefined || options === null) return out
+  if (typeof options !== 'object' || Array.isArray(options)) {
+    throw faijsError('E_FACEONSURFACE_BAD_OPTIONS', 'faceOnSurface: options must be an object', { hint: 'faceOnSurface 的 options 必须是对象。' })
+  }
+  const rec = options as Record<string, unknown>
+  for (const k of Object.keys(rec)) {
+    if (k !== 'holes' && k !== 'orientation' && k !== 'tol' && k !== 'pcurveMode') {
+      throw faijsError('E_FACEONSURFACE_BAD_OPTIONS', `faceOnSurface: unknown option "${k}"`, { hint: 'faceOnSurface 只支持 holes / orientation / tol / pcurveMode。' })
+    }
+  }
+  if (rec.holes !== undefined) {
+    if (!Array.isArray(rec.holes)) {
+      throw faijsError('E_FACEONSURFACE_BAD_OPTIONS', 'faceOnSurface: options.holes must be an array of wire Shapes', { hint: 'holes 传闭合 wire Shape 数组。' })
+    }
+    out.holes = rec.holes as Shape[]
+  }
+  if (rec.orientation !== undefined) {
+    if (rec.orientation !== 'forward' && rec.orientation !== 'reversed' && rec.orientation !== 'auto') {
+      throw faijsError('E_FACEONSURFACE_BAD_OPTIONS', `faceOnSurface: options.orientation must be 'forward' | 'reversed' | 'auto', got ${JSON.stringify(rec.orientation)}`, { hint: "orientation 只能是 'forward'、'reversed' 或 'auto'。" })
+    }
+    out.orientation = rec.orientation
+  }
+  if (rec.tol !== undefined) {
+    if (typeof rec.tol !== 'number' || !Number.isFinite(rec.tol) || !(rec.tol > 0)) {
+      throw faijsError('E_FACEONSURFACE_BAD_OPTIONS', 'faceOnSurface: options.tol must be a positive finite number', { hint: 'tol 必须是正有限数。' })
+    }
+    out.tol = rec.tol
+  }
+  if (rec.pcurveMode !== undefined) {
+    if (rec.pcurveMode !== 'native' && rec.pcurveMode !== 'project') {
+      throw faijsError('E_FACEONSURFACE_BAD_OPTIONS', `faceOnSurface: options.pcurveMode must be 'native' | 'project', got ${JSON.stringify(rec.pcurveMode)}`, { hint: "pcurveMode 只能是 'native' 或 'project'。" })
+    }
+    out.pcurveMode = rec.pcurveMode
+  }
+  return out
+}
+
+function faceOnSurfaceBuildFailed(
+  api: ReturnType<typeof getBrepApi>,
+  fh: BrepHandle,
+  wh: BrepHandle,
+  reason: string,
+  holesCount: number,
+): FaijsError {
+  const hostFaceArea = safeAreaOf(api, fh)
+  const wireLength = wireLengthOf(api, wh)
+  const fit = wireFitMetrics(api, fh, wh)
+  return faijsError(
+    'E_FACEONSURFACE_BUILD_FAILED',
+    `E_FACEONSURFACE_BUILD_FAILED: faceOnSurface could not build a valid trimmed face on host ` +
+    `(hostFaceArea=${hostFaceArea.toFixed(4)}, wireLength=${wireLength.toFixed(4)}, ` +
+    `avgFitDistance=${fit.avgFitDistance.toExponential(3)}, maxFitDistance=${fit.maxFitDistance.toExponential(3)}, ` +
+    `holes=${holesCount}; ${reason})`,
+    {
+      hint: '检查 wire 各边是否真实落在宿主面上；若只是空间环请先用 wireOn 贴合或确认曲面可成面。',
+      details: {
+        hostFaceArea,
+        wireLength,
+        avgFitDistance: fit.avgFitDistance,
+        maxFitDistance: fit.maxFitDistance,
+        holesCount,
+        reason,
+      },
+    },
+  )
+}
+
+function faceIsUsable(api: ReturnType<typeof getBrepApi>, h: BrepHandle): boolean {
+  try {
+    if (String(api.shapeType(h)).toLowerCase() !== 'face') return false
+    if (!api.isValid(h)) return false
+    const area = api.getSurfaceArea(h)
+    return Number.isFinite(area) && area > 0
+  } catch { return false }
+}
+
+/** BREP 路径：occt 原生 makeFaceOnSurface，支持 holes / orientation / tol / pcurveMode（FAI-3）。 */
+function faceOnSurfaceBrep(hostFace: Shape, wire: Shape, options?: FaceOnSurfaceOptions): Shape {
   if (!hostFace || !wire) {
     throw faijsError('E_FACEONSURFACE_MISSING_ARG', 'faceOnSurface requires a host face and a boundary wire', { hint: 'faceOnSurface 同时需要宿主面和边界 wire：请补齐两个实参。' })
   }
-  const fh = handleOf(hostFace, 'faceOnSurface', 'host face')
+  const api = getBrepApi()
+  const raw = getOcctKernel()
+  const fh = resolveFaceOnSurfaceHost(hostFace)
   const wh = handleOf(wire, 'faceOnSurface', 'boundary wire')
-  assertClosedBrepWire(getBrepApi(), wh, 'faceOnSurface', 'boundary wire')
-  const handle = getOcctKernel().makeFaceOnSurface(fh as never, wh as never) as unknown as BrepHandle
-  return fromBrepFace(solidToShape(getBrepApi(), handle), { solid: handle })
+  const opts = normalizeFaceOnSurfaceOptions(options)
+  assertClosedBrepWire(api, wh, 'faceOnSurface', 'boundary wire')
+
+  const prepareWire = (w: BrepHandle, which: string): BrepHandle => {
+    if (opts.pcurveMode === 'project') {
+      try {
+        return fixWireOnFaceBrep(projectWireOnHost(api, raw, fh, w), fh)
+      } catch (err) {
+        reportRuntimeNotice(
+          `[faijs] W_FACEONSURFACE_PCURVE_PROJECT_FALLBACK: ${which} UV re-projection failed (${errMsg(err)}); falling back to native fixWireOnFace.`,
+          { code: 'W_FACEONSURFACE_PCURVE_PROJECT_FALLBACK', severity: 'warn', op: 'faceOnSurface' },
+        )
+      }
+    }
+    try {
+      return raw.fixWireOnFace(w as never, fh as never, opts.tol) as unknown as BrepHandle
+    } catch {
+      return fixWireOnFaceBrep(w, fh)
+    }
+  }
+
+  // wire 必须真实落在宿主面上（否则 ShapeFix 会把悬空环硬投影成一张变形小面，面积异常）。
+  const fitTol = Math.max(opts.tol, 1e-4)
+  const outerFit = wireFitMetrics(api, fh, wh)
+  if (outerFit.maxFitDistance > fitTol) {
+    throw faceOnSurfaceBuildFailed(
+      api, fh, wh,
+      `outer wire deviates from host surface (maxFitDistance=${outerFit.maxFitDistance.toExponential(3)} > fitTol=${fitTol.toExponential(3)})`,
+      opts.holes.length,
+    )
+  }
+  const outerFixed = prepareWire(wh, 'outer wire')
+  let faceHandle: BrepHandle
+  try {
+    faceHandle = raw.makeFaceOnSurface(fh as never, outerFixed as never) as unknown as BrepHandle
+  } catch (err) {
+    throw faceOnSurfaceBuildFailed(api, fh, wh, `makeFaceOnSurface threw: ${errMsg(err)}`, opts.holes.length)
+  }
+  if (opts.holes.length === 0 && !faceIsUsable(api, faceHandle)) {
+    try {
+      const fixed = raw.fixShape(faceHandle as never) as unknown as BrepHandle
+      if (faceIsUsable(api, fixed)) faceHandle = fixed
+    } catch { /* leave unusable; handled below */ }
+  }
+
+  if (opts.holes.length > 0) {
+    const holeHandles: BrepHandle[] = []
+    for (let i = 0; i < opts.holes.length; i++) {
+      const hw = opts.holes[i]
+      if (!hw) {
+        throw faijsError('E_FACEONSURFACE_MISSING_ARG', `faceOnSurface: holes[${i}] is missing`, { hint: 'holes 数组元素必须是闭合 wire Shape。' })
+      }
+      const hh = handleOf(hw, 'faceOnSurface', `holes[${i}]`)
+      assertClosedBrepWire(api, hh, 'faceOnSurface', `holes[${i}]`)
+      const holeFit = wireFitMetrics(api, fh, hh)
+      if (holeFit.maxFitDistance > fitTol) {
+        throw faceOnSurfaceBuildFailed(
+          api, fh, wh,
+          `holes[${i}] deviates from host surface (maxFitDistance=${holeFit.maxFitDistance.toExponential(3)} > fitTol=${fitTol.toExponential(3)})`,
+          opts.holes.length,
+        )
+      }
+      holeHandles.push(prepareWire(hh, `holes[${i}]`))
+    }
+    try {
+      faceHandle = api.addHolesInFace(faceHandle, holeHandles)
+    } catch (err) {
+      throw faceOnSurfaceBuildFailed(api, fh, wh, `addHolesInFace threw: ${errMsg(err)}`, opts.holes.length)
+    }
+    if (!faceIsUsable(api, faceHandle)) {
+      try {
+        const fixed = raw.fixShape(faceHandle as never) as unknown as BrepHandle
+        if (faceIsUsable(api, fixed)) faceHandle = fixed
+      } catch { /* handled below */ }
+    }
+  }
+  if (!faceIsUsable(api, faceHandle)) {
+    throw faceOnSurfaceBuildFailed(
+      api, fh, wh,
+      `resulting face is unusable (valid=${safeValid(api, faceHandle)}, area=${safeAreaOf(api, faceHandle).toFixed(6)})`,
+      opts.holes.length,
+    )
+  }
+
+  if (opts.orientation === 'reversed') {
+    faceHandle = api.reverseShape(faceHandle)
+  } else if (opts.orientation === 'auto') {
+    faceHandle = orientFaceAgainstHost(api, raw, fh, faceHandle, 'faceOnSurface')
+  }
+  return fromBrepFace(solidToShape(api, faceHandle), { solid: faceHandle })
+}
+
+function errMsg(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
+}
+
+function safeValid(api: ReturnType<typeof getBrepApi>, h: BrepHandle): boolean | string {
+  try { return api.isValid(h) } catch (e) { return `error:${errMsg(e)}` }
 }
 
 /**
- * 在已有曲面上建面：以宿主面（承载曲面）为底，用曲面上的闭合 wire 圈出新面。
+ * Auto-orient a new face against its host surface using the face's area centroid
+ * projected to host UV (works for holed / U-shaped / crescent domains where the
+ * UV bbox midpoint may fall outside the face). Failure is reported as a
+ * `W_FACEON_ORIENT_UNVERIFIED` diagnostic — never a silent catch.
+ */
+function orientFaceAgainstHost(
+  api: ReturnType<typeof getBrepApi>,
+  raw: ReturnType<typeof getOcctKernel>,
+  host: BrepHandle,
+  face: BrepHandle,
+  op: string,
+): BrepHandle {
+  try {
+    const c = api.surfaceCenterOfMass(face)
+    const uv = raw.uvFromPoint(face as never, c as never)
+    const hn = api.surfaceNormal(host, uv.u, uv.v)
+    const fn = api.surfaceNormal(face, uv.u, uv.v)
+    const dot = hn.x * fn.x + hn.y * fn.y + hn.z * fn.z
+    if (!Number.isFinite(dot) || Math.abs(dot) < 1e-12) {
+      reportRuntimeNotice(
+        `[faijs] W_FACEON_ORIENT_UNVERIFIED: ${op} could not verify face orientation against host (dot=${String(dot)}); keeping as built.`,
+        { code: 'W_FACEON_ORIENT_UNVERIFIED', severity: 'warn', op, details: { op, dot } },
+      )
+      return face
+    }
+    return dot < 0 ? api.reverseShape(face) : face
+  } catch (err) {
+    reportRuntimeNotice(
+      `[faijs] W_FACEON_ORIENT_UNVERIFIED: ${op} orientation check failed (${errMsg(err)}); keeping as built.`,
+      { code: 'W_FACEON_ORIENT_UNVERIFIED', severity: 'warn', op, details: { op, reason: errMsg(err) } },
+    )
+    return face
+  }
+}
+
+/**
+ * 在已有曲面上建面：以宿主面（承载曲面）为底，用曲面上的闭合 3D wire 圈出新面；
+ * 可选 `holes` 多内环、显式 `orientation`、贴合容差 `tol` 与 p-curve 模式 `pcurveMode`。
+ *
+ * 与 `cad.faceOn` 的区别：`faceOn` 的输入是**平面 Face**，其 XY 坐标被解释为宿主面 UV；
+ * 本 op 的输入是**真实落在宿主曲面上的 3D wire**（例如球面/柱面上的空间环）。
+ * 与 `cad.nonPlanarFace` 的区别：`nonPlanarFace` 只由空间 wire 求一张自由填充面，
+ * 不指定宿主曲面；需要“贴在指定曲面上”的面请用本 op 或 `cad.faceOn`。
+ *
+ * 反例：想在一张平面上开孔，不需要先做 3D 空间环再调本 op，用 `cad.faceOn` 或平面 profile 更直接；
+ * 想让空间曲线贴合曲面成为边界线，先用 `cad.wireOn` / `cad.edgeOn`。
+ *
  * @group 创建
  * @inputs 2
  * @async false
  * @qual ok
  * @name faceOnSurface
- * @note 平台 op：仅 occt 引擎（原生 makeFaceOnSurface，L1 契约无对应成员）。
- *       非 occt 引擎执行前报错；brep_mock 不拦截。
+ * @note 平台 op：仅 occt 引擎（原生 makeFaceOnSurface + addHolesInFace + ShapeFix）。
+ *       成面失败/面积异常时抛 `E_FACEONSURFACE_BUILD_FAILED`（带 hostFaceArea / wireLength /
+ *       平均贴合距离 details 与 hint）；`orientation:'auto'` 校验失败不再静默，发
+ *       `W_FACEON_ORIENT_UNVERIFIED` 诊断；`'forward'`/`'reversed'` 不做自动翻转。
  * @returns Shape 新建的面。
- * @param hostFace - 宿主面（承载曲面）。type:Shape required:true
- * @param wire - 曲面上的闭合边界 wire。type:Shape required:true
+ * @param hostFace - 宿主面（承载曲面）；也接受恰含一张面的实体/壳。type:Shape required:true
+ * @param wire - 曲面上的闭合边界外环 3D wire。type:Shape required:true
+ * @param options - 多环与方向选项。type:FaceOnSurfaceOptions required:false
+ * @param options.holes - 内孔闭合 3D wire 列表（宿主曲面上的环）。type:Shape[] required:false
+ * @param options.orientation - 结果方向：'forward' 保持 / 'reversed' 翻转 / 'auto'（默认）按面内点法向校验。type:FaceOnSurfaceOrientation required:false
+ * @param options.tol - 贴面修复容差（长度 mm，默认 1e-6）。type:number required:false
+ * @param options.pcurveMode - 'native'（默认，原边 + fixWireOnFace）或 'project'（按宿主 UV 重投影重建边）。type:FaceOnSurfacePcurveMode required:false
  * @example
  * const f = cad.faceOnSurface(cylFace, boundaryWire)
+ * @example
+ * const holed = cad.faceOnSurface(sphereFace, outerWire, { holes: [innerWire], orientation: 'forward' })
  */
 export const faceOnSurface = defineOp({
   name: 'faceOnSurface',
-  brep(hostFace: Shape, wire: Shape) {
-    return faceOnSurfaceBrep(hostFace, wire)
+  brep(hostFace: Shape, wire: Shape, options?: FaceOnSurfaceOptions) {
+    return faceOnSurfaceBrep(hostFace, wire, options)
   },
   kernel: 'occt',
-
-  paramDims: {},
+  argNames: ['hostFace', 'wire', 'options'],
+  argKeys: ['holes', 'orientation', 'tol', 'pcurveMode'],
+  paramDims: { tol: 'length' },
 })
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -99,6 +445,13 @@ function nonPlanarFaceBrep(wire: Shape): Shape {
 
 /**
  * 由非平面闭合 wire 构造面（L1 `makeFace` 只处理平面 wire；本 op 补非平面缺口）。
+ *
+ * 与 `cad.faceOnSurface` / `cad.faceOn` 的区别：本 op 只给一条空间闭合 wire 求一张
+ * 自由填充面，**不指定宿主曲面**；若要让面贴在指定曲面上（例如圆柱面、球面裁剪片），
+ * 请用 `cad.faceOnSurface(hostFace, wire, { holes })` 或 `cad.faceOn(host, uvFace)`。
+ * 误用反例：`cad.nonPlanarFace(wire)` 期待得到宿主圆柱面上的一张裁剪面 —— 得到的只是
+ * 通用填充面，不保证曲率/贴合；应改用 `cad.faceOnSurface(cylFace, wire)`。
+ *
  * @group 创建
  * @inputs 1
  * @async false

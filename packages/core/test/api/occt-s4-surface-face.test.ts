@@ -134,6 +134,24 @@ describe('S4 曲面面族 — occt 正例（脚本级）', () => {
     expect(b.ymin).toBeCloseTo(2, 3)
     expect(b.ymax).toBeCloseTo(8, 3)
   })
+
+  it('A5. faceOnSurface options: holes + orientation + tol + pcurveMode（原生与重投影两条路径）', async () => {
+    await useOcct()
+    const r = await exec(
+      'brep',
+      `${SQUARE_PROFILE}` +
+      `let outer = cad.wire([[2,2,0],[8,2,0],[8,8,0],[2,8,0]], { closed: true })\n` +
+      `let hole = cad.wire([[4,4,0],[6,4,0],[6,6,0],[4,6,0]], { closed: true })\n` +
+      `let fNative = cad.faceOnSurface(part0, outer, { holes: [hole], orientation: 'forward', tol: 1e-6, pcurveMode: 'native' })\n` +
+      `let fProj = cad.faceOnSurface(part0, outer, { holes: [hole], orientation: 'auto', tol: 1e-5, pcurveMode: 'project' })\n`,
+    )
+    expect(r.failedAt).toBeUndefined()
+    const areaOf = (name: string): number =>
+      getBrepApi().getSurfaceArea(brepOf(r.outputs.get(asPartName(name)) as Shape) as never)
+    // 外框 6×6 - 内孔 2×2 = 32
+    expect(areaOf('fNative')).toBeCloseTo(32, 2)
+    expect(areaOf('fProj')).toBeCloseTo(32, 1)
+  })
 })
 
 describe('S4 曲面面族 — 入参校验', () => {
