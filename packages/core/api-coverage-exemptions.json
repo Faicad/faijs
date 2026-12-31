@@ -87,12 +87,6 @@
     },
     {
       "kind": "l1",
-      "name": "LineageError",
-      "category": "type-or-constant",
-      "reason": "类型、错误类或单位/常量导出；运行时由类型测试或消费方类型检查覆盖，不属于行为测试面。"
-    },
-    {
-      "kind": "l1",
       "name": "ModuleResolverError",
       "category": "type-or-constant",
       "reason": "类型、错误类或单位/常量导出；运行时由类型测试或消费方类型检查覆盖，不属于行为测试面。"
@@ -477,12 +471,6 @@
     },
     {
       "kind": "l1",
-      "name": "explainOwnerSelection",
-      "category": "advanced-api",
-      "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
-    },
-    {
-      "kind": "l1",
       "name": "explainSelectionObject",
       "category": "advanced-api",
       "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
@@ -538,6 +526,12 @@
     {
       "kind": "l1",
       "name": "getOcctBrepApi",
+      "category": "internal-bridge",
+      "reason": "低层宿主/内核/zip/版本桥接辅助导出，供适配层调用；端到端行为由集成套件覆盖。"
+    },
+    {
+      "kind": "l1",
+      "name": "getSmlibRawKernel",
       "category": "internal-bridge",
       "reason": "低层宿主/内核/zip/版本桥接辅助导出，供适配层调用；端到端行为由集成套件覆盖。"
     },
@@ -654,6 +648,12 @@
       "name": "loadSystemCjkFont",
       "category": "internal-bridge",
       "reason": "低层宿主/内核/zip/版本桥接辅助导出，供适配层调用；端到端行为由集成套件覆盖。"
+    },
+    {
+      "kind": "l1",
+      "name": "loftAdvanced",
+      "category": "advanced-api",
+      "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
     },
     {
       "kind": "l1",
@@ -790,12 +790,6 @@
     {
       "kind": "l1",
       "name": "scaleWithHashEvolution",
-      "category": "advanced-api",
-      "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
-    },
-    {
-      "kind": "l1",
-      "name": "selectFromSelection",
       "category": "advanced-api",
       "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
     },
@@ -2093,41 +2087,6 @@
     },
     {
       "kind": "l2",
-      "name": "loftAdvanced",
-      "param": "diagnose",
-      "category": "optional-option",
-      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
-    },
-    {
-      "kind": "l2",
-      "name": "loftAdvanced",
-      "param": "endPoint",
-      "category": "optional-option",
-      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
-    },
-    {
-      "kind": "l2",
-      "name": "loftAdvanced",
-      "param": "ruled",
-      "category": "optional-option",
-      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
-    },
-    {
-      "kind": "l2",
-      "name": "loftAdvanced",
-      "param": "startPoint",
-      "category": "optional-option",
-      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
-    },
-    {
-      "kind": "l2",
-      "name": "loftAdvanced",
-      "param": "tolerance",
-      "category": "optional-option",
-      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
-    },
-    {
-      "kind": "l2",
       "name": "makeSolid",
       "param": "shell",
       "category": "optional-option",
@@ -2158,6 +2117,13 @@
       "kind": "l2",
       "name": "outerWire",
       "param": "face",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "projectSheet",
+      "param": "curveTolerance",
       "category": "optional-option",
       "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
     },
@@ -2220,6 +2186,13 @@
     {
       "kind": "l2",
       "name": "projectView",
+      "param": "curveTolerance",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "projectView",
       "param": "height",
       "category": "optional-option",
       "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
@@ -2228,13 +2201,6 @@
       "kind": "l2",
       "name": "projectView",
       "param": "margin",
-      "category": "optional-option",
-      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
-    },
-    {
-      "kind": "l2",
-      "name": "projectView",
-      "param": "pmi",
       "category": "optional-option",
       "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
     },
@@ -3117,6 +3083,13 @@
       "kind": "l2",
       "name": "wire",
       "param": "degree",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "wire",
+      "param": "smooth",
       "category": "optional-option",
       "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
     },
