@@ -122,8 +122,8 @@ describe('containsPoint（三角化 + 射线奇偶）', () => {
     expect(p.containsPoint(shelled, { x: 2.5, y: 10, z: 10 }, 1e-9), '内腔贴内壁').toBe(false)
   })
 
-  it('面/边句柄：显式失败（无"包含"语义，不猜）', () => {
-    expect(() => p.containsPoint(faces[0]!, { x: 10, y: 10, z: 10 }, 1e-9)).toThrow(/only solid handles/)
+  it('面/边句柄：返回 false（与 OCCT 非 Solid 分类语义一致，不再抛 only solid handles）', () => {
+    expect(p.containsPoint(faces[0]!, { x: 10, y: 10, z: 10 }, 1e-9)).toBe(false)
   })
 })
 

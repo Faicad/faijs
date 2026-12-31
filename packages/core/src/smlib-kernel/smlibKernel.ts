@@ -335,6 +335,9 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
    */
   const faceWireCache = new Map<number, BrepHandle[]>()
   const vertexHandles = new Map<number, BrepVec3>()
+  // 顶点位置坐标键（toFixed(6)）→ 稳定合成句柄：跨多次枚举与跨 owner 复用同一句柄，
+  // 保证 handlesToOwnerOrdinals 二次枚举时 hashCode / isSame 能匹配上。
+  const vertexByKey = new Map<string, number>()
   const compoundHandles = new Map<number, BrepHandle[]>()
   // The deterministic hash of a borrowed Face/Edge must be rooted at its owning
   // solid's enumeration ordinal; the C++ side only returns a sub-shape slot id,
@@ -705,6 +708,9 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
       k.releaseExcept([...effectiveKeep])
       shapeEpoch++
       subShapeOrdinal.clear()
+      // 合成顶点随 epoch 失效（owner 可能已被释放）；nextVertexId 不回退避免旧句柄撞号。
+      vertexByKey.clear()
+      vertexHandles.clear()
       // face→wire 合成表随 owner face 失效：face 是 borrowed 子形状，轮末必然不在 keep 里，
       // 缓存与它产出的合成 wire 一并丢弃（`cad.wire` 的曲线不走这张表，不受影响）。
       for (const wires of faceWireCache.values()) {
@@ -721,6 +727,7 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
       wireHandles.clear()
       faceWireCache.clear()
       vertexHandles.clear()
+      vertexByKey.clear()
       compoundHandles.clear()
       subShapeOrdinal.clear()
       triCacheOf(k.memory).clear()
@@ -1413,6 +1420,8 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
       }
       const n = shape as unknown as number
       if (isSynthetic(n)) {
+        // 合成 vertex 自包含对齐 OCCT（TopExp_Explorer(vertex, TopAbs_VERTEX) = [vertex]）。
+        if (vertexHandles.has(n)) return type === 'vertex' ? [shape] : []
         if (type === 'edge') {
           const curves = wireHandles.get(n) ?? []
           curves.forEach((curve, index) => recordSubShape(n, index, curve))
@@ -1422,10 +1431,12 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
         if (type !== 'wire') return []
       }
       const kind = k.kindOf(n)
-      if (type === 'solid') return kind === SmwKind.Solid ? [shape] : unsupported(`getSubShapes(${type})`)
-      if (type === 'shell') return kind === SmwKind.Solid ? [shape] : unsupported(`getSubShapes(${type})`)
-      // OCCT 语义：face 的子形状 face 就是它自己（TopExp_Explorer(face, TopAbs_FACE) 首项为自身）。
+      if (type === 'solid') return kind === SmwKind.Solid ? [shape] : []
+      if (type === 'shell') return kind === SmwKind.Solid ? [shape] : []
+      // OCCT 语义：face/edge 的子形状自身就是它自己（TopExp_Explorer 首项为自身）。
       if (type === 'face' && kind === SmwKind.Face) return [shape]
+      if (type === 'face' && kind === SmwKind.Edge) return []
+      if (type === 'edge' && kind === SmwKind.Edge) return [shape]
       // face → 边界环 wire（合成）。索引 0 = 外环，见 faceWireCache 注释。
       if (type === 'wire' && kind === SmwKind.Face) {
         return faceWires(n)
@@ -1450,17 +1461,20 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
       if (type === 'vertex') {
         const edges = primitives.getSubShapes(shape, 'edge')
         const out: BrepHandle[] = []
-        const seen = new Map<string, BrepHandle>()
+        const seenThisCall = new Set<string>()
         for (const e of edges) {
           const [p0, p1] = k.edgeVertices(e as never)
           for (const p of [p0, p1]) {
             const key = `${p[0].toFixed(6)},${p[1].toFixed(6)},${p[2].toFixed(6)}`
-            if (!seen.has(key)) {
-              const h = VERTEX_TAG + nextVertexId++
+            if (seenThisCall.has(key)) continue
+            seenThisCall.add(key)
+            let h = vertexByKey.get(key)
+            if (h === undefined) {
+              h = VERTEX_TAG + nextVertexId++
+              vertexByKey.set(key, h)
               vertexHandles.set(h, { x: p[0]!, y: p[1]!, z: p[2]! })
-              seen.set(key, h as BrepHandle)
-              out.push(h as BrepHandle)
             }
+            out.push(h as unknown as BrepHandle)
           }
         }
         return out
@@ -1576,7 +1590,16 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
     // ── 几何求值 ──
     curveType(edge: BrepHandle): string {
       const code = k.curveType(edge as never)
-      return code === 0 ? 'line' : code === 1 ? 'circle' : code === 2 ? 'ellipse' : code === 3 ? 'bspline' : 'other'
+      switch (code) {
+        case 0: return 'line'
+        case 1: return 'circle'
+        case 2: return 'ellipse'
+        case 3: return 'bspline'
+        case 4: return 'hyperbola'
+        case 5: return 'parabola'
+        case 7: return 'offset'
+        default: return 'other'
+      }
     },
     curvePointAtParam(edge: BrepHandle, param: number): BrepVec3 {
       const p = k.curvePointAtParam(edge as never, param)
@@ -1621,6 +1644,9 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
         case 3: return 'sphere'
         case 4: return 'torus'
         case 5: return 'bspline'
+        case 7: return 'revolution'
+        case 8: return 'extrusion'
+        case 9: return 'offset'
         default: return 'other'
       }
     },
@@ -1649,12 +1675,9 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
       const cKids = compoundKidsOf(shape)
       if (cKids) return cKids.some((kid) => primitives.containsPoint(kid, point, tolerance))
       const n = shape as unknown as number
-      if (k.kindOf(n) !== SmwKind.Solid) {
-        throw new Error(
-          '[smlib-kernel] containsPoint: only solid handles are classifiable ' +
-          `(handle=${n}; pass the owning solid, not a face/edge)`,
-        )
-      }
+      // OCCT BRepClass3d 对非 Solid（face/edge/合成句柄）返回 false 而不是抛错。
+      if (isSynthetic(n)) return false
+      if (k.kindOf(n) !== SmwKind.Solid) return false
       const cache = triCacheOf(k.memory)
       let mesh = cache.get(n)
       if (!mesh) {

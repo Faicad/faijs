@@ -437,7 +437,7 @@
   },
   "devDependencies": {
     "@faicad/brepkit2-wasm": "^2.131.0",
-    "@faicad/smlib-wasm": "^0.1.0",
+    "@faicad/smlib-wasm": "^0.1.2",
     "brepkit-wasm": "^4.1.49",
     "sucrase": "^3.35.1",
     "typescript": "*",
