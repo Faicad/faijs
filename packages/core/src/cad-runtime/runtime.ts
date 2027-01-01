@@ -1018,7 +1018,7 @@ export class CadRuntime {
    * immediately after the internal registration so the guard can distinguish
    * the engine's own first registration from a host's attempt to override.
    */
-  private static readonly RESERVED_BINDINGS = new Set(['cad', 'cad_mesh', 'fai', 'occt', 'smlib'])
+  private static readonly RESERVED_BINDINGS = new Set(['cad', 'cad_mesh', 'fai', 'occt', 'smlib', 'dxf'])
   /**
    * Reserved marker for the `cad` binding: set right after the engine's own
    * registration so the guard can tell it apart from a host override attempt.
@@ -1048,6 +1048,12 @@ export class CadRuntime {
    * @internal
    */
   _smlibNsReserved = false
+  /**
+   * Reserved marker for the pure-JS dxf drawing namespace: engine built-in,
+   * hosts cannot override it.
+   * @internal
+   */
+  _dxfReserved = false
 
   /** 宿主注册库（含 cad：由根门面 createRuntime 包装注入；注入编译产物 fn 的第二参 ns） */
   private readonly libs: Record<string, LibNamespace>
@@ -1111,6 +1117,7 @@ export class CadRuntime {
           : binding === 'fai' ? this._faiReserved
             : binding === 'occt' ? this._occtNsReserved
               : binding === 'smlib' ? this._smlibNsReserved
+                : binding === 'dxf' ? this._dxfReserved
                 : false
     if (CadRuntime.RESERVED_BINDINGS.has(binding) && reserved) {
       throw new Error(
@@ -5208,6 +5215,7 @@ export class CadRuntime {
 
 import { createApiNamespace } from '../api/api-namespace'
 import { createFaiNamespace } from '../api/fai'
+import { createDxfNamespace } from '../dxf/index'
 
 /**
  * Create a CadRuntime with the built-in `cad` namespace auto-registered as the
@@ -5282,6 +5290,12 @@ export function createRuntime(ports: HostPorts, libs?: Record<string, LibNamespa
     autoLift: false,
   })
   rt._smlibNsReserved = true
+  // dxf：纯 JS DXF 文档/画线命名空间（.fai.js 独立 2D 画线，不进 BREP 链）。
+  rt.registerLib('dxf', createDxfNamespace(), {
+    packageName: '@faicad/faijs',
+    autoLift: false,
+  })
+  rt._dxfReserved = true
   // 网格面命名空间（方案 2026-12-15-api-split-brep-mesh §6.5）：网格 op 的实现住在
   // `@faicad/faijs-mesh`，core 不 import 它——宿主经 `ports.meshNamespace` 注入才存在
   // 保留绑定 `cad_mesh`；不注入则该绑定不存在（纯 BREP 运行时，方案 §6.1 不变量 1）。

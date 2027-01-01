@@ -730,6 +730,9 @@
       "@faicad/faijs/step-tools": [
         "./packages/core/src/step-tools/index.ts"
       ],
+      "@faicad/faijs/dxf": [
+        "./packages/core/src/dxf/index.ts"
+      ],
       "@faicad/faijs/script-globals": [
         "./packages/core/src/script-globals.ts"
       ],

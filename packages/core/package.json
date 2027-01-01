@@ -83,6 +83,10 @@
       "types": "./dist/step-tools/index.d.ts",
       "default": "./dist/step-tools/index.js"
     },
+    "./dxf": {
+      "types": "./dist/dxf/index.d.ts",
+      "default": "./dist/dxf/index.js"
+    },
     "./script-globals": {
       "types": "./dist/script-globals.d.ts",
       "default": "./dist/script-globals.js"
