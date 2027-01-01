@@ -1167,12 +1167,15 @@ cad.exportStep(shape: Shape | CompoundShape, options?: {
   unit?: UnitName,
   schema?: 'AP214' | 'AP242',  // default: AP214 (AUTOMOTIVE_DESIGN)
   stepFastPath?: boolean       // default: false
+  allowNonSolid?: boolean      // default: false
 }): string
 ```
 
 `schema` 选项控制 STEP `FILE_SCHEMA` 头。缺省 `AP214`（OCCT 原生输出）。指定 `schema: 'AP242'` 时，`FILE_SCHEMA` 实体升级为 `AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF`。PMI 驱动的自动升级（有 semantic PMI 时）优先于此显式选项。
 
 `stepFastPath` 用于显式开启直写内核 STEP 快路径（缺省 `false`，走 XCAF 通道）。仅当一次导出恰好是一个匿名、无色、无位姿变换、无 PMI/子节点/文件头元数据的毫米制精确实体时生效，否则自动回退 XCAF。快路径输出几何等价，但不保证与 XCAF 通道逐字节一致（OCCT 默认 PRODUCT 名称带调用计数）。库面 `ExportOptions`（`exportModel` / `exportModelSync`）提供同名选项。
+
+`allowNonSolid` 放开空壳守卫（缺省 `false`）。不开启时，不含任何 solid/shell/face 的输入抛 `E_EXPORT_STEP_NO_SOLID`（例如空布尔结果）。即使开启 `allowNonSolid: true`，没有任何可导出成员的输入仍抛 `E_EXPORT_STEP_EMPTY`。`allowNonSolid: true` 时，非实体几何（仅含 edge/vertex，如经 `import_brep` 导入的冻结 Draft 线）经 OCCT 几何曲线集通道（`GEOMETRIC_CURVE_SET`）写出而非被拒绝。回读该 STEP 得到可寻址的开放曲线——这是几何回环而非拓扑回环（顶点按每边端点回读）；非实体仍不能进布尔运算（按 C6 非实体一等公民规则在使用点报错）。仅脚本面可用：该选项在 `ExportStepOptions` 上，库面 `ExportOptions` 没有。
 
 **`exportStepInfo(shape, options?)`（FA-7）**：与 `exportStep` 共用一次导出实现，返回 `{ text, bytes, members, requestedSchema?, requestedUnit, detectedSchema, warnings }`。分工：`exportStep` 只要 STEP 文本；`exportStepInfo` 额外给出 UTF-8 字节数、装配成员名列表（`member.name ?? '<unnamed>'`）、`detectedSchema`（`AP242`/`AP214`/`unknown`）与请求的 schema/unit，供审计与落盘前检查。host gate skip 返回 `undefined`。
 

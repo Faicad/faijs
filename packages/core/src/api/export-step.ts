@@ -70,6 +70,12 @@ export interface ExportStepOptions {
    * 否则自动回退 XCAF 通道；开启后输出不保证与默认 XCAF 通道逐字节一致。
    */
   stepFastPath?: boolean
+  /**
+   * 允许导出没有 solid/shell/face 的非实体几何（例如仅含 edge/vertex 的线框）：
+   * 默认 `false` 保持 0 面空壳显式抛 `E_EXPORT_STEP_NO_SOLID`；显式 `true` 时跳过该守卫，
+   * 仍拒绝无任何导出成员的输入（`E_EXPORT_STEP_EMPTY`）。仅供确需导出线框/曲线的调用方使用。
+   */
+  allowNonSolid?: boolean
 }
 
 type StepEntrySource = 'solid' | 'mesh'
@@ -193,7 +199,7 @@ function exportStepInternal(
     topologyCount += count.solid + count.shell + count.face
   }
   const hasMeshEntry = entries.some((e) => e.solid === undefined)
-  if (topologyCount === 0 && !hasMeshEntry) {
+  if (topologyCount === 0 && !hasMeshEntry && options?.allowNonSolid !== true) {
     const total = solidEntryCounts.reduce(
       (acc, c) => ({ solid: acc.solid + c.solid, shell: acc.shell + c.shell, face: acc.face + c.face }),
       { solid: 0, shell: 0, face: 0 },
@@ -241,6 +247,9 @@ function exportStepInternal(
  *       入参可为单件 Shape 或装配 compound（`cad.assembly` / `cad.group` 产物），
  *       compound 逐成员导出并带上成员名与 `memberColors`；空装配显式报
  *       E_EXPORT_STEP_EMPTY，不落空文件。
+ *       `allowNonSolid: true` 放行不含 solid/shell/face 的非实体（线框）导出——走
+ *       OCCT 几何曲线集通道（GEOMETRIC_CURVE_SET），回环是几何回环而非拓扑回环；
+ *       缺省 false 时 0 面输入报 E_EXPORT_STEP_NO_SOLID。
  *       **宿主门**：仅 `'node'`（browser / weapp / 未声明报 E_HOST_UNSUPPORTED）。
  *       With `scriptExportPolicy: 'noop'` on the host (pure render hosts) this op
  *       short-circuits to a no-op: returns undefined, produces no bytes.
@@ -253,6 +262,7 @@ function exportStepInternal(
  * @param shape - 目标几何（单件 Shape 或装配 compound）。type:Shape|CompoundShape required:true
  * @param options.unit - 文件里声明的长度单位，缺省 mm（坐标随之换算）。type:UnitName
  * @param options.schema - STEP schema 版本（`'AP214'` | `'AP242'`），缺省 AP214。
+ * @param options.allowNonSolid - 允许没有 solid/shell/face 的非实体（如线框）导出，缺省 false。type:boolean
  * @example
  * const text = cad.exportStep(part0)
  * const asm = cad.exportStep(asm1, { unit: 'inch' })

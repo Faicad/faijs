@@ -1164,12 +1164,15 @@ cad.exportStep(shape: Shape | CompoundShape, options?: {
   unit?: UnitName,
   schema?: 'AP214' | 'AP242',  // default: AP214 (AUTOMOTIVE_DESIGN)
   stepFastPath?: boolean       // default: false
+  allowNonSolid?: boolean      // default: false
 }): string
 ```
 
 The `schema` option controls the STEP `FILE_SCHEMA` header. Default `AP214` (OCCT's native output). When `schema: 'AP242'` is specified, the `FILE_SCHEMA` entity is upgraded to `AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF`. PMI-driven automatic upgrade (when semantic PMI is present) takes priority over the explicit option.
 
 `stepFastPath` opts into the direct-kernel STEP writer (default `false`, XCAF path). It applies only when the export is exactly one anonymous, uncolored, untransformed exact solid in millimetres without PMI, children, or file-header metadata; otherwise it falls back to XCAF. Fast-path output is geometrically equivalent but not guaranteed byte-identical to the XCAF path (OCCT's default PRODUCT name carries a per-call counter). The same option exists on library `ExportOptions` (`exportModel` / `exportModelSync`).
+
+`allowNonSolid` relaxes the empty-shell guard (default `false`). Without it, an input holding no solid/shell/face throws `E_EXPORT_STEP_NO_SOLID` (e.g. an empty boolean result). Even with `allowNonSolid: true`, an input with no exportable member still throws `E_EXPORT_STEP_EMPTY`. With `allowNonSolid: true`, non-solid geometry (edges/vertices only, e.g. a frozen Draft wire imported via `import_brep`) is written through OCCT's geometric curve set channel (`GEOMETRIC_CURVE_SET`) instead of being rejected. Re-importing that STEP yields addressable open curves — a geometric roundtrip, not a topological one (vertices come back per-edge endpoints); non-solids still cannot feed boolean operations (they fail at the use point, per the C6 non-solid first-class rule). Script-face only: the option exists on `ExportStepOptions`, not on library `ExportOptions`.
 
 **`exportStepInfo(shape, options?)` (FA-7)**: shares the single export implementation with `exportStep` and returns `{ text, bytes, members, requestedSchema?, requestedUnit, detectedSchema, warnings }`. Division of labor: `exportStep` returns only STEP text; `exportStepInfo` adds the UTF-8 byte count, assembly member names (`member.name ?? '<unnamed>'`), `detectedSchema` (`AP242`/`AP214`/`unknown`), and requested schema/unit for auditing and pre-write checks. Host gate skip returns `undefined`.
 

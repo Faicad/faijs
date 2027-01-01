@@ -284,7 +284,7 @@ expectTypeOf<StepPlacement['path']>().toEqualTypeOf<string | undefined>()
 expectTypeOf<StepPlacement['location']>().toEqualTypeOf<number[] | null>()
 declare const placement: StepPlacement
 // @ts-expect-error stepPlacements no longer exposes member measurement summaries
-placement.volume
+void placement.volume
 
 // ── export fast-path option contract ────────────────────────────────────────
 expectTypeOf<ExportOptions['stepFastPath']>().toEqualTypeOf<boolean | undefined>()
@@ -299,5 +299,13 @@ void validExportFastPath
 void validScriptExportFastPath
 void badExportFastPath
 void badScriptExportFastPath
+
+// ── export non-solid option contract ────────────────────────────────────────
+expectTypeOf<ExportStepOptions['allowNonSolid']>().toEqualTypeOf<boolean | undefined>()
+const validScriptExportNonSolid: ExportStepOptions = { allowNonSolid: true }
+// @ts-expect-error allowNonSolid must be a boolean
+const badScriptExportNonSolid: ExportStepOptions = { allowNonSolid: 'yes' }
+void validScriptExportNonSolid
+void badScriptExportNonSolid
 // @ts-expect-error stepPlacements no longer exposes member measurement summaries
-placement.bbox
+void placement.bbox
