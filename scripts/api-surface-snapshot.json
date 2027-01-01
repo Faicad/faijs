@@ -11608,7 +11608,7 @@
         },
         "ExportStepOptions": {
           "kind": "type",
-          "sig": "interface {quiet?: boolean | undefined; schema?: \"AP214\" | \"AP242\" | undefined; stepFastPath?: boolean | undefined; unit?: UnitName | undefined}"
+          "sig": "interface {allowNonSolid?: boolean | undefined; quiet?: boolean | undefined; schema?: \"AP214\" | \"AP242\" | undefined; stepFastPath?: boolean | undefined; unit?: UnitName | undefined}"
         },
         "exportStep": {
           "kind": "value",
