@@ -12,10 +12,12 @@ import { test, expect, type Page } from '@playwright/test'
  * 的动态 import），整个模块图就会加载失败，UI 无响应（页面事件绑定全部失效）。
  */
 
-// 两条 wasm 二进制必须真的从 CDN 下载（而不是本地 node_modules）
+// 默认流程必须真的从 CDN 下载的 wasm（而不是本地 node_modules）。
+// 2026-12-31 单链 BREP 重构后，mesh 视图由同一 BREP 结果三角化渲染，
+// demo 默认流程不再初始化 manifold —— 不再要求 manifold.wasm 从 CDN 下载。
+// importmap 仍保留 manifold-3d 映射：库经 inline 回退路径触发网格布尔时仍走 CDN。
 const WASM_CDN_URLS = [
   'https://cdn.jsdelivr.net/npm/occt-wasm@5.6.0/dist/occt-wasm.wasm',
-  'https://cdn.jsdelivr.net/npm/manifold-3d@3.5.1/manifold.wasm',
 ]
 
 // 构建产物（主 bundle + worker chunk）裸 specifier 的最小覆盖集。
@@ -128,7 +130,7 @@ test('build 产物：importmap 覆盖全部裸 specifier（主 bundle + worker c
   }
 })
 
-test('preview：两条链路 wasm 均从 CDN 加载，无模块解析错误，成功出模', async ({ page }) => {
+test('preview：OCCT wasm 从 CDN 加载，无模块解析错误，成功出模', async ({ page }) => {
   const consoleErrors: string[] = []
   const cdnWasmRequests: string[] = []
   page.on('console', (msg) => {
@@ -165,9 +167,8 @@ test('preview：两条链路 wasm 均从 CDN 加载，无模块解析错误，�
     return
   }
 
-  // 两条 wasm 都必须真的从 CDN 下载
+  // OCCT wasm 必须真的从 CDN 下载（manifold 已不是默认流程的一部分，见上方说明）
   expect(cdnWasmRequests).toContain(WASM_CDN_URLS[0])
-  expect(cdnWasmRequests).toContain(WASM_CDN_URLS[1])
 
   // CDN 上的模块 / wasm 404 或网络失败也会以 console error 出现
   const cdnErrors = consoleErrors.filter((e) => e.includes('cdn.jsdelivr.net'))
