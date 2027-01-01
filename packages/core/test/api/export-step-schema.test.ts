@@ -39,6 +39,18 @@ function extractFileSchema(stepText: string): string {
   return match ? match[1]!.trim() : ''
 }
 
+/**
+ * GOTCHA: exportStep and exportStepInfo each perform an INDEPENDENT STEP export.
+ * OCCT writes a wall-clock timestamp (1-second resolution) into the FILE_NAME
+ * header, so two exports that straddle a second boundary differ in bytes even
+ * though geometry, schema and unit are identical. Byte-equality assertions must
+ * normalize that field first (same approach as the B12 test in
+ * export-stl-brep.test.ts).
+ */
+function normalizeTimestamp(stepText: string): string {
+  return stepText.replace(/(FILE_NAME\([^,]*,\s*')[^']*(')/, '$1<ts>$2')
+}
+
 describe('I-8: exportStep schema option', () => {
   it('default export produces AP214 STEP text', async () => {
     const s = await box({ width: 10, depth: 10, height: 10 })
@@ -114,7 +126,7 @@ describe('FA-7: exportStepInfo metadata', () => {
     const s = await box({ width: 10, depth: 10, height: 10 })
     const text = exportStep(s, { schema: 'AP242', unit: 'inch' })!
     const info = exportStepInfo(s, { schema: 'AP242', unit: 'inch' })!
-    expect(info.text).toBe(text)
+    expect(normalizeTimestamp(info.text)).toBe(normalizeTimestamp(text))
     expect(info.bytes).toBe(Buffer.byteLength(text, 'utf8'))
     expect(info.requestedSchema).toBe('AP242')
     expect(info.requestedUnit).toBe('inch')
