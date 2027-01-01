@@ -24,6 +24,24 @@ pre-commit:
       run: node_modules/.bin/eslint --fix {staged_files}
       stage_fixed: true
 
+    # Derived API artifacts: keep in lockstep with the source at commit time so
+    # CI's read-only `guard:api-surface` / `type-tests-sync` / `doc-sync` never
+    # fail on a forgotten regeneration. Explicit `git add` (not stage_fixed) so
+    # unrelated unstaged working-tree edits are never swept into the commit.
+    # CI MUST stay --check so --no-verify / hookless commits still get caught.
+    - name: sync api surface and type tests
+      glob: '{packages/core/src/**,packages/core/package.json}'
+      run: |
+        node scripts/api-surface-snapshot.mjs --write
+        node scripts/gen-type-tests.mjs --write
+        git add scripts/api-surface-snapshot.json tsconfig.type-tests.json packages/core/test-d/exports-subpaths.test-d.ts
+
+    - name: sync ops api inventory
+      glob: 'packages/core/src/api/*.ts'
+      run: |
+        npx tsx scripts/gen-ops-api-inventory.ts
+        git add docs/ops-api-inventory.md docs/ops-api-inventory.zh.md docs/ops-api-inventory.i18n.yaml
+
     - name: whitespace (staged)
       # OCCT BREP text fixtures carry trailing whitespace by format definition.
       exclude:
