@@ -97,6 +97,8 @@ export interface LoopCurveInfo {
   range: { first: number; last: number }
   pFirst: BrepVec3
   pLast: BrepVec3
+  approx?: boolean
+  tolerance?: number
 }
 
 /**
@@ -116,6 +118,23 @@ export function loopSegments(
 ): SectionSegment[] | undefined {
   const runs = loop.edgeRuns
   if (!runs || runs.length === 0) return undefined
+  return runsToSegments(kernel, runs, ctx, curveCache)
+}
+
+/**
+ * Convert ordered edge runs to one segment per run (1:1; never drops a run).
+ * @param kernel - Engine API.
+ * @param runs - Ordered edge runs of a closed loop or open chain.
+ * @param ctx - Plane context.
+ * @param curveCache - Optional precomputed curve data per original edge handle.
+ * @returns One segment per run.
+ */
+export function runsToSegments(
+  kernel: BrepEngineApi,
+  runs: import('../section-face').LoopEdgeRun[],
+  ctx: SegmentPlaneContext,
+  curveCache?: Map<BrepHandle, LoopCurveInfo>,
+): SectionSegment[] {
   const basis = { u: ctx.u, v: ctx.v }
   const segments: SectionSegment[] = []
   for (const run of runs) {
@@ -160,15 +179,21 @@ export function loopSegments(
     const s2 = project2D([start3.x, start3.y, start3.z], basis, ctx.point)
     const e2 = project2D([end3.x, end3.y, end3.z], basis, ctx.point)
 
+    const ext = cached !== undefined && cached.approx !== undefined
     if (snap === undefined) {
-      segments.push({
+      const seg: SectionOtherSegment = {
         kind: 'other',
         curve: otherKindOf(kernel.curveType(handle)),
         x1: s2[0],
         y1: s2[1],
         x2: e2[0],
         y2: e2[1],
-      })
+      }
+      if (ext) {
+        seg.approx = cached!.approx!
+        if (cached!.tolerance !== undefined) seg.tolerance = cached!.tolerance
+      }
+      segments.push(seg)
       continue
     }
     if (snap.kind === 'line') {
@@ -207,6 +232,36 @@ export function loopSegments(
     const bspline = 'bspline' in snap ? snap.bspline : undefined
     if (bspline !== undefined) {
       seg.spline = spline2DOf(bspline, ctx, range.first, range.last, traversalSign < 0)
+    }
+    if (ext) {
+      seg.approx = cached!.approx!
+      if (cached!.tolerance !== undefined) seg.tolerance = cached!.tolerance
+      const projDir3 = (v: BrepVec3): [number, number] => [
+        v.x * ctx.u[0] + v.y * ctx.u[1] + v.z * ctx.u[2],
+        v.x * ctx.v[0] + v.y * ctx.v[1] + v.z * ctx.v[2],
+      ]
+      const first = traversalSign > 0 ? range.first : range.last
+      const last = traversalSign > 0 ? range.last : range.first
+      if (snap.kind === 'ellipse' || snap.kind === 'hyperbola' || snap.kind === 'parabola') {
+        const dirSrc = snap.kind === 'parabola' ? snap.xDirection : snap.majorDirection
+        const xr = projDir3(dirSrc)
+        const xl = Math.hypot(xr[0], xr[1])
+        if (!(xl > 1e-9)) {
+          throw new Error('E_SECTION_PROFILE_CURVE_DATA: projected conic basis direction is degenerate')
+        }
+        const xDir: [number, number] = [xr[0] / xl, xr[1] / xl]
+        const s = (snap.axis.x * ctx.normal[0] + snap.axis.y * ctx.normal[1] + snap.axis.z * ctx.normal[2]) >= 0 ? 1 : -1
+        const yDir: [number, number] = [s * -xDir[1], s * xDir[0]]
+        if (snap.kind === 'parabola') {
+          const v2 = project2D([snap.vertex.x, snap.vertex.y, snap.vertex.z], basis, ctx.point)
+          seg.parabola = { vx: v2[0], vy: v2[1], focal: snap.focal, xDir, yDir, first, last }
+        } else {
+          const c2 = project2D([snap.center.x, snap.center.y, snap.center.z], basis, ctx.point)
+          const block = { cx: c2[0], cy: c2[1], majorRadius: snap.majorRadius, minorRadius: snap.minorRadius, xDir, yDir, first, last }
+          if (snap.kind === 'ellipse') seg.ellipse = block
+          else seg.hyperbola = block
+        }
+      }
     }
     segments.push(seg)
   }

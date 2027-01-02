@@ -96,6 +96,11 @@ export {
   type TrimNurbsInput, type TrimNurbsResult, type RationalArcSpan, type Bspline2DResult,
 } from './measure-query'
 export {
+  sectionProfile,
+  type SectionProfilePlaneInput, type SectionProfileOptions, type SectionProfileIsland,
+  type SectionProfileOpenChain, type SectionProfileResult,
+} from './section-profile'
+export {
   topologyGraph, topologyGraphFromHandle,
   type TopologyGraph, type TopologyGraphOptions, type TopologyEdgeUse, type TopologyWireRecord,
   type TopologyFaceRecord, type TopologyEdgeRecord, type TopologyVertexRecord,

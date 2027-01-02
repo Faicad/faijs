@@ -283,8 +283,16 @@ function validateKnotsPart(knots: unknown, mults: unknown): { knots: number[]; m
  * `rational-arc-mobius` parameter map; B-spline/Bezier input is trimmed on its
  * natural domain via `trimNurbsCurve` when `domainAligned` is false.
  *
- * @param p - Native `EdgePcurve` (from `cad.pcurves(shape, { source: 'native' })`).
- * @returns Exact non-periodic rational 2D B-spline plus parameter map.
+ * @group 测量
+ * @inputs 1
+ * @async false
+ * @qual ok
+ * @name nativeToBspline
+ * @note Converts native pcurve data only; no OCCT handle is consumed or leaked.
+ * @param p - Native `EdgePcurve` (from `cad.pcurves(shape, { source: 'native' })`). type:object required:true
+ * @returns object Exact non-periodic rational 2D B-spline plus parameter map.
+ * @example
+ * const bs = cad.nativeToBspline(pcurves[0])
  */
 export function nativeToBspline(p: EdgePcurve): Bspline2DResult {
   if (p === null || typeof p !== 'object') badData('pcurve must be an object')

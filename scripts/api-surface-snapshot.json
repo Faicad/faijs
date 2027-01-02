@@ -286,6 +286,7 @@
       "./api/screw",
       "./api/section-by-plane",
       "./api/section-face",
+      "./api/section-profile",
       "./api/sections/compare",
       "./api/sections/contract",
       "./api/sections/plane-geometry",
@@ -343,7 +344,7 @@
     ]
   },
   "missingSources": [],
-  "subpathCount": 334,
+  "subpathCount": 335,
   "subpaths": {
     ".": {
       "valueExports": [
@@ -798,6 +799,7 @@
         "screw",
         "scriptUnitCtorOf",
         "sectionByPlane",
+        "sectionProfile",
         "segmentBSplineSurface",
         "segmentCurve",
         "selectEdgeEntity",
@@ -1269,6 +1271,11 @@
         "SdfBackend",
         "SectionByPlaneParams",
         "SectionPlaneSpec",
+        "SectionProfileIsland",
+        "SectionProfileOpenChain",
+        "SectionProfileOptions",
+        "SectionProfilePlaneInput",
+        "SectionProfileResult",
         "SectionWireframeDiffOptions",
         "SecurityPolicy",
         "SecurityRuleId",
@@ -3036,6 +3043,26 @@
         "SectionPlaneSpec": {
           "kind": "type",
           "sig": "interface {normal: Vec3; point: Vec3}"
+        },
+        "SectionProfileIsland": {
+          "kind": "type",
+          "sig": "interface {area: number; areaExact: boolean; areaMethod: \"green-analytic\" | \"green-numeric\" | \"surface-gprop\"; holeSourceFaces: number[][][]; holes: SectionSegment[][]; islandIndex: number; outer: SectionSegment[]; outerSourceFaces: number[][]; solidIndices: number[]; sourceFaceIndices: number[]}"
+        },
+        "SectionProfileOpenChain": {
+          "kind": "type",
+          "sig": "interface {segments: SectionSegment[]; sourceFaces: number[][]}"
+        },
+        "SectionProfileOptions": {
+          "kind": "type",
+          "sig": "interface {plane: SectionProfilePlaneInput; strictClosed?: boolean | undefined; want?: \"curves\" | \"faces\" | undefined; withSourceSolid?: boolean | undefined}"
+        },
+        "SectionProfilePlaneInput": {
+          "kind": "type",
+          "sig": "interface {normal: [number, number, number]; point: [number, number, number]; xAxis?: Vec3 | undefined}"
+        },
+        "SectionProfileResult": {
+          "kind": "type",
+          "sig": "interface {angleUnit: \"deg\"; diagnostics: { codes: string[]; coincidentFaceIndices: number[]; notes: string[]; }; islands: SectionProfileIsland[]; openChains: SectionProfileOpenChain[]; plane: { point: Vec3; normal: Vec3; xAxis: Vec3; yAxis: Vec3; }; schemaVersion: 1; units: \"mm\"; want: \"curves\" | \"faces\"}"
         },
         "SectionWireframeDiffOptions": {
           "kind": "type",
@@ -5249,6 +5276,10 @@
           "kind": "value",
           "sig": "val: ((input: Shape, params: SectionByPlaneParams) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
+        "sectionProfile": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, options: SectionProfileOptions) => SectionProfileResult"
+        },
         "segmentBSplineSurface": {
           "kind": "value",
           "sig": "val: ((bspline: NurbsSurfaceOptions, u0: number, u1: number, v0: number, v1: number) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
@@ -5960,6 +5991,7 @@
         "scale",
         "screw",
         "sectionByPlane",
+        "sectionProfile",
         "segmentBSplineSurface",
         "segmentCurve",
         "selectEdgeEntity",
@@ -6194,6 +6226,11 @@
         "ResolvedFaceGeometry",
         "Result",
         "SectionByPlaneParams",
+        "SectionProfileIsland",
+        "SectionProfileOpenChain",
+        "SectionProfileOptions",
+        "SectionProfilePlaneInput",
+        "SectionProfileResult",
         "SelStep",
         "SelectedEntitySummary",
         "SelectionGeometryField",
@@ -6927,6 +6964,26 @@
         "SectionByPlaneParams": {
           "kind": "type",
           "sig": "interface {as?: \"curves\" | \"faces\" | undefined; normal: [number, number, number]; point: [number, number, number]}"
+        },
+        "SectionProfileIsland": {
+          "kind": "type",
+          "sig": "interface {area: number; areaExact: boolean; areaMethod: \"green-analytic\" | \"green-numeric\" | \"surface-gprop\"; holeSourceFaces: number[][][]; holes: SectionSegment[][]; islandIndex: number; outer: SectionSegment[]; outerSourceFaces: number[][]; solidIndices: number[]; sourceFaceIndices: number[]}"
+        },
+        "SectionProfileOpenChain": {
+          "kind": "type",
+          "sig": "interface {segments: SectionSegment[]; sourceFaces: number[][]}"
+        },
+        "SectionProfileOptions": {
+          "kind": "type",
+          "sig": "interface {plane: SectionProfilePlaneInput; strictClosed?: boolean | undefined; want?: \"curves\" | \"faces\" | undefined; withSourceSolid?: boolean | undefined}"
+        },
+        "SectionProfilePlaneInput": {
+          "kind": "type",
+          "sig": "interface {normal: [number, number, number]; point: [number, number, number]; xAxis?: Vec3 | undefined}"
+        },
+        "SectionProfileResult": {
+          "kind": "type",
+          "sig": "interface {angleUnit: \"deg\"; diagnostics: { codes: string[]; coincidentFaceIndices: number[]; notes: string[]; }; islands: SectionProfileIsland[]; openChains: SectionProfileOpenChain[]; plane: { point: Vec3; normal: Vec3; xAxis: Vec3; yAxis: Vec3; }; schemaVersion: 1; units: \"mm\"; want: \"curves\" | \"faces\"}"
         },
         "SelStep": {
           "kind": "type",
@@ -8099,6 +8156,10 @@
         "sectionByPlane": {
           "kind": "value",
           "sig": "val: ((input: Shape, params: SectionByPlaneParams) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
+        },
+        "sectionProfile": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, options: SectionProfileOptions) => SectionProfileResult"
         },
         "segmentBSplineSurface": {
           "kind": "value",
@@ -13563,6 +13624,7 @@
         "scale",
         "screw",
         "sectionByPlane",
+        "sectionProfile",
         "segmentBSplineSurface",
         "segmentCurve",
         "selectEdgeEntity",
@@ -13797,6 +13859,11 @@
         "ResolvedFaceGeometry",
         "Result",
         "SectionByPlaneParams",
+        "SectionProfileIsland",
+        "SectionProfileOpenChain",
+        "SectionProfileOptions",
+        "SectionProfilePlaneInput",
+        "SectionProfileResult",
         "SelStep",
         "SelectedEntitySummary",
         "SelectionGeometryField",
@@ -14530,6 +14597,26 @@
         "SectionByPlaneParams": {
           "kind": "type",
           "sig": "interface {as?: \"curves\" | \"faces\" | undefined; normal: [number, number, number]; point: [number, number, number]}"
+        },
+        "SectionProfileIsland": {
+          "kind": "type",
+          "sig": "interface {area: number; areaExact: boolean; areaMethod: \"green-analytic\" | \"green-numeric\" | \"surface-gprop\"; holeSourceFaces: number[][][]; holes: SectionSegment[][]; islandIndex: number; outer: SectionSegment[]; outerSourceFaces: number[][]; solidIndices: number[]; sourceFaceIndices: number[]}"
+        },
+        "SectionProfileOpenChain": {
+          "kind": "type",
+          "sig": "interface {segments: SectionSegment[]; sourceFaces: number[][]}"
+        },
+        "SectionProfileOptions": {
+          "kind": "type",
+          "sig": "interface {plane: SectionProfilePlaneInput; strictClosed?: boolean | undefined; want?: \"curves\" | \"faces\" | undefined; withSourceSolid?: boolean | undefined}"
+        },
+        "SectionProfilePlaneInput": {
+          "kind": "type",
+          "sig": "interface {normal: [number, number, number]; point: [number, number, number]; xAxis?: Vec3 | undefined}"
+        },
+        "SectionProfileResult": {
+          "kind": "type",
+          "sig": "interface {angleUnit: \"deg\"; diagnostics: { codes: string[]; coincidentFaceIndices: number[]; notes: string[]; }; islands: SectionProfileIsland[]; openChains: SectionProfileOpenChain[]; plane: { point: Vec3; normal: Vec3; xAxis: Vec3; yAxis: Vec3; }; schemaVersion: 1; units: \"mm\"; want: \"curves\" | \"faces\"}"
         },
         "SelStep": {
           "kind": "type",
@@ -15702,6 +15789,10 @@
         "sectionByPlane": {
           "kind": "value",
           "sig": "val: ((input: Shape, params: SectionByPlaneParams) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
+        },
+        "sectionProfile": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, options: SectionProfileOptions) => SectionProfileResult"
         },
         "segmentBSplineSurface": {
           "kind": "value",
@@ -19216,7 +19307,7 @@
         },
         "OpenChainInfo": {
           "kind": "type",
-          "sig": "interface {end: [number, number, number]; start: [number, number, number]}"
+          "sig": "interface {edgeRuns?: LoopEdgeRun[] | undefined; end: [number, number, number]; start: [number, number, number]}"
         },
         "SECTION_PLANE_COPLANAR_TOL": {
           "kind": "value",
@@ -19249,6 +19340,49 @@
         "sampleEdge": {
           "kind": "value",
           "sig": "fn: (kernel: BrepEngineApi, handle: BrepHandle, deflection?: number) => SectionEdge"
+        }
+      }
+    },
+    "./api/section-profile": {
+      "valueExports": [
+        "sectionProfile"
+      ],
+      "typeExports": [
+        "SectionProfileIsland",
+        "SectionProfileOpenChain",
+        "SectionProfileOptions",
+        "SectionProfilePlaneInput",
+        "SectionProfileResult",
+        "Vec3"
+      ],
+      "signatures": {
+        "SectionProfileIsland": {
+          "kind": "type",
+          "sig": "interface {area: number; areaExact: boolean; areaMethod: \"green-analytic\" | \"green-numeric\" | \"surface-gprop\"; holeSourceFaces: number[][][]; holes: SectionSegment[][]; islandIndex: number; outer: SectionSegment[]; outerSourceFaces: number[][]; solidIndices: number[]; sourceFaceIndices: number[]}"
+        },
+        "SectionProfileOpenChain": {
+          "kind": "type",
+          "sig": "interface {segments: SectionSegment[]; sourceFaces: number[][]}"
+        },
+        "SectionProfileOptions": {
+          "kind": "type",
+          "sig": "interface {plane: SectionProfilePlaneInput; strictClosed?: boolean | undefined; want?: \"curves\" | \"faces\" | undefined; withSourceSolid?: boolean | undefined}"
+        },
+        "SectionProfilePlaneInput": {
+          "kind": "type",
+          "sig": "interface {normal: [number, number, number]; point: [number, number, number]; xAxis?: Vec3 | undefined}"
+        },
+        "SectionProfileResult": {
+          "kind": "type",
+          "sig": "interface {angleUnit: \"deg\"; diagnostics: { codes: string[]; coincidentFaceIndices: number[]; notes: string[]; }; islands: SectionProfileIsland[]; openChains: SectionProfileOpenChain[]; plane: { point: Vec3; normal: Vec3; xAxis: Vec3; yAxis: Vec3; }; schemaVersion: 1; units: \"mm\"; want: \"curves\" | \"faces\"}"
+        },
+        "Vec3": {
+          "kind": "type",
+          "sig": "type = [number, number, number]"
+        },
+        "sectionProfile": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, options: SectionProfileOptions) => SectionProfileResult"
         }
       }
     },
@@ -19292,7 +19426,8 @@
         "makeLevel",
         "netAreaOf",
         "normalizeRings",
-        "resolveSectionPlane"
+        "resolveSectionPlane",
+        "reverseSegmentCycle"
       ],
       "typeExports": [
         "LevelsSpec",
@@ -19374,7 +19509,7 @@
         },
         "SectionOtherSegment": {
           "kind": "type",
-          "sig": "interface {curve: \"bezier\" | \"bspline\" | \"ellipse\" | \"hyperbola\" | \"offset\" | \"other\" | \"parabola\"; kind: \"other\"; spline?: SectionSpline2D | undefined; x1: number; x2: number; y1: number; y2: number}"
+          "sig": "interface {approx?: boolean | undefined; curve: \"bezier\" | \"bspline\" | \"ellipse\" | \"hyperbola\" | \"offset\" | \"other\" | \"parabola\"; ellipse?: { cx: number; cy: number; majorRadius: number; minorRadius: number; xDir: [number, number]; yDir: [number, number]; first: number; last: number; } | undefined; hyperbola?: { cx: number; cy: number; majorRadius: number; minorRadius: number; xDir: [number, number]; yDir: [number, number]; first: number; last: number; } | undefined; kind: \"other\"; parabola?: { vx: number; vy: number; focal: number; xDir: [number, number]; yDir: [number, number]; first: number; last: number; } | undefined; spline?: SectionSpline2D | undefined; tolerance?: number | undefined; x1: number; x2: number; y1: number; y2: number}"
         },
         "SectionPlane": {
           "kind": "type",
@@ -19390,7 +19525,7 @@
         },
         "SectionSegment": {
           "kind": "type",
-          "sig": "type = SectionArcSegment | SectionLineSegment | SectionOtherSegment"
+          "sig": "type = SectionLineSegment | SectionArcSegment | SectionOtherSegment"
         },
         "SectionSet": {
           "kind": "type",
@@ -19435,6 +19570,10 @@
         "resolveSectionPlane": {
           "kind": "value",
           "sig": "fn: (spec?: SectionPlaneSpec | undefined) => SectionPlane"
+        },
+        "reverseSegmentCycle": {
+          "kind": "value",
+          "sig": "fn: (segments: SectionSegment[]) => SectionSegment[]"
         }
       }
     },
@@ -19561,7 +19700,8 @@
     },
     "./api/sections/segments": {
       "valueExports": [
-        "loopSegments"
+        "loopSegments",
+        "runsToSegments"
       ],
       "typeExports": [
         "LoopCurveInfo",
@@ -19570,7 +19710,7 @@
       "signatures": {
         "LoopCurveInfo": {
           "kind": "type",
-          "sig": "interface {pFirst: BrepVec3; pLast: BrepVec3; range: { first: number; last: number; }; snap: BrepCurveSnapshot | undefined}"
+          "sig": "interface {approx?: boolean | undefined; pFirst: BrepVec3; pLast: BrepVec3; range: { first: number; last: number; }; snap: BrepCurveSnapshot | undefined; tolerance?: number | undefined}"
         },
         "SegmentPlaneContext": {
           "kind": "type",
@@ -19579,6 +19719,10 @@
         "loopSegments": {
           "kind": "value",
           "sig": "fn: (kernel: BrepEngineApi, loop: Loop, ctx: SegmentPlaneContext, curveCache?: Map<BrepHandle, LoopCurveInfo> | undefined) => SectionSegment[] | undefined"
+        },
+        "runsToSegments": {
+          "kind": "value",
+          "sig": "fn: (kernel: BrepEngineApi, runs: import(\"<ROOT>/packages/core/src/api/section-face\").LoopEdgeRun[], ctx: SegmentPlaneContext, curveCache?: Map<BrepHandle, LoopCurveInfo> | undefined) => SectionSegment[]"
         }
       }
     },
@@ -23253,6 +23397,7 @@
         "scanSource",
         "screw",
         "sectionByPlane",
+        "sectionProfile",
         "segmentBSplineSurface",
         "segmentCurve",
         "selectEdgeEntity",
@@ -23679,6 +23824,11 @@
         "SdfParams",
         "SectionByPlaneParams",
         "SectionPlaneSpec",
+        "SectionProfileIsland",
+        "SectionProfileOpenChain",
+        "SectionProfileOptions",
+        "SectionProfilePlaneInput",
+        "SectionProfileResult",
         "SectionWireframeDiffOptions",
         "SecurityPolicy",
         "SecurityRuleId",
@@ -25236,6 +25386,26 @@
         "SectionPlaneSpec": {
           "kind": "type",
           "sig": "interface {normal: Vec3; point: Vec3}"
+        },
+        "SectionProfileIsland": {
+          "kind": "type",
+          "sig": "interface {area: number; areaExact: boolean; areaMethod: \"green-analytic\" | \"green-numeric\" | \"surface-gprop\"; holeSourceFaces: number[][][]; holes: SectionSegment[][]; islandIndex: number; outer: SectionSegment[]; outerSourceFaces: number[][]; solidIndices: number[]; sourceFaceIndices: number[]}"
+        },
+        "SectionProfileOpenChain": {
+          "kind": "type",
+          "sig": "interface {segments: SectionSegment[]; sourceFaces: number[][]}"
+        },
+        "SectionProfileOptions": {
+          "kind": "type",
+          "sig": "interface {plane: SectionProfilePlaneInput; strictClosed?: boolean | undefined; want?: \"curves\" | \"faces\" | undefined; withSourceSolid?: boolean | undefined}"
+        },
+        "SectionProfilePlaneInput": {
+          "kind": "type",
+          "sig": "interface {normal: [number, number, number]; point: [number, number, number]; xAxis?: Vec3 | undefined}"
+        },
+        "SectionProfileResult": {
+          "kind": "type",
+          "sig": "interface {angleUnit: \"deg\"; diagnostics: { codes: string[]; coincidentFaceIndices: number[]; notes: string[]; }; islands: SectionProfileIsland[]; openChains: SectionProfileOpenChain[]; plane: { point: Vec3; normal: Vec3; xAxis: Vec3; yAxis: Vec3; }; schemaVersion: 1; units: \"mm\"; want: \"curves\" | \"faces\"}"
         },
         "SectionWireframeDiffOptions": {
           "kind": "type",
@@ -27320,6 +27490,10 @@
         "sectionByPlane": {
           "kind": "value",
           "sig": "val: ((input: Shape, params: SectionByPlaneParams) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
+        },
+        "sectionProfile": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, options: SectionProfileOptions) => SectionProfileResult"
         },
         "segmentBSplineSurface": {
           "kind": "value",
@@ -32086,6 +32260,7 @@
         "screw",
         "scriptUnitCtorOf",
         "sectionByPlane",
+        "sectionProfile",
         "segmentBSplineSurface",
         "segmentCurve",
         "selectEdgeEntity",
@@ -32568,6 +32743,11 @@
         "SdfBackend",
         "SectionByPlaneParams",
         "SectionPlaneSpec",
+        "SectionProfileIsland",
+        "SectionProfileOpenChain",
+        "SectionProfileOptions",
+        "SectionProfilePlaneInput",
+        "SectionProfileResult",
         "SectionWireframeDiffOptions",
         "SecurityPolicy",
         "SecurityRuleId",
@@ -34394,6 +34574,26 @@
         "SectionPlaneSpec": {
           "kind": "type",
           "sig": "interface {normal: Vec3; point: Vec3}"
+        },
+        "SectionProfileIsland": {
+          "kind": "type",
+          "sig": "interface {area: number; areaExact: boolean; areaMethod: \"green-analytic\" | \"green-numeric\" | \"surface-gprop\"; holeSourceFaces: number[][][]; holes: SectionSegment[][]; islandIndex: number; outer: SectionSegment[]; outerSourceFaces: number[][]; solidIndices: number[]; sourceFaceIndices: number[]}"
+        },
+        "SectionProfileOpenChain": {
+          "kind": "type",
+          "sig": "interface {segments: SectionSegment[]; sourceFaces: number[][]}"
+        },
+        "SectionProfileOptions": {
+          "kind": "type",
+          "sig": "interface {plane: SectionProfilePlaneInput; strictClosed?: boolean | undefined; want?: \"curves\" | \"faces\" | undefined; withSourceSolid?: boolean | undefined}"
+        },
+        "SectionProfilePlaneInput": {
+          "kind": "type",
+          "sig": "interface {normal: [number, number, number]; point: [number, number, number]; xAxis?: Vec3 | undefined}"
+        },
+        "SectionProfileResult": {
+          "kind": "type",
+          "sig": "interface {angleUnit: \"deg\"; diagnostics: { codes: string[]; coincidentFaceIndices: number[]; notes: string[]; }; islands: SectionProfileIsland[]; openChains: SectionProfileOpenChain[]; plane: { point: Vec3; normal: Vec3; xAxis: Vec3; yAxis: Vec3; }; schemaVersion: 1; units: \"mm\"; want: \"curves\" | \"faces\"}"
         },
         "SectionWireframeDiffOptions": {
           "kind": "type",
@@ -36691,6 +36891,10 @@
           "kind": "value",
           "sig": "val: ((input: Shape, params: SectionByPlaneParams) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
+        "sectionProfile": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, options: SectionProfileOptions) => SectionProfileResult"
+        },
         "segmentBSplineSurface": {
           "kind": "value",
           "sig": "val: ((bspline: NurbsSurfaceOptions, u0: number, u1: number, v0: number, v1: number) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
@@ -37237,7 +37441,8 @@
     },
     "./occt-kernel/occt-primitives": {
       "valueExports": [
-        "createOcctPrimitives"
+        "createOcctPrimitives",
+        "mapOcctCurveData"
       ],
       "typeExports": [
         "OcctPrimitives",
@@ -37255,6 +37460,10 @@
         "createOcctPrimitives": {
           "kind": "value",
           "sig": "fn: () => Promise<OcctBrepEngineApi>"
+        },
+        "mapOcctCurveData": {
+          "kind": "value",
+          "sig": "fn: (d: CurveData) => BrepCurveSnapshot"
         }
       }
     },

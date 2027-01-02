@@ -150,6 +150,16 @@ export interface SectionOtherSegment {
   x2: number
   y2: number
   spline?: SectionSpline2D
+  /** False for analytic line/circle/ellipse/parabola/hyperbola; true for bspline/bezier/offset/other. */
+  approx?: boolean
+  /** 3D edge tolerance reference in mm. */
+  tolerance?: number
+  /** Analytic ellipse block when `curve === 'ellipse'`. */
+  ellipse?: { cx: number; cy: number; majorRadius: number; minorRadius: number; xDir: [number, number]; yDir: [number, number]; first: number; last: number }
+  /** Analytic parabola block when `curve === 'parabola'`. */
+  parabola?: { vx: number; vy: number; focal: number; xDir: [number, number]; yDir: [number, number]; first: number; last: number }
+  /** Analytic hyperbola block when `curve === 'hyperbola'`. */
+  hyperbola?: { cx: number; cy: number; majorRadius: number; minorRadius: number; xDir: [number, number]; yDir: [number, number]; first: number; last: number }
 }
 
 /** 环的精确基元段（无离散采样，与环同向、同循环序）。 */
@@ -440,8 +450,11 @@ function flipSegment(seg: SectionSegment): SectionSegment {
   if (seg.kind === 'arc') {
     return makeArcSegment(seg.cx, seg.cy, seg.r, seg.endDeg, seg.startDeg, !seg.ccw)
   }
-  const out: SectionOtherSegment = { kind: 'other', curve: seg.curve, x1: seg.x2, y1: seg.y2, x2: seg.x1, y2: seg.y1 }
+  const out: SectionOtherSegment = { ...seg, x1: seg.x2, y1: seg.y2, x2: seg.x1, y2: seg.y1 }
   if (seg.spline !== undefined) out.spline = reverseSpline2D(seg.spline)
+  if (seg.ellipse) out.ellipse = { ...seg.ellipse, first: seg.ellipse.last, last: seg.ellipse.first }
+  if (seg.parabola) out.parabola = { ...seg.parabola, first: seg.parabola.last, last: seg.parabola.first }
+  if (seg.hyperbola) out.hyperbola = { ...seg.hyperbola, first: seg.hyperbola.last, last: seg.hyperbola.first }
   return out
 }
 
@@ -462,8 +475,12 @@ function reverseSpline2D(sp: SectionSpline2D): SectionSpline2D {
   return out
 }
 
-/** 反转段的循环序并翻转每段方向（环反向时用）。 */
-function reverseSegmentCycle(segments: SectionSegment[]): SectionSegment[] {
+/**
+ * Reverse segment order and flip each segment direction (used when a loop is flipped).
+ * @param segments - Segments in traversal order.
+ * @returns Reversed and individually flipped segment cycle.
+ */
+export function reverseSegmentCycle(segments: SectionSegment[]): SectionSegment[] {
   const out: SectionSegment[] = []
   for (let i = segments.length - 1; i >= 0; i--) out.push(flipSegment(segments[i]!))
   return out

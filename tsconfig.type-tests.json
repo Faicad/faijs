@@ -556,6 +556,9 @@
       "@faicad/faijs/api/section-face": [
         "./packages/core/src/api/section-face.ts"
       ],
+      "@faicad/faijs/api/section-profile": [
+        "./packages/core/src/api/section-profile.ts"
+      ],
       "@faicad/faijs/api/sections/compare": [
         "./packages/core/src/api/sections/compare.ts"
       ],

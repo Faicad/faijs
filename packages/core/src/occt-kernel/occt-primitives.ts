@@ -94,8 +94,12 @@ const mapNurbsSurface = (d: NurbsSurfaceData): BrepNurbsSurfaceData => ({
   periodicV: d.periodicV,
 })
 
-/** occt-wasm CurveData → neutral BrepCurveSnapshot (pure field copy). */
-function mapOcctCurveData(d: CurveData): BrepCurveSnapshot {
+/**
+ * Convert occt-wasm `CurveData` into a neutral `BrepCurveSnapshot`.
+ * @param d - Kernel curve data.
+ * @returns Neutral curve snapshot.
+ */
+export function mapOcctCurveData(d: CurveData): BrepCurveSnapshot {
   switch (d.kind) {
     case 'line':
       return { kind: 'line', point: v3(d.point), direction: v3(d.direction), first: d.first, last: d.last }

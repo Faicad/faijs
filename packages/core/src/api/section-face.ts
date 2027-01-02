@@ -169,6 +169,8 @@ export interface OpenChainInfo {
   start: [number, number, number]
   /** 走到尽头时的终点 [x, y, z]。 */
   end: [number, number, number]
+  /** Ordered edge runs at original handles. */
+  edgeRuns?: LoopEdgeRun[]
 }
 
 /** `chainLoopsDetailed` 的结果：闭合环 + 未闭合链诊断。 */
@@ -219,7 +221,7 @@ export function chainLoopsDetailed(kernel: BrepEngineApi, edges: SectionEdge[]):
     // 回到起点（或贪心走到 guard 上限但 cursor 已贴回起点）才算闭合。
     const closed = distance(cursor, loopStart) <= CHAIN_TOL
     if (!closed) {
-      openChains.push({ start: first.start, end: cursor })
+      openChains.push({ start: first.start, end: cursor, edgeRuns: runs })
       continue
     }
     loops.push({ edges: chainEdges, points, signedArea: 0, edgeRuns: runs })

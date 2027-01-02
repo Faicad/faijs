@@ -4091,24 +4091,59 @@ const sampled = cad.faceDetails(part0, { sample: { countU: 9, countV: 9 } })
 
 > 仅辅助展示，不改变任何几何数据；字段口径与 `cad.bandProfiles` 一致（角度为度）。
 
-### 9.6 `pcurves` ✅
+### 9.6 `nativeToBspline` ✅
 
-查询每条边界边在其宿主面上的二维 p-curve 参数（UV 参数空间）。 返回每张面一组 p-curves：来源是 `uvFromPoint(face, edgePoint)` 对宿主面原生 UV 的采样重建——直线/圆周边界给出解析 `kind:'line'|'circle'`（含 `point/direction` 或 `center/radius`），其余给出 `kind:'bspline'`（含 `degree/knots/multiplicities/poles/ weights/first/last`，按采样点做三次 B 样条插值，`first..last` 为归一化参数域）。 周期面跨缝 U 已做 ±2π unwrap；每条 p-curve 附 `edgeIndex/edgeFirst/edgeLast`。 注意：当前内核包装（occt-wasm 5.29）未暴露 `BRep_Tool::CurveOnSurface` 原生 pcurve 读取，因此这是基于宿主 UV 求值的重建结果（携带 `fitError` 残差），不是内核原生 2D 曲线对象。
+Convert a native `EdgePcurve` to an exact non-periodic rational 2D B-spline. Supported kinds: `line`, `circle`, `ellipse`, `bspline`, `bezier`. Circles/ellipses produce quadratic rational NURBS on `[0, 1]` with a `rational-arc-mobius` parameter map; B-spline/Bezier input is trimmed on its natural domain via `trimNurbsCurve` when `domainAligned` is false.
 
 ```js
-const sets = cad.pcurves(part0)
-sets.forEach(set => console.log(set.faceIndex, set.pcurves.length))
+const bs = cad.nativeToBspline(pcurves[0])
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
-| `shape` | `Shape` | ✅ | — | 面或包含面的形状（实体/壳/compound）/ |
+| `p` | `object` | ✅ | — | Native `EdgePcurve` (from `cad.pcurves(shape, { source: 'native' })`). |
+
+**同步**。object Exact non-periodic rational 2D B-spline plus parameter map.
+
+> Converts native pcurve data only; no OCCT handle is consumed or leaked.
+
+### 9.7 `pcurves` ✅
+
+查询每条边界边在其宿主面上的二维 p-curve 参数（UV 参数空间）。 默认 `source:'reconstructed'` 走 `uvFromPoint(face, edgePoint)` 的宿主 UV 采样重建（直线/圆周边界给出解析 `kind:'line'|'circle'`，其余给出三次 B 样条 `kind:'bspline'`，并附 `fitError`），返回对象不含新增 native 字段。 `source:'native'` 读取 occt-wasm `curveOnSurfaceData` 的存储 p-curve（平面边界 无存储时由内核投影），返回真实 2D 曲线类型与参数域；缝边按唯一边只返回面方向 选中的一支，如需 seam 双向使用序列请用 `topologyGraph` 的 `wires[i].edgeUses`。
+
+```js
+const sets = cad.pcurves(part0)
+const nativeSets = cad.pcurves(part0, { source: 'native' })
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `shape` | `Shape` | ✅ | — | 面或包含面的形状（实体/壳/compound） |
+| `options` | `object` |  | `'reconstructed'`。type:object required:false | 可选 `{ source?: 'reconstructed' | 'native' }`， |
 
 **同步**。object[] 每张面一组 `{ faceIndex, surfaceType, nativeUvBounds?, pcurves: EdgePcurve[] }`。
 
-> 平台 op：仅 occt 引擎（依赖原生 `uvFromPoint` / 曲线采样）。
+> 平台 op：仅 occt 引擎。
 
-### 9.7 `shapeInfo` ✅
+### 9.8 `sectionProfile` ✅
+
+Exact arbitrary-plane section profile with analytic segments, faces/holes containment forest, source face attribution and optional face area.
+
+```js
+const p = cad.sectionProfile(part0, { plane: { point: [0, 0, 5], normal: [0, 0, 1] } })
+console.log(p.islands[0]?.area)
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `shape` | `Shape` | ✅ | — | Solid/shell/compound to section. |
+| `options` | `object` | ✅ | — | `{ plane, want?, strictClosed?, withSourceSolid? }`. |
+
+**同步**。object Section profile result with islands, openChains and diagnostics.
+
+> Platform op: OCCT only. Angles are degrees; lengths are mm.
+
+### 9.9 `shapeInfo` ✅
 
 形状内省：返回面/边/顶点/实体计数、水密性判定与曲面类型分布。 只读操作：不改形状、不进布尔。所有 BREP 引擎可用（L1 契约 `getSubShapes` + `surfaceType` + `getSurfaceArea`）。
 
@@ -4125,7 +4160,7 @@ console.log(info.faces, info.surfaceTypes.cylinder)
 
 > 中立 op：直连 L1 契约，无引擎绑定。`watertight` 判定基于： solid 存在且面/边计数 > 0。曲面类型经 `surfaceType` 枚举。
 
-### 9.8 `sliceBandProfiles` ✅
+### 9.10 `sliceBandProfiles` ✅
 
 按 band / island 对 `BandProfileSet` 分页切片（输出与 `BandProfileSet` 同构，附 `page` 元信息）。 缺省对"所选 band 的全部岛按 (band, island 下标) 扁平展开"做 offset/limit 分页； 给 `band` 时只保留该 band 的区间/岛/自检记录；再给 `island` 时只保留该岛。
 
@@ -4138,7 +4173,59 @@ console.log(info.faces, info.surfaceTypes.cylinder)
 
 > 仅裁剪输出，不重新计算；`page.nextOffset === null` 表示已到末尾。
 
-### 9.9 `volumeCenterOfMass` ✅
+### 9.11 `subShapeExtents` ✅
+
+Projected extents of sub-shapes along an arbitrary direction.
+
+```js
+const r = cad.subShapeExtents(part0, { dir: [0, 0, 1], kinds: ['face', 'edge'] })
+console.log(r.whole?.width)
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `shape` | `Shape` | ✅ | — | Shape whose sub-shapes are measured. |
+| `options` | `object` | ✅ | — | `{ dir, kinds?, ordinals? }`. |
+
+**同步**。object `{ schemaVersion, units, dir, items, whole }`.
+
+> Platform op: OCCT only. Directions are normalized; results are in mm. Uses rotated exact bounding boxes, except vertices and degenerate edges which use exact vertex positions.
+
+### 9.12 `subShapeVertices` ✅
+
+Deduplicated vertex positions of a shape, in `getSubShapes(shape, 'vertex')` order. Deduplication uses exact coordinate values (`-0` normalized to `0`), without a distance tolerance. This is a geometry point list and is independent from the `cad.vertices` selector.
+
+```js
+const points = cad.subShapeVertices(part0)
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `shape` | `Shape` | ✅ | — | Shape whose vertices are collected. |
+
+**同步**。Vec3[] First-occurrence deduplicated vertex coordinates `[x, y, z]`.
+
+> Platform op: OCCT only.
+
+### 9.13 `topologyGraph` ✅
+
+Read-only topology graph of a shape (solids/shells/faces/wires/edges/vertices + adjacency).
+
+```js
+const g = cad.topologyGraph(part0, { withPcurves: true })
+console.log(g.counts.faces, g.wires[0]?.edgeUses)
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `shape` | `Shape` | ✅ | — | Shape to inspect. |
+| `options` | `object` |  | — | Optional flags (`withCurveParams`, `withSurfaceParams`, `withPcurves`, `extents`). |
+
+**同步**。object Topology graph with counts, records, adjacency and diagnostics.
+
+> Platform op: OCCT only. Indices match `getSubShapes` ordinals.
+
+### 9.14 `volumeCenterOfMass` ✅
 
 体积质心（实体/面集合的体积加权质心）。 与 `linearCenterOfMass`（线框质心，仅 occt）的区别： - 本函数走 L1 契约 `getCenterOfMass`，**所有 BREP 引擎可用**（非平台 op）。 - 实体请用本函数；`linearCenterOfMass` 仅用于 wire/edge，实体上误差巨大。 返回脚本面统一数组惯例 `[x, y, z]`（与 `linearCenterOfMass` / 包围盒一致）； TS/库面如需 `{x, y, z}` 对象形态，用 `measureVolumeProps`（`api/generated/measurement.ts`）。
 
@@ -4436,7 +4523,7 @@ const svg = cad.toSVG(box, 'iso')
 修复: autoHeal / defeature / fixSelfIntersection / fixShape / heal / healSolid / removeHolesFromFace / reverseShape / sew / sewAndSolidify / simplify / unifySameDomain / unifySameDomain
 结构: assembly / childShapes / compound / group
 查询: area / asset / bboxCenter / bboxMax / bboxMin / booleanDiagnose / bounds3D / centerOfMass / classifyPointOnFace / compareSections / containsPoint / created / curveDegreeElevate / curveIsPeriodic / curveKnotInsert / curveKnotRemove / distanceBetween / edge / edgeCount / evolution / explainSelector / face / faceCount / faceFrame / faceNormal / formatGeneralNote / formatThreadHole / inertia / inspectMassProps / inverseKinematics / isCompound / isCompSolid / isEdge / isEqual / isFace / isSameShape / isShell / isSolid / isValid / isVertex / isWire / iterShapes / jointTrajectory / length / linearCenterOfMass / mechanismDOF / outerWire / planeFrame / pmiDatums / pmiGeneralNotes / pmiGeneralSurfaceTextures / pmiItems / pmiLocalSurfaceTextures / pmiOn / pmiThreads / projectPointOnEdge / projectPointOnFace / projectSheet / projectView / reverseSurfaceU / sections / sectionsToJson / select / selectionGeometry / shapeType / sharedEdge / sharedEdges / stepPlacements / subShapeCount / uvFromPoint / vertex / vertexCount / vertexPosition / viewCamera / volume
-测量: approximateEdge / approximateFace / edgeDetails / faceDetails / formatBandProfilesSummary / pcurves / shapeInfo / sliceBandProfiles / volumeCenterOfMass
+测量: approximateEdge / approximateFace / edgeDetails / faceDetails / formatBandProfilesSummary / nativeToBspline / pcurves / sectionProfile / shapeInfo / sliceBandProfiles / subShapeExtents / subShapeVertices / topologyGraph / volumeCenterOfMass
 布尔: commonCells
 导出: export3mf / exportBrep / exportStep / exportStepInfo / exportStl
 视图: projectViewCurves / toMultiviewPNG / toMultiviewSVG / toPNG / toSVG
