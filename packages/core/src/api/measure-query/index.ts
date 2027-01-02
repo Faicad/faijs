@@ -54,6 +54,11 @@ import { getOcctKernel } from '../../occt-kernel/occtKernel'
 import { assertKernelFor } from '../internal/l3-bridge'
 import { FaijsError, faijsError } from '../faijs-error'
 import { interpolateBSpline, toDistinctKnots } from '../../sketch/bspline'
+import { collectNativePCurves } from './native-pcurves'
+export { nativeToBspline } from './native-to-bspline'
+export type {
+  TrimNurbsInput, TrimNurbsResult, RationalArcSpan, Bspline2DResult,
+} from './native-to-bspline'
 
 /** 子形状类型（与 occt 原生同名形参的字面量联合一致）。 */
 export type SubShapeType = 'vertex' | 'edge' | 'wire' | 'face' | 'shell' | 'solid'
@@ -570,9 +575,15 @@ export interface FaceUvDomain {
   vMax: number
 }
 
-/** One reconstructed 2D parameter-space curve (p-curve) of an edge on its host face. */
+/** Options for `cad.pcurves`. */
+export interface PcurveOptions {
+  /** `'reconstructed'` (default) samples host UV; `'native'` reads kernel stored pcurves via `curveOnSurfaceData`. */
+  source?: 'reconstructed' | 'native'
+}
+
+/** One 2D parameter-space curve (p-curve) of an edge on its host face. */
 export interface PcurveData {
-  /** 2D curve kind: 'line' | 'circle' | 'bspline' (reconstructed from host UV evaluation). */
+  /** Curve kind: reconstructed gives `'line'|'circle'|'bspline'`; native gives `'line'|'circle'|'ellipse'|'hyperbola'|'parabola'|'bspline'|'bezier'|'offset'|'other'`. */
   kind: string
   /** Line: point at `first` in host UV. */
   point?: [number, number]
@@ -598,6 +609,32 @@ export interface PcurveData {
   last: number
   /** Max residual (UV units) of the reconstructed curve against projected edge samples. */
   fitError?: number
+  /** Origin of the p-curve: native mode writes `'native'`; reconstructed mode omits this field. */
+  source?: 'reconstructed' | 'native'
+  /** Native mode: `first`/`last` are the p-curve parameter domain; edge parameter domain is in `edgeFirst`/`edgeLast`. */
+  parameterDomain?: 'native'
+  /** Coefficient-bearing outputs: whether distinct `knots` endpoints match `[first, last]` within 1e-9. */
+  domainAligned?: boolean
+  /** Conic 2D X basis (circle/parabola use xDirection; ellipse/hyperbola use majorDirection). */
+  xDir?: [number, number]
+  /** Conic 2D Y basis `s * (-xDir[1], xDir[0])`, with `s = axis.z >= 0 ? 1 : -1`. */
+  yDir?: [number, number]
+  /** Ellipse/hyperbola major radius. */
+  majorRadius?: number
+  /** Ellipse/hyperbola minor radius. */
+  minorRadius?: number
+  /** Parabola vertex at `t = 0` (distinct from line `point` at `first`). */
+  vertex?: [number, number]
+  /** Parabola focal length `f` in `P(t) = vertex + (t^2/(4f)) xDir + t yDir`. */
+  focal?: number
+  /** Whether coefficient-bearing bspline/bezier/offset/other output is rational. */
+  rational?: boolean
+  /** Native underlying bspline periodicity (coefficients are not trimmed here). */
+  periodic?: boolean
+  /** 3D model-space reference tolerance `max(shapeTolerance(edge), shapeTolerance(face))`, not a UV distance bound. */
+  tolerance?: number
+  /** True for analytic closed forms or native bspline/bezier coefficients; false for offset/other conversions. */
+  exact?: boolean
 }
 
 /** One edge's p-curve on a host face. */
@@ -1173,28 +1210,63 @@ function reconstructEdgePcurve(
 /**
  * 查询每条边界边在其宿主面上的二维 p-curve 参数（UV 参数空间）。
  *
- * 返回每张面一组 p-curves：来源是 `uvFromPoint(face, edgePoint)` 对宿主面原生 UV
- * 的采样重建——直线/圆周边界给出解析 `kind:'line'|'circle'`（含 `point/direction` 或
- * `center/radius`），其余给出 `kind:'bspline'`（含 `degree/knots/multiplicities/poles/
- * weights/first/last`，按采样点做三次 B 样条插值，`first..last` 为归一化参数域）。
- * 周期面跨缝 U 已做 ±2π unwrap；每条 p-curve 附 `edgeIndex/edgeFirst/edgeLast`。
- * 注意：当前内核包装（occt-wasm 5.29）未暴露 `BRep_Tool::CurveOnSurface` 原生 pcurve
- * 读取，因此这是基于宿主 UV 求值的重建结果（携带 `fitError` 残差），不是内核原生
- * 2D 曲线对象。
+ * 默认 `source:'reconstructed'` 走 `uvFromPoint(face, edgePoint)` 的宿主 UV
+ * 采样重建（直线/圆周边界给出解析 `kind:'line'|'circle'`，其余给出三次 B 样条
+ * `kind:'bspline'`，并附 `fitError`），返回对象不含新增 native 字段。
+ * `source:'native'` 读取 occt-wasm `curveOnSurfaceData` 的存储 p-curve（平面边界
+ * 无存储时由内核投影），返回真实 2D 曲线类型与参数域；缝边按唯一边只返回面方向
+ * 选中的一支，如需 seam 双向使用序列请用 `topologyGraph` 的 `wires[i].edgeUses`。
  *
  * @group 测量
  * @inputs 1
  * @async false
  * @qual ok
  * @name pcurves
- * @note 平台 op：仅 occt 引擎（依赖原生 `uvFromPoint` / 曲线采样）。
+ * @note 平台 op：仅 occt 引擎。
  * @returns object[] 每张面一组 `{ faceIndex, surfaceType, nativeUvBounds?, pcurves: EdgePcurve[] }`。
- * @param shape - 面或包含面的形状（实体/壳/compound）/type:Shape required:true
+ * @param shape - 面或包含面的形状（实体/壳/compound）。type:Shape required:true
+ * @param options - 可选 `{ source?: 'reconstructed' | 'native' }`，默认 `'reconstructed'`。type:object required:false
  * @example
  * const sets = cad.pcurves(part0)
- * sets.forEach(set => console.log(set.faceIndex, set.pcurves.length))
+ * const nativeSets = cad.pcurves(part0, { source: 'native' })
  */
-export function pcurves(shape: Shape): FacePcurves[] {
+export function pcurves(shape: Shape, options?: PcurveOptions): FacePcurves[] {
+  const source = options?.source
+  if (source !== undefined && source !== 'reconstructed' && source !== 'native') {
+    throw faijsError('E_PCURVES_BAD_SOURCE', `unknown pcurves source ${JSON.stringify(source)}`, {
+      hint: "Use 'reconstructed' (default) or 'native'.",
+    })
+  }
+  if (source === 'native') return pcurvesNative(shape)
+  return pcurvesReconstructed(shape)
+}
+
+/** Native pcurve collection (`curveOnSurfaceData`) with checkpoint cleanup. */
+function pcurvesNative(shape: Shape): FacePcurves[] {
+  assertKernelFor('pcurves', 'occt')
+  const h0 = brepOf(shape) as BrepHandle | undefined
+  if (h0 === undefined) {
+    throw faijsError('E_SHAPE_TYPE_NO_BREP', 'pcurves requires a BREP handle (mesh-only shape has none)', { hint: '该 op 需要精确 BREP 实体，不能传仅有三角网格的 shape。' })
+  }
+  const raw = getOcctKernel()
+  const mark = raw.checkpoint()
+  try {
+    const rootH = h0 as unknown as import('occt-wasm').ShapeHandle
+    let faces: import('occt-wasm').ShapeHandle[]
+    if (String(raw.getShapeType(rootH)).toLowerCase() === 'face') {
+      faces = [rootH]
+    } else {
+      faces = raw.getSubShapes(rootH, 'face')
+    }
+    const collected = collectNativePCurves(raw, rootH, faces)
+    return collected.map(({ faceLocalEdgeHandles: _drop, ...rest }) => rest)
+  } finally {
+    raw.releaseSince(mark)
+  }
+}
+
+/** Reconstructed pcurves body (original implementation, byte-compatible output shape). */
+function pcurvesReconstructed(shape: Shape): FacePcurves[] {
   assertKernelFor('pcurves', 'occt')
   const h0 = brepOf(shape) as BrepHandle | undefined
   if (h0 === undefined) {

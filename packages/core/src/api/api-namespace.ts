@@ -103,10 +103,12 @@ import {
   containsPoint, distanceBetween, inertia, linearCenterOfMass,
   volumeCenterOfMass,
   shapeInfo, faceDetails, edgeDetails, pcurves,
+  nativeToBspline,
   projectPointOnEdge, projectPointOnFace, classifyPointOnFace,
   uvFromPoint, vertexPosition, subShapeCount, iterShapes,
   liftCurve2d, commonCells,
 } from './measure-query'
+import { subShapeExtents, subShapeVertices } from './subshape-extents'
 import { approximateEdge, approximateFace } from './analytic-fit'
 // S4（occt-wasm op 接入）：通用布尔族（平台 op kernel: 'occt'，方案 §3.4.5）——
 // 原生 booleanOp：带 glue/fuzzy/simplify 选项的通用形态，不在 L1 契约。
@@ -273,6 +275,8 @@ export function createApiNamespace(): LibNamespace {
     containsPoint, isInside: containsPoint, distanceBetween, inertia, linearCenterOfMass,
     volumeCenterOfMass,
     shapeInfo, faceDetails, edgeDetails, pcurves,
+    nativeToBspline,
+    subShapeExtents, subShapeVertices,
     approximateEdge, approximateFace,
     projectPointOnEdge, projectPointOnFace, classifyPointOnFace,
     uvFromPoint, vertexPosition, subShapeCount, iterShapes,
@@ -391,6 +395,7 @@ export function createApiNamespace(): LibNamespace {
     'faceNormal', 'faceCount', 'edgeCount', 'vertexCount',
     'isSolid', 'shapeType', 'sections',
     'faceDetails', 'edgeDetails', 'shapeInfo', 'pcurves',
+    'subShapeExtents', 'subShapeVertices',
     'booleanDiagnose', 'stepPlacements',
     'approximateEdge', 'approximateFace',
   ])

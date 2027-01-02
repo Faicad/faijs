@@ -252,6 +252,8 @@
       "./api/loft",
       "./api/loft-advanced",
       "./api/measure-query/index",
+      "./api/measure-query/native-pcurves",
+      "./api/measure-query/native-to-bspline",
       "./api/measurement/index",
       "./api/meta",
       "./api/modeling-attach",
@@ -306,6 +308,7 @@
       "./api/split-by-plane",
       "./api/step-placements",
       "./api/subshape",
+      "./api/subshape-extents",
       "./api/surface",
       "./api/surface-face/index",
       "./api/surface/arg-spec",
@@ -338,7 +341,7 @@
     ]
   },
   "missingSources": [],
-  "subpathCount": 329,
+  "subpathCount": 332,
   "subpaths": {
     ".": {
       "valueExports": [
@@ -710,6 +713,7 @@
         "migratePmiItem",
         "migratePmiSet",
         "nameOf",
+        "nativeToBspline",
         "nextPrimitiveColor",
         "nonPlanarFace",
         "normalAt",
@@ -849,7 +853,9 @@
         "stepSurfaceInfo",
         "structCompound",
         "subShapeCount",
+        "subShapeExtents",
         "subShapeHandles",
+        "subShapeVertices",
         "subtract",
         "summarizeStepGeometry",
         "sweep",
@@ -960,6 +966,7 @@
         "BrowserFontProviderOptions",
         "BrowserLibLoader",
         "BrowserLibMeta",
+        "Bspline2DResult",
         "BufferViewDescriptor",
         "CadRuntimeOptions",
         "ChainResult",
@@ -1179,6 +1186,7 @@
         "PbrAppearance",
         "PbrColor",
         "PcurveData",
+        "PcurveOptions",
         "PerpendicularConstraint",
         "Plane",
         "PlaneInput",
@@ -1231,6 +1239,7 @@
         "ProfileParams",
         "ProfileSeg",
         "ProjectLoader",
+        "RationalArcSpan",
         "RefId",
         "Reference",
         "ReferenceId",
@@ -1348,6 +1357,10 @@
         "StepWorldTransformSet",
         "StmtId",
         "StructuralConstraint",
+        "SubShapeExtentItem",
+        "SubShapeExtentsOptions",
+        "SubShapeExtentsResult",
+        "SubShapeKind",
         "SubShapeType",
         "SurfaceKind",
         "SurfaceOptions",
@@ -1370,6 +1383,8 @@
         "TopologySource",
         "TopologyStats",
         "TopologyStatusValue",
+        "TrimNurbsInput",
+        "TrimNurbsResult",
         "TrimmedCurveArc",
         "TrimmedCurveEntry",
         "TrimmedCurveLine",
@@ -1654,6 +1669,10 @@
           "kind": "type",
           "sig": "type = LibMeta"
         },
+        "Bspline2DResult": {
+          "kind": "type",
+          "sig": "interface {degree: number; first: number; kind: \"bspline\"; knots: number[]; last: number; multiplicities: number[]; parameterMapping: { kind: \"identity\"; } | { kind: \"rational-arc-mobius\"; spans: RationalArcSpan[]; }; periodic: false; poles: [number, number][]; rational: boolean; weights: number[]}"
+        },
         "BufferViewDescriptor": {
           "kind": "type",
           "sig": "interface {bufferView: number; byteOffset?: number | undefined; count: number; dtype: \"float32\" | \"uint32\"; itemSize?: number | undefined}"
@@ -1912,7 +1931,7 @@
         },
         "EdgePcurve": {
           "kind": "type",
-          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; edgeFirst?: number | undefined; edgeIndex: number; edgeLast?: number | undefined; first: number; fitError?: number | undefined; kind: string; knots?: number[] | undefined; last: number; multiplicities?: number[] | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; weights?: number[] | undefined}"
+          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; domainAligned?: boolean | undefined; edgeFirst?: number | undefined; edgeIndex: number; edgeLast?: number | undefined; exact?: boolean | undefined; first: number; fitError?: number | undefined; focal?: number | undefined; kind: string; knots?: number[] | undefined; last: number; majorRadius?: number | undefined; minorRadius?: number | undefined; multiplicities?: number[] | undefined; parameterDomain?: \"native\" | undefined; periodic?: boolean | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; rational?: boolean | undefined; source?: \"native\" | \"reconstructed\" | undefined; tolerance?: number | undefined; vertex?: [number, number] | undefined; weights?: number[] | undefined; xDir?: [number, number] | undefined; yDir?: [number, number] | undefined}"
         },
         "EdgeRef": {
           "kind": "type",
@@ -2640,7 +2659,11 @@
         },
         "PcurveData": {
           "kind": "type",
-          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; first: number; fitError?: number | undefined; kind: string; knots?: number[] | undefined; last: number; multiplicities?: number[] | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; weights?: number[] | undefined}"
+          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; domainAligned?: boolean | undefined; exact?: boolean | undefined; first: number; fitError?: number | undefined; focal?: number | undefined; kind: string; knots?: number[] | undefined; last: number; majorRadius?: number | undefined; minorRadius?: number | undefined; multiplicities?: number[] | undefined; parameterDomain?: \"native\" | undefined; periodic?: boolean | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; rational?: boolean | undefined; source?: \"native\" | \"reconstructed\" | undefined; tolerance?: number | undefined; vertex?: [number, number] | undefined; weights?: number[] | undefined; xDir?: [number, number] | undefined; yDir?: [number, number] | undefined}"
+        },
+        "PcurveOptions": {
+          "kind": "type",
+          "sig": "interface {source?: \"native\" | \"reconstructed\" | undefined}"
         },
         "PerpendicularConstraint": {
           "kind": "type",
@@ -2857,6 +2880,10 @@
         "RADIAN": {
           "kind": "value",
           "sig": "val: 1"
+        },
+        "RationalArcSpan": {
+          "kind": "type",
+          "sig": "interface {sA: number; sB: number; tA: number; tB: number}"
         },
         "RefId": {
           "kind": "type",
@@ -3370,6 +3397,22 @@
           "kind": "type",
           "sig": "type = AngleConstraint | MateConstraint | AlignConstraint | CoincidentConstraint | ConcentricConstraint | DistanceConstraint | ParallelConstraint | PerpendicularConstraint | FixedConstraint | FixedPointConstraint | FixedAxisConstraint | FixedRotationConstraint"
         },
+        "SubShapeExtentItem": {
+          "kind": "type",
+          "sig": "interface {bboxMax?: number | undefined; bboxMin?: number | undefined; conservative: boolean; index: number; kind: \"edge\" | \"face\" | \"shell\" | \"solid\" | \"vertex\" | \"wire\"; max: number; min: number; source: \"bbox\" | \"vertex\"}"
+        },
+        "SubShapeExtentsOptions": {
+          "kind": "type",
+          "sig": "interface {dir: [number, number, number]; kinds?: SubShapeKind[] | undefined; ordinals?: number[] | undefined}"
+        },
+        "SubShapeExtentsResult": {
+          "kind": "type",
+          "sig": "interface {dir: [number, number, number]; items: SubShapeExtentItem[]; schemaVersion: 1; units: \"mm\"; whole: { min: number; max: number; width: number; conservative: boolean; } | null}"
+        },
+        "SubShapeKind": {
+          "kind": "type",
+          "sig": "type = \"edge\" | \"face\" | \"shell\" | \"solid\" | \"vertex\" | \"wire\""
+        },
         "SubShapeType": {
           "kind": "type",
           "sig": "type = \"edge\" | \"face\" | \"shell\" | \"solid\" | \"vertex\" | \"wire\""
@@ -3469,6 +3512,14 @@
         "TopologyStatusValue": {
           "kind": "type",
           "sig": "type = \"display-layout-only\" | \"not-built\" | \"ready\" | \"unsupported\""
+        },
+        "TrimNurbsInput": {
+          "kind": "type",
+          "sig": "interface {degree: number; knots: number[]; multiplicities: number[]; periodic?: boolean | undefined; poles: number[][]; rational?: boolean | undefined; weights?: number[] | undefined}"
+        },
+        "TrimNurbsResult": {
+          "kind": "type",
+          "sig": "interface {degree: number; knots: number[]; multiplicities: number[]; periodic: false; poles: number[][]; rational: boolean; weights: number[]}"
         },
         "TrimmedCurveArc": {
           "kind": "type",
@@ -4802,6 +4853,10 @@
           "kind": "value",
           "sig": "fn: (shape: object) => PartName | undefined"
         },
+        "nativeToBspline": {
+          "kind": "value",
+          "sig": "fn: (p: EdgePcurve) => Bspline2DResult"
+        },
         "nextPrimitiveColor": {
           "kind": "value",
           "sig": "fn: () => [number, number, number]"
@@ -4884,7 +4939,7 @@
         },
         "pcurves": {
           "kind": "value",
-          "sig": "fn: (shape: Shape) => FacePcurves[]"
+          "sig": "fn: (shape: Shape, options?: PcurveOptions | undefined) => FacePcurves[]"
         },
         "place": {
           "kind": "value",
@@ -5358,9 +5413,17 @@
           "kind": "value",
           "sig": "fn: (shape: Shape, type: SubShapeType) => number"
         },
+        "subShapeExtents": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, options: SubShapeExtentsOptions) => SubShapeExtentsResult"
+        },
         "subShapeHandles": {
           "kind": "value",
           "sig": "fn: (shape: BrepHandle, type: \"edge\" | \"face\" | \"vertex\") => BrepHandle[]"
+        },
+        "subShapeVertices": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape) => Vec3[]"
         },
         "subtract": {
           "kind": "value",
@@ -5766,6 +5829,7 @@
         "mergeMeta",
         "migratePmiItem",
         "migratePmiSet",
+        "nativeToBspline",
         "nonPlanarFace",
         "normalAt",
         "normalizeColor",
@@ -5857,7 +5921,9 @@
         "splitByPlane",
         "structCompound",
         "subShapeCount",
+        "subShapeExtents",
         "subShapeHandles",
+        "subShapeVertices",
         "subtract",
         "sweep",
         "sweepRaw",
@@ -5926,6 +5992,7 @@
         "BooleanOptions",
         "BrepError",
         "BrepjsQuat",
+        "Bspline2DResult",
         "ChainResult",
         "CheckProfileOptions",
         "CheckProfileResult",
@@ -6008,6 +6075,7 @@
         "PbrAppearance",
         "PbrColor",
         "PcurveData",
+        "PcurveOptions",
         "PerpendicularConstraint",
         "Plane",
         "PlaneInput",
@@ -6048,6 +6116,7 @@
         "ProfileLoop",
         "ProfileParams",
         "ProfileSeg",
+        "RationalArcSpan",
         "ResolvedFaceGeometry",
         "Result",
         "SectionByPlaneParams",
@@ -6083,6 +6152,10 @@
         "StdShape",
         "StepTrace",
         "StructuralConstraint",
+        "SubShapeExtentItem",
+        "SubShapeExtentsOptions",
+        "SubShapeExtentsResult",
+        "SubShapeKind",
         "SubShapeType",
         "SurfaceOptions",
         "SurfaceSamples",
@@ -6092,6 +6165,8 @@
         "SweepOptions",
         "SweepOrientation",
         "SweepRawOptions",
+        "TrimNurbsInput",
+        "TrimNurbsResult",
         "Vec3"
       ],
       "signatures": {
@@ -6223,6 +6298,10 @@
           "kind": "type",
           "sig": "type = readonly [number, number, number, number]"
         },
+        "Bspline2DResult": {
+          "kind": "type",
+          "sig": "interface {degree: number; first: number; kind: \"bspline\"; knots: number[]; last: number; multiplicities: number[]; parameterMapping: { kind: \"identity\"; } | { kind: \"rational-arc-mobius\"; spans: RationalArcSpan[]; }; periodic: false; poles: [number, number][]; rational: boolean; weights: number[]}"
+        },
         "ChainResult": {
           "kind": "type",
           "sig": "interface {handles: BrepHandle[]; kind: \"edge\" | \"face\" | \"vertex\"}"
@@ -6297,7 +6376,7 @@
         },
         "EdgePcurve": {
           "kind": "type",
-          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; edgeFirst?: number | undefined; edgeIndex: number; edgeLast?: number | undefined; first: number; fitError?: number | undefined; kind: string; knots?: number[] | undefined; last: number; multiplicities?: number[] | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; weights?: number[] | undefined}"
+          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; domainAligned?: boolean | undefined; edgeFirst?: number | undefined; edgeIndex: number; edgeLast?: number | undefined; exact?: boolean | undefined; first: number; fitError?: number | undefined; focal?: number | undefined; kind: string; knots?: number[] | undefined; last: number; majorRadius?: number | undefined; minorRadius?: number | undefined; multiplicities?: number[] | undefined; parameterDomain?: \"native\" | undefined; periodic?: boolean | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; rational?: boolean | undefined; source?: \"native\" | \"reconstructed\" | undefined; tolerance?: number | undefined; vertex?: [number, number] | undefined; weights?: number[] | undefined; xDir?: [number, number] | undefined; yDir?: [number, number] | undefined}"
         },
         "EdgeRef": {
           "kind": "type",
@@ -6573,7 +6652,11 @@
         },
         "PcurveData": {
           "kind": "type",
-          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; first: number; fitError?: number | undefined; kind: string; knots?: number[] | undefined; last: number; multiplicities?: number[] | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; weights?: number[] | undefined}"
+          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; domainAligned?: boolean | undefined; exact?: boolean | undefined; first: number; fitError?: number | undefined; focal?: number | undefined; kind: string; knots?: number[] | undefined; last: number; majorRadius?: number | undefined; minorRadius?: number | undefined; multiplicities?: number[] | undefined; parameterDomain?: \"native\" | undefined; periodic?: boolean | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; rational?: boolean | undefined; source?: \"native\" | \"reconstructed\" | undefined; tolerance?: number | undefined; vertex?: [number, number] | undefined; weights?: number[] | undefined; xDir?: [number, number] | undefined; yDir?: [number, number] | undefined}"
+        },
+        "PcurveOptions": {
+          "kind": "type",
+          "sig": "interface {source?: \"native\" | \"reconstructed\" | undefined}"
         },
         "PerpendicularConstraint": {
           "kind": "type",
@@ -6739,6 +6822,10 @@
           "kind": "value",
           "sig": "val: number"
         },
+        "RationalArcSpan": {
+          "kind": "type",
+          "sig": "interface {sA: number; sB: number; tA: number; tB: number}"
+        },
         "ResolvedFaceGeometry": {
           "kind": "type",
           "sig": "interface {axis?: AxisHint | undefined; center: [number, number, number]; normal: [number, number, number]; surfaceType?: string | undefined}"
@@ -6887,6 +6974,22 @@
           "kind": "type",
           "sig": "type = AngleConstraint | MateConstraint | AlignConstraint | CoincidentConstraint | ConcentricConstraint | DistanceConstraint | ParallelConstraint | PerpendicularConstraint | FixedConstraint | FixedPointConstraint | FixedAxisConstraint | FixedRotationConstraint"
         },
+        "SubShapeExtentItem": {
+          "kind": "type",
+          "sig": "interface {bboxMax?: number | undefined; bboxMin?: number | undefined; conservative: boolean; index: number; kind: \"edge\" | \"face\" | \"shell\" | \"solid\" | \"vertex\" | \"wire\"; max: number; min: number; source: \"bbox\" | \"vertex\"}"
+        },
+        "SubShapeExtentsOptions": {
+          "kind": "type",
+          "sig": "interface {dir: [number, number, number]; kinds?: SubShapeKind[] | undefined; ordinals?: number[] | undefined}"
+        },
+        "SubShapeExtentsResult": {
+          "kind": "type",
+          "sig": "interface {dir: [number, number, number]; items: SubShapeExtentItem[]; schemaVersion: 1; units: \"mm\"; whole: { min: number; max: number; width: number; conservative: boolean; } | null}"
+        },
+        "SubShapeKind": {
+          "kind": "type",
+          "sig": "type = \"edge\" | \"face\" | \"shell\" | \"solid\" | \"vertex\" | \"wire\""
+        },
         "SubShapeType": {
           "kind": "type",
           "sig": "type = \"edge\" | \"face\" | \"shell\" | \"solid\" | \"vertex\" | \"wire\""
@@ -6926,6 +7029,14 @@
         "TYPE_NAMES": {
           "kind": "value",
           "sig": "val: ReadonlySet<string>"
+        },
+        "TrimNurbsInput": {
+          "kind": "type",
+          "sig": "interface {degree: number; knots: number[]; multiplicities: number[]; periodic?: boolean | undefined; poles: number[][]; rational?: boolean | undefined; weights?: number[] | undefined}"
+        },
+        "TrimNurbsResult": {
+          "kind": "type",
+          "sig": "interface {degree: number; knots: number[]; multiplicities: number[]; periodic: false; poles: number[][]; rational: boolean; weights: number[]}"
         },
         "Vec3": {
           "kind": "type",
@@ -7619,6 +7730,10 @@
           "kind": "value",
           "sig": "fn: (raw: PmiSetInput) => PmiSet"
         },
+        "nativeToBspline": {
+          "kind": "value",
+          "sig": "fn: (p: EdgePcurve) => Bspline2DResult"
+        },
         "nonPlanarFace": {
           "kind": "value",
           "sig": "val: ((wire: Shape) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
@@ -7677,7 +7792,7 @@
         },
         "pcurves": {
           "kind": "value",
-          "sig": "fn: (shape: Shape) => FacePcurves[]"
+          "sig": "fn: (shape: Shape, options?: PcurveOptions | undefined) => FacePcurves[]"
         },
         "place": {
           "kind": "value",
@@ -7983,9 +8098,17 @@
           "kind": "value",
           "sig": "fn: (shape: Shape, type: SubShapeType) => number"
         },
+        "subShapeExtents": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, options: SubShapeExtentsOptions) => SubShapeExtentsResult"
+        },
         "subShapeHandles": {
           "kind": "value",
           "sig": "fn: (shape: BrepHandle, type: \"edge\" | \"face\" | \"vertex\") => BrepHandle[]"
+        },
+        "subShapeVertices": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape) => Vec3[]"
         },
         "subtract": {
           "kind": "value",
@@ -13239,6 +13362,7 @@
         "mergeMeta",
         "migratePmiItem",
         "migratePmiSet",
+        "nativeToBspline",
         "nonPlanarFace",
         "normalAt",
         "normalizeColor",
@@ -13330,7 +13454,9 @@
         "splitByPlane",
         "structCompound",
         "subShapeCount",
+        "subShapeExtents",
         "subShapeHandles",
+        "subShapeVertices",
         "subtract",
         "sweep",
         "sweepRaw",
@@ -13399,6 +13525,7 @@
         "BooleanOptions",
         "BrepError",
         "BrepjsQuat",
+        "Bspline2DResult",
         "ChainResult",
         "CheckProfileOptions",
         "CheckProfileResult",
@@ -13481,6 +13608,7 @@
         "PbrAppearance",
         "PbrColor",
         "PcurveData",
+        "PcurveOptions",
         "PerpendicularConstraint",
         "Plane",
         "PlaneInput",
@@ -13521,6 +13649,7 @@
         "ProfileLoop",
         "ProfileParams",
         "ProfileSeg",
+        "RationalArcSpan",
         "ResolvedFaceGeometry",
         "Result",
         "SectionByPlaneParams",
@@ -13556,6 +13685,10 @@
         "StdShape",
         "StepTrace",
         "StructuralConstraint",
+        "SubShapeExtentItem",
+        "SubShapeExtentsOptions",
+        "SubShapeExtentsResult",
+        "SubShapeKind",
         "SubShapeType",
         "SurfaceOptions",
         "SurfaceSamples",
@@ -13565,6 +13698,8 @@
         "SweepOptions",
         "SweepOrientation",
         "SweepRawOptions",
+        "TrimNurbsInput",
+        "TrimNurbsResult",
         "Vec3"
       ],
       "signatures": {
@@ -13696,6 +13831,10 @@
           "kind": "type",
           "sig": "type = readonly [number, number, number, number]"
         },
+        "Bspline2DResult": {
+          "kind": "type",
+          "sig": "interface {degree: number; first: number; kind: \"bspline\"; knots: number[]; last: number; multiplicities: number[]; parameterMapping: { kind: \"identity\"; } | { kind: \"rational-arc-mobius\"; spans: RationalArcSpan[]; }; periodic: false; poles: [number, number][]; rational: boolean; weights: number[]}"
+        },
         "ChainResult": {
           "kind": "type",
           "sig": "interface {handles: BrepHandle[]; kind: \"edge\" | \"face\" | \"vertex\"}"
@@ -13770,7 +13909,7 @@
         },
         "EdgePcurve": {
           "kind": "type",
-          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; edgeFirst?: number | undefined; edgeIndex: number; edgeLast?: number | undefined; first: number; fitError?: number | undefined; kind: string; knots?: number[] | undefined; last: number; multiplicities?: number[] | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; weights?: number[] | undefined}"
+          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; domainAligned?: boolean | undefined; edgeFirst?: number | undefined; edgeIndex: number; edgeLast?: number | undefined; exact?: boolean | undefined; first: number; fitError?: number | undefined; focal?: number | undefined; kind: string; knots?: number[] | undefined; last: number; majorRadius?: number | undefined; minorRadius?: number | undefined; multiplicities?: number[] | undefined; parameterDomain?: \"native\" | undefined; periodic?: boolean | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; rational?: boolean | undefined; source?: \"native\" | \"reconstructed\" | undefined; tolerance?: number | undefined; vertex?: [number, number] | undefined; weights?: number[] | undefined; xDir?: [number, number] | undefined; yDir?: [number, number] | undefined}"
         },
         "EdgeRef": {
           "kind": "type",
@@ -14046,7 +14185,11 @@
         },
         "PcurveData": {
           "kind": "type",
-          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; first: number; fitError?: number | undefined; kind: string; knots?: number[] | undefined; last: number; multiplicities?: number[] | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; weights?: number[] | undefined}"
+          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; domainAligned?: boolean | undefined; exact?: boolean | undefined; first: number; fitError?: number | undefined; focal?: number | undefined; kind: string; knots?: number[] | undefined; last: number; majorRadius?: number | undefined; minorRadius?: number | undefined; multiplicities?: number[] | undefined; parameterDomain?: \"native\" | undefined; periodic?: boolean | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; rational?: boolean | undefined; source?: \"native\" | \"reconstructed\" | undefined; tolerance?: number | undefined; vertex?: [number, number] | undefined; weights?: number[] | undefined; xDir?: [number, number] | undefined; yDir?: [number, number] | undefined}"
+        },
+        "PcurveOptions": {
+          "kind": "type",
+          "sig": "interface {source?: \"native\" | \"reconstructed\" | undefined}"
         },
         "PerpendicularConstraint": {
           "kind": "type",
@@ -14212,6 +14355,10 @@
           "kind": "value",
           "sig": "val: number"
         },
+        "RationalArcSpan": {
+          "kind": "type",
+          "sig": "interface {sA: number; sB: number; tA: number; tB: number}"
+        },
         "ResolvedFaceGeometry": {
           "kind": "type",
           "sig": "interface {axis?: AxisHint | undefined; center: [number, number, number]; normal: [number, number, number]; surfaceType?: string | undefined}"
@@ -14360,6 +14507,22 @@
           "kind": "type",
           "sig": "type = AngleConstraint | MateConstraint | AlignConstraint | CoincidentConstraint | ConcentricConstraint | DistanceConstraint | ParallelConstraint | PerpendicularConstraint | FixedConstraint | FixedPointConstraint | FixedAxisConstraint | FixedRotationConstraint"
         },
+        "SubShapeExtentItem": {
+          "kind": "type",
+          "sig": "interface {bboxMax?: number | undefined; bboxMin?: number | undefined; conservative: boolean; index: number; kind: \"edge\" | \"face\" | \"shell\" | \"solid\" | \"vertex\" | \"wire\"; max: number; min: number; source: \"bbox\" | \"vertex\"}"
+        },
+        "SubShapeExtentsOptions": {
+          "kind": "type",
+          "sig": "interface {dir: [number, number, number]; kinds?: SubShapeKind[] | undefined; ordinals?: number[] | undefined}"
+        },
+        "SubShapeExtentsResult": {
+          "kind": "type",
+          "sig": "interface {dir: [number, number, number]; items: SubShapeExtentItem[]; schemaVersion: 1; units: \"mm\"; whole: { min: number; max: number; width: number; conservative: boolean; } | null}"
+        },
+        "SubShapeKind": {
+          "kind": "type",
+          "sig": "type = \"edge\" | \"face\" | \"shell\" | \"solid\" | \"vertex\" | \"wire\""
+        },
         "SubShapeType": {
           "kind": "type",
           "sig": "type = \"edge\" | \"face\" | \"shell\" | \"solid\" | \"vertex\" | \"wire\""
@@ -14399,6 +14562,14 @@
         "TYPE_NAMES": {
           "kind": "value",
           "sig": "val: ReadonlySet<string>"
+        },
+        "TrimNurbsInput": {
+          "kind": "type",
+          "sig": "interface {degree: number; knots: number[]; multiplicities: number[]; periodic?: boolean | undefined; poles: number[][]; rational?: boolean | undefined; weights?: number[] | undefined}"
+        },
+        "TrimNurbsResult": {
+          "kind": "type",
+          "sig": "interface {degree: number; knots: number[]; multiplicities: number[]; periodic: false; poles: number[][]; rational: boolean; weights: number[]}"
         },
         "Vec3": {
           "kind": "type",
@@ -15092,6 +15263,10 @@
           "kind": "value",
           "sig": "fn: (raw: PmiSetInput) => PmiSet"
         },
+        "nativeToBspline": {
+          "kind": "value",
+          "sig": "fn: (p: EdgePcurve) => Bspline2DResult"
+        },
         "nonPlanarFace": {
           "kind": "value",
           "sig": "val: ((wire: Shape) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
@@ -15150,7 +15325,7 @@
         },
         "pcurves": {
           "kind": "value",
-          "sig": "fn: (shape: Shape) => FacePcurves[]"
+          "sig": "fn: (shape: Shape, options?: PcurveOptions | undefined) => FacePcurves[]"
         },
         "place": {
           "kind": "value",
@@ -15456,9 +15631,17 @@
           "kind": "value",
           "sig": "fn: (shape: Shape, type: SubShapeType) => number"
         },
+        "subShapeExtents": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, options: SubShapeExtentsOptions) => SubShapeExtentsResult"
+        },
         "subShapeHandles": {
           "kind": "value",
           "sig": "fn: (shape: BrepHandle, type: \"edge\" | \"face\" | \"vertex\") => BrepHandle[]"
+        },
+        "subShapeVertices": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape) => Vec3[]"
         },
         "subtract": {
           "kind": "value",
@@ -16890,6 +17073,7 @@
         "iterShapes",
         "liftCurve2d",
         "linearCenterOfMass",
+        "nativeToBspline",
         "pcurves",
         "projectPointOnEdge",
         "projectPointOnFace",
@@ -16900,6 +17084,7 @@
         "volumeCenterOfMass"
       ],
       "typeExports": [
+        "Bspline2DResult",
         "EdgeCurveParams",
         "EdgeDetail",
         "EdgeDetailOptions",
@@ -16911,12 +17096,20 @@
         "FacePcurves",
         "FaceUvDomain",
         "PcurveData",
+        "PcurveOptions",
+        "RationalArcSpan",
         "ShapeInfoResult",
         "SubShapeType",
         "SurfaceSamples",
-        "SurfaceTypeCounts"
+        "SurfaceTypeCounts",
+        "TrimNurbsInput",
+        "TrimNurbsResult"
       ],
       "signatures": {
+        "Bspline2DResult": {
+          "kind": "type",
+          "sig": "interface {degree: number; first: number; kind: \"bspline\"; knots: number[]; last: number; multiplicities: number[]; parameterMapping: { kind: \"identity\"; } | { kind: \"rational-arc-mobius\"; spans: RationalArcSpan[]; }; periodic: false; poles: [number, number][]; rational: boolean; weights: number[]}"
+        },
         "EdgeCurveParams": {
           "kind": "type",
           "sig": "interface {axis?: Vec3 | undefined; bspline?: { degree: number; rational: boolean; periodic: boolean; knots: number[]; multiplicities: number[]; poles: number[]; weights: number[]; } | undefined; center?: Vec3 | undefined; direction?: Vec3 | undefined; first: number; focal?: number | undefined; kind: string; last: number; majorDirection?: Vec3 | undefined; majorRadius?: number | undefined; minorRadius?: number | undefined; point?: Vec3 | undefined; radius?: number | undefined; vertex?: Vec3 | undefined; xDirection?: Vec3 | undefined}"
@@ -16931,7 +17124,7 @@
         },
         "EdgePcurve": {
           "kind": "type",
-          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; edgeFirst?: number | undefined; edgeIndex: number; edgeLast?: number | undefined; first: number; fitError?: number | undefined; kind: string; knots?: number[] | undefined; last: number; multiplicities?: number[] | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; weights?: number[] | undefined}"
+          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; domainAligned?: boolean | undefined; edgeFirst?: number | undefined; edgeIndex: number; edgeLast?: number | undefined; exact?: boolean | undefined; first: number; fitError?: number | undefined; focal?: number | undefined; kind: string; knots?: number[] | undefined; last: number; majorRadius?: number | undefined; minorRadius?: number | undefined; multiplicities?: number[] | undefined; parameterDomain?: \"native\" | undefined; periodic?: boolean | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; rational?: boolean | undefined; source?: \"native\" | \"reconstructed\" | undefined; tolerance?: number | undefined; vertex?: [number, number] | undefined; weights?: number[] | undefined; xDir?: [number, number] | undefined; yDir?: [number, number] | undefined}"
         },
         "EdgeSamples": {
           "kind": "type",
@@ -16959,7 +17152,15 @@
         },
         "PcurveData": {
           "kind": "type",
-          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; first: number; fitError?: number | undefined; kind: string; knots?: number[] | undefined; last: number; multiplicities?: number[] | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; weights?: number[] | undefined}"
+          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; domainAligned?: boolean | undefined; exact?: boolean | undefined; first: number; fitError?: number | undefined; focal?: number | undefined; kind: string; knots?: number[] | undefined; last: number; majorRadius?: number | undefined; minorRadius?: number | undefined; multiplicities?: number[] | undefined; parameterDomain?: \"native\" | undefined; periodic?: boolean | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; rational?: boolean | undefined; source?: \"native\" | \"reconstructed\" | undefined; tolerance?: number | undefined; vertex?: [number, number] | undefined; weights?: number[] | undefined; xDir?: [number, number] | undefined; yDir?: [number, number] | undefined}"
+        },
+        "PcurveOptions": {
+          "kind": "type",
+          "sig": "interface {source?: \"native\" | \"reconstructed\" | undefined}"
+        },
+        "RationalArcSpan": {
+          "kind": "type",
+          "sig": "interface {sA: number; sB: number; tA: number; tB: number}"
         },
         "ShapeInfoResult": {
           "kind": "type",
@@ -16976,6 +17177,14 @@
         "SurfaceTypeCounts": {
           "kind": "type",
           "sig": "interface {bspline?: number | undefined; cone?: number | undefined; cylinder?: number | undefined; other?: number | undefined; plane?: number | undefined; sphere?: number | undefined; torus?: number | undefined}"
+        },
+        "TrimNurbsInput": {
+          "kind": "type",
+          "sig": "interface {degree: number; knots: number[]; multiplicities: number[]; periodic?: boolean | undefined; poles: number[][]; rational?: boolean | undefined; weights?: number[] | undefined}"
+        },
+        "TrimNurbsResult": {
+          "kind": "type",
+          "sig": "interface {degree: number; knots: number[]; multiplicities: number[]; periodic: false; poles: number[][]; rational: boolean; weights: number[]}"
         },
         "classifyPointOnFace": {
           "kind": "value",
@@ -17017,9 +17226,13 @@
           "kind": "value",
           "sig": "fn: (shape: Shape) => Vec3"
         },
+        "nativeToBspline": {
+          "kind": "value",
+          "sig": "fn: (p: EdgePcurve) => Bspline2DResult"
+        },
         "pcurves": {
           "kind": "value",
-          "sig": "fn: (shape: Shape) => FacePcurves[]"
+          "sig": "fn: (shape: Shape, options?: PcurveOptions | undefined) => FacePcurves[]"
         },
         "projectPointOnEdge": {
           "kind": "value",
@@ -17048,6 +17261,72 @@
         "volumeCenterOfMass": {
           "kind": "value",
           "sig": "fn: (shape: Shape) => Vec3"
+        }
+      }
+    },
+    "./api/measure-query/native-pcurves": {
+      "valueExports": [
+        "collectNativePCurves",
+        "curveDataTo2D"
+      ],
+      "typeExports": [
+        "CollectedFacePcurves",
+        "PcurveData"
+      ],
+      "signatures": {
+        "CollectedFacePcurves": {
+          "kind": "type",
+          "sig": "type = FacePcurves & { faceLocalEdgeHandles: ShapeHandle[]; }"
+        },
+        "PcurveData": {
+          "kind": "type",
+          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; domainAligned?: boolean | undefined; exact?: boolean | undefined; first: number; fitError?: number | undefined; focal?: number | undefined; kind: string; knots?: number[] | undefined; last: number; majorRadius?: number | undefined; minorRadius?: number | undefined; multiplicities?: number[] | undefined; parameterDomain?: \"native\" | undefined; periodic?: boolean | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; rational?: boolean | undefined; source?: \"native\" | \"reconstructed\" | undefined; tolerance?: number | undefined; vertex?: [number, number] | undefined; weights?: number[] | undefined; xDir?: [number, number] | undefined; yDir?: [number, number] | undefined}"
+        },
+        "collectNativePCurves": {
+          "kind": "value",
+          "sig": "fn: (raw: OcctKernel, _rootHandle: ShapeHandle, faceHandles: ShapeHandle[]) => CollectedFacePcurves[]"
+        },
+        "curveDataTo2D": {
+          "kind": "value",
+          "sig": "fn: (d2: CurveData) => PcurveData"
+        }
+      }
+    },
+    "./api/measure-query/native-to-bspline": {
+      "valueExports": [
+        "nativeToBspline",
+        "trimNurbsCurve"
+      ],
+      "typeExports": [
+        "Bspline2DResult",
+        "RationalArcSpan",
+        "TrimNurbsInput",
+        "TrimNurbsResult"
+      ],
+      "signatures": {
+        "Bspline2DResult": {
+          "kind": "type",
+          "sig": "interface {degree: number; first: number; kind: \"bspline\"; knots: number[]; last: number; multiplicities: number[]; parameterMapping: { kind: \"identity\"; } | { kind: \"rational-arc-mobius\"; spans: RationalArcSpan[]; }; periodic: false; poles: [number, number][]; rational: boolean; weights: number[]}"
+        },
+        "RationalArcSpan": {
+          "kind": "type",
+          "sig": "interface {sA: number; sB: number; tA: number; tB: number}"
+        },
+        "TrimNurbsInput": {
+          "kind": "type",
+          "sig": "interface {degree: number; knots: number[]; multiplicities: number[]; periodic?: boolean | undefined; poles: number[][]; rational?: boolean | undefined; weights?: number[] | undefined}"
+        },
+        "TrimNurbsResult": {
+          "kind": "type",
+          "sig": "interface {degree: number; knots: number[]; multiplicities: number[]; periodic: false; poles: number[][]; rational: boolean; weights: number[]}"
+        },
+        "nativeToBspline": {
+          "kind": "value",
+          "sig": "fn: (p: EdgePcurve) => Bspline2DResult"
+        },
+        "trimNurbsCurve": {
+          "kind": "value",
+          "sig": "fn: (input: TrimNurbsInput, first: number, last: number) => TrimNurbsResult"
         }
       }
     },
@@ -19546,6 +19825,64 @@
         "vertexN": {
           "kind": "value",
           "sig": "fn: (shape: Shape, n: number) => Shape"
+        }
+      }
+    },
+    "./api/subshape-extents": {
+      "valueExports": [
+        "computeExtentsForHandles",
+        "normalizeExtentsDir",
+        "rotationMatrix12ForDir",
+        "subShapeExtents",
+        "subShapeVertices"
+      ],
+      "typeExports": [
+        "SubShapeExtentEntry",
+        "SubShapeExtentItem",
+        "SubShapeExtentsOptions",
+        "SubShapeExtentsResult",
+        "SubShapeKind"
+      ],
+      "signatures": {
+        "SubShapeExtentEntry": {
+          "kind": "type",
+          "sig": "interface {handle: number & { readonly [ShapeHandleBrand]: never; }; index: number; kind: \"edge\" | \"face\" | \"shell\" | \"solid\" | \"vertex\" | \"wire\"}"
+        },
+        "SubShapeExtentItem": {
+          "kind": "type",
+          "sig": "interface {bboxMax?: number | undefined; bboxMin?: number | undefined; conservative: boolean; index: number; kind: \"edge\" | \"face\" | \"shell\" | \"solid\" | \"vertex\" | \"wire\"; max: number; min: number; source: \"bbox\" | \"vertex\"}"
+        },
+        "SubShapeExtentsOptions": {
+          "kind": "type",
+          "sig": "interface {dir: [number, number, number]; kinds?: SubShapeKind[] | undefined; ordinals?: number[] | undefined}"
+        },
+        "SubShapeExtentsResult": {
+          "kind": "type",
+          "sig": "interface {dir: [number, number, number]; items: SubShapeExtentItem[]; schemaVersion: 1; units: \"mm\"; whole: { min: number; max: number; width: number; conservative: boolean; } | null}"
+        },
+        "SubShapeKind": {
+          "kind": "type",
+          "sig": "type = \"edge\" | \"face\" | \"shell\" | \"solid\" | \"vertex\" | \"wire\""
+        },
+        "computeExtentsForHandles": {
+          "kind": "value",
+          "sig": "fn: (raw: import(\"<ROOT>/node_modules/occt-wasm/dist/index\").OcctKernel, entries: SubShapeExtentEntry[], dir: Vec3, matrix12: number[], surfaceTypeOf?: ((faceHandle: ShapeHandle) => string) | undefined) => SubShapeExtentItem[]"
+        },
+        "normalizeExtentsDir": {
+          "kind": "value",
+          "sig": "fn: (dir: unknown) => Vec3"
+        },
+        "rotationMatrix12ForDir": {
+          "kind": "value",
+          "sig": "fn: (d: Vec3) => number[]"
+        },
+        "subShapeExtents": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, options: SubShapeExtentsOptions) => SubShapeExtentsResult"
+        },
+        "subShapeVertices": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape) => Vec3[]"
         }
       }
     },
@@ -22532,6 +22869,7 @@
         "migratePmiItem",
         "migratePmiSet",
         "nameOf",
+        "nativeToBspline",
         "nextPrimitiveColor",
         "nonPlanarFace",
         "normalAt",
@@ -22663,7 +23001,9 @@
         "stepSurfaceInfo",
         "structCompound",
         "subShapeCount",
+        "subShapeExtents",
         "subShapeHandles",
+        "subShapeVertices",
         "subtract",
         "summarizeStepGeometry",
         "sweep",
@@ -22761,6 +23101,7 @@
         "BrowserFontProviderOptions",
         "BrowserLibLoader",
         "BrowserLibMeta",
+        "Bspline2DResult",
         "BufferViewDescriptor",
         "ChainResult",
         "CheckError",
@@ -22955,6 +23296,7 @@
         "PbrAppearance",
         "PbrColor",
         "PcurveData",
+        "PcurveOptions",
         "PerpendicularConstraint",
         "Plane",
         "PlaneInput",
@@ -23006,6 +23348,7 @@
         "ProfileLoop",
         "ProfileParams",
         "ProfileSeg",
+        "RationalArcSpan",
         "RefId",
         "Reference",
         "ReferenceId",
@@ -23118,6 +23461,10 @@
         "StepWorldTransformSet",
         "StmtId",
         "StructuralConstraint",
+        "SubShapeExtentItem",
+        "SubShapeExtentsOptions",
+        "SubShapeExtentsResult",
+        "SubShapeKind",
         "SubShapeType",
         "SurfaceOptions",
         "SurfaceSamples",
@@ -23137,6 +23484,8 @@
         "TopologyLocateOptions",
         "TopologySource",
         "TopologyStats",
+        "TrimNurbsInput",
+        "TrimNurbsResult",
         "TrimmedCurveArc",
         "TrimmedCurveEntry",
         "TrimmedCurveLine",
@@ -23378,6 +23727,10 @@
           "kind": "type",
           "sig": "type = LibMeta"
         },
+        "Bspline2DResult": {
+          "kind": "type",
+          "sig": "interface {degree: number; first: number; kind: \"bspline\"; knots: number[]; last: number; multiplicities: number[]; parameterMapping: { kind: \"identity\"; } | { kind: \"rational-arc-mobius\"; spans: RationalArcSpan[]; }; periodic: false; poles: [number, number][]; rational: boolean; weights: number[]}"
+        },
         "BufferViewDescriptor": {
           "kind": "type",
           "sig": "interface {bufferView: number; byteOffset?: number | undefined; count: number; dtype: \"float32\" | \"uint32\"; itemSize?: number | undefined}"
@@ -23584,7 +23937,7 @@
         },
         "EdgePcurve": {
           "kind": "type",
-          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; edgeFirst?: number | undefined; edgeIndex: number; edgeLast?: number | undefined; first: number; fitError?: number | undefined; kind: string; knots?: number[] | undefined; last: number; multiplicities?: number[] | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; weights?: number[] | undefined}"
+          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; domainAligned?: boolean | undefined; edgeFirst?: number | undefined; edgeIndex: number; edgeLast?: number | undefined; exact?: boolean | undefined; first: number; fitError?: number | undefined; focal?: number | undefined; kind: string; knots?: number[] | undefined; last: number; majorRadius?: number | undefined; minorRadius?: number | undefined; multiplicities?: number[] | undefined; parameterDomain?: \"native\" | undefined; periodic?: boolean | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; rational?: boolean | undefined; source?: \"native\" | \"reconstructed\" | undefined; tolerance?: number | undefined; vertex?: [number, number] | undefined; weights?: number[] | undefined; xDir?: [number, number] | undefined; yDir?: [number, number] | undefined}"
         },
         "EdgeRef": {
           "kind": "type",
@@ -24236,7 +24589,11 @@
         },
         "PcurveData": {
           "kind": "type",
-          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; first: number; fitError?: number | undefined; kind: string; knots?: number[] | undefined; last: number; multiplicities?: number[] | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; weights?: number[] | undefined}"
+          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; domainAligned?: boolean | undefined; exact?: boolean | undefined; first: number; fitError?: number | undefined; focal?: number | undefined; kind: string; knots?: number[] | undefined; last: number; majorRadius?: number | undefined; minorRadius?: number | undefined; multiplicities?: number[] | undefined; parameterDomain?: \"native\" | undefined; periodic?: boolean | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; rational?: boolean | undefined; source?: \"native\" | \"reconstructed\" | undefined; tolerance?: number | undefined; vertex?: [number, number] | undefined; weights?: number[] | undefined; xDir?: [number, number] | undefined; yDir?: [number, number] | undefined}"
+        },
+        "PcurveOptions": {
+          "kind": "type",
+          "sig": "interface {source?: \"native\" | \"reconstructed\" | undefined}"
         },
         "PerpendicularConstraint": {
           "kind": "type",
@@ -24449,6 +24806,10 @@
         "RADIAN": {
           "kind": "value",
           "sig": "val: 1"
+        },
+        "RationalArcSpan": {
+          "kind": "type",
+          "sig": "interface {sA: number; sB: number; tA: number; tB: number}"
         },
         "RefId": {
           "kind": "type",
@@ -24930,6 +25291,22 @@
           "kind": "type",
           "sig": "type = AngleConstraint | MateConstraint | AlignConstraint | CoincidentConstraint | ConcentricConstraint | DistanceConstraint | ParallelConstraint | PerpendicularConstraint | FixedConstraint | FixedPointConstraint | FixedAxisConstraint | FixedRotationConstraint"
         },
+        "SubShapeExtentItem": {
+          "kind": "type",
+          "sig": "interface {bboxMax?: number | undefined; bboxMin?: number | undefined; conservative: boolean; index: number; kind: \"edge\" | \"face\" | \"shell\" | \"solid\" | \"vertex\" | \"wire\"; max: number; min: number; source: \"bbox\" | \"vertex\"}"
+        },
+        "SubShapeExtentsOptions": {
+          "kind": "type",
+          "sig": "interface {dir: [number, number, number]; kinds?: SubShapeKind[] | undefined; ordinals?: number[] | undefined}"
+        },
+        "SubShapeExtentsResult": {
+          "kind": "type",
+          "sig": "interface {dir: [number, number, number]; items: SubShapeExtentItem[]; schemaVersion: 1; units: \"mm\"; whole: { min: number; max: number; width: number; conservative: boolean; } | null}"
+        },
+        "SubShapeKind": {
+          "kind": "type",
+          "sig": "type = \"edge\" | \"face\" | \"shell\" | \"solid\" | \"vertex\" | \"wire\""
+        },
         "SubShapeType": {
           "kind": "type",
           "sig": "type = \"edge\" | \"face\" | \"shell\" | \"solid\" | \"vertex\" | \"wire\""
@@ -25017,6 +25394,14 @@
         "TopologyStats": {
           "kind": "type",
           "sig": "interface {edges: number; faces: number; solids: number; vertices: number}"
+        },
+        "TrimNurbsInput": {
+          "kind": "type",
+          "sig": "interface {degree: number; knots: number[]; multiplicities: number[]; periodic?: boolean | undefined; poles: number[][]; rational?: boolean | undefined; weights?: number[] | undefined}"
+        },
+        "TrimNurbsResult": {
+          "kind": "type",
+          "sig": "interface {degree: number; knots: number[]; multiplicities: number[]; periodic: false; poles: number[][]; rational: boolean; weights: number[]}"
         },
         "TrimmedCurveArc": {
           "kind": "type",
@@ -26262,6 +26647,10 @@
           "kind": "value",
           "sig": "fn: (shape: object) => PartName | undefined"
         },
+        "nativeToBspline": {
+          "kind": "value",
+          "sig": "fn: (p: EdgePcurve) => Bspline2DResult"
+        },
         "nextPrimitiveColor": {
           "kind": "value",
           "sig": "fn: () => [number, number, number]"
@@ -26340,7 +26729,7 @@
         },
         "pcurves": {
           "kind": "value",
-          "sig": "fn: (shape: Shape) => FacePcurves[]"
+          "sig": "fn: (shape: Shape, options?: PcurveOptions | undefined) => FacePcurves[]"
         },
         "place": {
           "kind": "value",
@@ -26786,9 +27175,17 @@
           "kind": "value",
           "sig": "fn: (shape: Shape, type: SubShapeType) => number"
         },
+        "subShapeExtents": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, options: SubShapeExtentsOptions) => SubShapeExtentsResult"
+        },
         "subShapeHandles": {
           "kind": "value",
           "sig": "fn: (shape: BrepHandle, type: \"edge\" | \"face\" | \"vertex\") => BrepHandle[]"
+        },
+        "subShapeVertices": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape) => Vec3[]"
         },
         "subtract": {
           "kind": "value",
@@ -31222,6 +31619,7 @@
         "migratePmiItem",
         "migratePmiSet",
         "nameOf",
+        "nativeToBspline",
         "nextPrimitiveColor",
         "nonPlanarFace",
         "normalAt",
@@ -31367,7 +31765,9 @@
         "stepSurfaceInfo",
         "structCompound",
         "subShapeCount",
+        "subShapeExtents",
         "subShapeHandles",
+        "subShapeVertices",
         "subtract",
         "summarizeStepGeometry",
         "sweep",
@@ -31478,6 +31878,7 @@
         "BrowserFontProviderOptions",
         "BrowserLibLoader",
         "BrowserLibMeta",
+        "Bspline2DResult",
         "BufferViewDescriptor",
         "CadRuntimeOptions",
         "ChainResult",
@@ -31706,6 +32107,7 @@
         "PbrAppearance",
         "PbrColor",
         "PcurveData",
+        "PcurveOptions",
         "PerpendicularConstraint",
         "Plane",
         "PlaneInput",
@@ -31758,6 +32160,7 @@
         "ProfileParams",
         "ProfileSeg",
         "ProjectLoader",
+        "RationalArcSpan",
         "RefId",
         "Reference",
         "ReferenceId",
@@ -31880,6 +32283,10 @@
         "StepWorldTransformSet",
         "StmtId",
         "StructuralConstraint",
+        "SubShapeExtentItem",
+        "SubShapeExtentsOptions",
+        "SubShapeExtentsResult",
+        "SubShapeKind",
         "SubShapeType",
         "SurfaceKind",
         "SurfaceOptions",
@@ -31902,6 +32309,8 @@
         "TopologySource",
         "TopologyStats",
         "TopologyStatusValue",
+        "TrimNurbsInput",
+        "TrimNurbsResult",
         "TrimmedCurveArc",
         "TrimmedCurveEntry",
         "TrimmedCurveLine",
@@ -32186,6 +32595,10 @@
           "kind": "type",
           "sig": "type = LibMeta"
         },
+        "Bspline2DResult": {
+          "kind": "type",
+          "sig": "interface {degree: number; first: number; kind: \"bspline\"; knots: number[]; last: number; multiplicities: number[]; parameterMapping: { kind: \"identity\"; } | { kind: \"rational-arc-mobius\"; spans: RationalArcSpan[]; }; periodic: false; poles: [number, number][]; rational: boolean; weights: number[]}"
+        },
         "BufferViewDescriptor": {
           "kind": "type",
           "sig": "interface {bufferView: number; byteOffset?: number | undefined; count: number; dtype: \"float32\" | \"uint32\"; itemSize?: number | undefined}"
@@ -32468,7 +32881,7 @@
         },
         "EdgePcurve": {
           "kind": "type",
-          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; edgeFirst?: number | undefined; edgeIndex: number; edgeLast?: number | undefined; first: number; fitError?: number | undefined; kind: string; knots?: number[] | undefined; last: number; multiplicities?: number[] | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; weights?: number[] | undefined}"
+          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; domainAligned?: boolean | undefined; edgeFirst?: number | undefined; edgeIndex: number; edgeLast?: number | undefined; exact?: boolean | undefined; first: number; fitError?: number | undefined; focal?: number | undefined; kind: string; knots?: number[] | undefined; last: number; majorRadius?: number | undefined; minorRadius?: number | undefined; multiplicities?: number[] | undefined; parameterDomain?: \"native\" | undefined; periodic?: boolean | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; rational?: boolean | undefined; source?: \"native\" | \"reconstructed\" | undefined; tolerance?: number | undefined; vertex?: [number, number] | undefined; weights?: number[] | undefined; xDir?: [number, number] | undefined; yDir?: [number, number] | undefined}"
         },
         "EdgeRef": {
           "kind": "type",
@@ -33220,7 +33633,11 @@
         },
         "PcurveData": {
           "kind": "type",
-          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; first: number; fitError?: number | undefined; kind: string; knots?: number[] | undefined; last: number; multiplicities?: number[] | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; weights?: number[] | undefined}"
+          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; domainAligned?: boolean | undefined; exact?: boolean | undefined; first: number; fitError?: number | undefined; focal?: number | undefined; kind: string; knots?: number[] | undefined; last: number; majorRadius?: number | undefined; minorRadius?: number | undefined; multiplicities?: number[] | undefined; parameterDomain?: \"native\" | undefined; periodic?: boolean | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; rational?: boolean | undefined; source?: \"native\" | \"reconstructed\" | undefined; tolerance?: number | undefined; vertex?: [number, number] | undefined; weights?: number[] | undefined; xDir?: [number, number] | undefined; yDir?: [number, number] | undefined}"
+        },
+        "PcurveOptions": {
+          "kind": "type",
+          "sig": "interface {source?: \"native\" | \"reconstructed\" | undefined}"
         },
         "PerpendicularConstraint": {
           "kind": "type",
@@ -33437,6 +33854,10 @@
         "RADIAN": {
           "kind": "value",
           "sig": "val: 1"
+        },
+        "RationalArcSpan": {
+          "kind": "type",
+          "sig": "interface {sA: number; sB: number; tA: number; tB: number}"
         },
         "RefId": {
           "kind": "type",
@@ -33970,6 +34391,22 @@
           "kind": "type",
           "sig": "type = AngleConstraint | MateConstraint | AlignConstraint | CoincidentConstraint | ConcentricConstraint | DistanceConstraint | ParallelConstraint | PerpendicularConstraint | FixedConstraint | FixedPointConstraint | FixedAxisConstraint | FixedRotationConstraint"
         },
+        "SubShapeExtentItem": {
+          "kind": "type",
+          "sig": "interface {bboxMax?: number | undefined; bboxMin?: number | undefined; conservative: boolean; index: number; kind: \"edge\" | \"face\" | \"shell\" | \"solid\" | \"vertex\" | \"wire\"; max: number; min: number; source: \"bbox\" | \"vertex\"}"
+        },
+        "SubShapeExtentsOptions": {
+          "kind": "type",
+          "sig": "interface {dir: [number, number, number]; kinds?: SubShapeKind[] | undefined; ordinals?: number[] | undefined}"
+        },
+        "SubShapeExtentsResult": {
+          "kind": "type",
+          "sig": "interface {dir: [number, number, number]; items: SubShapeExtentItem[]; schemaVersion: 1; units: \"mm\"; whole: { min: number; max: number; width: number; conservative: boolean; } | null}"
+        },
+        "SubShapeKind": {
+          "kind": "type",
+          "sig": "type = \"edge\" | \"face\" | \"shell\" | \"solid\" | \"vertex\" | \"wire\""
+        },
         "SubShapeType": {
           "kind": "type",
           "sig": "type = \"edge\" | \"face\" | \"shell\" | \"solid\" | \"vertex\" | \"wire\""
@@ -34069,6 +34506,14 @@
         "TopologyStatusValue": {
           "kind": "type",
           "sig": "type = \"display-layout-only\" | \"not-built\" | \"ready\" | \"unsupported\""
+        },
+        "TrimNurbsInput": {
+          "kind": "type",
+          "sig": "interface {degree: number; knots: number[]; multiplicities: number[]; periodic?: boolean | undefined; poles: number[][]; rational?: boolean | undefined; weights?: number[] | undefined}"
+        },
+        "TrimNurbsResult": {
+          "kind": "type",
+          "sig": "interface {degree: number; knots: number[]; multiplicities: number[]; periodic: false; poles: number[][]; rational: boolean; weights: number[]}"
         },
         "TrimmedCurveArc": {
           "kind": "type",
@@ -35450,6 +35895,10 @@
           "kind": "value",
           "sig": "fn: (shape: object) => PartName | undefined"
         },
+        "nativeToBspline": {
+          "kind": "value",
+          "sig": "fn: (p: EdgePcurve) => Bspline2DResult"
+        },
         "nextPrimitiveColor": {
           "kind": "value",
           "sig": "fn: () => [number, number, number]"
@@ -35536,7 +35985,7 @@
         },
         "pcurves": {
           "kind": "value",
-          "sig": "fn: (shape: Shape) => FacePcurves[]"
+          "sig": "fn: (shape: Shape, options?: PcurveOptions | undefined) => FacePcurves[]"
         },
         "place": {
           "kind": "value",
@@ -36030,9 +36479,17 @@
           "kind": "value",
           "sig": "fn: (shape: Shape, type: SubShapeType) => number"
         },
+        "subShapeExtents": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, options: SubShapeExtentsOptions) => SubShapeExtentsResult"
+        },
         "subShapeHandles": {
           "kind": "value",
           "sig": "fn: (shape: BrepHandle, type: \"edge\" | \"face\" | \"vertex\") => BrepHandle[]"
+        },
+        "subShapeVertices": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape) => Vec3[]"
         },
         "subtract": {
           "kind": "value",

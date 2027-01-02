@@ -91,8 +91,14 @@ export {
   type SubShapeType, type ShapeInfoResult, type SurfaceTypeCounts, type FaceDetail,
   type FaceParams, type EdgeDetail, type EdgeCurveParams,
   type FaceDetailOptions, type EdgeDetailOptions, type SurfaceSamples, type EdgeSamples,
-  type FaceUvDomain, type FacePcurves, type EdgePcurve, type PcurveData,
+  type FaceUvDomain, type FacePcurves, type EdgePcurve, type PcurveData, type PcurveOptions,
+  nativeToBspline,
+  type TrimNurbsInput, type TrimNurbsResult, type RationalArcSpan, type Bspline2DResult,
 } from './measure-query'
+export {
+  subShapeExtents, subShapeVertices,
+  type SubShapeKind, type SubShapeExtentsOptions, type SubShapeExtentItem, type SubShapeExtentsResult,
+} from './subshape-extents'
 export {
   approximateEdge, approximateFace,
   type AnalyticFitOptions, type EdgeAnalyticFit, type FaceAnalyticFit,

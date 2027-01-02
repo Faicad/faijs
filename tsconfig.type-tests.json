@@ -454,6 +454,12 @@
       "@faicad/faijs/api/measure-query/index": [
         "./packages/core/src/api/measure-query/index.ts"
       ],
+      "@faicad/faijs/api/measure-query/native-pcurves": [
+        "./packages/core/src/api/measure-query/native-pcurves.ts"
+      ],
+      "@faicad/faijs/api/measure-query/native-to-bspline": [
+        "./packages/core/src/api/measure-query/native-to-bspline.ts"
+      ],
       "@faicad/faijs/api/measurement/index": [
         "./packages/core/src/api/measurement/index.ts"
       ],
@@ -612,6 +618,9 @@
       ],
       "@faicad/faijs/api/step-placements": [
         "./packages/core/src/api/step-placements.ts"
+      ],
+      "@faicad/faijs/api/subshape-extents": [
+        "./packages/core/src/api/subshape-extents.ts"
       ],
       "@faicad/faijs/api/subshape": [
         "./packages/core/src/api/subshape.ts"
