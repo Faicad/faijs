@@ -251,6 +251,7 @@
       "./api/internal/zero-volume-cut",
       "./api/loft",
       "./api/loft-advanced",
+      "./api/measure-query/bspline-domain",
       "./api/measure-query/index",
       "./api/measure-query/native-pcurves",
       "./api/measure-query/native-to-bspline",
@@ -316,6 +317,7 @@
       "./api/sweep-advanced",
       "./api/symmetry-check",
       "./api/thicken",
+      "./api/topology-graph/index",
       "./api/transform",
       "./api/up-to",
       "./api/validate-solid",
@@ -341,7 +343,7 @@
     ]
   },
   "missingSources": [],
-  "subpathCount": 332,
+  "subpathCount": 334,
   "subpaths": {
     ".": {
       "valueExports": [
@@ -876,6 +878,8 @@
         "toRadians",
         "toSVG",
         "toScopedId",
+        "topologyGraph",
+        "topologyGraphFromHandle",
         "translate",
         "translateBrep",
         "typeMatches",
@@ -1377,12 +1381,24 @@
         "TextureSampler",
         "TopoErrorCode",
         "TopologyAdjacency",
+        "TopologyAdjacencyRecord",
+        "TopologyEdgeRecord",
+        "TopologyEdgeUse",
+        "TopologyFacePcurves",
+        "TopologyFacePcurvesItem",
+        "TopologyFaceRecord",
+        "TopologyGraph",
+        "TopologyGraphOptions",
         "TopologyLayoutInfo",
         "TopologyLayoutStatus",
         "TopologyLocateOptions",
+        "TopologyShellRecord",
+        "TopologySolidRecord",
         "TopologySource",
         "TopologyStats",
         "TopologyStatusValue",
+        "TopologyVertexRecord",
+        "TopologyWireRecord",
         "TrimNurbsInput",
         "TrimNurbsResult",
         "TrimmedCurveArc",
@@ -3489,6 +3505,38 @@
           "kind": "type",
           "sig": "interface {edgeFaceOrdinals: readonly (readonly number[])[]; faceEdgeOrdinals: readonly (readonly number[])[]; faceVertexOrdinals: readonly (readonly number[])[]}"
         },
+        "TopologyAdjacencyRecord": {
+          "kind": "type",
+          "sig": "interface {edgeIndex: number; faceIndices: number[]}"
+        },
+        "TopologyEdgeRecord": {
+          "kind": "type",
+          "sig": "interface {curve?: CurveData | undefined; curveKind: string; edgeIndex: number; extents?: SubShapeExtentItem | undefined; faceIndices: number[]; wireIndices: number[]}"
+        },
+        "TopologyEdgeUse": {
+          "kind": "type",
+          "sig": "interface {degenerated: boolean; edgeIndex: number; isSeam: boolean; orderInWire: number; orientation: 1 | -1; orientationCode: \"external\" | \"forward\" | \"internal\" | \"reversed\"; wireIndex: number}"
+        },
+        "TopologyFacePcurves": {
+          "kind": "type",
+          "sig": "interface {faceIndex: number; items: TopologyFacePcurvesItem[]}"
+        },
+        "TopologyFacePcurvesItem": {
+          "kind": "type",
+          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; domainAligned?: boolean | undefined; edgeFirst?: number | undefined; edgeIndex: number; edgeLast?: number | undefined; exact?: boolean | undefined; first: number; fitError?: number | undefined; focal?: number | undefined; globalEdgeIndex: number; kind: string; knots?: number[] | undefined; last: number; majorRadius?: number | undefined; minorRadius?: number | undefined; multiplicities?: number[] | undefined; parameterDomain?: \"native\" | undefined; periodic?: boolean | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; rational?: boolean | undefined; source?: \"native\" | \"reconstructed\" | undefined; tolerance?: number | undefined; vertex?: [number, number] | undefined; weights?: number[] | undefined; xDir?: [number, number] | undefined; yDir?: [number, number] | undefined}"
+        },
+        "TopologyFaceRecord": {
+          "kind": "type",
+          "sig": "interface {bsplineUvDomain: { uMin: number; uMax: number; vMin: number; vMax: number; } | null; extents?: SubShapeExtentItem | undefined; faceIndex: number; nativeUvBounds: { uMin: number; uMax: number; vMin: number; vMax: number; }; outerWireIndex: number | null; shellIndex: number | null; solidIndex: number | null; surface?: SurfaceData | undefined; surfaceType: string; wireIndices: number[]}"
+        },
+        "TopologyGraph": {
+          "kind": "type",
+          "sig": "interface {adjacency: TopologyAdjacencyRecord[]; counts: { solids: number; shells: number; faces: number; wires: number; edges: number; vertices: number; }; diagnostics: { codes: string[]; notes: string[]; }; edges: TopologyEdgeRecord[]; facePcurves?: TopologyFacePcurves[] | undefined; faces: TopologyFaceRecord[]; schemaVersion: 1; shells: TopologyShellRecord[]; solids: TopologySolidRecord[]; vertices: TopologyVertexRecord[]; wires: TopologyWireRecord[]}"
+        },
+        "TopologyGraphOptions": {
+          "kind": "type",
+          "sig": "interface {extents?: { dir: Vec3; } | undefined; withCurveParams?: boolean | undefined; withPcurves?: boolean | undefined; withSurfaceParams?: boolean | undefined}"
+        },
         "TopologyLayoutInfo": {
           "kind": "type",
           "sig": "interface {edgeGroupCount: number; faceGroupCount: number; linearDeflection: number; mesh: KernelHandle; polylinePointCount: number; topology: KernelHandle}"
@@ -3501,6 +3549,14 @@
           "kind": "type",
           "sig": "interface {tolerance?: number | undefined}"
         },
+        "TopologyShellRecord": {
+          "kind": "type",
+          "sig": "interface {faceIndices: number[]; kind: \"closed\" | \"open\"; shellIndex: number; solidIndex: number | null}"
+        },
+        "TopologySolidRecord": {
+          "kind": "type",
+          "sig": "interface {faceIndices: number[]; shellIndices: number[]; solidIndex: number}"
+        },
         "TopologySource": {
           "kind": "type",
           "sig": "type = \"brep\" | \"mesh\" | \"primitive\""
@@ -3512,6 +3568,14 @@
         "TopologyStatusValue": {
           "kind": "type",
           "sig": "type = \"display-layout-only\" | \"not-built\" | \"ready\" | \"unsupported\""
+        },
+        "TopologyVertexRecord": {
+          "kind": "type",
+          "sig": "interface {edgeIndices: number[]; extents?: SubShapeExtentItem | undefined; faceIndices: number[]; position: [number, number, number]; vertexIndex: number}"
+        },
+        "TopologyWireRecord": {
+          "kind": "type",
+          "sig": "interface {closed: boolean; edgeUses: TopologyEdgeUse[]; faceIndex: number; isOuter: boolean; wireIndex: number}"
         },
         "TrimNurbsInput": {
           "kind": "type",
@@ -5505,6 +5569,14 @@
           "kind": "value",
           "sig": "fn: (fileId: FileId, innerId: InnerId) => ScopedId"
         },
+        "topologyGraph": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, options?: TopologyGraphOptions | undefined) => TopologyGraph"
+        },
+        "topologyGraphFromHandle": {
+          "kind": "value",
+          "sig": "fn: (raw: OcctKernel, root: ShapeHandle, options?: TopologyGraphOptions) => TopologyGraph"
+        },
         "translate": {
           "kind": "value",
           "sig": "val: ((input: Shape, params: Record<string, unknown>) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
@@ -5935,6 +6007,8 @@
         "toMultiviewSVG",
         "toPNG",
         "toSVG",
+        "topologyGraph",
+        "topologyGraphFromHandle",
         "translate",
         "typeMatches",
         "unifySameDomain",
@@ -6165,6 +6239,18 @@
         "SweepOptions",
         "SweepOrientation",
         "SweepRawOptions",
+        "TopologyAdjacencyRecord",
+        "TopologyEdgeRecord",
+        "TopologyEdgeUse",
+        "TopologyFacePcurves",
+        "TopologyFacePcurvesItem",
+        "TopologyFaceRecord",
+        "TopologyGraph",
+        "TopologyGraphOptions",
+        "TopologyShellRecord",
+        "TopologySolidRecord",
+        "TopologyVertexRecord",
+        "TopologyWireRecord",
         "TrimNurbsInput",
         "TrimNurbsResult",
         "Vec3"
@@ -7029,6 +7115,54 @@
         "TYPE_NAMES": {
           "kind": "value",
           "sig": "val: ReadonlySet<string>"
+        },
+        "TopologyAdjacencyRecord": {
+          "kind": "type",
+          "sig": "interface {edgeIndex: number; faceIndices: number[]}"
+        },
+        "TopologyEdgeRecord": {
+          "kind": "type",
+          "sig": "interface {curve?: CurveData | undefined; curveKind: string; edgeIndex: number; extents?: SubShapeExtentItem | undefined; faceIndices: number[]; wireIndices: number[]}"
+        },
+        "TopologyEdgeUse": {
+          "kind": "type",
+          "sig": "interface {degenerated: boolean; edgeIndex: number; isSeam: boolean; orderInWire: number; orientation: 1 | -1; orientationCode: \"external\" | \"forward\" | \"internal\" | \"reversed\"; wireIndex: number}"
+        },
+        "TopologyFacePcurves": {
+          "kind": "type",
+          "sig": "interface {faceIndex: number; items: TopologyFacePcurvesItem[]}"
+        },
+        "TopologyFacePcurvesItem": {
+          "kind": "type",
+          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; domainAligned?: boolean | undefined; edgeFirst?: number | undefined; edgeIndex: number; edgeLast?: number | undefined; exact?: boolean | undefined; first: number; fitError?: number | undefined; focal?: number | undefined; globalEdgeIndex: number; kind: string; knots?: number[] | undefined; last: number; majorRadius?: number | undefined; minorRadius?: number | undefined; multiplicities?: number[] | undefined; parameterDomain?: \"native\" | undefined; periodic?: boolean | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; rational?: boolean | undefined; source?: \"native\" | \"reconstructed\" | undefined; tolerance?: number | undefined; vertex?: [number, number] | undefined; weights?: number[] | undefined; xDir?: [number, number] | undefined; yDir?: [number, number] | undefined}"
+        },
+        "TopologyFaceRecord": {
+          "kind": "type",
+          "sig": "interface {bsplineUvDomain: { uMin: number; uMax: number; vMin: number; vMax: number; } | null; extents?: SubShapeExtentItem | undefined; faceIndex: number; nativeUvBounds: { uMin: number; uMax: number; vMin: number; vMax: number; }; outerWireIndex: number | null; shellIndex: number | null; solidIndex: number | null; surface?: SurfaceData | undefined; surfaceType: string; wireIndices: number[]}"
+        },
+        "TopologyGraph": {
+          "kind": "type",
+          "sig": "interface {adjacency: TopologyAdjacencyRecord[]; counts: { solids: number; shells: number; faces: number; wires: number; edges: number; vertices: number; }; diagnostics: { codes: string[]; notes: string[]; }; edges: TopologyEdgeRecord[]; facePcurves?: TopologyFacePcurves[] | undefined; faces: TopologyFaceRecord[]; schemaVersion: 1; shells: TopologyShellRecord[]; solids: TopologySolidRecord[]; vertices: TopologyVertexRecord[]; wires: TopologyWireRecord[]}"
+        },
+        "TopologyGraphOptions": {
+          "kind": "type",
+          "sig": "interface {extents?: { dir: Vec3; } | undefined; withCurveParams?: boolean | undefined; withPcurves?: boolean | undefined; withSurfaceParams?: boolean | undefined}"
+        },
+        "TopologyShellRecord": {
+          "kind": "type",
+          "sig": "interface {faceIndices: number[]; kind: \"closed\" | \"open\"; shellIndex: number; solidIndex: number | null}"
+        },
+        "TopologySolidRecord": {
+          "kind": "type",
+          "sig": "interface {faceIndices: number[]; shellIndices: number[]; solidIndex: number}"
+        },
+        "TopologyVertexRecord": {
+          "kind": "type",
+          "sig": "interface {edgeIndices: number[]; extents?: SubShapeExtentItem | undefined; faceIndices: number[]; position: [number, number, number]; vertexIndex: number}"
+        },
+        "TopologyWireRecord": {
+          "kind": "type",
+          "sig": "interface {closed: boolean; edgeUses: TopologyEdgeUse[]; faceIndex: number; isOuter: boolean; wireIndex: number}"
         },
         "TrimNurbsInput": {
           "kind": "type",
@@ -8153,6 +8287,14 @@
         "toSVG": {
           "kind": "value",
           "sig": "fn: (shape: Shape, view?: ViewName | undefined, options?: import(\"<ROOT>/node_modules/occt-wasm/dist/views\").ViewOptions | undefined) => string"
+        },
+        "topologyGraph": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, options?: TopologyGraphOptions | undefined) => TopologyGraph"
+        },
+        "topologyGraphFromHandle": {
+          "kind": "value",
+          "sig": "fn: (raw: OcctKernel, root: ShapeHandle, options?: TopologyGraphOptions) => TopologyGraph"
         },
         "translate": {
           "kind": "value",
@@ -13468,6 +13610,8 @@
         "toMultiviewSVG",
         "toPNG",
         "toSVG",
+        "topologyGraph",
+        "topologyGraphFromHandle",
         "translate",
         "typeMatches",
         "unifySameDomain",
@@ -13698,6 +13842,18 @@
         "SweepOptions",
         "SweepOrientation",
         "SweepRawOptions",
+        "TopologyAdjacencyRecord",
+        "TopologyEdgeRecord",
+        "TopologyEdgeUse",
+        "TopologyFacePcurves",
+        "TopologyFacePcurvesItem",
+        "TopologyFaceRecord",
+        "TopologyGraph",
+        "TopologyGraphOptions",
+        "TopologyShellRecord",
+        "TopologySolidRecord",
+        "TopologyVertexRecord",
+        "TopologyWireRecord",
         "TrimNurbsInput",
         "TrimNurbsResult",
         "Vec3"
@@ -14562,6 +14718,54 @@
         "TYPE_NAMES": {
           "kind": "value",
           "sig": "val: ReadonlySet<string>"
+        },
+        "TopologyAdjacencyRecord": {
+          "kind": "type",
+          "sig": "interface {edgeIndex: number; faceIndices: number[]}"
+        },
+        "TopologyEdgeRecord": {
+          "kind": "type",
+          "sig": "interface {curve?: CurveData | undefined; curveKind: string; edgeIndex: number; extents?: SubShapeExtentItem | undefined; faceIndices: number[]; wireIndices: number[]}"
+        },
+        "TopologyEdgeUse": {
+          "kind": "type",
+          "sig": "interface {degenerated: boolean; edgeIndex: number; isSeam: boolean; orderInWire: number; orientation: 1 | -1; orientationCode: \"external\" | \"forward\" | \"internal\" | \"reversed\"; wireIndex: number}"
+        },
+        "TopologyFacePcurves": {
+          "kind": "type",
+          "sig": "interface {faceIndex: number; items: TopologyFacePcurvesItem[]}"
+        },
+        "TopologyFacePcurvesItem": {
+          "kind": "type",
+          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; domainAligned?: boolean | undefined; edgeFirst?: number | undefined; edgeIndex: number; edgeLast?: number | undefined; exact?: boolean | undefined; first: number; fitError?: number | undefined; focal?: number | undefined; globalEdgeIndex: number; kind: string; knots?: number[] | undefined; last: number; majorRadius?: number | undefined; minorRadius?: number | undefined; multiplicities?: number[] | undefined; parameterDomain?: \"native\" | undefined; periodic?: boolean | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; rational?: boolean | undefined; source?: \"native\" | \"reconstructed\" | undefined; tolerance?: number | undefined; vertex?: [number, number] | undefined; weights?: number[] | undefined; xDir?: [number, number] | undefined; yDir?: [number, number] | undefined}"
+        },
+        "TopologyFaceRecord": {
+          "kind": "type",
+          "sig": "interface {bsplineUvDomain: { uMin: number; uMax: number; vMin: number; vMax: number; } | null; extents?: SubShapeExtentItem | undefined; faceIndex: number; nativeUvBounds: { uMin: number; uMax: number; vMin: number; vMax: number; }; outerWireIndex: number | null; shellIndex: number | null; solidIndex: number | null; surface?: SurfaceData | undefined; surfaceType: string; wireIndices: number[]}"
+        },
+        "TopologyGraph": {
+          "kind": "type",
+          "sig": "interface {adjacency: TopologyAdjacencyRecord[]; counts: { solids: number; shells: number; faces: number; wires: number; edges: number; vertices: number; }; diagnostics: { codes: string[]; notes: string[]; }; edges: TopologyEdgeRecord[]; facePcurves?: TopologyFacePcurves[] | undefined; faces: TopologyFaceRecord[]; schemaVersion: 1; shells: TopologyShellRecord[]; solids: TopologySolidRecord[]; vertices: TopologyVertexRecord[]; wires: TopologyWireRecord[]}"
+        },
+        "TopologyGraphOptions": {
+          "kind": "type",
+          "sig": "interface {extents?: { dir: Vec3; } | undefined; withCurveParams?: boolean | undefined; withPcurves?: boolean | undefined; withSurfaceParams?: boolean | undefined}"
+        },
+        "TopologyShellRecord": {
+          "kind": "type",
+          "sig": "interface {faceIndices: number[]; kind: \"closed\" | \"open\"; shellIndex: number; solidIndex: number | null}"
+        },
+        "TopologySolidRecord": {
+          "kind": "type",
+          "sig": "interface {faceIndices: number[]; shellIndices: number[]; solidIndex: number}"
+        },
+        "TopologyVertexRecord": {
+          "kind": "type",
+          "sig": "interface {edgeIndices: number[]; extents?: SubShapeExtentItem | undefined; faceIndices: number[]; position: [number, number, number]; vertexIndex: number}"
+        },
+        "TopologyWireRecord": {
+          "kind": "type",
+          "sig": "interface {closed: boolean; edgeUses: TopologyEdgeUse[]; faceIndex: number; isOuter: boolean; wireIndex: number}"
         },
         "TrimNurbsInput": {
           "kind": "type",
@@ -15686,6 +15890,14 @@
         "toSVG": {
           "kind": "value",
           "sig": "fn: (shape: Shape, view?: ViewName | undefined, options?: import(\"<ROOT>/node_modules/occt-wasm/dist/views\").ViewOptions | undefined) => string"
+        },
+        "topologyGraph": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, options?: TopologyGraphOptions | undefined) => TopologyGraph"
+        },
+        "topologyGraphFromHandle": {
+          "kind": "value",
+          "sig": "fn: (raw: OcctKernel, root: ShapeHandle, options?: TopologyGraphOptions) => TopologyGraph"
         },
         "translate": {
           "kind": "value",
@@ -17058,6 +17270,24 @@
         "loftAdvanced": {
           "kind": "value",
           "sig": "val: ((sections: Shape[], opts?: LoftAdvancedOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
+        }
+      }
+    },
+    "./api/measure-query/bspline-domain": {
+      "valueExports": [
+        "bsplineDomainOf"
+      ],
+      "typeExports": [
+        "BsplineKnotDomainInput"
+      ],
+      "signatures": {
+        "BsplineKnotDomainInput": {
+          "kind": "type",
+          "sig": "interface {degreeU: number; degreeV: number; knotsU: readonly number[]; knotsV: readonly number[]; multiplicitiesU: readonly number[]; multiplicitiesV: readonly number[]}"
+        },
+        "bsplineDomainOf": {
+          "kind": "value",
+          "sig": "fn: (b: BsplineKnotDomainInput) => { uMin: number; uMax: number; vMin: number; vMax: number; } | undefined"
         }
       }
     },
@@ -20111,6 +20341,84 @@
         }
       }
     },
+    "./api/topology-graph/index": {
+      "valueExports": [
+        "topologyGraph",
+        "topologyGraphFromHandle"
+      ],
+      "typeExports": [
+        "TopologyAdjacencyRecord",
+        "TopologyEdgeRecord",
+        "TopologyEdgeUse",
+        "TopologyFacePcurves",
+        "TopologyFacePcurvesItem",
+        "TopologyFaceRecord",
+        "TopologyGraph",
+        "TopologyGraphOptions",
+        "TopologyShellRecord",
+        "TopologySolidRecord",
+        "TopologyVertexRecord",
+        "TopologyWireRecord"
+      ],
+      "signatures": {
+        "TopologyAdjacencyRecord": {
+          "kind": "type",
+          "sig": "interface {edgeIndex: number; faceIndices: number[]}"
+        },
+        "TopologyEdgeRecord": {
+          "kind": "type",
+          "sig": "interface {curve?: CurveData | undefined; curveKind: string; edgeIndex: number; extents?: SubShapeExtentItem | undefined; faceIndices: number[]; wireIndices: number[]}"
+        },
+        "TopologyEdgeUse": {
+          "kind": "type",
+          "sig": "interface {degenerated: boolean; edgeIndex: number; isSeam: boolean; orderInWire: number; orientation: 1 | -1; orientationCode: \"external\" | \"forward\" | \"internal\" | \"reversed\"; wireIndex: number}"
+        },
+        "TopologyFacePcurves": {
+          "kind": "type",
+          "sig": "interface {faceIndex: number; items: TopologyFacePcurvesItem[]}"
+        },
+        "TopologyFacePcurvesItem": {
+          "kind": "type",
+          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; domainAligned?: boolean | undefined; edgeFirst?: number | undefined; edgeIndex: number; edgeLast?: number | undefined; exact?: boolean | undefined; first: number; fitError?: number | undefined; focal?: number | undefined; globalEdgeIndex: number; kind: string; knots?: number[] | undefined; last: number; majorRadius?: number | undefined; minorRadius?: number | undefined; multiplicities?: number[] | undefined; parameterDomain?: \"native\" | undefined; periodic?: boolean | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; rational?: boolean | undefined; source?: \"native\" | \"reconstructed\" | undefined; tolerance?: number | undefined; vertex?: [number, number] | undefined; weights?: number[] | undefined; xDir?: [number, number] | undefined; yDir?: [number, number] | undefined}"
+        },
+        "TopologyFaceRecord": {
+          "kind": "type",
+          "sig": "interface {bsplineUvDomain: { uMin: number; uMax: number; vMin: number; vMax: number; } | null; extents?: SubShapeExtentItem | undefined; faceIndex: number; nativeUvBounds: { uMin: number; uMax: number; vMin: number; vMax: number; }; outerWireIndex: number | null; shellIndex: number | null; solidIndex: number | null; surface?: SurfaceData | undefined; surfaceType: string; wireIndices: number[]}"
+        },
+        "TopologyGraph": {
+          "kind": "type",
+          "sig": "interface {adjacency: TopologyAdjacencyRecord[]; counts: { solids: number; shells: number; faces: number; wires: number; edges: number; vertices: number; }; diagnostics: { codes: string[]; notes: string[]; }; edges: TopologyEdgeRecord[]; facePcurves?: TopologyFacePcurves[] | undefined; faces: TopologyFaceRecord[]; schemaVersion: 1; shells: TopologyShellRecord[]; solids: TopologySolidRecord[]; vertices: TopologyVertexRecord[]; wires: TopologyWireRecord[]}"
+        },
+        "TopologyGraphOptions": {
+          "kind": "type",
+          "sig": "interface {extents?: { dir: Vec3; } | undefined; withCurveParams?: boolean | undefined; withPcurves?: boolean | undefined; withSurfaceParams?: boolean | undefined}"
+        },
+        "TopologyShellRecord": {
+          "kind": "type",
+          "sig": "interface {faceIndices: number[]; kind: \"closed\" | \"open\"; shellIndex: number; solidIndex: number | null}"
+        },
+        "TopologySolidRecord": {
+          "kind": "type",
+          "sig": "interface {faceIndices: number[]; shellIndices: number[]; solidIndex: number}"
+        },
+        "TopologyVertexRecord": {
+          "kind": "type",
+          "sig": "interface {edgeIndices: number[]; extents?: SubShapeExtentItem | undefined; faceIndices: number[]; position: [number, number, number]; vertexIndex: number}"
+        },
+        "TopologyWireRecord": {
+          "kind": "type",
+          "sig": "interface {closed: boolean; edgeUses: TopologyEdgeUse[]; faceIndex: number; isOuter: boolean; wireIndex: number}"
+        },
+        "topologyGraph": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, options?: TopologyGraphOptions | undefined) => TopologyGraph"
+        },
+        "topologyGraphFromHandle": {
+          "kind": "value",
+          "sig": "fn: (raw: OcctKernel, root: ShapeHandle, options?: TopologyGraphOptions) => TopologyGraph"
+        }
+      }
+    },
     "./api/transform": {
       "valueExports": [
         "assertScaleParams",
@@ -23021,6 +23329,8 @@
         "toPNG",
         "toSVG",
         "toScopedId",
+        "topologyGraph",
+        "topologyGraphFromHandle",
         "translate",
         "translateBrep",
         "typeMatches",
@@ -23481,9 +23791,21 @@
         "TextParams",
         "TextureSampler",
         "TopologyAdjacency",
+        "TopologyAdjacencyRecord",
+        "TopologyEdgeRecord",
+        "TopologyEdgeUse",
+        "TopologyFacePcurves",
+        "TopologyFacePcurvesItem",
+        "TopologyFaceRecord",
+        "TopologyGraph",
+        "TopologyGraphOptions",
         "TopologyLocateOptions",
+        "TopologyShellRecord",
+        "TopologySolidRecord",
         "TopologySource",
         "TopologyStats",
+        "TopologyVertexRecord",
+        "TopologyWireRecord",
         "TrimNurbsInput",
         "TrimNurbsResult",
         "TrimmedCurveArc",
@@ -25383,9 +25705,49 @@
           "kind": "type",
           "sig": "interface {edgeFaceOrdinals: readonly (readonly number[])[]; faceEdgeOrdinals: readonly (readonly number[])[]; faceVertexOrdinals: readonly (readonly number[])[]}"
         },
+        "TopologyAdjacencyRecord": {
+          "kind": "type",
+          "sig": "interface {edgeIndex: number; faceIndices: number[]}"
+        },
+        "TopologyEdgeRecord": {
+          "kind": "type",
+          "sig": "interface {curve?: CurveData | undefined; curveKind: string; edgeIndex: number; extents?: SubShapeExtentItem | undefined; faceIndices: number[]; wireIndices: number[]}"
+        },
+        "TopologyEdgeUse": {
+          "kind": "type",
+          "sig": "interface {degenerated: boolean; edgeIndex: number; isSeam: boolean; orderInWire: number; orientation: 1 | -1; orientationCode: \"external\" | \"forward\" | \"internal\" | \"reversed\"; wireIndex: number}"
+        },
+        "TopologyFacePcurves": {
+          "kind": "type",
+          "sig": "interface {faceIndex: number; items: TopologyFacePcurvesItem[]}"
+        },
+        "TopologyFacePcurvesItem": {
+          "kind": "type",
+          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; domainAligned?: boolean | undefined; edgeFirst?: number | undefined; edgeIndex: number; edgeLast?: number | undefined; exact?: boolean | undefined; first: number; fitError?: number | undefined; focal?: number | undefined; globalEdgeIndex: number; kind: string; knots?: number[] | undefined; last: number; majorRadius?: number | undefined; minorRadius?: number | undefined; multiplicities?: number[] | undefined; parameterDomain?: \"native\" | undefined; periodic?: boolean | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; rational?: boolean | undefined; source?: \"native\" | \"reconstructed\" | undefined; tolerance?: number | undefined; vertex?: [number, number] | undefined; weights?: number[] | undefined; xDir?: [number, number] | undefined; yDir?: [number, number] | undefined}"
+        },
+        "TopologyFaceRecord": {
+          "kind": "type",
+          "sig": "interface {bsplineUvDomain: { uMin: number; uMax: number; vMin: number; vMax: number; } | null; extents?: SubShapeExtentItem | undefined; faceIndex: number; nativeUvBounds: { uMin: number; uMax: number; vMin: number; vMax: number; }; outerWireIndex: number | null; shellIndex: number | null; solidIndex: number | null; surface?: SurfaceData | undefined; surfaceType: string; wireIndices: number[]}"
+        },
+        "TopologyGraph": {
+          "kind": "type",
+          "sig": "interface {adjacency: TopologyAdjacencyRecord[]; counts: { solids: number; shells: number; faces: number; wires: number; edges: number; vertices: number; }; diagnostics: { codes: string[]; notes: string[]; }; edges: TopologyEdgeRecord[]; facePcurves?: TopologyFacePcurves[] | undefined; faces: TopologyFaceRecord[]; schemaVersion: 1; shells: TopologyShellRecord[]; solids: TopologySolidRecord[]; vertices: TopologyVertexRecord[]; wires: TopologyWireRecord[]}"
+        },
+        "TopologyGraphOptions": {
+          "kind": "type",
+          "sig": "interface {extents?: { dir: Vec3; } | undefined; withCurveParams?: boolean | undefined; withPcurves?: boolean | undefined; withSurfaceParams?: boolean | undefined}"
+        },
         "TopologyLocateOptions": {
           "kind": "type",
           "sig": "interface {tolerance?: number | undefined}"
+        },
+        "TopologyShellRecord": {
+          "kind": "type",
+          "sig": "interface {faceIndices: number[]; kind: \"closed\" | \"open\"; shellIndex: number; solidIndex: number | null}"
+        },
+        "TopologySolidRecord": {
+          "kind": "type",
+          "sig": "interface {faceIndices: number[]; shellIndices: number[]; solidIndex: number}"
         },
         "TopologySource": {
           "kind": "type",
@@ -25394,6 +25756,14 @@
         "TopologyStats": {
           "kind": "type",
           "sig": "interface {edges: number; faces: number; solids: number; vertices: number}"
+        },
+        "TopologyVertexRecord": {
+          "kind": "type",
+          "sig": "interface {edgeIndices: number[]; extents?: SubShapeExtentItem | undefined; faceIndices: number[]; position: [number, number, number]; vertexIndex: number}"
+        },
+        "TopologyWireRecord": {
+          "kind": "type",
+          "sig": "interface {closed: boolean; edgeUses: TopologyEdgeUse[]; faceIndex: number; isOuter: boolean; wireIndex: number}"
         },
         "TrimNurbsInput": {
           "kind": "type",
@@ -27254,6 +27624,14 @@
         "toScopedId": {
           "kind": "value",
           "sig": "fn: (fileId: FileId, innerId: InnerId) => ScopedId"
+        },
+        "topologyGraph": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, options?: TopologyGraphOptions | undefined) => TopologyGraph"
+        },
+        "topologyGraphFromHandle": {
+          "kind": "value",
+          "sig": "fn: (raw: OcctKernel, root: ShapeHandle, options?: TopologyGraphOptions) => TopologyGraph"
         },
         "translate": {
           "kind": "value",
@@ -31788,6 +32166,8 @@
         "toRadians",
         "toSVG",
         "toScopedId",
+        "topologyGraph",
+        "topologyGraphFromHandle",
         "translate",
         "translateBrep",
         "typeMatches",
@@ -32303,12 +32683,24 @@
         "TextureSampler",
         "TopoErrorCode",
         "TopologyAdjacency",
+        "TopologyAdjacencyRecord",
+        "TopologyEdgeRecord",
+        "TopologyEdgeUse",
+        "TopologyFacePcurves",
+        "TopologyFacePcurvesItem",
+        "TopologyFaceRecord",
+        "TopologyGraph",
+        "TopologyGraphOptions",
         "TopologyLayoutInfo",
         "TopologyLayoutStatus",
         "TopologyLocateOptions",
+        "TopologyShellRecord",
+        "TopologySolidRecord",
         "TopologySource",
         "TopologyStats",
         "TopologyStatusValue",
+        "TopologyVertexRecord",
+        "TopologyWireRecord",
         "TrimNurbsInput",
         "TrimNurbsResult",
         "TrimmedCurveArc",
@@ -34483,6 +34875,38 @@
           "kind": "type",
           "sig": "interface {edgeFaceOrdinals: readonly (readonly number[])[]; faceEdgeOrdinals: readonly (readonly number[])[]; faceVertexOrdinals: readonly (readonly number[])[]}"
         },
+        "TopologyAdjacencyRecord": {
+          "kind": "type",
+          "sig": "interface {edgeIndex: number; faceIndices: number[]}"
+        },
+        "TopologyEdgeRecord": {
+          "kind": "type",
+          "sig": "interface {curve?: CurveData | undefined; curveKind: string; edgeIndex: number; extents?: SubShapeExtentItem | undefined; faceIndices: number[]; wireIndices: number[]}"
+        },
+        "TopologyEdgeUse": {
+          "kind": "type",
+          "sig": "interface {degenerated: boolean; edgeIndex: number; isSeam: boolean; orderInWire: number; orientation: 1 | -1; orientationCode: \"external\" | \"forward\" | \"internal\" | \"reversed\"; wireIndex: number}"
+        },
+        "TopologyFacePcurves": {
+          "kind": "type",
+          "sig": "interface {faceIndex: number; items: TopologyFacePcurvesItem[]}"
+        },
+        "TopologyFacePcurvesItem": {
+          "kind": "type",
+          "sig": "interface {center?: [number, number] | undefined; degree?: number | undefined; direction?: [number, number] | undefined; domainAligned?: boolean | undefined; edgeFirst?: number | undefined; edgeIndex: number; edgeLast?: number | undefined; exact?: boolean | undefined; first: number; fitError?: number | undefined; focal?: number | undefined; globalEdgeIndex: number; kind: string; knots?: number[] | undefined; last: number; majorRadius?: number | undefined; minorRadius?: number | undefined; multiplicities?: number[] | undefined; parameterDomain?: \"native\" | undefined; periodic?: boolean | undefined; point?: [number, number] | undefined; poles?: [number, number][] | undefined; radius?: number | undefined; rational?: boolean | undefined; source?: \"native\" | \"reconstructed\" | undefined; tolerance?: number | undefined; vertex?: [number, number] | undefined; weights?: number[] | undefined; xDir?: [number, number] | undefined; yDir?: [number, number] | undefined}"
+        },
+        "TopologyFaceRecord": {
+          "kind": "type",
+          "sig": "interface {bsplineUvDomain: { uMin: number; uMax: number; vMin: number; vMax: number; } | null; extents?: SubShapeExtentItem | undefined; faceIndex: number; nativeUvBounds: { uMin: number; uMax: number; vMin: number; vMax: number; }; outerWireIndex: number | null; shellIndex: number | null; solidIndex: number | null; surface?: SurfaceData | undefined; surfaceType: string; wireIndices: number[]}"
+        },
+        "TopologyGraph": {
+          "kind": "type",
+          "sig": "interface {adjacency: TopologyAdjacencyRecord[]; counts: { solids: number; shells: number; faces: number; wires: number; edges: number; vertices: number; }; diagnostics: { codes: string[]; notes: string[]; }; edges: TopologyEdgeRecord[]; facePcurves?: TopologyFacePcurves[] | undefined; faces: TopologyFaceRecord[]; schemaVersion: 1; shells: TopologyShellRecord[]; solids: TopologySolidRecord[]; vertices: TopologyVertexRecord[]; wires: TopologyWireRecord[]}"
+        },
+        "TopologyGraphOptions": {
+          "kind": "type",
+          "sig": "interface {extents?: { dir: Vec3; } | undefined; withCurveParams?: boolean | undefined; withPcurves?: boolean | undefined; withSurfaceParams?: boolean | undefined}"
+        },
         "TopologyLayoutInfo": {
           "kind": "type",
           "sig": "interface {edgeGroupCount: number; faceGroupCount: number; linearDeflection: number; mesh: KernelHandle; polylinePointCount: number; topology: KernelHandle}"
@@ -34495,6 +34919,14 @@
           "kind": "type",
           "sig": "interface {tolerance?: number | undefined}"
         },
+        "TopologyShellRecord": {
+          "kind": "type",
+          "sig": "interface {faceIndices: number[]; kind: \"closed\" | \"open\"; shellIndex: number; solidIndex: number | null}"
+        },
+        "TopologySolidRecord": {
+          "kind": "type",
+          "sig": "interface {faceIndices: number[]; shellIndices: number[]; solidIndex: number}"
+        },
         "TopologySource": {
           "kind": "type",
           "sig": "type = \"brep\" | \"mesh\" | \"primitive\""
@@ -34506,6 +34938,14 @@
         "TopologyStatusValue": {
           "kind": "type",
           "sig": "type = \"display-layout-only\" | \"not-built\" | \"ready\" | \"unsupported\""
+        },
+        "TopologyVertexRecord": {
+          "kind": "type",
+          "sig": "interface {edgeIndices: number[]; extents?: SubShapeExtentItem | undefined; faceIndices: number[]; position: [number, number, number]; vertexIndex: number}"
+        },
+        "TopologyWireRecord": {
+          "kind": "type",
+          "sig": "interface {closed: boolean; edgeUses: TopologyEdgeUse[]; faceIndex: number; isOuter: boolean; wireIndex: number}"
         },
         "TrimNurbsInput": {
           "kind": "type",
@@ -36570,6 +37010,14 @@
         "toScopedId": {
           "kind": "value",
           "sig": "fn: (fileId: FileId, innerId: InnerId) => ScopedId"
+        },
+        "topologyGraph": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape, options?: TopologyGraphOptions | undefined) => TopologyGraph"
+        },
+        "topologyGraphFromHandle": {
+          "kind": "value",
+          "sig": "fn: (raw: OcctKernel, root: ShapeHandle, options?: TopologyGraphOptions) => TopologyGraph"
         },
         "translate": {
           "kind": "value",

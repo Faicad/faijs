@@ -55,6 +55,7 @@ import { assertKernelFor } from '../internal/l3-bridge'
 import { FaijsError, faijsError } from '../faijs-error'
 import { interpolateBSpline, toDistinctKnots } from '../../sketch/bspline'
 import { collectNativePCurves } from './native-pcurves'
+import { bsplineDomainOf } from './bspline-domain'
 export { nativeToBspline } from './native-to-bspline'
 export type {
   TrimNurbsInput, TrimNurbsResult, RationalArcSpan, Bspline2DResult,
@@ -1054,27 +1055,6 @@ export function faceDetails(shape: Shape, opts?: FaceDetailOptions): FaceDetail[
     try { api.release(f) } catch { /* best-effort */ }
   }
   return result
-}
-
-function expandedKnots(knots: readonly number[], mults: readonly number[]): number[] {
-  const out: number[] = []
-  for (let i = 0; i < knots.length; i++) {
-    const m = Math.max(1, Math.round(mults[i] ?? 1))
-    for (let j = 0; j < m; j++) out.push(knots[i]!)
-  }
-  return out
-}
-
-function bsplineDomainOf(b: NonNullable<FaceParams['bspline']>): FaceUvDomain | undefined {
-  const ku = expandedKnots(b.knotsU, b.multiplicitiesU)
-  const kv = expandedKnots(b.knotsV, b.multiplicitiesV)
-  if (ku.length < b.degreeU + 1 || kv.length < b.degreeV + 1) return undefined
-  const uMin = ku[b.degreeU]!
-  const uMax = ku[ku.length - 1 - b.degreeU]!
-  const vMin = kv[b.degreeV]!
-  const vMax = kv[kv.length - 1 - b.degreeV]!
-  if (![uMin, uMax, vMin, vMax].every((x) => Number.isFinite(x))) return undefined
-  return { uMin, uMax, vMin, vMax }
 }
 
 function isUPeriodicSurface(t: string): boolean {

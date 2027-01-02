@@ -451,6 +451,9 @@
       "@faicad/faijs/api/loft": [
         "./packages/core/src/api/loft.ts"
       ],
+      "@faicad/faijs/api/measure-query/bspline-domain": [
+        "./packages/core/src/api/measure-query/bspline-domain.ts"
+      ],
       "@faicad/faijs/api/measure-query/index": [
         "./packages/core/src/api/measure-query/index.ts"
       ],
@@ -645,6 +648,9 @@
       ],
       "@faicad/faijs/api/thicken": [
         "./packages/core/src/api/thicken.ts"
+      ],
+      "@faicad/faijs/api/topology-graph/index": [
+        "./packages/core/src/api/topology-graph/index.ts"
       ],
       "@faicad/faijs/api/transform": [
         "./packages/core/src/api/transform.ts"

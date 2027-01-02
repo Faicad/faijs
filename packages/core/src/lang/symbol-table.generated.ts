@@ -117,6 +117,7 @@ export default {
   "nativeToBspline": {},
   "subShapeExtents": {},
   "subShapeVertices": {},
+  "topologyGraph": {},
   "approximateEdge": {},
   "approximateFace": {},
   "projectPointOnEdge": {},

@@ -96,6 +96,13 @@ export {
   type TrimNurbsInput, type TrimNurbsResult, type RationalArcSpan, type Bspline2DResult,
 } from './measure-query'
 export {
+  topologyGraph, topologyGraphFromHandle,
+  type TopologyGraph, type TopologyGraphOptions, type TopologyEdgeUse, type TopologyWireRecord,
+  type TopologyFaceRecord, type TopologyEdgeRecord, type TopologyVertexRecord,
+  type TopologySolidRecord, type TopologyShellRecord, type TopologyAdjacencyRecord,
+  type TopologyFacePcurves, type TopologyFacePcurvesItem,
+} from './topology-graph'
+export {
   subShapeExtents, subShapeVertices,
   type SubShapeKind, type SubShapeExtentsOptions, type SubShapeExtentItem, type SubShapeExtentsResult,
 } from './subshape-extents'
