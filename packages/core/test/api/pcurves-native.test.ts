@@ -73,7 +73,7 @@ function evalNurbs(
     if (U[i]! <= t && t <= U[i + 1]!) { span = i; break }
   }
   const H: number[][] = poles.map((p, i) => [p[0] * weights[i]!, p[1] * weights[i]!, weights[i]!])
-  let d: number[][] = []
+  const d: number[][] = []
   for (let j = 0; j <= degree; j++) d.push(H[span - degree + j]!.slice())
   for (let r = 1; r <= degree; r++) {
     for (let j = degree; j >= r; j--) {

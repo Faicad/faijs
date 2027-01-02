@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "bareThrowNewError": 0,
-  "asUnknownAsInSrc": 443,
+  "asUnknownAsInSrc": 436,
   "apiCoverageExemptionsMax": {
     "core": {
       "l1": 155,

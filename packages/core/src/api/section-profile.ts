@@ -1,6 +1,8 @@
 /**
  * K-03: arbitrary-plane exact section profile with analytic segments, source
  * face attribution, containment forest and optional planar face area.
+ *
+ * @platform occt — 本文件调用 occt-wasm 原生 sectionPlane / surfaceData 等能力。
  */
 
 import type { OcctKernel, ShapeHandle, SurfaceData } from 'occt-wasm'
@@ -8,7 +10,7 @@ import type { BrepHandle, BrepNurbsCurveData } from '../brep/engine/types'
 import { getBrepApi } from '../brep/handle-bridge'
 import type { Shape } from '../shape/types'
 import { brepOf } from '../shape'
-import { getOcctKernel } from '../occt-kernel/occtKernel'
+import { fromOcctShapeHandle, getOcctKernel, toOcctShapeHandle } from '../occt-kernel/occtKernel'
 import { mapOcctCurveData } from '../occt-kernel/occt-primitives'
 import { assertKernelFor } from './internal/l3-bridge'
 import { faijsError } from './faijs-error'
@@ -322,7 +324,7 @@ export function sectionProfile(shape: Shape, options: SectionProfileOptions): Se
   }
   const api = getBrepApi()
   const raw: OcctKernel = getOcctKernel()
-  const root = h as unknown as ShapeHandle
+  const root = toOcctShapeHandle(h)
   const ctx: SegmentPlaneContext = { point: P0, normal: n, u, v }
   const codes = new Set<string>()
   const notes: string[] = []
@@ -429,7 +431,7 @@ export function sectionProfile(shape: Shape, options: SectionProfileOptions): Se
       const pFirst = raw.curvePointAtParam(eh, range.first)
       const pLast = raw.curvePointAtParam(eh, range.last)
       const approx = !['line', 'circle', 'ellipse', 'parabola', 'hyperbola'].includes(String(snap.kind))
-      const eHandle = eh as unknown as BrepHandle
+      const eHandle = fromOcctShapeHandle(eh)
       curveCache.set(eHandle, {
         snap, range, pFirst, pLast, approx,
         tolerance: raw.shapeTolerance(eh),

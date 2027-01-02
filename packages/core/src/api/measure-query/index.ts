@@ -50,7 +50,7 @@ import { occurrenceMetricsOf } from '../../measurement/occurrence-metrics'
 import { brepOf, fromBrep, fromBrepCurve } from '../../shape'
 import { lineageOfShape } from '../../topology/evolution/lineage'
 import { defineOp } from '../../sdk'
-import { getOcctKernel } from '../../occt-kernel/occtKernel'
+import { fromOcctShapeHandle, fromOcctShapeHandles, getOcctKernel, toOcctShapeHandle } from '../../occt-kernel/occtKernel'
 import { assertKernelFor } from '../internal/l3-bridge'
 import { FaijsError, faijsError } from '../faijs-error'
 import { interpolateBSpline, toDistinctKnots } from '../../sketch/bspline'
@@ -395,7 +395,7 @@ export function iterShapes(shape: Shape): Shape[] {
     return false
   }
   const visit = (h: BrepHandle): void => {
-    const children = (kernel.iterShapes(h as never) as unknown as BrepHandle[] | undefined) ?? []
+    const children = fromOcctShapeHandles(kernel.iterShapes(h as never))
     for (const child of children) {
       if (seen(child)) continue
       handles.push(child)
@@ -429,7 +429,7 @@ function liftCurve2dBrep(
   const o = toNativeVec3(planeOrigin, 'liftCurve2d', 'planeOrigin')
   const z = toNativeVec3(planeZ, 'liftCurve2d', 'planeZ')
   const x = toNativeVec3(planeX, 'liftCurve2d', 'planeX')
-  const handle = getOcctKernel().liftCurve2dToPlane(pts, o, z, x) as unknown as BrepHandle
+  const handle = fromOcctShapeHandle(getOcctKernel().liftCurve2dToPlane(pts, o, z, x))
   return fromBrepCurve(solidToShape(getBrepApi(), handle), { solid: handle })
 }
 
@@ -475,7 +475,7 @@ function commonCellsBrep(shapes: Shape[]): Shape {
     if (!s) throw faijsError('E_COMMONCELLS_MISSING_ARG', `shapes[${i}] is empty`, { hint: 'commonCells 的形状数组里不能有空元素，检查每个输入。' })
     return occtHandleOf(s, 'commonCells')
   })
-  const handle = getOcctKernel().intersectionCells(handles as never[]) as unknown as BrepHandle
+  const handle = fromOcctShapeHandle(getOcctKernel().intersectionCells(handles as never[]))
   return fromBrep(solidToShape(getBrepApi(), handle), { solid: handle })
 }
 
@@ -1231,7 +1231,7 @@ function pcurvesNative(shape: Shape): FacePcurves[] {
   const raw = getOcctKernel()
   const mark = raw.checkpoint()
   try {
-    const rootH = h0 as unknown as import('occt-wasm').ShapeHandle
+    const rootH = toOcctShapeHandle(h0)
     let faces: import('occt-wasm').ShapeHandle[]
     if (String(raw.getShapeType(rootH)).toLowerCase() === 'face') {
       faces = [rootH]

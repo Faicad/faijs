@@ -18,7 +18,7 @@ import { solidToShape } from '../brep/brep-ops'
 import { getBrepApi } from '../brep/handle-bridge'
 import { brepOf, fromBrep, fromBrepCurve, fromBrepFace } from '../shape'
 import { defineOp } from '../sdk'
-import { getOcctKernel } from '../occt-kernel/occtKernel'
+import { fromOcctShapeHandle, fromOcctShapeHandles, getOcctKernel } from '../occt-kernel/occtKernel'
 import { faijsError, FaijsError } from './faijs-error'
 import { reportRuntimeNotice } from '../runtime-state'
 import { fixWireOnFaceBrep } from './brep-operations/healingFns'
@@ -398,11 +398,11 @@ function buildMappedCandidate(
   const s = assembleEdgeUVSamples(raw, edge, tParams, closed, PCURVE_UV_TOL)
   let handle: BrepHandle
   try {
-    handle = raw.interpolateUVCurveOnSurface(hostFace as never, s.uvPoints, {
+    handle = fromOcctShapeHandle(raw.interpolateUVCurveOnSurface(hostFace as never, s.uvPoints, {
       params: s.params,
       periodic: s.periodic,
       tolerance: PCURVE_UV_TOL,
-    }) as unknown as BrepHandle
+    }))
   } catch (err) {
     if (err instanceof FaijsError) throw err
     throw faijsError('E_WIREON_PCURVE_BUILD_FAILED', `E_WIREON_PCURVE_BUILD_FAILED: interpolateUVCurveOnSurface failed: ${err instanceof Error ? err.message : String(err)}`, {
@@ -443,7 +443,7 @@ function measureBuiltEdgeOnPrecision(
     const ideal = api.pointOnSurface(hostFace, u, v)
     let closest: { point: BrepVec3 }
     try {
-      closest = raw.projectPointOnEdge(built as never, ideal as never) as unknown as { point: BrepVec3 }
+      closest = raw.projectPointOnEdge(built as never, ideal as never)
     } catch {
       unmeasuredCount++
       continue
@@ -721,11 +721,11 @@ function edgeOnUvPoints(hostFace: BrepHandle, uvInput: ReadonlyArray<UvPoint>, o
   try {
     let built: BrepHandle
     try {
-      built = raw.interpolateUVCurveOnSurface(hostFace as never, uvPoints, {
+      built = fromOcctShapeHandle(raw.interpolateUVCurveOnSurface(hostFace as never, uvPoints, {
         params,
         periodic,
         tolerance: PCURVE_UV_TOL,
-      }) as unknown as BrepHandle
+      }))
     } catch (err) {
       if (err instanceof FaijsError) throw err
       throw faijsError('E_EDGEON_UV_BUILD_FAILED', `E_EDGEON_UV_BUILD_FAILED: ${err instanceof Error ? err.message : String(err)}`, {
@@ -857,7 +857,7 @@ function collectInputFaces(
     return
   }
   if (st === 'compound') {
-    const children = raw.iterShapes(inputH as never) as unknown as BrepHandle[]
+    const children = fromOcctShapeHandles(raw.iterShapes(inputH as never))
     if (children.length === 0) {
       throw faijsError('E_FACEON_INPUT_NOT_FACE', 'faceOn input compound has no faces', {
         hint: 'faceOn 的输入必须是 face（或由 face 组成的 compound，例如复合文字轮廓）；实体/壳请先取面。',
@@ -890,7 +890,7 @@ function faceOnBrep(host: Shape, faces: Shape | Shape[], opts?: EdgeOnOptions): 
         // itemOwned doubles as the `derived` set so child handles are released even if recursion throws midway.
         collectInputFaces(api, raw, fh, itemOut, itemOwned)
         for (const itemFaceH of itemOut) {
-          const outerRaw = raw.outerWire(itemFaceH as never) as unknown as BrepHandle
+          const outerRaw = fromOcctShapeHandle(raw.outerWire(itemFaceH as never))
           itemOwned.add(outerRaw)
           const outerBuilt = buildWireOnFace(hostFace, outerRaw, opts)
           itemOwned.add(outerBuilt)
@@ -910,7 +910,7 @@ function faceOnBrep(host: Shape, faces: Shape | Shape[], opts?: EdgeOnOptions): 
             itemOwned.add(wFixed)
             holes.push(wFixed)
           }
-          let f = raw.makeFaceOnSurface(hostFace as never, outerFixed as never) as unknown as BrepHandle
+          let f = fromOcctShapeHandle(raw.makeFaceOnSurface(hostFace as never, outerFixed as never))
           itemOwned.add(f)
           if (holes.length > 0) {
             const fh2 = api.addHolesInFace(f, holes)
@@ -955,7 +955,6 @@ const WIRE_ON_SCHEMA = {
   adaptive: 'boolean?',
   maxSamples: 'number?',
 } as const
-const WIRE_ON_PARAM_DIMS = { tol: 'length', samples: 'plain', maxSamples: 'plain' } as const
 
 /**
  * Map one or more edges onto a host face surface: curve `(x, y)` is read as host
@@ -998,7 +997,7 @@ export const edgeOn = defineOp({
   argNames: ['hostFace', 'edges', 'opts'],
   argKeys: WIRE_ON_ARG_KEYS,
   schema: WIRE_ON_SCHEMA,
-  paramDims: WIRE_ON_PARAM_DIMS,
+  paramDims: { tol: 'length', samples: 'plain', maxSamples: 'plain' },
 })
 
 /**
@@ -1035,7 +1034,7 @@ export const wireOn = defineOp({
   argNames: ['hostFace', 'wires', 'opts'],
   argKeys: WIRE_ON_ARG_KEYS,
   schema: WIRE_ON_SCHEMA,
-  paramDims: WIRE_ON_PARAM_DIMS,
+  paramDims: { tol: 'length', samples: 'plain', maxSamples: 'plain' },
 })
 
 /**
@@ -1078,5 +1077,5 @@ export const faceOn = defineOp({
   argNames: ['host', 'faces', 'opts'],
   argKeys: WIRE_ON_ARG_KEYS,
   schema: WIRE_ON_SCHEMA,
-  paramDims: WIRE_ON_PARAM_DIMS,
+  paramDims: { tol: 'length', samples: 'plain', maxSamples: 'plain' },
 })

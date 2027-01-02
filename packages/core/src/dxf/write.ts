@@ -11,7 +11,8 @@
  *
  * @module
  */
-import { radToDeg, DxfDocument } from './document'
+import { radToDeg } from './angles'
+import type { DxfDocument } from './document'
 import { dxfError, DxfErrorCode } from './errors'
 import type { DxfEllipse, DxfEntity, DxfLayer, DxfLinetype, DxfPoint2, DxfPolyVertex, DxfSpline } from './types'
 

@@ -6,6 +6,7 @@
  * 利用 wireframe() 获取边折线数据，利用 edgeToFaceMap() 获取边→面关联。
  */
 import type { OcctKernel, ShapeHandle, Mesh, EdgeData, SurfaceKind, CurveKind, CurveData, BoundingBox, Vec3, XCAFDocument, LabelInfo, LabelTag } from 'occt-wasm'
+import type { BrepHandle } from '../brep/engine/types'
 
 import { getSolidColorsOrdered } from './stepColorParser'
 import { SEWING_TOLERANCE } from '../tolerance'
@@ -800,6 +801,36 @@ export function meshesToStep(
 export function releaseShape(handle: ShapeHandle): void {
   const k = getOcctKernelSharedState().kernelInstance
   if (k) k.release(handle)
+}
+
+/**
+ * Convert a faijs BREP handle into the occt-wasm shape handle carrier.
+ *
+ * @param handle - faijs BREP handle
+ * @returns the equivalent occt-wasm shape handle
+ */
+export function toOcctShapeHandle(handle: BrepHandle): ShapeHandle {
+  return handle as unknown as ShapeHandle
+}
+
+/**
+ * Convert an occt-wasm shape handle into the faijs BREP handle carrier.
+ *
+ * @param handle - occt-wasm shape handle
+ * @returns the equivalent faijs BREP handle
+ */
+export function fromOcctShapeHandle(handle: ShapeHandle): BrepHandle {
+  return handle as unknown as BrepHandle
+}
+
+/**
+ * Convert occt-wasm shape handles into faijs BREP handles.
+ *
+ * @param handles - occt-wasm shape handles, or undefined
+ * @returns equivalent faijs BREP handles in the same order
+ */
+export function fromOcctShapeHandles(handles: readonly ShapeHandle[] | undefined): BrepHandle[] {
+  return (handles ?? []).map(fromOcctShapeHandle)
 }
 
 /** 导出类型供外部使用 */

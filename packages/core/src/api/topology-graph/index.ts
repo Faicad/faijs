@@ -1,11 +1,13 @@
 /**
  * K-01: read-only topology graph assembled purely from occt-wasm thin primitives.
+ *
+ * @platform occt — 本文件调用 occt-wasm 原生拓扑原语。
  */
 
 import type { CurveData, OcctKernel, ShapeHandle, ShapeOrientation, SurfaceData } from 'occt-wasm'
 import type { Shape, Vec3 } from '../../shape/types'
 import { brepOf } from '../../shape'
-import { getOcctKernel } from '../../occt-kernel/occtKernel'
+import { getOcctKernel, toOcctShapeHandle } from '../../occt-kernel/occtKernel'
 import { assertKernelFor } from '../internal/l3-bridge'
 import { faijsError } from '../faijs-error'
 import type { EdgePcurve } from '../measure-query/index'
@@ -519,5 +521,5 @@ export function topologyGraph(shape: Shape, options?: TopologyGraphOptions): Top
       hint: '该 op 需要精确 BREP 实体，不能传仅有三角网格的 shape。',
     })
   }
-  return topologyGraphFromHandle(getOcctKernel(), h as unknown as ShapeHandle, options)
+  return topologyGraphFromHandle(getOcctKernel(), toOcctShapeHandle(h), options)
 }

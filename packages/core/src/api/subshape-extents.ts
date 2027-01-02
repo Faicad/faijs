@@ -7,15 +7,17 @@
  * `precise: true, useTriangulation: false`). Vertices use their exact kernel
  * position; degenerate edges use their endpoint vertices instead of curve
  * evaluation (a degenerate edge has no 3D curve).
+ *
+ * @platform occt — 本文件调用 occt-wasm 原生 located / getBoundingBox / vertexPosition。
  */
 
 import type { ShapeHandle } from 'occt-wasm'
 import type { BrepHandle } from '../brep/engine/types'
 import type { Shape, Vec3 } from '../shape/types'
 import { brepOf } from '../shape'
-import { getOcctKernel } from '../occt-kernel/occtKernel'
+import { getOcctKernel, toOcctShapeHandle } from '../occt-kernel/occtKernel'
 import { assertKernelFor } from './internal/l3-bridge'
-import { faijsError } from './faijs-error'
+import { FaijsError, faijsError } from './faijs-error'
 
 /** Sub-shape kind accepted by `subShapeExtents` (includes `wire`). */
 export type SubShapeKind = 'solid' | 'shell' | 'face' | 'wire' | 'edge' | 'vertex'
@@ -205,7 +207,7 @@ export function computeExtentsForHandles(
     }
 
     if (kind === 'edge') {
-      let deg = false
+      let deg: boolean
       try {
         deg = raw.isDegenerate(handle)
       } catch (err) {
@@ -262,7 +264,10 @@ export function computeExtentsForHandles(
       const min = box.xmin
       const max = box.xmax
       if (!Number.isFinite(min) || !Number.isFinite(max) || max < min) {
-        throw new Error(`invalid rotated bounding box x-range [${min}, ${max}]`)
+        throw faijsError('E_SUBSHAPE_EXTENTS_BBOX_FAILED', `${kind} ${index}: invalid rotated bounding box x-range [${min}, ${max}]`, {
+          hint: 'The kernel returned an invalid bounding box; check the input geometry and direction.',
+          details: { kind, index, kernelMessage: `invalid rotated bounding box x-range [${min}, ${max}]` },
+        })
       }
       items.push({
         kind,
@@ -275,6 +280,7 @@ export function computeExtentsForHandles(
         bboxMax: max,
       })
     } catch (err) {
+      if (err instanceof FaijsError) throw err
       const msg = kernelErrorMessage(err)
       throw faijsError('E_SUBSHAPE_EXTENTS_BBOX_FAILED', `${kind} ${index}: ${msg}`, {
         hint: 'The kernel could not compute an exact bounding box for this sub-shape.',
@@ -380,7 +386,7 @@ export function subShapeExtents(shape: Shape, options: SubShapeExtentsOptions): 
   const raw = getOcctKernel()
   const mark = raw.checkpoint()
   try {
-    const rootH = root as unknown as ShapeHandle
+    const rootH = toOcctShapeHandle(root)
     const entries: SubShapeExtentEntry[] = []
     for (const kind of kinds) {
       let handles: ShapeHandle[]
@@ -440,7 +446,7 @@ export function subShapeVertices(shape: Shape): Vec3[] {
   const raw = getOcctKernel()
   const mark = raw.checkpoint()
   try {
-    const vertices = raw.getSubShapes(root as unknown as ShapeHandle, 'vertex')
+    const vertices = raw.getSubShapes(toOcctShapeHandle(root), 'vertex')
     const out: Vec3[] = []
     const seen = new Set<string>()
     for (let i = 0; i < vertices.length; i++) {

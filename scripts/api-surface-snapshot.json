@@ -37613,6 +37613,8 @@
         "collectLeafParts",
         "computeEffectiveDeflection",
         "disposeOcctWasm",
+        "fromOcctShapeHandle",
+        "fromOcctShapeHandles",
         "getKernel",
         "getOcctKernel",
         "getOcctKernelForEngine",
@@ -37626,7 +37628,8 @@
         "releaseShape",
         "resetOcctWasmForTests",
         "resolveOcctWasmPath",
-        "setOcctWasmInitFn"
+        "setOcctWasmInitFn",
+        "toOcctShapeHandle"
       ],
       "typeExports": [
         "AssemblyPartNode",
@@ -37727,6 +37730,14 @@
           "kind": "value",
           "sig": "fn: () => void"
         },
+        "fromOcctShapeHandle": {
+          "kind": "value",
+          "sig": "fn: (handle: ShapeHandle) => BrepHandle"
+        },
+        "fromOcctShapeHandles": {
+          "kind": "value",
+          "sig": "fn: (handles: readonly ShapeHandle[] | undefined) => BrepHandle[]"
+        },
         "getKernel": {
           "kind": "value",
           "sig": "fn: () => OcctKernel"
@@ -37782,6 +37793,10 @@
         "setOcctWasmInitFn": {
           "kind": "value",
           "sig": "fn: (fn: (() => Promise<OcctKernel>) | null) => void"
+        },
+        "toOcctShapeHandle": {
+          "kind": "value",
+          "sig": "fn: (handle: BrepHandle) => ShapeHandle"
         }
       }
     },

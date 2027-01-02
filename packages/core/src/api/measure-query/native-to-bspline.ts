@@ -4,7 +4,7 @@
  */
 
 import type { EdgePcurve } from './index'
-import { faijsError } from '../faijs-error'
+import { FaijsError, faijsError } from '../faijs-error'
 
 /** Input for `trimNurbsCurve` (2D `[u,v]` or 3D `[x,y,z]` pole vectors are both supported). */
 export interface TrimNurbsInput {
@@ -102,8 +102,8 @@ function insertKnotOnce(
  *
  * Uses homogeneous-coordinate Böhm knot insertion (insert `first` and `last` up
  * to multiplicity `degree + 1`, then slice the affected control points) so
- * rational curves remain mathematically exact. Throws plain `Error` for invalid
- * input; callers wrap it into domain-specific error codes.
+ * rational curves remain mathematically exact. Throws `FaijsError` with code
+ * `E_PCURVE_TO_BSPLINE_BAD_DATA` for invalid input.
  *
  * @param input - NURBS curve data (non-periodic).
  * @param first - Trim interval start inside the natural domain.
@@ -111,56 +111,56 @@ function insertKnotOnce(
  * @returns Trimmed clamped NURBS with exact endpoints `first`/`last`.
  */
 export function trimNurbsCurve(input: TrimNurbsInput, first: number, last: number): TrimNurbsResult {
-  if (input.periodic === true) throw new Error('periodic NURBS input is not supported')
+  if (input.periodic === true) badData('periodic NURBS input is not supported')
   const p = input.degree
-  if (!Number.isInteger(p) || p < 1) throw new Error(`degree must be an integer >= 1, got ${p}`)
+  if (!Number.isInteger(p) || p < 1) badData(`degree must be an integer >= 1, got ${p}`)
   if (!Array.isArray(input.knots) || !Array.isArray(input.multiplicities) || input.knots.length !== input.multiplicities.length) {
-    throw new Error('knots and multiplicities must be arrays of the same length')
+    badData('knots and multiplicities must be arrays of the same length')
   }
-  if (input.knots.length < 2) throw new Error('at least two distinct knots are required')
+  if (input.knots.length < 2) badData('at least two distinct knots are required')
   for (let i = 0; i < input.knots.length; i++) {
-    if (!Number.isFinite(input.knots[i]!)) throw new Error(`knots[${i}] is not finite`)
+    if (!Number.isFinite(input.knots[i]!)) badData(`knots[${i}] is not finite`)
     if (!Number.isInteger(input.multiplicities[i]) || input.multiplicities[i]! <= 0) {
-      throw new Error(`multiplicities[${i}] must be a positive integer`)
+      badData(`multiplicities[${i}] must be a positive integer`)
     }
-    if (i > 0 && !(input.knots[i]! > input.knots[i - 1]!)) throw new Error('knots must be strictly increasing')
+    if (i > 0 && !(input.knots[i]! > input.knots[i - 1]!)) badData('knots must be strictly increasing')
   }
-  if (!Array.isArray(input.poles) || input.poles.length < p + 1) throw new Error('not enough control points')
+  if (!Array.isArray(input.poles) || input.poles.length < p + 1) badData('not enough control points')
   const dim = input.poles[0]?.length ?? 0
-  if (dim < 2) throw new Error('pole dimension must be at least 2')
+  if (dim < 2) badData('pole dimension must be at least 2')
   for (const pole of input.poles) {
     if (!Array.isArray(pole) || pole.length !== dim || !pole.every(Number.isFinite)) {
-      throw new Error('all poles must be finite vectors of the same dimension')
+      badData('all poles must be finite vectors of the same dimension')
     }
   }
   const rational = input.rational === true
   const n = input.poles.length
   if (rational) {
     if (!Array.isArray(input.weights) || input.weights.length !== n) {
-      throw new Error('rational input requires weights matching poles.length')
+      badData('rational input requires weights matching poles.length')
     }
     if (!input.weights.every((w) => Number.isFinite(w) && w > 0)) {
-      throw new Error('weights must be finite and > 0')
+      badData('weights must be finite and > 0')
     }
   }
   let U = expandKnots(input.knots, input.multiplicities)
   if (U.length !== n + p + 1) {
-    throw new Error(`sum(multiplicities) must equal poles.length + degree + 1 (${n + p + 1}), got ${U.length}`)
+    badData(`sum(multiplicities) must equal poles.length + degree + 1 (${n + p + 1}), got ${U.length}`)
   }
   if (!Number.isFinite(first) || !Number.isFinite(last) || !(last > first)) {
-    throw new Error(`trim interval must satisfy last > first, got [${first}, ${last}]`)
+    badData(`trim interval must satisfy last > first, got [${first}, ${last}]`)
   }
   const domA = U[p]!
   const domB = U[n]!
   const TOL = 1e-9
   if (first < domA - TOL || last > domB + TOL) {
-    throw new Error(`trim interval [${first}, ${last}] outside natural domain [${domA}, ${domB}]`)
+    badData(`trim interval [${first}, ${last}] outside natural domain [${domA}, ${domB}]`)
   }
   let a = first
   let b = last
   if (Math.abs(a - domA) <= TOL) a = domA
   if (Math.abs(b - domB) <= TOL) b = domB
-  if (!(b > a)) throw new Error('trim interval collapses after domain snapping')
+  if (!(b > a)) badData('trim interval collapses after domain snapping')
 
   const w0 = rational ? input.weights! : input.poles.map(() => 1)
   let H: number[][] = input.poles.map((pole, i) => [...pole.map((c) => c * w0[i]!), w0[i]!])
@@ -181,18 +181,18 @@ export function trimNurbsCurve(input: TrimNurbsInput, first: number, last: numbe
     if (i0 < 0 && Math.abs(U[i]! - a) <= TOL) i0 = i
     if (Math.abs(U[i]! - b) <= TOL) { i1 = i; break }
   }
-  if (i0 < 0 || i1 < 0 || i1 < i0) throw new Error('trimmed endpoints not found in expanded knots')
+  if (i0 < 0 || i1 < 0 || i1 < i0) badData('trimmed endpoints not found in expanded knots')
 
   const newH = H.slice(i0, i1)
-  if (newH.length < p + 1) throw new Error('trimmed control point count is too small')
+  if (newH.length < p + 1) badData('trimmed control point count is too small')
   const newU = U.slice(i0, i1 + p + 1)
-  if (newU.length !== newH.length + p + 1) throw new Error('trimmed knot vector length mismatch')
+  if (newU.length !== newH.length + p + 1) badData('trimmed knot vector length mismatch')
 
   const outPoles: number[][] = []
   const outWeights: number[] = []
   for (const h of newH) {
     const w = h[dim]!
-    if (!(Math.abs(w) > 1e-15) || !Number.isFinite(w)) throw new Error('degenerate homogeneous weight in trim result')
+    if (!(Math.abs(w) > 1e-15) || !Number.isFinite(w)) badData('degenerate homogeneous weight in trim result')
     outPoles.push(h.slice(0, dim).map((c) => c / w))
     outWeights.push(w)
   }
@@ -208,11 +208,11 @@ export function trimNurbsCurve(input: TrimNurbsInput, first: number, last: numbe
       outMults.push(1)
     }
   }
-  if (outKnots.length < 2) throw new Error('trim result has fewer than two distinct knots')
+  if (outKnots.length < 2) badData('trim result has fewer than two distinct knots')
   outKnots[0] = a
   outKnots[outKnots.length - 1] = b
   if (outMults[0] !== p + 1 || outMults[outMults.length - 1] !== p + 1) {
-    throw new Error('trim result endpoints are not clamped to multiplicity degree + 1')
+    badData('trim result endpoints are not clamped to multiplicity degree + 1')
   }
   return {
     degree: p,
@@ -454,6 +454,7 @@ export function nativeToBspline(p: EdgePcurve): Bspline2DResult {
         last,
       )
     } catch (err) {
+      if (err instanceof FaijsError) throw err
       const msg = err instanceof Error ? err.message : String(err)
       throw faijsError('E_PCURVE_TO_BSPLINE_BAD_DATA', msg, {
         hint: 'Check the native pcurve knots, multiplicities, poles and [first, last] domain.',

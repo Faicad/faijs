@@ -33,8 +33,8 @@ function unwrap(n: ts.Expression): ts.Expression {
     else if (ts.isAsExpression(x)) x = x.expression
     else if (ts.isTypeAssertionExpression(x)) x = x.expression
     else if (ts.isNonNullExpression(x)) x = x.expression
-    else if ((ts as unknown as { isSatisfiesExpression?: (x: ts.Node) => boolean }).isSatisfiesExpression?.(x)) {
-      x = (x as ts.Expression & { expression: ts.Expression }).expression
+    else if (ts.isSatisfiesExpression(x)) {
+      x = x.expression
     } else break
   }
   return x
@@ -136,7 +136,7 @@ export function methodAliases(src: string, kernelIds: Set<string>): Map<string, 
   const isKernelIdent = makeIsKernel(kernelIds)
   const alias = new Map<string, string>()
 
-  for (const stmt of sf.statements as unknown as ts.Node[]) {
+  for (const stmt of sf.statements) {
     if (!ts.isVariableStatement(stmt)) continue
     for (const d of stmt.declarationList.declarations) {
       if (!d.initializer) continue

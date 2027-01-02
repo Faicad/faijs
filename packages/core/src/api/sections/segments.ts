@@ -23,6 +23,7 @@ import { makeArcSegment } from './contract'
 import type { Point2, Vec3 } from './plane-geometry'
 import { project2D } from './plane-geometry'
 import { toDegrees } from '../../units'
+import { faijsError } from '../faijs-error'
 
 /** 段构造所需的平面上下文（点 + 2D 基 + 单位法向）。 */
 export interface SegmentPlaneContext {
@@ -247,7 +248,9 @@ export function runsToSegments(
         const xr = projDir3(dirSrc)
         const xl = Math.hypot(xr[0], xr[1])
         if (!(xl > 1e-9)) {
-          throw new Error('E_SECTION_PROFILE_CURVE_DATA: projected conic basis direction is degenerate')
+          throw faijsError('E_SECTION_PROFILE_CURVE_DATA', 'projected conic basis direction is degenerate', {
+            hint: 'Ensure the section plane is not perpendicular to the conic basis direction.',
+          })
         }
         const xDir: [number, number] = [xr[0] / xl, xr[1] / xl]
         const s = (snap.axis.x * ctx.normal[0] + snap.axis.y * ctx.normal[1] + snap.axis.z * ctx.normal[2]) >= 0 ? 1 : -1

@@ -9,6 +9,7 @@
  * @module
  */
 import { dxfError, DxfErrorCode } from './errors'
+import { normalizeSweep } from './angles'
 import { writeDXF } from './write'
 import {
   DXF_COLOR_BYBLOCK,
@@ -78,20 +79,14 @@ function cloneVertices(points: DxfPolyVertex[], what: string): DxfPolyVertex[] {
   }
   return points.map((pt, i) => {
     assertPoint(pt, `${what}[${i}]`)
-    const arr = pt as unknown as number[]
-    let bulge: number | undefined
-    if (arr.length >= 3 && arr[2] !== undefined) {
-      assertFiniteNumber(arr[2], `${what}[${i}][2] (bulge)`)
-      bulge = arr[2]
-    }
-    let z: number | undefined
-    if (arr.length >= 4 && arr[3] !== undefined) {
-      assertFiniteNumber(arr[3], `${what}[${i}][3] (z)`)
-      z = arr[3]
-    }
-    if (z !== undefined) return [pt[0], pt[1], bulge ?? 0, z] as DxfPolyVertex
-    if (bulge !== undefined) return [pt[0], pt[1], bulge] as DxfPolyVertex
-    return [pt[0], pt[1]] as DxfPolyVertex
+    const arr: readonly number[] = pt
+    const bulge = arr[2]
+    if (bulge !== undefined) assertFiniteNumber(bulge, `${what}[${i}][2] (bulge)`)
+    const z = arr[3]
+    if (z !== undefined) assertFiniteNumber(z, `${what}[${i}][3] (z)`)
+    if (z !== undefined) return [arr[0], arr[1], bulge ?? 0, z] as DxfPolyVertex
+    if (bulge !== undefined) return [arr[0], arr[1], bulge] as DxfPolyVertex
+    return [arr[0], arr[1]] as DxfPolyVertex
   })
 }
 
@@ -1000,37 +995,6 @@ export class DxfDocument {
   }
 }
 
-/**
- * Normalise an ARC sweep to a positive counter-clockwise angle in (0, 2π].
- * @param startAngle - startAngle
- * @param endAngle - endAngle
- * @returns number
- */
-export function normalizeSweep(startAngle: number, endAngle: number): number {
-  let sweep = (endAngle - startAngle) % (2 * Math.PI)
-  if (sweep <= 0) sweep += 2 * Math.PI
-  return sweep
-}
-
-/**
- * Normalise a DXF degree angle to radians in [0, 2π).
- * @param deg - deg
- * @returns number
- */
-export function degToRad(deg: number): number {
-  const rad = (deg * Math.PI) / 180
-  const twoPi = 2 * Math.PI
-  return ((rad % twoPi) + twoPi) % twoPi
-}
-
-/**
- * Convert radians to DXF degrees in [0, 360).
- * @param rad - rad
- * @returns number
- */
-export function radToDeg(rad: number): number {
-  const deg = (rad * 180) / Math.PI
-  return ((deg % 360) + 360) % 360
-}
+export { normalizeSweep, degToRad, radToDeg } from './angles'
 
 export { DXF_COLOR_BYBLOCK, DXF_COLOR_BYLAYER, DXF_LINEWEIGHT_BYLAYER }
