@@ -163,4 +163,24 @@ describe('organiseBlueprints', () => {
     const or = organiseBlueprints([rect(0, 0, 10, 10), rect(5, 0, 15, 10)])
     expect(or.blueprints).toHaveLength(2)
   })
+
+  it('concave outer with centroid outside still nests its hole through probe + exact containment', () => {
+    // U-shaped outer whose sampled-centroid falls in the top notch (outside the
+    // polygon). A polygon-only classifier would miss the hole; exact Blueprint
+    // containment plus the first-curve probe must still group it.
+    const pts: [number, number][] = [
+      [0, 0], [10, 0], [10, 10], [7, 10], [7, 3], [3, 3], [3, 10], [0, 10],
+    ]
+    const outer = new Blueprint(pts.map((p, i) => {
+      const q = pts[(i + 1) % pts.length]!
+      return makeLine2d(p[0], p[1], q[0], q[1])
+    }))
+    const hole = rect(0.5, 0.5, 2.5, 2.5)
+    const or = organiseBlueprints([outer, hole])
+    expect(or.blueprints).toHaveLength(1)
+    expect(or.blueprints[0]).toBeInstanceOf(CompoundBlueprint)
+    const cb = or.blueprints[0] as CompoundBlueprint
+    expect(cb.blueprints[0]).toBe(outer)
+    expect(cb.blueprints[1]).toBe(hole)
+  })
 })

@@ -30863,7 +30863,7 @@
         },
         "ClassifiableSubpath": {
           "kind": "type",
-          "sig": "interface {bbox: { minX: number; minY: number; maxX: number; maxY: number; }; points: NestPoint[]; signedArea: number}"
+          "sig": "interface {bbox: { minX: number; minY: number; maxX: number; maxY: number; }; containsPoint?: ((pt: NestPoint) => boolean) | undefined; points: NestPoint[]; probe?: NestPoint | undefined; signedArea: number}"
         },
         "CompoundBlueprint": {
           "kind": "value+type",
@@ -38005,7 +38005,7 @@
       "signatures": {
         "ClassifiableSubpath": {
           "kind": "type",
-          "sig": "interface {bbox: { minX: number; minY: number; maxX: number; maxY: number; }; points: SvgPoint2[]; signedArea: number}"
+          "sig": "interface {bbox: { minX: number; minY: number; maxX: number; maxY: number; }; containsPoint?: ((pt: SvgPoint2) => boolean) | undefined; points: SvgPoint2[]; probe?: SvgPoint2 | undefined; signedArea: number}"
         },
         "PathToken": {
           "kind": "type",

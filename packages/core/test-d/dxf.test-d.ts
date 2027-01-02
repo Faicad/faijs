@@ -7,7 +7,7 @@
  */
 
 import { expectTypeOf } from 'vitest'
-import type { Curve2dObj } from '@faicad/faijs/geometry2d'
+import type { ClassifiableSubpath, Curve2dObj, NestPoint } from '@faicad/faijs/geometry2d'
 import type { LibNamespace } from '@faicad/faijs'
 import {
   DxfBuilder,
@@ -227,4 +227,23 @@ const badVersion: DxfVersion = 'R14'
 writeDXF({})
 // @ts-expect-error dxfError code must be a DxfErrorCode value
 dxfError('E_DXF_NOT_A_CODE', 'boom')
+
+// ── nesting classifier optional exact-containment contract ───────────────────
+
+const classifySubpath: ClassifiableSubpath = {
+  points: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }],
+  bbox: { minX: 0, minY: 0, maxX: 1, maxY: 1 },
+  signedArea: 0.5,
+  probe: { x: 0.25, y: 0.25 },
+  containsPoint: (pt: NestPoint) => pt.x >= 0,
+}
+expectTypeOf(classifySubpath.containsPoint).toEqualTypeOf<((pt: NestPoint) => boolean) | undefined>()
+const badClassifySubpath: ClassifiableSubpath = {
+  points: [],
+  bbox: { minX: 0, minY: 0, maxX: 0, maxY: 0 },
+  signedArea: 0,
+  // @ts-expect-error containsPoint must return a boolean
+  containsPoint: () => 1,
+}
+void [badClassifySubpath]
 void badVersion

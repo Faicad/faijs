@@ -400,6 +400,10 @@ export interface ClassifiableSubpath {
   points: SvgPoint2[]
   bbox: { minX: number; minY: number; maxX: number; maxY: number }
   signedArea: number
+  /** Optional probe point used to test containment inside a candidate parent. */
+  probe?: SvgPoint2
+  /** Optional exact containment predicate overriding polygon ray casting. */
+  containsPoint?: (pt: SvgPoint2) => boolean
 }
 
 /**

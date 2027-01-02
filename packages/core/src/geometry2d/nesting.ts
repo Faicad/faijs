@@ -19,6 +19,16 @@ export interface ClassifiableSubpath {
   points: NestPoint[]
   bbox: { minX: number; minY: number; maxX: number; maxY: number }
   signedArea: number
+  /**
+   * Optional probe point used to test whether this subpath is nested inside a
+   * candidate parent. Defaults to the arithmetic mean of `points`.
+   */
+  probe?: NestPoint
+  /**
+   * Optional exact containment predicate for this subpath (e.g. Blueprint
+   * ray-casting). When omitted, the parent polygon is tested with ray casting.
+   */
+  containsPoint?: (pt: NestPoint) => boolean
 }
 
 /**
@@ -116,12 +126,17 @@ export function classifyNested(subpaths: ClassifiableSubpath[]): { outerIdx: num
   for (let i = 0; i < sorted.length; i++) {
     let bestParent = -1
     let bestParentArea = Infinity
-    const centroid = polygonCentroid(sorted[i].points)
+    const probe = sorted[i].probe ?? polygonCentroid(sorted[i].points)
     for (let j = 0; j < sorted.length; j++) {
       if (i === j) continue
       if (Math.abs(sorted[j].signedArea) <= Math.abs(sorted[i].signedArea)) continue
-      if (!bboxContains(sorted[j].bbox, sorted[i].bbox)) continue
-      if (!pointInPolygon(centroid, sorted[j].points)) continue
+      const exactContains = sorted[j].containsPoint
+      // The polygon classifier can prefilter by bbox; exact predicates are
+      // authoritative (Blueprints historically probed exact `isInside` without
+      // requiring bbox containment, including slightly overlapping curved loops).
+      if (!exactContains && !bboxContains(sorted[j].bbox, sorted[i].bbox)) continue
+      const contained = exactContains ? exactContains(probe) : pointInPolygon(probe, sorted[j].points)
+      if (!contained) continue
       if (Math.abs(sorted[j].signedArea) < bestParentArea) {
         bestParentArea = Math.abs(sorted[j].signedArea)
         bestParent = j

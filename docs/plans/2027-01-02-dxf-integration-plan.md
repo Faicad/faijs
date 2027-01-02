@@ -69,7 +69,7 @@
 | INSERT / BLOCKS | BLOCKS 不读，INSERT 记 warning 丢弃 | 展开 LINE/CIRCLE/ARC/ELLIPSE/SPLINE/POLYLINE，支持旋转/缩放/阵列；圆形/圆弧只按平均缩放；不递归 | 读时展开为普通模型空间实体并记 warning；支持嵌套、基点、旋转、缩放、行列阵列；非均匀缩放圆/弧转椭圆或精确变换；不支持的成员/缺失块/环引用记 warning |
 | SPLINE fitPoints | 读入时 fit-only 当控制点近似，R2000 写侧丢弃 fitPoints | fitPoints 优先，按 fit 点折线采样；有控制点才 de Boor | 文档模型保留 `fitPoints` 与控制点两组数据；完整控制点/节点保留精确 BSpline；fit-only 写侧保留 fit 点字段，轮廓抽取按旧行为折线采样并记 warning |
 | 图层过滤 | `query` 只按过滤对象匹配，未覆盖 include/exclude 语义 | `include` / `exclude` 互斥、默认大小写不敏感、按层分组 | 轮廓抽取提供同等 `layer` / `include` / `exclude` / `caseInsensitive` 选项，统一在抽取入口实现 |
-| 嵌套分组 | 无 | 采样 wire 点集后走 `classifyNested` | 抽出纯 2D 轮廓层，统一 `classifyNested`；`profile` 路径的 `organiseBlueprints` 先保持不动并用交叉测试锁定一致性 |
+| 嵌套分组 | 无 | 采样 wire 点集后走 `classifyNested` | 抽出纯 2D 轮廓层，统一 `classifyNested`；`organiseBlueprints` 也委托 `classifyNested`（`Blueprint` 提供采样点 + 首曲线中点 probe + 精确 `isInside` containsPoint，保持曲线/凹形轮廓语义） |
 | 面化/拉伸/融合/居中 | 无 | `dxfToSolid` / `svgToSolid` 各写一套 kernel 调用 | 共用 `cad.profile` 的 `buildProfileShape` + `cad.extrude` 的同一内部拉伸核心；旧 creator 只留参数/错误/放置适配 |
 | 写出 writer | `writeDXF` 纯 TS R2000（无 MTEXT、无 fitPoints 写出） | 无 | `dxf` 单一 writer；sheetmetal 的 `dxfFns.ts` 迁移后删除手写 writer；过渡期保留 |
 
@@ -394,9 +394,9 @@ export function dxfDocumentToContours(doc: DxfDocument, opts?: DxfContourOptions
 
 ### 5.5 与 `cad.profile` 现有分类的关系
 
-- `cad.profile` 现有 `organiseBlueprints` 是精确 `Blueprint` 包含判定（bbox + `isInside` 射线法），与 `classifyNested`（采样点集）是两套同类算法；本方案按用户要求，新轮廓层统一复用 `classifyNested` 产出 `ContourGroup[]`。
+- `cad.profile` 的 `organiseBlueprints` 现委托共享 `classifyNested`：每个 `Blueprint` 提供采样点（面积排序/bbox）、首曲线中点 probe 与精确 `isInside` 的 `containsPoint` 回退，外部结果与原精确曲线包含语义一致；普通点集调用仍走多边形射线法，新增可选 `probe` / `containsPoint` 字段向后兼容。
 - 集成到 `cad.profile` 时，主路径将 `loopsToBlueprints(loops)` 平铺传给 `buildProfileShape({ contours: blueprints, plane: 'XY', ... })`，由它现有的 `organiseBlueprints` 完成最终“嵌套=孔、不相交=独立岛”判定并构面；轮廓层的 `groups` 用于需要显式分组的消费者（旧 `importDxfProfiles` 兼容层、SVG `classifyHoles`、可能的调试/JSON 导出）。
-- 为避免两套分类结果不一致：新增交叉验收测试，对同一批 fixture（“回”字形、双岛、孔中岛、多圆、椭圆、嵌套多边形）断言 `classifyNested` 的 `groups` 与 `organiseBlueprints` 的分组语义一致；后续若要把 `organiseBlueprints` 内部也统一到 `classifyNested`，作为独立优化项另评（本期不改 sketch/profile 既有分类实现，控制回归面）。
+- 交叉验收测试（“回”字形、双岛、孔中岛、多圆、椭圆、嵌套多边形）继续锁定 `classifyNested` 的 `groups` 与 `organiseBlueprints` 分组语义一致；凹形外轮廓与 `logo111.svg` 的真实曲线回归覆盖 probe + exact containment 路径。
 
 ## 6. 阶段三：拉伸路径统一到 `cad.profile` + `cad.extrude`
 
@@ -515,7 +515,7 @@ export function dxfDocumentToContours(doc: DxfDocument, opts?: DxfContourOptions
 
 1. **bulge 方向修复会改变旧 dxfExtrude 几何**：旧实现方向与 DXF 规范相反，修复后凡含 bulge 的旧模型输出会变为规范几何（可能改变体积断言）。 mitigation：用 ezdxf 生成最小夹具对拍、列出受影响的 conformance/fixture、在提交信息与契约中明确这是修正；不要用放宽断言掩盖。
 2. **70 缺省闭合改变新 dxf 读行为**：新 dxf 原先把缺 70 当开放，改为缺省闭合后，依赖旧新行为的调用会变化；按旧导入器兼容口径裁决，并在契约与测试中显式写清；写出始终显式 70，避免后续文件往返漂移。
-3. **`cad.profile` 与 `classifyNested` 两套分类并存**：短期主路径仍由 `organiseBlueprints` 做最终构面分类，轮廓层用 `classifyNested` 提供分组；必须用交叉一致性测试防止两套结果分叉。若后续要合并分类实现，单独评估 sketch/profile 回归风险。
+3. **`cad.profile` 与 `classifyNested` 分类已统一**：`organiseBlueprints` 委托 `classifyNested`，通过可选 `containsPoint` / `probe` 保留 Blueprint 精确曲线包含语义；sketch/profile/文本/SVG/DXF 回归与 `logo111.svg` 固定体积/合法性测试共同守住边界，修改嵌套判定时必须同时跑这些套件。
 4. **椭圆、非均匀缩放 INSERT、仿射 SVG 变换的几何精度**：全部保留精确曲线优先；不能精确变换的退化情形必须显式 warning + 文档化，禁止静默采样成错误形状。圆/弧/椭圆变换后扫掠方向与参数范围必须覆盖测试（含旋转+负数缩放/镜像）。
 5. **公共 API 兼容**：`@faicad/faijs/dxf`、`@faicad/faijs/brep/dxf/dxf-import`、`@faicad/faijs/brep/svg/svg-to-solid` 均有导出契约；旧函数以 deprecated 兼容壳 + 类型测试/API 覆盖保住，不直接删除。`cad.dxfExtrude`/`cad.svgExtrude` 保持 deprecated、参数面与 `fromBrep` 命名登记行为。
 6. **sheetmetal 输出字节变化**：迁移后 DXF 头/表/对象/句柄顺序可能变化，测试应对齐**语义结构**（SECTION、INSUNITS、图层颜色、实体类型/数量/属性、MTEXT/TEXT 内容、句柄唯一性、HANDSEED）；若下游对字节/实体顺序有硬约束，逐项对照旧 writer 修正而非整体回退。
