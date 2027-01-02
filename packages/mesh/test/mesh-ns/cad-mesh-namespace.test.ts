@@ -8,7 +8,8 @@
  * - 脚本面：`cad_mesh.load(...)` 产 `MeshShape`（`kind === 'mesh'`、带 `unit`），
  *   语句产出进入 `ExecutionResult.outputs`，不登记 BREP 句柄；
  * - 纯三角查询 / 焊接 / 结构组合；
- * - `fromBrep`：读显示三角（不传密度）与重三角化（传 `tol`）两条路径。
+ * - `fromBrep`：读显示三角（不传密度）与重三角化（传 `tol`）两条路径；
+ *   默认焊接重复顶点（回归：不焊接的产物直接进 manifold 布尔报 Not manifold）。
  */
 
 import { describe, it, expect, beforeAll } from 'vitest'
@@ -180,5 +181,33 @@ describe('cad_mesh: fromBrep（唯一 brep → mesh 入口）', () => {
     expect(m1.indices.length).toBeGreaterThan(0)
     const before = b.indices.length
     expect(b.indices.length).toBe(before)
+  })
+
+  it('默认焊接：fromBrep 产物可直接进 manifold 布尔（回归 Not manifold）', async () => {
+    // GOTCHA：显示三角 / 重三角化在拼接处留下重复顶点——网格水密但非流形，
+    // 不焊接直接 union 会被 manifold 拒收（Not manifold）。
+    const rt = createRuntime(portsWithAssets())
+    const result = await rt.execute([
+      'const a = cad_mesh.fromBrep(cad.box(10, 10, 10))',
+      'const b = cad_mesh.fromBrep(cad.box(4, 4, 20), { tol: 0.5 })',
+      'const u = cad_mesh.union(a, b)',
+    ].join('\n'))
+    expect(result.failedAt).toBeUndefined()
+    const u = result.outputs.get(asPartName('u')) as unknown as MeshShape
+    expect(isMeshShape(u)).toBe(true)
+  })
+
+  it('weld: false 保留未焊接的三角序列（顶点不合并、三角形数不变）', async () => {
+    const rt = createRuntime(portsWithAssets())
+    const result = await rt.execute([
+      'const b = cad.box(20, 20, 20)',
+      'const welded = cad_mesh.fromBrep(b)',
+      'const raw = cad_mesh.fromBrep(b, { weld: false })',
+    ].join('\n'))
+    expect(result.failedAt).toBeUndefined()
+    const welded = result.outputs.get(asPartName('welded')) as unknown as MeshShape
+    const raw = result.outputs.get(asPartName('raw')) as unknown as MeshShape
+    expect(welded.indices.length).toBe(raw.indices.length)
+    expect(raw.positions.length).toBeGreaterThan(welded.positions.length)
   })
 })

@@ -34,6 +34,9 @@ import { sections } from './sections'
 
 // ── 参数归一 ────────────────────────────────────────────────────────────────
 
+/** 焊接缺省容差（mm）：`cad_mesh.weld` 与 `fromBrep` 的默认焊接共用同一值。 */
+const WELD_TOL_DEFAULT = 1e-4
+
 function requireUnit(unit: unknown, opName: string): UnitName {
   if (typeof unit !== 'string' || unit.length === 0) {
     throw new OpError(opName, 'E_MESH_UNIT_REQUIRED', `${opName}: E_MESH_UNIT_REQUIRED — pass { unit: 'mm' } (the file declares no unit)`, { hint: '源文件未声明单位：在参数里显式传 unit，例如 { unit: "mm" }。' })
@@ -257,7 +260,7 @@ const compound = meshOp('compound', (meshes: MeshShape[] | MeshShape): MeshShape
  */
 const weld = meshOp('weld', (mesh: MeshShape, options?: { tol?: number }): MeshShape => {
   const input = assertMeshShape(mesh, 'weld')
-  const merged = weldIndexedMesh(input.positions, input.indices, typeof optionsOf(options).tol === 'number' ? (optionsOf(options).tol as number) : 1e-4)
+  const merged = weldIndexedMesh(input.positions, input.indices, typeof optionsOf(options).tol === 'number' ? (optionsOf(options).tol as number) : WELD_TOL_DEFAULT)
   return toMeshShape({ positions: merged.positions, indices: merged.indices }, input.unit, { name: input.name })
 })
 
@@ -358,20 +361,28 @@ const export3mf = meshOp(
 /**
  * 精确实体 → 网格（离散化派生）。不因几何原因失败。
  * @param shape - `cad` 侧产物（必有 BREP 句柄）。
- * @param options - `tol` 弦高 / `angular` 角度：给出则重新三角化（不改写原 `Shape`）。
+ * @param options - `tol` 弦高 / `angular` 角度：给出则重新三角化（不改写原 `Shape`）；结果默认焊接重复顶点（容差 1e-4 mm），传 `weld: false` 保留原始三角序列。
  */
-const fromBrep = meshOp('fromBrep', (shape: Shape, options?: { tol?: number; angular?: number }): MeshShape => {
+const fromBrep = meshOp('fromBrep', (shape: Shape, options?: { tol?: number; angular?: number; weld?: boolean }): MeshShape => {
   const opts = optionsOf(options)
   const density = { tol: typeof opts.tol === 'number' ? opts.tol : undefined, angular: typeof opts.angular === 'number' ? opts.angular : undefined }
   const unit: UnitName = 'mm'
+  let source: Shape
   if (density.tol === undefined && density.angular === undefined) {
     if (!shape.positions || !shape.indices || shape.indices.length === 0) {
       throw new OpError('fromBrep', 'E_NO_DISPLAY_MESH', 'cad_mesh.fromBrep: shape has no display triangles — pass { tol } to retessellate', { hint: '该形状还没有三角化显示网格：传 { tol } 触发重新三角化，或先对形状调用 tessellate。' })
     }
-    return toMeshShape(shape, unit, {})
+    source = shape
+  } else {
+    source = getMeshOpCtx().tessellate(shape, density)
   }
-  const retess = getMeshOpCtx().tessellate(shape, density)
-  return toMeshShape(retess, unit, {})
+  // GOTCHA：显示三角 / 重三角化在拼接处留下重复顶点——网格水密但非流形，直接喂给
+  // manifold 布尔会报 Not manifold。默认焊接（与 `cad_mesh.weld` 同一算法、同一缺省
+  // 容差）；`weld: false` 用于确实需要原始三角序列的场合。焊接重映射顶点后原
+  // 逐顶点 normals 失效，故焊接产物不带 normals（需要就 `weld: false`）。
+  if (opts.weld === false) return toMeshShape(source, unit, {})
+  const merged = weldIndexedMesh(source.positions, source.indices, WELD_TOL_DEFAULT)
+  return toMeshShape({ positions: merged.positions, indices: merged.indices }, unit, {})
 })
 
 /** `cad_mesh` 命名空间对象（`createRuntime` 内置注册为保留绑定）。 */
