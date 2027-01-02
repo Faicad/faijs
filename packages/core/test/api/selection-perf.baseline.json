@@ -21,6 +21,6 @@
     "defaultExplainMs": 500,
     "summarizeMs": 30000,
     "selectionGeometryMs": 10000,
-    "ratioMax": 400
+    "ratioMax": 500
   }
 }

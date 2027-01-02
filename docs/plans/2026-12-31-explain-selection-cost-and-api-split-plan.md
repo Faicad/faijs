@@ -431,13 +431,15 @@ export function orientedFaceNormal(
 | 缺省契约 | 无参 `explain()` 返回不含 `selected` 键、`summarized:false`；宿主门禁（faijs-step `TOPOLOGY_REQUIRED_API`、faijs-freecad 白名单归类）不受影响 |
 | 双引擎 | occt/smlib 上选择行为、`direction`、`geomType` 与改动前一致（T0.1 + 既有 selectors 双引擎套件） |
 | 默认成本 | 1000+ 面形状：`explain()` 默认 ≤ **500 ms**（默认路径不做几何枚举，面数增加不应显著放大耗时；记录原始值即可） |
-| 摘要成本 | `explain({summarize:true})` ≤ **30 s**（旧实现 1154 面 >70 s）；且 `t_sum(1000面)/t_sum(6面box) ≤ 400`（线性预期约 170；二次方约 2.8e4），各取 5 次中位数 |
-| 测量入口成本 | `selectionGeometry(sel)`（默认字段）≤ **10 s**；同样满足 `≤ 400` 的 1000面/6面比值；返回值与 `summarize:true` 摘要逐项一致（容差 0） |
+| 摘要成本 | `explain({summarize:true})` ≤ **30 s**（旧实现 1154 面 >70 s）；且 `t_sum(1000面)/t_sum(6面box) ≤ 500`（线性预期约 170；二次方约 2.8e4），各取 5 次中位数 |
+| 测量入口成本 | `selectionGeometry(sel)`（默认字段）≤ **10 s**；同样满足 `≤ 500` 的 1000面/6面比值；返回值与 `summarize:true` 摘要逐项一致（容差 0） |
 | 数值对照 | 与 sand3d `faijs-sand3d/src/kernel/index.ts`（selectionHandles + 内核直测）在盒/圆柱/壳/孔例上逐项一致 |
 | 文档/提示 | 报错提示不再把 `.explain()` 描述为取数入口；docs 与 inventory 同步；`npm run doc-sync` 绿 |
 | 迁移排查 | 五个宿主仓 grep 完成（命令见 §8），结果留档 |
 
 perf 基线数据落盘于 `packages/core/test/api/selection-perf.baseline.json`；CI 只读断言，不改写。阈值调整必须附实测数据与理由，禁止静默放宽。
+
+阈值调整留档（2027-01-02）：`ratioMax` 400 → 500。依据：GitHub CI Ubuntu runner 同机连续两次 merge-queue 实测比值 411.8 / 428.1（run 53295418283、53291319174），均略超 400；本机 Windows 基线标定 317.4 / 333.9；同一测试在另一次 run 中通过。绝对耗时（1000 面 summarize ≈ 73 ms，阈值 30 s）有约 400 倍余量，判定为不同机器固定开销占比/微架构常数因子差异，不是复杂度退化。500 仍远低于二次方量级 2.8e4，数量级退化仍会被抓住。
 
 ## 8. 发布迁移与宿主动作
 
