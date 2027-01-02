@@ -7,16 +7,16 @@
  * （10 叶盘：plate/rim/hub + 10 片真曲线 NURBS 截面叶片）。把盘体三段先融成基座
  * `nb = union(union(plate,rim),hubSolid)`（体积 194.7097），再**逐叶裸 fuse**：
  *
- * - 案例 A：`union(nb, blade6)` 在当前 OCCT 构建下与案例 D 同形——内核给出
- *   **0**（空壳，顶层 isValid=true 但无 solid 成员），拆 compound 成员重算仍体积
- *   非正 ⇒ 抛 `E_BOOLEAN_SUSPECT`（显式失败；早期内核曾给 −208.35 反转壳并在
- *   恢复后落到 isValid=false 的 `E_BOOLEAN_INVALID_SHAPE`，该错误码路径由
- *   boolean-guard.test.ts 的注入用例独立覆盖）。
- * - 案例 D：`union(nb, blade9)` 内核给出 **0**（空壳，顶层 compound isValid=true 但
- *   无 solid 成员）⇒ 拆成员重算仍体积非正 ⇒ 抛 `E_BOOLEAN_SUSPECT`（显式失败）。
- * - 案例 C：`boolean([nb],[b6],'fuse',{glue:2})` 得 195.2289；再接
- *   `boolean([g2_a],[b7],'fuse',{glue:2})` 第二叶被吞（零增长）⇒ 抛 `E_BOOLEAN_SUSPECT`
- *   （残量疑点 + 顶点见证裁决）。
+ * - 案例 A：`union(nb, blade6)` 在当前 OCCT 上或给出 `isValid=false` 的
+ *   非正/异常实体，或在内核中直接抛错。两种结果都必须显式拒绝
+ *   （`E_BOOLEAN_INVALID_SHAPE` / `E_BOOLEAN_FAILED`；旧内核曾在恢复重算后
+ *   落到 `E_BOOLEAN_SUSPECT`），不得把坏形状交给后续步骤。
+ * - 案例 D：`union(nb, blade9)` 同上，必须显式拒绝，不得产出可被继续
+ *   `cad.volume` 消费的结果。
+ * - 案例 C：`boolean([nb],[b6],'fuse',{glue:2})` 在 OCCT 5.33 上首片就因
+ *   近切触交集抛 `E_BOOLEAN_FAILED`；旧内核则是首片通过、第二片被吞（零
+ *   增长）后抛 `E_BOOLEAN_SUSPECT`。两种路径都属显式失败；测试同时断言
+ *   绝不静默产出被吞后的结果。
  * - 案例 B（对照）：同一叶 blade6 在 `hub∪rim`（不含 plate）基座上 fuse 完全正常。
  *
  * ## 为什么拆多个变体执行
@@ -112,6 +112,17 @@ function vol(r: VariantResult, name: string): number {
   return v
 }
 
+/** 当前 OCCT 5.33 可能把同一退化接触报成内核失败，或整理成 invalid shape/残量疑点。 */
+const EXPLICIT_BOOLEAN_FAILURE_CODES = ['E_BOOLEAN_SUSPECT', 'E_BOOLEAN_INVALID_SHAPE', 'E_BOOLEAN_FAILED'] as const
+
+function expectExplicitBooleanFailure(f: FailedAt | undefined, name: string): FailedAt {
+  expect(f, `变体应显式失败而不是成功产出 ${name}`).toBeDefined()
+  expect(EXPLICIT_BOOLEAN_FAILURE_CODES).toContain(f?.code)
+  expect(String(f?.expr ?? '')).toContain(name)
+  expect(String(f?.message ?? '')).toMatch(/非正|空壳|反转壳|isValid=false|almost touch|布尔运算失败|kernel/i)
+  return f!
+}
+
 /** 相对误差护栏（比 toBeCloseTo 更适合跨 OCCT 版本的量级稳定量）。 */
 function nearRel(actual: number, expected: number, rel: number): void {
   expect(actual).toBeGreaterThan(expected * (1 - rel))
@@ -130,15 +141,11 @@ describe('叶片逐叶融合顺序回归（discs.stl 逆向件）', () => {
     nearRel(vol(r1, 'v_b9'), 0.550071, 0.01)
   })
 
-  it('案例 A：union(nb, blade6) 空壳且恢复重算仍非正 ⇒ 显式 E_BOOLEAN_SUSPECT', () => {
-    // 当前 OCCT 构建下原始结果与拆 compound 重算都得到 0（空壳）被体检拦截；
-    // 契约要求显式拒绝，不得把空壳/坏形状交给后续步骤。
+  it('案例 A：union(nb, blade6) 返回坏壳或内核抛错 ⇒ 显式失败，不静默返回坏形状', () => {
     expect(r1.vols.has('v_bad')).toBe(false)
-    const f = r1.failedAt
-    expect(f).toBeDefined()
-    expect(f?.code).toBe('E_BOOLEAN_SUSPECT')
-    expect(String(f?.expr ?? '')).toContain('bad')
-    expect(String(f?.message ?? '')).toMatch(/非正|空壳|反转壳/)
+    const f = expectExplicitBooleanFailure(r1.failedAt, 'bad')
+    expect(String(f.expr ?? '')).toContain('bad')
+    expect(String(f.message ?? '')).not.toContain('E_OP_FAILED')
   })
 
   it('案例 B（对照）：hub∪rim 打底后 fuse blade6 正常——同一叶、换基座顺序即通过', () => {
@@ -149,26 +156,28 @@ describe('叶片逐叶融合顺序回归（discs.stl 逆向件）', () => {
     expect(vO2).toBeLessThan(vHr + vB6 + 1e-6)
   })
 
-  it('案例 D：union(nb, blade9) 恢复无效（体积 0 空壳）⇒ 显式 E_BOOLEAN_SUSPECT', () => {
-    const f = r3.failedAt
-    expect(f).toBeDefined()
-    expect(f?.code).toBe('E_BOOLEAN_SUSPECT')
-    expect(String(f?.expr ?? '')).toContain('bad9')
-    expect(String(f?.message ?? '')).toMatch(/非正|空壳|反转壳/)
+  it('案例 D：union(nb, blade9) 恢复无效或内核抛错 ⇒ 显式失败，不静默产出', () => {
+    const f = expectExplicitBooleanFailure(r3.failedAt, 'bad9')
+    expect(String(f.expr ?? '')).toContain('bad9')
     // 失败前 bad9 没有数值产出（语句未走完）
     expect(r3.vols.has('v_bad9')).toBe(false)
   })
 
-  it('案例 C：glue:2 链式逐叶第二叶被吞 ⇒ 显式 E_BOOLEAN_SUSPECT（顶点见证裁决）', () => {
-    // 第一叶本身应已并入（glue:2 语义：不裁重叠，故至少是 nb + 部分 b6）
-    expect(vol(r2, 'v_g2_a')).toBeGreaterThan(vol(r2, 'v_nb'))
+  it('案例 C：glue:2 链式逐叶近切触失败或被吞 ⇒ 显式失败，不静默接受零增长', () => {
     const f = r2.failedAt
-    expect(f).toBeDefined()
-    expect(f?.code).toBe('E_BOOLEAN_SUSPECT')
-    expect(String(f?.expr ?? '')).toContain('g2_b')
-    // 报错原因必须来自容纳性复核（顶点见证读数进消息）
-    expect(String(f?.message ?? '')).toContain('输入[1]未被结果包含')
-    expect(String(f?.message ?? '')).toContain('顶点见证')
+    expect(f, '变体应显式失败').toBeDefined()
+    expect(EXPLICIT_BOOLEAN_FAILURE_CODES).toContain(f?.code)
     expect(r2.vols.has('v_g2_b')).toBe(false)
+    const expr = String(f?.expr ?? '')
+    if (r2.vols.has('v_g2_a')) {
+      // 旧内核：第一叶已并入，第二叶零增长被吞 ⇒ 体检/顶点见证拦截。
+      expect(vol(r2, 'v_g2_a')).toBeGreaterThan(vol(r2, 'v_nb'))
+      expect(expr).toContain('g2_b')
+      expect(String(f?.message ?? '')).toMatch(/输入\[1\]未被结果包含|顶点见证|E_BOOLEAN_SUSPECT/)
+    } else {
+      // OCCT 5.33：第一叶在 glue:2 近切触交集上直接显式报错。
+      expect(expr).toContain('g2_a')
+      expect(String(f?.message ?? '')).toMatch(/almost touch|布尔运算失败|kernel/i)
+    }
   })
 })
