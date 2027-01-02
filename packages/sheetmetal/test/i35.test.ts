@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { initOCCT } from './setup.js';
 import { I35_THICKNESS, reconstructI35 } from './fixtures/reconstruct-i35.js';
 import { applyMatrix, measureVolume } from '@faicad/faijs/api';
+import { readDXF } from '@faicad/faijs/dxf';
 import { getBounds } from '../src/geometryOps.js';
 import {
   fold,
@@ -137,7 +138,7 @@ describe('S-08/S-09 i35 specimen — curl end and end-to-end acceptance', () => 
     expect(text).toContain('BEND_LINES');
     expect(text).toContain('FORM_CUTS');
     expect(text.trimEnd().endsWith('EOF')).toBe(true);
-    const annotations = text.split('\n').filter((l) => l.startsWith('∠'));
+    const annotations = readDXF(text).query('MTEXT').filter((e) => e.type === 'MTEXT' && e.text.startsWith('∠'));
     expect(annotations, `DXF bend annotations: ${JSON.stringify(annotations)}`).toHaveLength(3);
   });
 

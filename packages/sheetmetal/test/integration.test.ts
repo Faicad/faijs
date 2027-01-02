@@ -1,6 +1,7 @@
 ﻿import { describe, it, expect, beforeAll } from 'vitest';
 import { initOCCT } from './setup.js';
 import {isValid, measureVolume, isErr} from '@faicad/faijs/api';
+import { readDXF } from '@faicad/faijs/dxf';
 import { author, miterCorner, unfold, toDXF, report, reportFrom, reportJSON } from '../src/api.js';
 import { sheetMetal } from '../src/facade.js';
 import type { BendRule } from '../src/types.js';
@@ -72,8 +73,8 @@ describe('full pipeline \u2014 author \u2192 miter \u2192 unfold \u2192 DXF \u21
     expect(text).toContain('LWPOLYLINE');
     expect(text).toContain('BEND_LINES');
     expect(text.trimEnd().endsWith('EOF')).toBe(true);
-    // One annotation per bend line.
-    const annotations = text.split('\n').filter((l) => l.startsWith('\u2220'));
+    // One annotation per bend line (read back through core dxf: MTEXT stores non-ASCII as \U+ escapes).
+    const annotations = readDXF(text).query('MTEXT').filter((e) => e.type === 'MTEXT' && e.text.startsWith('∠'));
     expect(annotations).toHaveLength(2);
 
     // 5. Build the bend report two ways; both must agree with the unfold.

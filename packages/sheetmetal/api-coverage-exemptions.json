@@ -117,12 +117,6 @@
     },
     {
       "kind": "l1",
-      "name": "multiPatternToDXF",
-      "category": "advanced-api",
-      "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
-    },
-    {
-      "kind": "l1",
       "name": "pointInPolygon",
       "category": "advanced-api",
       "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"

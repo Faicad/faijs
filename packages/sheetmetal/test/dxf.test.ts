@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeAll } from 'vitest';
+import { readDXF } from '@faicad/faijs/dxf';
 import { initOCCT } from './setup.js';
 import { unfold } from '../src/unfoldFns.js';
-import { flatPatternToDXF } from '../src/dxfFns.js';
+import { flatPatternToDXF, multiPatternToDXF } from '../src/dxfFns.js';
 import type { BendRule, FlatPattern, SheetMetalPart } from '../src/types.js';
 
 beforeAll(async () => {
@@ -83,14 +84,14 @@ describe('flatPatternToDXF — structure', () => {
     }
   });
 
-  it('LAYER table entry count matches the 5 layers written', async () => {
+  it('LAYER table includes default layer 0 plus the five fabrication layers', async () => {
     const r = flatPatternToDXF(unfoldPattern('up'));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    const lines = r.value.split('\n');
-    const symIdx = lines.indexOf('AcDbSymbolTable');
-    expect(lines[symIdx + 1]).toBe('70');
-    expect(lines[symIdx + 2]).toBe('5');
+    const back = readDXF(r.value);
+    expect(back.layers.list().map((l) => l.name)).toEqual([
+      '0', 'OUTLINE', 'HOLES', 'BEND_LINES', 'FORM_CUTS', 'TEXT',
+    ]);
   });
 
   it('is R2000-conformant: $HANDSEED + AcDb subclass markers on every entity', async () => {
@@ -129,7 +130,9 @@ describe('flatPatternToDXF — entities', async () => {
     if (!r.ok) return;
     expect(r.value).toContain('LINE');
     expect(r.value).toContain('MTEXT');
-    expect(r.value).toContain('∠90° U');
+    const mtext = readDXF(r.value).query('MTEXT')[0];
+    expect(mtext?.type).toBe('MTEXT');
+    if (mtext?.type === 'MTEXT') expect(mtext.text).toContain('∠90° U');
   });
 
   it('routes up bends to BEND_LINES, annotates on TEXT with U', async () => {
@@ -141,8 +144,12 @@ describe('flatPatternToDXF — entities', async () => {
     expect(lines[subIdx - 2]).toBe('BEND_LINES');
     const mtextIdx = lines.indexOf('MTEXT');
     expect(lines[lines.indexOf('8', mtextIdx) + 1]).toBe('TEXT');
-    expect(r.value).toContain('∠90° U');
-    expect(r.value).not.toContain('∠90° D');
+    const mtext = readDXF(r.value).query('MTEXT')[0];
+    expect(mtext?.type).toBe('MTEXT');
+    if (mtext?.type === 'MTEXT') {
+      expect(mtext.text).toContain('∠90° U');
+      expect(mtext.text).not.toContain('∠90° D');
+    }
   });
 
   it('routes down bends to BEND_LINES, annotates on TEXT with D', async () => {
@@ -154,7 +161,9 @@ describe('flatPatternToDXF — entities', async () => {
     expect(lines[subIdx - 2]).toBe('BEND_LINES');
     const mtextIdx = lines.indexOf('MTEXT');
     expect(lines[lines.indexOf('8', mtextIdx) + 1]).toBe('TEXT');
-    expect(r.value).toContain('∠90° D');
+    const mtext = readDXF(r.value).query('MTEXT')[0];
+    expect(mtext?.type).toBe('MTEXT');
+    if (mtext?.type === 'MTEXT') expect(mtext.text).toContain('∠90° D');
   });
 });
 
@@ -162,6 +171,7 @@ describe('flatPatternToDXF — validation', async () => {
   it('rejects a non-positive text height', async () => {
     const r = flatPatternToDXF(unfoldPattern('up'), { textHeight: 0 });
     expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error.code).toBe('INVALID_TEXT_HEIGHT');
   });
 
   it('honors a custom text height on MTEXT', async () => {
@@ -172,5 +182,95 @@ describe('flatPatternToDXF — validation', async () => {
     const mtextIdx = lines.indexOf('MTEXT');
     const heightCodeIdx = lines.indexOf('40', mtextIdx);
     expect(lines[heightCodeIdx + 1]).toBe('3.5');
+  });
+});
+
+describe('flatPatternToDXF — read-back through core dxf', () => {
+  function pairs(dxf: string): Array<[string, string]> {
+    const lines = dxf.split('\n');
+    const out: Array<[string, string]> = [];
+    for (let i = 0; i + 1 < lines.length; i += 2) out.push([lines[i]!.trim(), lines[i + 1]!]);
+    return out;
+  }
+
+  it('round-trips with no warnings, correct layers/colors/annotations and unique handles', async () => {
+    const r = flatPatternToDXF(unfoldPattern('up'));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const back = readDXF(r.value);
+    expect(back.warnings).toEqual([]);
+    expect(back.header.INSUNITS).toBe(4);
+    for (const [name, color] of [
+      ['OUTLINE', 7], ['HOLES', 3], ['BEND_LINES', 1], ['FORM_CUTS', 4], ['TEXT', 2],
+    ] as const) {
+      expect(back.layers.get(name)?.color).toBe(color);
+      expect(back.layers.get(name)?.linetype).toBe('CONTINUOUS');
+    }
+    const entities = back.modelspace().entities;
+    const outline = entities.find((e) => e.layer === 'OUTLINE');
+    expect(outline?.type).toBe('LWPOLYLINE');
+    if (outline?.type === 'LWPOLYLINE') {
+      expect(outline.closed).toBe(true);
+      expect(outline.points).toHaveLength(4);
+    }
+    const bend = entities.find((e) => e.layer === 'BEND_LINES');
+    expect(bend?.type).toBe('LINE');
+    const annotation = entities.find((e) => e.layer === 'TEXT');
+    expect(annotation?.type).toBe('MTEXT');
+    if (annotation?.type === 'MTEXT') expect(annotation.text).toBe('∠90° U');
+    expect(back.query('UNKNOWN').length).toBe(0);
+
+    // Handles: every group-5 value is unique and below $HANDSEED.
+    const p = pairs(r.value);
+    let seed = 0;
+    let maxHandle = 0;
+    const handles = new Set<string>();
+    for (let i = 0; i < p.length; i++) {
+      const [code, value] = p[i]!;
+      if (code === '9' && value === '$HANDSEED') {
+        seed = parseInt(p[i + 1]![1], 16);
+        i++;
+      } else if (code === '5') {
+        expect(handles.has(value)).toBe(false);
+        handles.add(value);
+        maxHandle = Math.max(maxHandle, parseInt(value, 16));
+      }
+    }
+    expect(seed).toBeGreaterThan(maxHandle);
+
+    // Second write of the read-back document is byte-identical.
+    expect(back.toDXF()).toBe(r.value);
+  });
+
+  it('multiPatternToDXF applies each pattern transform to geometry and annotations', async () => {
+    const pattern = unfoldPattern('up');
+    const tf = (p: [number, number]): [number, number] => [p[1] + 100, -p[0] + 50];
+    const r = multiPatternToDXF([
+      { pattern, transform: (p) => p },
+      { pattern, transform: tf },
+    ], { textHeight: 4 });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const back = readDXF(r.value);
+    const lines = back.query('LINE').filter((e) => e.layer === 'BEND_LINES');
+    expect(lines).toHaveLength(2);
+    if (lines[0]?.type === 'LINE' && lines[1]?.type === 'LINE') {
+      expect(lines[1].start[0]).toBeCloseTo(lines[0].start[1] + 100, 6);
+      expect(lines[1].start[1]).toBeCloseTo(-lines[0].start[0] + 50, 6);
+      expect(lines[1].end[0]).toBeCloseTo(lines[0].end[1] + 100, 6);
+      expect(lines[1].end[1]).toBeCloseTo(-lines[0].end[0] + 50, 6);
+      const mid: [number, number] = [
+        (lines[0].start[0] + lines[0].end[0]) / 2,
+        (lines[0].start[1] + lines[0].end[1]) / 2,
+      ];
+      const mtexts = back.query('MTEXT');
+      expect(mtexts).toHaveLength(2);
+      const second = mtexts[1];
+      if (second?.type === 'MTEXT') {
+        expect(second.position[0]).toBeCloseTo(mid[1] + 100, 6);
+        expect(second.position[1]).toBeCloseTo(-mid[0] + 50, 6);
+        expect(second.height).toBe(4);
+      }
+    }
   });
 });
