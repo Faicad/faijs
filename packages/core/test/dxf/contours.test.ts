@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { DxfDocument, DxfErrorCode } from '../../src/dxf'
-import { bulgeToCurve2d, dxfDocumentToContours } from '../../src/dxf/contours'
+import { bulgeToCurve2d, dxfDocumentToBlueprints, dxfDocumentToContours } from '../../src/dxf/contours'
 import { curveEnd, curveStart, sampleCurve2d } from '../../src/geometry2d/contours'
 import { FaijsError } from '../../src/api/faijs-error'
 
@@ -188,5 +188,20 @@ describe('layer filters and per-layer results', () => {
     expect(strict.warnings.some((w) => w.code === 'CONTOUR_OPEN_CHAIN')).toBe(true)
     const loose = dxfDocumentToContours(doc, { closeTolerance: 0.05, samplesPerCurve: 6 })
     expect(loose.loops).toHaveLength(1)
+  })
+})
+
+describe('dxfDocumentToBlueprints', () => {
+  it('returns the shared extraction and profile blueprints together', () => {
+    const doc = new DxfDocument('R2000')
+    doc.modelspace().addLwPolyline(
+      [[0, 0], [10, 0], [10, 10], [0, 10]],
+      { closed: true },
+    )
+    const { extraction, blueprints } = dxfDocumentToBlueprints(doc)
+    expect(extraction.loops).toHaveLength(1)
+    expect(extraction.groups).toHaveLength(1)
+    expect(blueprints).toHaveLength(1)
+    expect(blueprints[0]!.curves).toHaveLength(4)
   })
 })

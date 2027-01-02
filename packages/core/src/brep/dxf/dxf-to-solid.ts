@@ -10,8 +10,7 @@
 import type { BrepHandle } from '../engine/types'
 import type { BrepEngineApi } from '../engine/primitives'
 import { readDXF } from '../../dxf/read'
-import { dxfDocumentToContours } from '../../dxf/contours'
-import { loopsToBlueprints } from '../../geometry2d/contours'
+import { dxfDocumentToBlueprints } from '../../dxf/contours'
 import { extrudeBlueprintsToSolid } from '../../api/vector-extrude'
 import { FaijsError } from '../../api/faijs-error'
 
@@ -56,14 +55,15 @@ export function dxfToSolid(
     throw new FaijsError('E_DXF_TO_SOLID_IMPORT_FAILED', `[dxfToSolid] ${code}: ${msg}`, { hint: 'DXF 导入失败：检查文件是否为合法 DXF 且包含闭合轮廓。' })
   }
 
-  let extraction: ReturnType<typeof dxfDocumentToContours>
+  let converted: ReturnType<typeof dxfDocumentToBlueprints>
   try {
-    extraction = dxfDocumentToContours(doc, layer !== undefined ? { layer } : {})
+    converted = dxfDocumentToBlueprints(doc, layer !== undefined ? { layer } : {})
   } catch (e) {
     const code = e instanceof FaijsError ? e.code : 'CONTOUR_ERROR'
     const msg = e instanceof Error ? e.message : String(e)
     throw new FaijsError('E_DXF_TO_SOLID_IMPORT_FAILED', `[dxfToSolid] ${code}: ${msg}`, { hint: 'DXF 导入失败：检查文件是否为合法 DXF 且包含闭合轮廓。' })
   }
+  const { extraction, blueprints } = converted
   if (extraction.loops.length === 0) {
     throw new FaijsError('E_DXF_TO_SOLID_NO_CONTOURS', '[dxfToSolid] DXF 里没有可用的闭合轮廓', { hint: 'DXF 没有可用闭合轮廓：确认图形包含闭合多段线/圆等。' })
   }
@@ -77,7 +77,6 @@ export function dxfToSolid(
   }
   const longSide = Math.max(maxX - minX, maxY - minY)
   const scale = longSide > 1e-9 && targetLongSide > 0 ? targetLongSide / longSide : 1
-  const blueprints = loopsToBlueprints(extraction.loops)
 
   try {
     return extrudeBlueprintsToSolid(kernel, blueprints, {

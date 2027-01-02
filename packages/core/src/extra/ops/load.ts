@@ -31,7 +31,7 @@ import { OpError } from '../../api/internal/result-unwrap'
 import { FaijsError } from '../../api/faijs-error'
 import { buildProfileShapeWithKernel } from '../../api/profile'
 import { readDXF } from '../../dxf/read'
-import { dxfDocumentToContours } from '../../dxf/contours'
+import { dxfDocumentToBlueprints } from '../../dxf/contours'
 import { extractSvgContours } from '../../geometry2d/svg-to-curves'
 import { loopsToBlueprints } from '../../geometry2d/contours'
 import {
@@ -151,8 +151,7 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
       let blueprints: ReturnType<typeof loopsToBlueprints>
       try {
         if (fmt === 'dxf') {
-          const extraction = dxfDocumentToContours(readDXF(text))
-          blueprints = loopsToBlueprints(extraction.loops)
+          blueprints = dxfDocumentToBlueprints(readDXF(text)).blueprints
         } else {
           blueprints = loopsToBlueprints(extractSvgContours(text).loops)
         }

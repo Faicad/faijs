@@ -25,12 +25,14 @@ import {
   chainCurvesToLoops,
   classifyContourLoops,
   loopMeta,
+  loopsToBlueprints,
   makeContourLoop,
   type ChainOptions,
   type ContourGroup,
   type ContourLoop,
   type ContourWarning,
 } from '../geometry2d/contours'
+import type { Blueprint } from '../geometry2d/blueprint'
 
 /** Options for {@link dxfDocumentToContours}. */
 export interface DxfContourOptions {
@@ -399,4 +401,20 @@ export function dxfDocumentToContours(doc: DxfDocument, opts: DxfContourOptions 
   })
 
   return { loops: directLoops, groups, byLayer, warnings }
+}
+
+/**
+ * Extract 2D contour loops and convert them to profile blueprints in one step.
+ * Shared by the load route and `dxfToSolid` so both consume the same DXF
+ * document-to-blueprint conversion.
+ * @param doc - parsed DXF document.
+ * @param opts - layer filters, tolerance and sampling options.
+ * @returns the contour extraction result and its profile blueprints.
+ */
+export function dxfDocumentToBlueprints(
+  doc: DxfDocument,
+  opts: DxfContourOptions = {},
+): { extraction: DxfContourResult; blueprints: Blueprint[] } {
+  const extraction = dxfDocumentToContours(doc, opts)
+  return { extraction, blueprints: loopsToBlueprints(extraction.loops) }
 }
