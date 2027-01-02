@@ -2,8 +2,9 @@
  * faijs-extra dxfExtrude — DXF 轮廓挤出创建库函数（creator 函数，无输入）
  *
  * 与 `svgExtrude` 同一契约（贴面 / 负向 depth / 长边归一），唯一差别是轮廓来源：
- * DXF 是组码流实体（LINE/CIRCLE/ARC/LWPOLYLINE/POLYLINE），经本仓自带的
- * `brep/dxf/dxf-import.ts` 解析——**不依赖任何第三方 DXF 库**。
+ * DXF 文本经新 `@faicad/faijs/dxf` 读入为 `DxfDocument`，再由纯 2D 轮廓层
+ * 提取闭合环与嵌套分组，最后走与 `cad.profile` + `cad.extrude` 相同的面化/拉伸管线
+ * （内部保留旧参数、旧错误码、长边归一、XY 居中与单实体融合等兼容行为）。
  *
  * 只走唯一 BREP 链；非 BREP 轮廓被拒绝（不静默产出空体）。
  */
@@ -34,7 +35,7 @@ export function assertDxfExtrudeParams(params: Record<string, unknown>): void {
   assertNumber(params.depth, 'dxfExtrude.depth')
 }
 
-/** BREP 路径：DXF 组码解析 → OCCT wire/face → extrude + 贴面 + fromBrep 登记。 */
+/** BREP 路径：新 dxf 读入 → 纯 2D 轮廓 → `cad.profile` 同一面化 + `cad.extrude` 同一拉伸 → 贴面 + fromBrep 登记。 */
 function dxfExtrudeBrep(params: Record<string, unknown>, dxfText: string): Shape {
   const kernel = getBrepApi()
 
@@ -64,7 +65,7 @@ function dxfExtrudeBrep(params: Record<string, unknown>, dxfText: string): Shape
  * @qual warn
  * @name dxfExtrude
  * @deprecated 已废弃（编辑器兼容创建器，待删除）：请优先改用 `cad.profile` + `cad.extrude`。`../3d_editor` 迁移完即可删除。
- * @note DXF 是外部资产，应优先用资产引用（`cad.asset(key)` 经 CallRefIR）而非整份文件内联拷贝。轮廓解析用本仓自带的 ASCII DXF 解析器（LINE/CIRCLE/ARC/LWPOLYLINE/POLYLINE + bulge 圆弧 + INSERT 展开），不引入任何第三方 DXF 库；尺寸语义由调用方给 `targetLongSide` 长边归一（DXF 图纸单位不可信，不读 $INSUNITS）。
+ * @note DXF 是外部资产，应优先用资产引用（`cad.asset(key)` 经 CallRefIR）而非整份文件内联拷贝。内部使用新 `dxf` 文档模型（支持 AC1009/AC1015/AC1018/AC1021/AC1024/AC1027/AC1032 ASCII，高版本规范化为 R2000 读入）+ 纯 2D 轮廓层 + `cad.profile`/`cad.extrude` 同一构面与拉伸管线，不再维护独立解析器；自交轮廓抛 `E_PROFILE_SELF_INTERSECT`。尺寸语义由调用方给 `targetLongSide` 长边归一（DXF 图纸单位不可信，不读 $INSUNITS）。
  * @returns Shape DXF 挤出几何，生成独立零件。
  * @param params.dxf - DXF 内容：资产 key（推荐）或整份 DXF 文本（兼容）。type:string required:true
  * @param params.depth - 挤出深度（mm）；允许负值，负值=沿 -Z 负向拉伸（凹陷口袋，与草图负向拉伸同逻辑）。type:number required:true

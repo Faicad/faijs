@@ -316,6 +316,7 @@
       "./api/transform",
       "./api/up-to",
       "./api/validate-solid",
+      "./api/vector-extrude",
       "./api/view-export/index",
       "./api/view/cameraFns",
       "./api/view/index",
@@ -337,7 +338,7 @@
     ]
   },
   "missingSources": [],
-  "subpathCount": 328,
+  "subpathCount": 329,
   "subpaths": {
     ".": {
       "valueExports": [
@@ -11709,6 +11710,8 @@
     },
     "./api/extrude": {
       "valueExports": [
+        "buildExtrudeShape",
+        "buildExtrudeShapeWithKernel",
         "extrude"
       ],
       "typeExports": [
@@ -11728,6 +11731,14 @@
         "UpToPlaneSpec": {
           "kind": "type",
           "sig": "interface {normal: [number, number, number]; point: [number, number, number]}"
+        },
+        "buildExtrudeShape": {
+          "kind": "value",
+          "sig": "fn: (input: Shape, params: number | Vec3 | ExtrudeOptions) => Shape"
+        },
+        "buildExtrudeShapeWithKernel": {
+          "kind": "value",
+          "sig": "fn: (input: Shape, params: number | Vec3 | ExtrudeOptions, kernel: BrepEngineApi) => Shape"
         },
         "extrude": {
           "kind": "value",
@@ -18198,6 +18209,7 @@
       "valueExports": [
         "assertProfileParams",
         "buildProfileShape",
+        "buildProfileShapeWithKernel",
         "flattenContours",
         "profile",
         "toContourBlueprints"
@@ -18297,6 +18309,10 @@
         "buildProfileShape": {
           "kind": "value",
           "sig": "fn: (params: ProfileParams) => Shape"
+        },
+        "buildProfileShapeWithKernel": {
+          "kind": "value",
+          "sig": "fn: (params: ProfileParams, kernel: BrepEngineApi) => Shape"
         },
         "flattenContours": {
           "kind": "value",
@@ -19848,6 +19864,24 @@
         "validateSolid": {
           "kind": "value",
           "sig": "fn: (shape: Shape, options?: ValidateSolidOptions | undefined) => SolidReport"
+        }
+      }
+    },
+    "./api/vector-extrude": {
+      "valueExports": [
+        "extrudeBlueprintsToSolid"
+      ],
+      "typeExports": [
+        "VectorExtrudeOptions"
+      ],
+      "signatures": {
+        "VectorExtrudeOptions": {
+          "kind": "type",
+          "sig": "interface {alignZBottom?: boolean | undefined; centerXY?: boolean | undefined; depth: number; fuse?: boolean | undefined; scale?: number | undefined; unifySameDomain?: boolean | undefined}"
+        },
+        "extrudeBlueprintsToSolid": {
+          "kind": "value",
+          "sig": "fn: (kernel: BrepEngineApi, blueprints: Blueprint[], opts: VectorExtrudeOptions) => BrepHandle"
         }
       }
     },

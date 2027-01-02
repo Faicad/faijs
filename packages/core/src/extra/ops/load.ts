@@ -4,9 +4,10 @@
  * file 指定资产名（用户上传文件名，不含路径、含后缀），经宿主资产解析器按名解析；
  * 格式由 file 后缀白名单自判（不依赖宿主 format 参数），产物经 fromBrep() 构造器创建。
  *
- * cad 面只认 BREP 可承载的源（STEP/BREP/SVG/DXF）。STL / 3MF 这类三角网格源是
- * 网格面的资产面，走 `@faicad/faijs-mesh` 的 `cad_mesh.load`；mesh 完全不支持拓扑，
- * 只有 BREP 面支持拓扑——`cad_mesh.load` 不构建任何拓扑。
+ * cad 面只认 BREP 可承载的源（STEP/BREP）。SVG/DXF 不是模型文件格式，需先经
+ * `cad.svgExtrude` / `cad.dxfExtrude` 或 `cad.profile` + `cad.extrude` 拉伸成实体；
+ * STL / 3MF 这类三角网格源是网格面的资产面，走 `@faicad/faijs-mesh` 的 `cad_mesh.load`；
+ * mesh 完全不支持拓扑，只有 BREP 面支持拓扑——`cad_mesh.load` 不构建任何拓扑。
  *
  * @platform occt — 本文件 import `occt-kernel/occtKernel`（XCAF / `importBrepToMesh`
  * 平台面）。本 op 无 `kernel` 声明（运行时按引擎能力静态分派，见下方注释）。
@@ -62,7 +63,7 @@ import { handleImportResultToData, importModelViaHandlePort } from '../../api/in
  * @param params.file - 资产文件名（用户上传名，不含路径、含后缀，如 'vise.3mf'）；内容按名从宿主资产库取。type:string
  * @param params.unit - **不支持**：STEP/BREP 走 OCCT 链、单位由文件内部声明决定
  *   （读取时折算）；提供 unit 直接报错。网格源的单位折算属 `cad_mesh.load`。type:string
- * @note 格式由 `file` 后缀白名单自判：step/stp/stpz/brep/svg/dxf。宿主不再传 `format`。
+ * @note 格式由 `file` 后缀白名单自判：step/stp/stpz/brep。宿主不再传 `format`。
  * @note 后缀白名单未命中 → 报错（不猜格式）。
  * @note 本 op 支持实体和非实体几何叶（wire/face/shell/edge/vertex 等）；OCCT 下 nativeFile 与字节 XCAF 两条路径均保留非实体叶，仅完全不含任何几何叶的文件报 `E_LOAD_BREP_ASSEMBLY_NO_GEOMETRY`。
  * @note **保留（不废弃）**：`../3d_editor` 的「文件导入 Feature」，按宿主资产库文件名解析（用户上传名，不含路径），多零件返回 compound 并注册 `ExecutionResult.importModels` 供宿主批量建 part，语句位置/命名属画布语义。平台几何导入用 `cad.import_step({ path })` / `cad.import_brep({ asset })`（不注册 `importModels`）。**变更其 API 形态必须同步更新 `../3d_editor`**。
@@ -96,7 +97,7 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
   // 格式自判：file 后缀白名单 → 归一化格式；未命中即报错（不猜格式）。
   const fmt = formatFromFile(file)
   if (!fmt) {
-    throw new OpError('load', 'E_ARGS_FORM', `[extra/load] unsupported file extension in: ${JSON.stringify(file)} — use one of .step/.stp/.brep/.stl/.3mf/.svg/.dxf (the extension is the format; there is no format option)`, { hint: '参数形态不符合该 op 约定：按文档传位置参数或完整参数对象，并检查字段名与必填项。' })
+    throw new OpError('load', 'E_ARGS_FORM', `[extra/load] unsupported file extension in: ${JSON.stringify(file)} — use one of .step/.stp/.stpz/.brep/.stl/.3mf (the extension is the format; there is no format option)`, { hint: '参数形态不符合该 op 约定：按文档传位置参数或完整参数对象，并检查字段名与必填项。' })
   }
 
   const { config, kernel: kernels } = getBackends()
@@ -106,7 +107,7 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
       'load',
       'E_ARGS_FORM',
       `[extra/load] ${JSON.stringify(file)}: 三角网格源走网格面——把 cad.load(...) 改成 ` +
-      "cad_mesh.load('scan.stl', { unit: 'mm' })；cad.load 只收 STEP/BREP/SVG/DXF 这四类 BREP 可承载的源。",
+      "cad_mesh.load('scan.stl', { unit: 'mm' })；cad.load 只收 STEP/BREP 这两类 BREP 模型源（二维轮廓请先拉伸为实体）。",
     { hint: '参数形态不符合该 op 约定：按文档传位置参数或完整参数对象，并检查字段名与必填项。' })
   }
   if (!kernel) {

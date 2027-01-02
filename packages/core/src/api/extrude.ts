@@ -20,11 +20,10 @@
  * 既有 `cad.extrude(face, [x,y,z])` 语义零漂移。
  */
 
-import { extrude as projectedExtrude } from './generated/operations'
 import { Vec3 as Vec3C } from '../math3d'
 import { solidToShape } from '../brep/brep-ops'
 import { getSolidBoundingBox } from '../brep/brep-utils'
-import { getActiveExecutionContext, getBackends, withExecutionContext } from '../runtime-state'
+import { getBackends } from '../runtime-state'
 import { getBrepApi } from '../brep/handle-bridge'
 import { fromBrep, brepOf, isWireLike, planeNormalOf } from '../shape'
 import { getFaceHashes } from '../brep/face-evolution'
@@ -656,15 +655,99 @@ function projectedRange(min: readonly number[], max: readonly number[], dir: Vec
   return [lo, hi]
 }
 
+/**
+ * Internal synchronous length-mode extrusion shared by `cad.extrude` and the
+ * vector (DXF/SVG) pipeline. Supports `length`, `normal`, `mode`,
+ * `backwardLength` and `combine:'cut'`; up-to/both/through options are handled
+ * by the op's dedicated branches.
+ *
+ * @param input - profile face or closed solid shape.
+ * @param params - length number, vector, or length-mode extrude options.
+ * @returns extruded shape with the flattened solid registered.
+ */
+export function buildExtrudeShape(input: Shape, params: number | Vec3 | ExtrudeOptions): Shape {
+  return buildExtrudeShapeWithKernel(input, params, getBrepApi())
+}
+
+/**
+ * Internal variant of {@link buildExtrudeShape} with an explicit kernel
+ * handle-bridge.
+ *
+ * @param input - profile face or closed solid shape.
+ * @param params - length number, vector, or length-mode extrude options.
+ * @param kernel - explicit BREP engine handle-bridge.
+ * @returns extruded shape with the flattened solid registered.
+ */
+export function buildExtrudeShapeWithKernel(input: Shape, params: number | Vec3 | ExtrudeOptions, kernel: BrepEngineApi): Shape {
+  if (!input) throw new FaijsError('E_EXTRUDE_NO_INPUT', '[api/extrude] no input geometry', { hint: 'extrude 缺少输入几何：传入草图、面或 wire 轮廓。' })
+  const o = normalizeExtrudeOptions(params)
+  assertExtrudeOptions(o)
+  if (
+    o.upTo !== undefined ||
+    o.backwardUpTo !== undefined ||
+    o.both === true ||
+    (o.through !== undefined && o.through !== false)
+  ) {
+    throw new FaijsError('E_EXTRUDE_BAD_PARAMS', '[api/extrude] buildExtrudeShape only supports length-mode extrusion', { hint: '内部 buildExtrudeShape 只处理定长拉伸；up-to/both/through 请走 cad.extrude。' })
+  }
+  const normal = new Vec3C(...(o.normal ?? resolveFaceNormal(kernel, input) ?? [0, 0, 1])).normalize()
+  const faceHandle = brepOf(input) as BrepHandle | undefined
+  if (faceHandle === undefined) {
+    throw new FaijsError('E_EXTRUDE_NO_BREP', '[api/extrude] input is not BREP', { hint: 'extrude 需要 BREP 面/轮廓；请传草图、wire/face 或由 BREP 内核生成的形状，不要传纯网格形状。' })
+  }
+  const sign = o.mode === 'backward' ? -1 : 1
+  const signedLen = o.length! * sign
+  const back = o.backwardLength ?? 0
+  const forwardLen = signedLen > 0 ? signedLen : 0
+  const backwardLen = back + (signedLen < 0 ? -signedLen : 0)
+  const cut = o.combine === 'cut'
+  const finishCut = (solid: BrepHandle): Shape => {
+    if (!cut) return wrapExtrudedSolid(kernel, solid, normal)
+    if (o.baseFeature === undefined) {
+      throw faijsError('E_EXTRUDE_CUT_NO_BASE', 'combine:"cut" requires baseFeature', { hint: 'extrude 设置 combine:"cut" 时必须同时传 baseFeature 实体作为被切基体。' })
+    }
+    return cutFromBase(kernel, solid, o.baseFeature)
+  }
+  if (backwardLen > 0) {
+    const solid = extrudeRangeKernel(kernel, faceHandle, normal, forwardLen, backwardLen)
+    return finishCut(solid)
+  }
+  const v: Vec3 = [normal.x * forwardLen, normal.y * forwardLen, normal.z * forwardLen]
+  let engineId: string | undefined
+  try {
+    engineId = getBackends().config.brepEngineId ?? undefined
+  } catch {
+    // Direct kernel callers (legacy dxfToSolid/svgToSolid tests) may not have
+    // configured the runtime backends; fall through to native kernel.extrude.
+    engineId = undefined
+  }
+  let solid: BrepHandle
+  if (
+    engineId === 'occt' &&
+    !cut &&
+    (globalThis as any).__FAIJS_SKIP_BOOL_JOURNAL
+  ) {
+    solid = kernel.extrude(faceHandle, v[0]!, v[1]!, v[2]!)
+  } else if (
+    engineId === 'occt' &&
+    !cut &&
+    hasNativeHistory('extrudeWithHistory')
+  ) {
+    const evo = occtExtrudeWithHistory(faceHandle, v[0]!, v[1]!, v[2]!, getFaceHashes(kernel, faceHandle))
+    solid = evo.result
+  } else {
+    // smlib has native L1 extrude (same kernel call as generated extrude op).
+    solid = kernel.extrude(faceHandle, v[0]!, v[1]!, v[2]!)
+  }
+  if (cut) return finishCut(solid)
+  assertNonZeroSolidCount(kernel, 'extrude', solid, { stage: 'extrude-result' })
+  return fromBrep(solidToShape(kernel, solid), { solid })
+}
+
 /** `cad.extrude` op definition (behavior and parameter contract documented above). */
 export const extrude = defineOp({
   name: 'extrude',
   brep: async (input: Shape, params: unknown): Promise<Shape> => {
-    // P1-4：长度形态的委托投影是 async op；await 后的续体必须回到进入本 op 时的
-    // 执行上下文，否则 getBrepApi / fromBrep / getCurrentStmt / runtimeLineage
-    // 会落到「最近进入的 runtime」而不是发起本次拉伸的 runtime。
-    const entryCtx = getActiveExecutionContext()
-    const inEntryCtx = <T>(fn: () => T): T => (entryCtx ? withExecutionContext(entryCtx, fn) : fn())
     if (!input) throw new FaijsError('E_EXTRUDE_NO_INPUT', '[api/extrude] no input geometry', { hint: 'extrude 缺少输入几何：传入草图、面或 wire 轮廓。' })
     // Phase 3 执行前预检：1D 曲线（wire / helix / sketch as:'wire'）不是面，不得落进
     // 内核深层才报「操作失败」——维度不符在调用内核前明确拒绝（1D 判别位 kind='curve'）。
@@ -785,70 +868,15 @@ export const extrude = defineOp({
       // D12（2026-09-24）：取内核走 getBrepApi；引擎未初始化 → 跳过建表（纯 mesh 结果）。
       return result
     }
-    let result: Shape
-    // 双向（backwardLength > 0 或负 length）：面先沿 −normal·backwardLen 平移，
-    // 再沿 normal·(forwardLen+backwardLen) 拉伸。统一走内核 translate + extrude。
-    if (backwardLen > 0) {
-      const kernel = getBrepApi()
-      const faceHandle = brepOf(input) as BrepHandle | undefined
-      if (faceHandle === undefined) throw new FaijsError('E_EXTRUDE_NO_BREP', '[api/extrude] bidirectional path: input is not BREP', { hint: 'extrude 需要 BREP 面/轮廓；请传草图、wire/face 或由 BREP 内核生成的形状，不要传纯网格形状。' })
-      const solid = extrudeRangeKernel(kernel, faceHandle, normal, forwardLen, backwardLen)
-      if (o.combine === 'cut') return cutFromBase(kernel, solid, o.baseFeature!)
-      result = wrapExtrudedSolid(kernel, solid, normal)
-    } else {
-      const v: Vec3 = [normal.x * forwardLen, normal.y * forwardLen, normal.z * forwardLen]
-      const kernel = getBrepApi()
-      const profileHandle = brepOf(input) as BrepHandle | undefined
-      const engineId = getBackends().config.brepEngineId
-      // GOTCHA：projectedExtrude 是 occt-gated 的生成投影 op，
-      // 在 smlib 引擎下执行前即抛 E_BREP_UNSUPPORTED。smlib 有原生 L1 extrude
-      // （face→solid），直接走 kernel.extrude——与 revolve.ts 同路径（不经生成投影）。
-      // occt 纯单向定长路径改走原生 extrudeWithHistory 以保留面/边演化；
-      // 未接线分支（upTo/both/through/backward/combine:'cut'）保持原路径与几何不变。
-      if (
-        engineId === 'occt' &&
-        (globalThis as any).__FAIJS_SKIP_BOOL_JOURNAL &&
-        profileHandle !== undefined &&
-        (o.combine === undefined || o.combine === 'union')
-      ) {
-        // 转换快路径：只建几何，不需要 extrudeWithHistory / 面角色日志。
-        const solid = kernel.extrude(profileHandle, v[0]!, v[1]!, v[2]!)
-        assertNonZeroSolidCount(kernel, 'extrude', solid, { stage: 'extrude-result' })
-        result = fromBrep(solidToShape(kernel, solid), { solid })
-      } else if (
-        engineId === 'occt' &&
-        hasNativeHistory('extrudeWithHistory') &&
-        profileHandle !== undefined &&
-        (o.combine === undefined || o.combine === 'union')
-      ) {
-        const evo = occtExtrudeWithHistory(
-          profileHandle,
-          v[0]!,
-          v[1]!,
-          v[2]!,
-          getFaceHashes(kernel, profileHandle),
-        )
-        const solid = evo.result
-        assertNonZeroSolidCount(kernel, 'extrude', solid, { stage: 'extrude-result' })
-        result = fromBrep(solidToShape(kernel, solid), { solid })
-      } else {
-        const projected = (await (projectedExtrude(input, v))) as Shape
-        return inEntryCtx(() => {
-          if (o.combine === 'cut') {
-            const k = getBrepApi()
-            const cutter = brepOf(projected) as BrepHandle | undefined
-            if (cutter === undefined) throw faijsError('E_EXTRUDE_CUT_NO_BASE', 'extruded cutter has no BREP handle', { hint: 'extrude 设置 combine:"cut" 时必须同时传 baseFeature 实体作为被切基体。' })
-            return cutFromBase(k, cutter, o.baseFeature!)
-          }
-          {
-            const k = getBrepApi()
-            const outHandle = brepOf(projected) as BrepHandle | undefined
-            if (outHandle !== undefined) assertNonZeroSolidCount(k, 'extrude', outHandle, { stage: 'extrude-result' })
-          }
-          return finishLengthResult(projected)
-        })
-      }
-    }
+    // 长度形态：与内部 vector 管线共用 buildExtrudeShape（含双向、负向、cut）。
+    const result = buildExtrudeShape(input, {
+      length: o.length!,
+      ...(o.normal !== undefined ? { normal: o.normal } : {}),
+      ...(o.mode !== undefined ? { mode: o.mode } : {}),
+      ...(o.backwardLength !== undefined ? { backwardLength: o.backwardLength } : {}),
+      ...(o.combine !== undefined ? { combine: o.combine } : {}),
+      ...(o.baseFeature !== undefined ? { baseFeature: o.baseFeature } : {}),
+    })
     return finishLengthResult(result)
   },
 

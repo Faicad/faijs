@@ -427,7 +427,19 @@ export function assertProfileParams(params: Record<string, unknown>): void {
  * @returns Shape（单岛为 face；多岛为 face 的 compound；`as:'wire'` 单链为 1D 曲线、多链为 wire compound）。
  */
 export function buildProfileShape(params: ProfileParams): Shape {
-  const kernel = getBrepApi()
+  return buildProfileShapeWithKernel(params, getBrepApi())
+}
+
+/**
+ * Internal variant of {@link buildProfileShape} that uses an explicit kernel
+ * handle-bridge (for direct kernel callers such as legacy DXF/SVG creators
+ * running outside a configured runtime).
+ *
+ * @param params - profile parameters.
+ * @param kernel - explicit BREP engine handle-bridge.
+ * @returns face or wire shape.
+ */
+export function buildProfileShapeWithKernel(params: ProfileParams, kernel: BrepEngineApi): Shape {
   const as = params.as ?? 'face'
 
   // 【plane 支持，2026-12-13】与 `cad.sketchOnPlane` 共用 resolvePlane：平面名字符串、

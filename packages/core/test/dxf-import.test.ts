@@ -164,15 +164,19 @@ describe('parseDxfEntities（严格配对遍历）', () => {
       '999', 'dxflib 2.0.4.8',
       '0', 'SECTION', '2', 'HEADER', '9', '$ACADVER', '1', 'AC1015', '0', 'ENDSEC',
       '0', 'SECTION', '2', 'BLOCKS',
+      '0', 'BLOCK', '2', 'SOME_BLOCK', '10', '0', '20', '0', '30', '0',
       '0', 'LINE', '8', 'OUTLINE', '10', '0', '20', '0', '11', '10', '21', '0',
       '0', 'LINE', '8', 'OUTLINE', '10', '10', '20', '0', '11', '10', '21', '10',
+      '0', 'LINE', '8', 'OUTLINE', '10', '10', '20', '10', '11', '0', '21', '10',
+      '0', 'LINE', '8', 'OUTLINE', '10', '0', '20', '10', '11', '0', '21', '0',
+      '0', 'ENDBLK',
       '0', 'ENDSEC',
       '0', 'SECTION', '2', 'ENTITIES',
       '0', 'INSERT', '8', 'OUTLINE', '2', 'SOME_BLOCK',
       '0', 'ENDSEC', '0', 'EOF',
     ].join('\n')
     const parsed = parseDxfEntities(dxf)
-    expect(parsed.lines).toHaveLength(2)
+    expect(parsed.lines).toHaveLength(4)
     const result = dxfEntitiesToWires(mockKernel().kernel, parsed)
     expect(result.ok).toBe(true)
   })
@@ -213,9 +217,11 @@ describe('parseDxfEntities（严格配对遍历）', () => {
     // 方框体积是 77.78 而非 100（静默错形状，见 dxf-import.ts 闭合边注释）。
     expect(calls.filter((c) => c === 'makeLineEdge')).toHaveLength(3)
     // 三点弧的中点必须是拱点 (2,1)：从弦 (0,0)→(4,0) + bulge=0.5 → sagitta=1
+    // GOTCHA：新 dxf 语义下 bulge>0 为逆时针（起点→终点，弧在弦的右侧），
+    // 旧解析器把拱点画到左侧 (2,+1)，现统一按 ezdxf 规范落在 (2,-1)。
     const arc = edgesMade.find((e) => e.kind === 'arc3pt') as { a: { x: number; y: number }; b: { x: number; y: number }; center: { x: number; y: number } }
     expect(arc.b.x).toBeCloseTo(2)
-    expect(arc.b.y).toBeCloseTo(1)
+    expect(arc.b.y).toBeCloseTo(-1)
   })
 
   it('收尾段的 bulge 在**最后一个顶点**上（闭合边也要走圆弧，不能拉成弦）', () => {
@@ -238,10 +244,12 @@ describe('parseDxfEntities（严格配对遍历）', () => {
     // 3 段相邻直线 + 1 段收尾弧（不是 4 条直线）
     expect(calls.filter((c) => c === 'makeLineEdge')).toHaveLength(3)
     expect(calls.filter((c) => c === 'makeArcEdge')).toHaveLength(1)
+    // GOTCHA：新 dxf 语义下 bulge>0 为逆时针；(0,4)→(0,0) 的拱点由旧 (+1,2)
+    // 修正为 ezdxf 规范的 (-1,2)。
     const arc = edgesMade.find((e) => e.kind === 'arc3pt') as { a: { x: number; y: number }; b: { x: number; y: number } }
     expect(arc.a.x).toBeCloseTo(0)
     expect(arc.a.y).toBeCloseTo(4)
-    expect(arc.b.x).toBeCloseTo(1)
+    expect(arc.b.x).toBeCloseTo(-1)
     expect(arc.b.y).toBeCloseTo(2)
   })
 })
@@ -303,7 +311,7 @@ describe('dxfEntitiesToWires（内核组线）', () => {
       '0', 'SECTION', '2', 'ENTITIES',
       '0', 'LINE', '8', '0', '10', '0', '20', '0', '11', '10', '21', '0',
       '0', 'LINE', '8', '0', '10', '10', '20', '0', '11', '10', '21', '10',
-      '0', 'LINE', '8', '0', '10', '0', '20', '10', '11', '10', '21', '10', // 反向
+      '0', 'LINE', '8', '0', '10', '0', '20', '0', '11', '10', '21', '10', // 反向（(0,0)->(10,10)）
       '0', 'ENDSEC', '0', 'EOF',
     ].join('\r\n')
     const { initOcctWasm, getKernel } = await import('../src/occt-kernel/occtKernel')

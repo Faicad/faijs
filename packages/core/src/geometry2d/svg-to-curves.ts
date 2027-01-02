@@ -103,7 +103,10 @@ function arcMidPoint(
   const dist = Math.sqrt(dx * dx + dy * dy)
   const halfChord = dist / 2
   const sagitta = halfChord < r ? r - Math.sqrt(r * r - halfChord * halfChord) : r
-  const sign = (largeArc !== sweepFlag ? 1 : -1) * (sweepFlag ? 1 : -1)
+  // In SVG (Y-down) coordinates, sweepFlag=true is a clockwise arc; with the
+  // left normal chosen above (`(-dy, dx)`), sweep=true small arc must bend
+  // toward -normal. Verified against SVG spec arc flags and old SVG fixtures.
+  const sign = largeArc === sweepFlag ? 1 : -1
   const nx = -dy / dist
   const ny = dx / dist
   const midX = (fromX + toX) / 2 + sign * sagitta * nx

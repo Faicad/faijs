@@ -441,7 +441,7 @@ const s = cad.dxfExtrude({ dxf: 'logo.dxf', depth: 5, targetLongSide: 20, faceCe
 
 **异步**。Shape DXF 挤出几何，生成独立零件。
 
-> DXF 是外部资产，应优先用资产引用（`cad.asset(key)` 经 CallRefIR）而非整份文件内联拷贝。轮廓解析用本仓自带的 ASCII DXF 解析器（LINE/CIRCLE/ARC/LWPOLYLINE/POLYLINE + bulge 圆弧 + INSERT 展开），不引入任何第三方 DXF 库；尺寸语义由调用方给 `targetLongSide` 长边归一（DXF 图纸单位不可信，不读 $INSUNITS）。
+> DXF 是外部资产，应优先用资产引用（`cad.asset(key)` 经 CallRefIR）而非整份文件内联拷贝。内部使用新 `dxf` 文档模型（支持 AC1009/AC1015/AC1018/AC1021/AC1024/AC1027/AC1032 ASCII，高版本规范化为 R2000 读入）+ 纯 2D 轮廓层 + `cad.profile`/`cad.extrude` 同一构面与拉伸管线，不再维护独立解析器；自交轮廓抛 `E_PROFILE_SELF_INTERSECT`。尺寸语义由调用方给 `targetLongSide` 长边归一（DXF 图纸单位不可信，不读 $INSUNITS）。
 >
 > faceCenter 只有 BREP 实现：mesh 几何上传 faceCenter 会显式报错（不静默忽略）。不给 faceCenter 时保持历史行为（XY 居中、Z 底部对齐原点）。
 
@@ -832,7 +832,7 @@ const p = cad.load({ file: 'model.step' })
 >
 > handle 模式宿主（注入 `HostPorts.kernelHandles`）走静态分支 `assets.resolveModelSource` → `kernelHandles.importModel`，不转发 `import_step`；其 `parts+assembly+unit` 结果与 XCAF 通道收敛到同一统一契约与同一建壳器，叶子 name/color 落 `child.meta.name` / `child.appearance.color`。
 >
-> 格式由 `file` 后缀白名单自判：step/stp/stpz/brep/svg/dxf。宿主不再传 `format`。
+> 格式由 `file` 后缀白名单自判：step/stp/stpz/brep。宿主不再传 `format`。
 >
 > 后缀白名单未命中 → 报错（不猜格式）。
 >
@@ -1181,9 +1181,9 @@ const s = cad.svgExtrude({ svg: 'logo.svg', depth: 5, targetLongSide: 20, faceCe
 
 **异步**。Shape SVG 挤出几何，生成独立零件。
 
-> SVG 是外部资产，应优先用资产引用（`cad.asset(key)` 经 CallRefIR）而非整份 XML 内联拷贝。自然尺寸（viewBox）与缩放已显式成参数（mesh/BREP 两条路径都解析 viewBox 并传递 naturalWidth/naturalHeight），尺寸语义不再依赖两套实现各自推导。
+> SVG 是外部资产，应优先用资产引用（`cad.asset(key)` 经 CallRefIR）而非整份 XML 内联拷贝。内部使用 SVG 语法层 + 纯 2D 轮廓层 + `cad.profile`/`cad.extrude` 同一构面与拉伸管线；自然尺寸（viewBox / width / height）在 2D 轮廓阶段换算一次缩放，depth 不参与缩放。
 >
-> faceCenter 只有 BREP 实现：mesh 几何上传 faceCenter 会显式报错（不静默忽略）。不给 faceCenter 时保持历史行为（XY 居中、Y 底部对齐原点）。
+> faceCenter 只有 BREP 实现：mesh 几何上传 faceCenter 会显式报错（不静默忽略）。不给 faceCenter 时保持历史行为（XY 居中、Z 底部对齐原点）。
 
 ### 3.46 `sweep` ✅
 
@@ -4419,9 +4419,9 @@ const svg = cad.toSVG(box, 'iso')
 | op | 品质 | 说明 |
 |---|---|---|
 | `assembly` | ⚠️ | **保留（不废弃）**：`../3d_editor` 结构 op，声明成员/约束/关节并输出求解后的装配行为；平台无等价约束求解/装配结构 op。**变更其 API 形态必须同步更新 `../3d_editor`**。 |
-| `dxfExtrude` | ⚠️ | DXF 是外部资产，应优先用资产引用（`cad.asset(key)` 经 CallRefIR）而非整份文件内联拷贝。轮廓解析用本仓自带的 ASCII DXF 解析器（LINE/CIRCLE/ARC/LWPOLYLINE/POLYLINE + bulge 圆弧 + INSERT 展开），不引入任何第三方 DXF 库；尺寸语义由调用方给 `targetLongSide` 长边归一（DXF 图纸单位不可信，不读 $INSUNITS）。 |
+| `dxfExtrude` | ⚠️ | DXF 是外部资产，应优先用资产引用（`cad.asset(key)` 经 CallRefIR）而非整份文件内联拷贝。内部使用新 `dxf` 文档模型（支持 AC1009/AC1015/AC1018/AC1021/AC1024/AC1027/AC1032 ASCII，高版本规范化为 R2000 读入）+ 纯 2D 轮廓层 + `cad.profile`/`cad.extrude` 同一构面与拉伸管线，不再维护独立解析器；自交轮廓抛 `E_PROFILE_SELF_INTERSECT`。尺寸语义由调用方给 `targetLongSide` 长边归一（DXF 图纸单位不可信，不读 $INSUNITS）。 |
 | `fai_split` | ⚠️ | 切割面统一用 `normal`/`offset`/`inPlaneAngle` 描述；早期文本层曾与执行层键名断裂（planeRotation/planePosition），已修并统一为上述键名。 |
-| `svgExtrude` | ⚠️ | SVG 是外部资产，应优先用资产引用（`cad.asset(key)` 经 CallRefIR）而非整份 XML 内联拷贝。自然尺寸（viewBox）与缩放已显式成参数（mesh/BREP 两条路径都解析 viewBox 并传递 naturalWidth/naturalHeight），尺寸语义不再依赖两套实现各自推导。 |
+| `svgExtrude` | ⚠️ | SVG 是外部资产，应优先用资产引用（`cad.asset(key)` 经 CallRefIR）而非整份 XML 内联拷贝。内部使用 SVG 语法层 + 纯 2D 轮廓层 + `cad.profile`/`cad.extrude` 同一构面与拉伸管线；自然尺寸（viewBox / width / height）在 2D 轮廓阶段换算一次缩放，depth 不参与缩放。 |
 | `text` | ⚠️ | font 语义未定（当前只有默认字体），⚠️ 暂不要传。兼容 `cad.text(part0, {...})` 带输入形态（输入被忽略），正常写 `cad.text({...})` 即可。 |
 
 

@@ -22,24 +22,22 @@
 
 import type { BrepHandle } from '../engine/types'
 import type { BrepEngineApi } from '../engine/primitives'
-import { getSolidBoundingBox } from '../brep-utils'
 import { parseSvgNaturalSize } from '../../primitives/parse-svg-size'
 import {
   extractSvgPaths,
-  extractGroupTransform,
   computeBBox,
   computeSignedArea,
 } from '../../primitives/svg/svg-path'
 import { classifyNested } from '../../geometry2d/nesting'
 import type { Curve2dObj } from '../../geometry2d/curve2d'
-import { curveEnd, curveStart } from '../../geometry2d/contours'
+import { curveEnd, curveStart, loopsToBlueprints } from '../../geometry2d/contours'
 import {
-  applyAffineToCurves,
+  extractSvgContours,
   parseSvgPathToCurves,
-  svgTransformToCurveAffine,
 } from '../../geometry2d/svg-to-curves'
 import { Blueprint } from '../../geometry2d/blueprint'
 import { assembleWire } from '../../geometry2d/bridge/lift-on-plane'
+import { extrudeBlueprintsToSolid } from '../../api/vector-extrude'
 import { FaijsError } from '../../api/faijs-error'
 
 export { parseSvgNaturalSize }
@@ -160,17 +158,11 @@ export function classifyHoles(subpaths: ClosedSubpath[]): ContourGroup[] {
 // ─── SVG → Solid ───
 
 /**
- * 将 SVG 字符串转换为 OCCT 3D solid（face → extrude → fuse）。
+ * 将 SVG 字符串转换为 BREP solid：`extractSvgContours` → 2D 轮廓层 →
+ * 共享 `cad.profile` 同款构面 + `cad.extrude` 同款拉伸 → 融合/居中。
  *
- * 流程：
- * 1. 提取所有 SVG 元素的 path `d`
- * 2. 解析每条 path → wires
- * 3. 分类外轮廓/孔洞
- * 4. makeFace(outer) → addHolesInFace(holes) → extrude
- * 5. fuse 所有 solid
- * 6. 缩放 + 居中
- *
- * @param kernel OCCT 内核
+ * 保留旧选项（depth、targetLongSide）与旧错误码（E_SVG_TO_SOLID_*）。
+ * @param kernel BREP 内核
  * @param svgString SVG 字符串
  * @param options 配置选项
  * @returns BrepHandle（合并后的 solid）
@@ -184,139 +176,31 @@ export function svgToSolid(
   },
 ): BrepHandle {
   const { depth, targetLongSide = 20 } = options
-
-  // 1. 提取所有 path d
-  const pathDs = extractSvgPaths(svgString)
-  if (pathDs.length === 0) {
+  if (extractSvgPaths(svgString).length === 0) {
     throw new FaijsError('E_SVG_TO_SOLID_NO_PATHS', '[svgToSolid] No path elements found in SVG', { hint: 'SVG 中没有 <path> 元素：确认 SVG 含路径几何。' })
   }
-
-  // 2. 解析每条 path → wires
-  const allSubpaths: ClosedSubpath[] = []
-  for (const d of pathDs) {
-    const subpaths = parseSVGPathToWires(kernel, d)
-    allSubpaths.push(...subpaths)
-  }
-
-  if (allSubpaths.length === 0) {
+  const contours = extractSvgContours(svgString)
+  if (contours.loops.length === 0) {
     throw new FaijsError('E_SVG_TO_SOLID_NO_CLOSED_SUBPATHS', '[svgToSolid] No closed subpaths generated from SVG paths', { hint: 'SVG 路径没有生成闭合子路径：给路径补 Z 闭合，或改用闭合形状。' })
   }
-
-  // 2.5. 应用 <g transform> 变换（如果有）：纯 2D 仿射（非均匀缩放圆/弧→精确椭圆）
-  const groupTransform = extractGroupTransform(svgString)
-  if (groupTransform) {
-    const affine = svgTransformToCurveAffine(groupTransform)
-    for (const sp of allSubpaths) {
-      const newCurves = applyAffineToCurves(sp.curves, affine)
-      if (newCurves.length === 0) continue
-      const newWire = assembleWire(kernel, 'XY', new Blueprint(newCurves))
-      kernel.release(sp.wire)
-      sp.wire = newWire
-      sp.curves = newCurves
-      const pts = verticesFromCurves(newCurves)
-      sp.points = pts
-      const areaPts = !sp.closed && pts.length >= 2 ? [...pts, pts[0]!] : pts
-      sp.bbox = computeBBox(areaPts)
-      sp.signedArea = computeSignedArea(areaPts)
-    }
-  }
-
-  // 3. 分类外轮廓/孔洞
-  const groups = classifyHoles(allSubpaths)
-
-  // 4. 计算缩放比例（与 mesh 路径 geo.scale(scale, scale, 1) 语义一致：XY 缩放，Z 不变）
   const { naturalWidth, naturalHeight } = parseSvgNaturalSize(svgString)
-  let scale = 1
-  if (naturalWidth > 0 && naturalHeight > 0) {
-    const longSide = Math.max(naturalWidth, naturalHeight)
-    scale = longSide > 0 ? targetLongSide / longSide : 1
-  }
-
-  // 5. 对每个分组：makeFace → addHolesInFace → 缩放 face → extrude
-  //    缩放在 extrude 之前应用（仅 XY），确保 depth 不被缩放
-  const solids: BrepHandle[] = []
-  for (const group of groups) {
-    try {
-      let face = kernel.makeFace(group.outer)
-      if (group.holes.length > 0) {
-        const newFace = kernel.addHolesInFace(face, group.holes)
-        kernel.release(face)
-        face = newFace
-      }
-      // 缩放 face（XY 平面），depth 不受影响
-      // face 在 Z=0 平面，kernel.scale 是均匀缩放但 Z=0*scale=0 不变
-      if (scale !== 1) {
-        const scaledFace = kernel.scale(face, { x: 0, y: 0, z: 0 }, scale)
-        kernel.release(face)
-        face = scaledFace
-      }
-      const solid = kernel.extrude(face, 0, 0, depth)
-      kernel.release(face)
-      solids.push(solid)
-    } catch {
-      // makeFace/extrude 失败 → 跳过此轮廓
-    }
-  }
-
-  // 释放所有 wire（face/solid 已共享 TShape）
-  for (const sp of allSubpaths) {
-    try { kernel.release(sp.wire) } catch { /* 已释放 */ }
-  }
-
-  if (solids.length === 0) {
-    throw new FaijsError('E_SVG_TO_SOLID_NO_SOLIDS', '[svgToSolid] No solids generated from SVG', { hint: 'SVG 没有生成实体：确认路径闭合且拉伸方向/深度有效。' })
-  }
-
-  // 6. Fuse 所有 solid —— 一次 `fuseAll`，不再链式逐对
-  //
-  // 【2026-12-14 实测（logo111.svg，8 个轮廓：主体带 8 洞 + 7 个 rect）】
-  //   链式 fuse 逐个：最后一次 fuse 单独 157 s（累计 166 s；另一次跑 232 s）——已融合的
-  //   复杂体再与邻接体做 BOP，退化到近切触求解，且耗时随次数非线性膨胀；
-  //   `fuseAll(8)` 一次下发同一个 BOP：5.5 s（含建面共 8.3 s）。
-  //   保留链式为回落：`fuseAll` 抛错时（引擎实现差异）退回逐对，不因优化丢功能。
-  let result: BrepHandle
-  if (solids.length === 1) {
-    result = solids[0]
-  } else {
-    try {
-      result = kernel.fuseAll(solids)
-      for (const s of solids) {
-        try { kernel.release(s) } catch { /* fuseAll 可能已消费 */ }
-      }
-    } catch {
-      result = solids[0]
-      for (let i = 1; i < solids.length; i++) {
-        const prev = result
-        result = kernel.fuse(prev, solids[i])
-        kernel.release(prev)
-        kernel.release(solids[i])
-      }
-    }
-  }
-
-  // 6.5. unifySameDomain —— 合并 fuse 留下的共面碎面
-  //
-  // 【为什么必须做，实测 2026-12-14（logo111.svg，8 轮廓）】
-  //   · 平移一步：不合并 147 s → 合并后 70 ms（同一形状、同一次进程）；整条 svgToSolid
-  //     166 s → ~4 s（热）。
-  //   · 体积：共面碎面被重复计入，未合并比合并后偏大约 4.8%
-  //     （探针同口径、均未加 <g transform>：30496.79 → 29102.70）。
-  // 只合并同一平面上的相邻 face，不改几何形状，故对产出实体无副作用。
+  // Preserve legacy scaling: only SVGs with a natural width/height are scaled
+  // to targetLongSide; unitless SVGs keep drawing units (scale = 1), matching
+  // the previous implementation pinned by arc/volume tests.
+  const longSide = naturalWidth > 0 && naturalHeight > 0 ? Math.max(naturalWidth, naturalHeight) : 0
+  const scale = longSide > 1e-9 && targetLongSide > 0 ? targetLongSide / longSide : 1
+  const blueprints = loopsToBlueprints(contours.loops)
   try {
-    const unified = (kernel as unknown as import('../engine/primitives').OcctBrepEngineApi).unifySameDomain(result)
-    kernel.release(result)
-    result = unified
-  } catch {
-    // 引擎不支持 unify（或该形状 unify 失败）→ 保留未合并结果，几何仍正确
+    return extrudeBlueprintsToSolid(kernel, blueprints, {
+      depth,
+      scale,
+      fuse: true,
+      unifySameDomain: true,
+      centerXY: true,
+      alignZBottom: true,
+    })
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e)
+    throw new FaijsError('E_SVG_TO_SOLID_NO_SOLIDS', `[svgToSolid] No solids generated from SVG: ${msg}`, { hint: 'SVG 没有生成实体：确认路径闭合且拉伸方向/深度有效。' })
   }
-
-  // 7. 居中：XY 居中到原点，Z 底部对齐到 0
-  const bb = getSolidBoundingBox(kernel, result)
-  const cx = (bb.min[0] + bb.max[0]) / 2
-  const cy = (bb.min[1] + bb.max[1]) / 2
-  const cz = bb.min[2]
-  const centered = kernel.translate(result, -cx, -cy, -cz)
-  kernel.release(result)
-
-  return centered
 }

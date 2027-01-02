@@ -646,6 +646,9 @@
       "@faicad/faijs/api/validate-solid": [
         "./packages/core/src/api/validate-solid.ts"
       ],
+      "@faicad/faijs/api/vector-extrude": [
+        "./packages/core/src/api/vector-extrude.ts"
+      ],
       "@faicad/faijs/api/view/cameraFns": [
         "./packages/core/src/api/view/cameraFns.ts"
       ],

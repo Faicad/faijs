@@ -28,6 +28,54 @@ function endpoints(c: Curve2dObj): { start: [number, number]; end: [number, numb
 }
 
 const JOINT_TOL = 1e-6
+
+interface Bounds2d {
+  xMin: number
+  yMin: number
+  xMax: number
+  yMax: number
+}
+
+/**
+ * Conservative axis-aligned bounds used only to reject curve pairs before the
+ * expensive analytic intersection solver. Returns null when no safe bound is
+ * available (the pair is then tested as before).
+ */
+function conservativeBounds(c: Curve2dObj): Bounds2d | null {
+  if (c.kind2d === 'trimmed') return conservativeBounds(c.basis)
+  if (c.kind2d === 'line') {
+    const b = curveBounds(c)
+    const [x0, y0] = evaluateCurve2d(c, b.first)
+    const [x1, y1] = evaluateCurve2d(c, b.last)
+    return { xMin: Math.min(x0, x1), yMin: Math.min(y0, y1), xMax: Math.max(x0, x1), yMax: Math.max(y0, y1) }
+  }
+  if (c.kind2d === 'circle') {
+    return { xMin: c.cx - c.radius, yMin: c.cy - c.radius, xMax: c.cx + c.radius, yMax: c.cy + c.radius }
+  }
+  if (c.kind2d === 'ellipse') {
+    const r = Math.max(c.majorRadius, c.minorRadius)
+    return { xMin: c.cx - r, yMin: c.cy - r, xMax: c.cx + r, yMax: c.cy + r }
+  }
+  if (c.kind2d === 'bezier' || c.kind2d === 'bspline') {
+    let xMin = Infinity
+    let yMin = Infinity
+    let xMax = -Infinity
+    let yMax = -Infinity
+    for (const p of c.poles) {
+      if (p[0] < xMin) xMin = p[0]
+      if (p[1] < yMin) yMin = p[1]
+      if (p[0] > xMax) xMax = p[0]
+      if (p[1] > yMax) yMax = p[1]
+    }
+    return Number.isFinite(xMin) ? { xMin, yMin, xMax, yMax } : null
+  }
+  return null
+}
+
+function boundsDisjoint(a: Bounds2d | null, b: Bounds2d | null, tol: number): boolean {
+  if (a === null || b === null) return false
+  return a.xMax < b.xMin - tol || b.xMax < a.xMin - tol || a.yMax < b.yMin - tol || b.yMax < a.yMin - tol
+}
 /**
  * Relative joint fuzz for large-coordinate contours. Near-tangent adjacent
  * joins (e.g. an arc end meeting a line almost tangentially) are ill-conditioned
@@ -54,6 +102,7 @@ export function findContourSelfIntersection(
   const curves = bp.curves
   const n = curves.length
   const ends = curves.map(endpoints)
+  const boxes = curves.map(conservativeBounds)
   let scale = 1
   for (const e of ends) {
     for (const q of [e.start, e.end]) {
@@ -73,6 +122,7 @@ export function findContourSelfIntersection(
       const adjacentNext = j === i + 1
       const adjacentWrap = i === 0 && j === n - 1
       const adjacent = adjacentNext || adjacentWrap
+      if (boundsDisjoint(boxes[i]!, boxes[j]!, tol)) continue
       const pairJointTol = adjacent
         ? Math.max(
             jointTol,

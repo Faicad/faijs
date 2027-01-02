@@ -149,3 +149,12 @@ const circles = back.query('CIRCLE')
 - 默认跳过 3D 折线与非零 elevation 实体并发出 `E_DXF_3D_POLYLINE`；传 `project3d: true` 则投影到 XY。图层过滤支持 `layer` 或互斥的 `include` / `exclude`，默认大小写不敏感，`caseInsensitive: false` 可关闭。
 - `bulgeToCurve2d(x1, y1, x2, y2, bulge)` 把 DXF bulge 段转为精确圆弧（`bulge > 0` 表示起点到终点逆时针，`|bulge| > 1` 为优弧）。
 - `chainCurvesToLoops` / `classifyContourLoops` / `loopsToBlueprints` 是共享的纯二维辅助函数；`blueprintToProfileLoop` 与 `contourLoopToProfileLoop`（来自 `@faicad/faijs/api`）把结果适配为 `cad.profile` 的 `ProfileLoop` 数据。主集成路径把 `Blueprint` 直接交给 `buildProfileShape`，以保留精确圆、圆弧、椭圆与 B 样条。
+
+## 9. 拉伸管线统一
+
+`cad.dxfExtrude`、`cad.svgExtrude` 以及导出的 `dxfToSolid` / `svgToSolid` 都是同一共享管线上的薄适配层：新 `dxf.readDXF`（或 SVG 语法层）→ 纯二维轮廓（`dxfDocumentToContours` / `extractSvgContours`）→ 一次统一二维缩放 → `buildProfileShape`（`cad.profile` 核心）→ `buildExtrudeShape`（`cad.extrude` 定长拉伸核心）→ 可选的旧版融合 / `unifySameDomain` 及 XY 居中 / Z 底部对齐。适配层不再拥有独立的面化、挖孔、拉伸或布尔算法。
+
+- `cad.dxfExtrude` 保留旧参数与旧错误码：`E_DXF_TO_SOLID_BAD_DEPTH`、`E_DXF_TO_SOLID_IMPORT_FAILED`（DXF 读取/语法失败）、`E_DXF_TO_SOLID_NO_CONTOURS`（没有闭合轮廓）、`E_DXF_TO_SOLID_FACE_FAILED` 与 `E_DXF_TO_SOLID_EXTRUDE_FAILED`。自交轮廓保留 `cad.profile` 抛出的 `E_PROFILE_SELF_INTERSECT`（决策 D3）。`targetLongSide` 只对二维轮廓缩放一次；`depth` 不参与缩放。旧版 `layer` 过滤、XY 居中、Z 底部对齐与单实体融合只属于该兼容创建器。
+- `cad.svgExtrude` 保留 `E_SVG_TO_SOLID_NO_PATHS`、`E_SVG_TO_SOLID_NO_CLOSED_SUBPATHS` 与 `E_SVG_TO_SOLID_NO_SOLIDS`。当 SVG 的自然宽度与高度都大于 0 时，二维轮廓按 `targetLongSide` 缩放一次；没有自然尺寸的 SVG 使用缩放 1。旧版 `unifySameDomain` 步骤为兼容 SVG 保留开启。
+- `cad.profile` + `cad.extrude` 仍是公开推荐路径：它们不会隐式缩放、居中或融合多个岛。给定相同的二维轮廓与深度，在计入兼容创建器的居中/融合后处理后，体积、包围盒尺寸与拓扑一致。
+- `@faicad/faijs/brep/dxf/dxf-import` 导出保留一个发布周期的 deprecated 兼容壳，委托 `readDXF` + `dxfDocumentToContours`。`cad.load` 只接收 STEP/BREP 模型文件；SVG/DXF 输入走拉伸创建器或 profile 管线。
