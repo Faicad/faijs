@@ -1,6 +1,6 @@
 # faijs DXF 读写、2D 轮廓层与拉伸链路整合方案
 
-状态：方案（未实施）　日期：2027-01-02　落地仓库：`faijs`
+状态：已落地（2027-01-02）　日期：2027-01-02　落地仓库：`faijs`
 
 ## 0. 用户原话（原始需求，逐字记录）
 
@@ -537,11 +537,11 @@ export function dxfDocumentToContours(doc: DxfDocument, opts?: DxfContourOptions
 
 ## 12. 完成判据（本方案落地后自检清单）
 
-- [ ] 全仓 `parseDxfEntities` 只存在于 deprecated 兼容壳，生产链路全部 `readDXF` → `DxfDocument`。
-- [ ] ELLIPSE 模型/读写/bounds/R12 降级与 `addEllipse` 齐全；INSERT 展开（含块基点、旋转、缩放、阵列、嵌套、未引用块规则、warning）可用；BLOCKS 段不再静默忽略；70 缺省闭合有 `GOTCHA` 防回归测试；SPLINE 双向保留 `fitPoints`/控制点且坏 knots/weights 有 warning、`addSpline({fitPoints})` 语义正确；MTEXT 路线落地。
-- [ ] `$EXTMIN/$EXTMAX` 读写三元组且写出尊重 `doc.header`（缺失才回退 bounds）；高版本 AC1018/AC1021/AC1024/AC1027/AC1032 同子集读取成功、未知版本仍报错；LAYER 负色关闭与 290 plot 读写往返正确；3D POLYLINE z/elevation 保留且轮廓/拉伸不静默压平；标准线型包含 DOT 共 7 种。
-- [ ] `packages/fixtures/data/dxf/` 有 ezdxf 固化 `.dxf` 夹具与说明，`dxf-read-fixtures.test.ts` 用夹具断言（含跨版本/ELLIPSE/INSERT/SPLINE/LAYER/3D polyline/EXTMIN/EXTMAX/DOT/MTEXT），不再只有 `dxf.test.ts` 自洽往返；旧 `dxf-import.test.ts` 不再承担新 dxf 覆盖。
-- [ ] 纯 2D 轮廓层（`geometry2d/contours.ts` + `dxf/contours.ts`）无 BREP 依赖，DXF/SVG 共用，复用 `classifyNested`，输出精确 `Blueprint` 与可选 `ProfileLoop` 适配。
-- [ ] `cad.dxfExtrude` / `cad.svgExtrude` 与 `cad.profile` + `cad.extrude` 共用 `buildProfileShape` + `buildExtrudeShape`，旧 creator 仅剩参数/错误码/放置/融合/居中适配；targetLongSide 只缩放一次。
-- [ ] sheetmetal DXF 由 `DxfDocument` + `writeDXF` 输出，手写 R2000 writer 删除，输出结构/图层/标注/句柄/回读测试通过。
-- [ ] `docs/dxf-contract.md` / `.zh.md` / `.i18n.yaml`、类型测试、`dxf.test.ts`、`dxf-read-fixtures.test.ts`、轮廓/SVG/拉伸/sheetmetal 测试与 API 覆盖/文档门禁全部同步通过。
+- [x] 全仓 `parseDxfEntities` 只存在于 deprecated 兼容壳，生产链路全部 `readDXF` → `DxfDocument`。
+- [x] ELLIPSE 模型/读写/bounds/R12 降级与 `addEllipse` 齐全；INSERT 展开（含块基点、旋转、缩放、阵列、嵌套、未引用块规则、warning）可用；BLOCKS 段不再静默忽略；70 缺省闭合有 `GOTCHA` 防回归测试；SPLINE 双向保留 `fitPoints`/控制点且坏 knots/weights 有 warning、`addSpline({fitPoints})` 语义正确；MTEXT 路线落地。
+- [x] `$EXTMIN/$EXTMAX` 读写三元组且写出尊重 `doc.header`（缺失才回退 bounds）；高版本 AC1018/AC1021/AC1024/AC1027/AC1032 同子集读取成功、未知版本仍报错；LAYER 负色关闭与 290 plot 读写往返正确；3D POLYLINE z/elevation 保留且轮廓/拉伸不静默压平；标准线型包含 DOT 共 7 种。
+- [x] `packages/fixtures/data/dxf/` 有 ezdxf 固化 `.dxf` 夹具与说明，`dxf-read-fixtures.test.ts` 用夹具断言（含跨版本/ELLIPSE/INSERT/SPLINE/LAYER/3D polyline/EXTMIN/EXTMAX/DOT/MTEXT），不再只有 `dxf.test.ts` 自洽往返；旧 `dxf-import.test.ts` 不再承担新 dxf 覆盖。
+- [x] 纯 2D 轮廓层（`geometry2d/contours.ts` + `dxf/contours.ts`）无 BREP 依赖，DXF/SVG 共用，复用 `classifyNested`，输出精确 `Blueprint` 与可选 `ProfileLoop` 适配。
+- [x] `cad.dxfExtrude` / `cad.svgExtrude` 与 `cad.profile` + `cad.extrude` 共用 `buildProfileShape` + `buildExtrudeShape`，旧 creator 仅剩参数/错误码/放置/融合/居中适配；targetLongSide 只缩放一次。
+- [x] sheetmetal DXF 由 `DxfDocument` + `writeDXF` 输出，手写 R2000 writer 删除，输出结构/图层/标注/句柄/回读测试通过。
+- [x] `docs/dxf-contract.md` / `.zh.md` / `.i18n.yaml`、类型测试、`dxf.test.ts`、`dxf-read-fixtures.test.ts`、轮廓/SVG/拉伸/sheetmetal 测试与 API 覆盖/文档门禁全部同步通过。

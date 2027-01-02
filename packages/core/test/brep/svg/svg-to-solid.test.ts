@@ -469,12 +469,13 @@ describe('svgToSolid with logo111.svg fixture', () => {
     // 【2027-01-02】svgToSolid 改走 cad.profile + cad.extrude 官方管线并升级 occt-wasm 5.33.0 后，
     // 确定性实测体积为 286.22097987075654（同进程连跑稳定）；旧 291.0469 是旧 wire 构造 + 旧内核的
     // 历史基准。bbox 17.596×18.050×5 = 1588.1 是它的物理上限，量级错一眼可见。
-    // 注意：该形状 isValid=false —— 是 fuse 出共面碎片的**既存**问题（fuseAll 输出本身即
-    // false，与本次 unify 无关），故这里不 assert 合法性，只钉体积这个稳定观测量。
+    // 注意：2027-01-02 同轮修正 numericalIntersect 的固定 0.5 宽相位容差后，该产物经
+    // svgToSolid 的 fuse + unifySameDomain 仍 isValid=true，因此这里显式钉住合法性。
+    expect(kernel.isValid(solid)).toBe(true)
     expect(kernel.getVolume(solid)).toBeCloseTo(286.22098, 2)
 
-    // 耗时预算：单次实测约 24 s（profile 自交校验 + 构建 + fuse/unify）。旧实现 166 s（最后一次 fuse 独占 157 s）。
-    // 留 120 s（≥5× 余量）只拦「退回分钟级」的量级回退，不做精确性能断言。
+    // 耗时预算：单次实测约 2 s（含 profile 自交校验 + 构建 + fuse/unify）；优化前约 24 s，旧实现 166 s。
+    // 留 120 s 只拦「退回分钟级」的量级回退，不做精确性能断言。
     expect(buildMs).toBeLessThan(120_000)
 
     kernel.release(solid)

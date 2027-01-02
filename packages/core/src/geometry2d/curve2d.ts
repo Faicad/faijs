@@ -1356,7 +1356,25 @@ function numericalIntersect(
     pts2.push({ t: t2, x: x2, y: y2 })
   }
   // Pre-compute segment bounds for curve2 (avoids recomputing N times in inner loop)
-  const crossTol = Math.max(tolerance * 100, 0.5)
+  // Broad-phase expansion must cover the chord approximation error (sagitta) of
+  // both curves plus the solver's acceptance radius. The old fixed 0.5 mm floor
+  // made every adjacent curve pair near a shared joint generate thousands of
+  // Newton candidates on small/mm-scale contours (logo111: 361 curves, ~27 s).
+  let dev1 = 0
+  let dev2 = 0
+  for (let i = 0; i < N; i++) {
+    const a1 = pts1[i]!
+    const b1p = pts1[i + 1]!
+    const t1mid = (a1.t + b1p.t) / 2
+    const [mx1, my1] = evaluateCurve2d(c1, t1mid)
+    dev1 = Math.max(dev1, Math.hypot(mx1 - (a1.x + b1p.x) / 2, my1 - (a1.y + b1p.y) / 2))
+    const a2 = pts2[i]!
+    const b2p = pts2[i + 1]!
+    const t2mid = (a2.t + b2p.t) / 2
+    const [mx2, my2] = evaluateCurve2d(c2, t2mid)
+    dev2 = Math.max(dev2, Math.hypot(mx2 - (a2.x + b2p.x) / 2, my2 - (a2.y + b2p.y) / 2))
+  }
+  const crossTol = Math.max(tolerance * 1000, (dev1 + dev2) * 2 + tolerance)
   const seg2Bounds = new Float64Array(N * 6) // xmin, xmax, ymin, ymax, tmid, _pad
   for (let j = 0; j < N; j++) {
     const a = pts2[j]!

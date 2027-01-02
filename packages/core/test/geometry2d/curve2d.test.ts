@@ -296,6 +296,18 @@ describe('intersections', () => {
     const r = intersectCurves2dFn(b1, b2, 1e-3)
     expect(r.points.length).toBeGreaterThanOrEqual(1)
   })
+  it('bezier Newton path at small scale (adaptive chord tolerance, not fixed 0.5 mm)', () => {
+    // GOTCHA: numericalIntersect used a fixed 0.5 broad-phase expansion, which
+    // both missed nothing on mm-scale curves but generated thousands of Newton
+    // candidates per adjacent pair on scaled SVG contours (logo111: ~27 s).
+    // The expansion is now derived from sampled chord sagitta; this guard keeps
+    // small-scale bezier intersections detected.
+    const s = 0.01
+    const b1 = makeBezier2d([[0, 0], [1 * s, 1 * s], [2 * s, 0]])
+    const b2 = makeBezier2d([[0, 1 * s], [1 * s, -1 * s], [2 * s, 0]])
+    const r = intersectCurves2dFn(b1, b2, 1e-7)
+    expect(r.points.length).toBeGreaterThanOrEqual(1)
+  })
 })
 
 describe('parameterOfPoint', () => {
