@@ -518,6 +518,41 @@ export function clampedUniformKnots(n: number, p: number): number[] {
 }
 
 /**
+ * Expand `bounds()` to include the analytic extrema of the bulge arc from `a`
+ * to `b`. Bulge follows the DXF convention `tan(sweep / 4)`: positive sweeps
+ * counter-clockwise from `a` to `b`, so a positive bulge on a left-to-right
+ * chord dips below the chord. Endpoints are already included by the caller;
+ * cardinal points (0, π/2, π, 3π/2) inside the sweep are added here.
+ */
+function includeBulgeArc(
+  include: (x: number, y: number) => void,
+  a: DxfPolyVertex,
+  b: DxfPolyVertex,
+  bulge: number,
+): void {
+  const dx = b[0] - a[0]
+  const dy = b[1] - a[1]
+  const chord = Math.hypot(dx, dy)
+  if (chord === 0 || !Number.isFinite(bulge)) return
+  // Center from the bulge (ezdxf bulge_center / Lee Mac formula).
+  const centerAngle = Math.atan2(dy, dx) + (Math.PI / 2 - 2 * Math.atan(bulge))
+  const signedRadius = (chord * (1 + bulge * bulge)) / (4 * bulge)
+  const cx = a[0] + signedRadius * Math.cos(centerAngle)
+  const cy = a[1] + signedRadius * Math.sin(centerAngle)
+  const radius = Math.abs(signedRadius)
+  const startAngle = Math.atan2(a[1] - cy, a[0] - cx)
+  const sweep = 4 * Math.atan(bulge)
+  const absSweep = Math.abs(sweep)
+  const twoPi = 2 * Math.PI
+  const norm = (v: number): number => ((v % twoPi) + twoPi) % twoPi
+  const cardinal = [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2]
+  for (const angle of cardinal) {
+    const delta = sweep >= 0 ? norm(angle - startAngle) : norm(startAngle - angle)
+    if (delta <= absSweep + 1e-12) include(cx + radius * Math.cos(angle), cy + radius * Math.sin(angle))
+  }
+}
+
+/**
  * Parse a tiny query expression: `TYPE`, `*`, `TYPE[layer=="name"]`, `[layer=="name"]`, `[linetype=="name"]`.
  * @param expr - expr
  * @returns DxfQueryFilter
@@ -617,8 +652,11 @@ export class DxfDocument {
 
   /**
    * 2D bounding box of all modelspace entities `[minX, minY, maxX, maxY]`,
-   * or `null` when the modelspace is empty.
- * @returns [number, number, number, number] | null
+   * or `null` when the modelspace is empty. Polyline bounding boxes include
+   * the exact extrema of bulge arcs (including the closing segment).
+   * `SPLINE` bounds use the control-point hull (an upper bound); `TEXT` uses
+   * an approximate `0.7 × height × length` box.
+   * @returns [number, number, number, number] | null
    */
   bounds(): [number, number, number, number] | null {
     let minX = Infinity
@@ -654,9 +692,18 @@ export class DxfDocument {
           include(e.position[0], e.position[1])
           break
         case 'POLYLINE':
-        case 'LWPOLYLINE':
-          for (const p of e.points) include(p[0], p[1])
+        case 'LWPOLYLINE': {
+          const pts = e.points
+          for (const p of pts) include(p[0], p[1])
+          const segCount = e.closed ? pts.length : pts.length - 1
+          for (let i = 0; i < segCount; i++) {
+            const a = pts[i]!
+            const b = pts[(i + 1) % pts.length]!
+            const bulge = a[2]
+            if (bulge !== undefined && bulge !== 0) includeBulgeArc(include, a, b, bulge)
+          }
           break
+        }
         case 'SPLINE':
           for (const p of e.controlPoints) include(p[0], p[1])
           break

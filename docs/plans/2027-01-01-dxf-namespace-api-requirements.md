@@ -1,6 +1,6 @@
 # faijs dxf 命名空间与 DXF 直接读写 API 开发需求
 
-状态：需求（未实施）　日期：2027-01-01　提出：faijs-projection 项目　落地仓库：`faijs`
+状态：实施中（2027-01-02 更新；P0 实现修复 + 契约文档/类型测试/需求对齐裁决已落地）　日期：2027-01-01　提出：faijs-projection 项目　落地仓库：`faijs`
 
 ## 0. 用户原话（原始需求，逐字记录）
 
@@ -192,3 +192,18 @@
 3. `doc.query` 是否需要支持 ezdxf 的字符串查询表达式（`'LINE[layer=="visible"]'`），还是只做对象过滤即可？
 4. 中文（非 Latin-1）文字在 R12 下用 `\U+XXXX` 转义还是仅在 R2000+ 支持 UTF-8？`Ø` 等符号优先保证。
 5. 绘线渲染（PNG/SVG 光栅化）是否也进入 faijs（例如 `dxf.toPNG/toSVG`），还是留在 `faijs-projection` 侧？本需求默认后者，仅要求文档模型与 DXF 编解码。
+
+## 11. 实施对齐裁决（2027-01-02）
+
+本节对实现与 §4/§6 需求文本的差异作出裁定；契约正文以 `docs/dxf-contract.md` 为准。
+
+1. **错误与警告模型**：不采用 §4.1 的 `Result` 返回包装。`dxf` 是同步纯 JS 库面，错误统一同步 `throw FaijsError`（`E_DXF_*` 错误码 + 前缀消息 + hint），脚本运行时在语句边界转为 `ExecutionResult.failedAt`；`readDXF` 直接返回 `DxfDocument`，可恢复读取发现放进 `doc.warnings`（`DxfReadWarning[]`）；`strict: true` 只把 `UNSUPPORTED_ENTITY` 警告升级为抛出。§4.1 中“返回结构化错误/Result”的表述以本条为准。
+2. **契约文档**：独立契约文档落地为 `docs/dxf-contract.md`（英文）+ `docs/dxf-contract.zh.md`（中文）+ `docs/dxf-contract.i18n.yaml`，记录命名空间、API、版本/实体/组码子集、错误与警告模型、已知边界。
+3. **类型测试**：新增 `packages/core/test-d/dxf.test-d.ts`，覆盖 `@faicad/faijs/dxf` 公开构造器、文档/表/布局/实体工厂、builder 与选项类型（正向 `expectTypeOf` + 负向 `@ts-expect-error`）。
+4. **R2000 句柄**：满足 §4.3“从 DXF 读入时保留原句柄；写出时重编”与 §6.1 确定性要求。R2000 写出时全部句柄从 `0x100` 起按确定顺序重新生成，实体源 `handle` 只作信息字段保留、绝不复用；`$HANDSEED` 取写完所有对象后的下一个未用句柄，严格大于所有已输出句柄，杜绝与源句柄撞号。
+5. **Builder `pattern` 语义**：`.layer(name, { pattern })` 的线型名取 `opts.linetype ?? name`（大写）；线型不存在则创建，已存在则替换其 `pattern`；不再默认落到 `CONTINUOUS`（原实现会让仅传 `pattern` 的调用静默失效）。非数组 pattern 抛 `E_DXF_BAD_LINETYPE`，非有限数值抛 `E_DXF_BAD_ARGS`。
+6. **包围盒 bulge 语义**：`doc.bounds()` 对 `POLYLINE`/`LWPOLYLINE` 的每个非零 bulge 段按解析圆弧参数纳入真实极值（包含闭合折线的收尾段）。GOTCHA：DXF bulge = `tan(sweep/4)`，正扫掠从顶点 `i` 到 `i+1` 逆时针，因此从左到右的弦上正 bulge 向弦下方凸出（旧 `brep/dxf/dxf-import.ts` 的拱点方向与 DXF 规范相反，属历史遗留，不在新命名空间沿用）。`SPLINE` 用控制点凸包（上界），`TEXT` 用近似盒。
+7. **标准线型**：`dxf.new()` 预置 `CONTINUOUS`/`DASHED`/`HIDDEN`/`CENTER`/`DASHDOT`/`PHANTOM` 六种；§6.5 列出的 `DOT` 不预置，需要时通过 `doc.linetypes.add('DOT', { pattern: [...] })` 或 builder `pattern` 创建。
+8. **头变量 `$EXTMIN`/`$EXTMAX`**：写出时始终按 `doc.bounds()` 计算并写入；读入时头变量只保留其首个组码值对（标量），不承诺结构化 extents 数组。此行为记录在契约文档中。
+9. **范围边界**：`ELLIPSE`、`INSERT`/`BLOCK` 展开、`HATCH`/`DIMENSION`/`MTEXT` 等仍属非目标（读入按 unsupported 报告）；旧 `dxfExtrude`/旧 `dxf-import.ts` 的整合若需要 ELLIPSE/INSERT 能力，另立需求补入，不在本命名空间本期擅自扩面。
+10. **已知有损/近似行为文档化**：R12 输出 `LWPOLYLINE`→`POLYLINE`、`SPLINE` 采样为 `POLYLINE` 且无写侧警告通道；R2000 写出器不写 `SPLINE.fitPoints`；输入样条只有 fitPoints 时按控制点近似。均作为当前契约写在 `docs/dxf-contract.md` §4/§6，后续若要消 loss 另立条目。

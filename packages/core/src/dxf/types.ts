@@ -49,7 +49,7 @@ export interface DxfAttribs {
 export interface DxfEntityBase extends DxfAttribs {
   /** Entity type name (DXF entity type, e.g. `LINE`, `CIRCLE`). */
   readonly type: DxfEntityType
-  /** Source DXF handle when read from a file. */
+  /** Source DXF handle when read from a file (informational; R2000 writes regenerate handles). */
   handle?: string
 }
 

@@ -50,6 +50,12 @@ function expectDxfError(fn: () => unknown, code: string): FaijsError {
   throw new Error(`expected FaijsError ${code}`)
 }
 
+function expectBoundsClose(bounds: [number, number, number, number] | null, exp: [number, number, number, number]): void {
+  expect(bounds).not.toBeNull()
+  const b = bounds as [number, number, number, number]
+  for (let i = 0; i < 4; i++) expect(b[i]).toBeCloseTo(exp[i], 9)
+}
+
 function buildSampleDoc(): DxfDocument {
   const doc = new DxfDocument('R12')
   doc.header.INSUNITS = 4
@@ -170,6 +176,29 @@ describe('dxf document model', () => {
     snap.entities.length = 0
     expect(doc.modelspace().entities.length).toBeGreaterThan(0)
     expect(new DxfDocument().bounds()).toBeNull()
+  })
+
+  it('bounds() includes bulge arc extrema, including closing segments', () => {
+    // GOTCHA: DXF bulge = tan(sweep/4), positive = CCW from a to b. From
+    // (0,0) to (4,0) with bulge 0.5 the arc dips below the chord to y = -1
+    // (center (2, 1.5), radius 2.5), NOT above it.
+    const below = new DxfDocument()
+    below.modelspace().addPolyline([[0, 0, 0.5], [4, 0]])
+    expectBoundsClose(below.bounds(), [0, -1, 4, 0])
+    const belowLw = new DxfDocument()
+    belowLw.modelspace().addLwPolyline([[0, 0, 0.5], [4, 0]])
+    expectBoundsClose(belowLw.bounds(), [0, -1, 4, 0])
+    // Negative bulge sweeps clockwise and bulges above the chord to y = +1.
+    const above = new DxfDocument()
+    above.modelspace().addPolyline([[0, 0, -0.5], [4, 0]])
+    expectBoundsClose(above.bounds(), [0, 0, 4, 1])
+    // Closing segment uses the LAST vertex bulge: (0,4)->(0,0) bulge 0.5
+    // bulges left to x = -1 (center (1.5, 2), radius 2.5).
+    const closing = new DxfDocument()
+    closing.modelspace().addPolyline([[0, 0], [4, 0], [4, 4], [0, 4, 0.5]], { closed: true })
+    expectBoundsClose(closing.bounds(), [-1, 0, 4, 4])
+    // The written $EXTMIN/$EXTMAX reflect the bulge-aware bounds.
+    expect(closing.toDXF()).toContain('$EXTMIN\n10\n-1\n20\n0')
   })
 
   it('bullet diameter text and spline math round trip in memory', () => {
@@ -325,6 +354,49 @@ describe('DXF read', () => {
     expect(back.query('CIRCLE')[0]).toMatchObject({ layer: 'hid', radius: 5 })
   })
 
+  it('regenerates R2000 handles on write (no collisions with source handles, valid $HANDSEED)', () => {
+    const fixture = [
+      '0', 'SECTION', '2', 'HEADER',
+      '9', '$ACADVER', '1', 'AC1015',
+      '0', 'ENDSEC',
+      '0', 'SECTION', '2', 'ENTITIES',
+      '0', 'LINE', '5', '5000', '8', '0', '10', '0', '20', '0', '11', '1', '21', '1',
+      '0', 'CIRCLE', '5', '5001', '8', '0', '10', '0', '20', '0', '40', '2',
+      '0', 'ENDSEC', '0', 'EOF',
+    ].join('\n')
+    const doc = readDXF(fixture)
+    expect(doc.query('LINE')[0]).toMatchObject({ handle: '5000' })
+    expect(doc.query('CIRCLE')[0]).toMatchObject({ handle: '5001' })
+    doc.modelspace().addLine([0, 0], [2, 2])
+    const dxf = doc.toDXF()
+    expect(dxf).toBe(doc.toDXF())
+    const lines = dxf.split('\n')
+    const pairs: Array<[number, string]> = []
+    for (let i = 0; i + 1 < lines.length; i += 2) pairs.push([Number(lines[i]), lines[i + 1]])
+    const handles: string[] = []
+    let handseed = ''
+    for (let i = 0; i < pairs.length; i++) {
+      const [code, value] = pairs[i]
+      if (code === 9 && value === '$HANDSEED' && pairs[i + 1]?.[0] === 5) {
+        handseed = pairs[i + 1][1]
+      } else if (code === 5 && !(i > 0 && pairs[i - 1][0] === 9)) {
+        handles.push(value)
+      }
+    }
+    expect(handles.length).toBeGreaterThan(0)
+    expect(new Set(handles).size).toBe(handles.length)
+    expect(handles).not.toContain('5000')
+    expect(handles).not.toContain('5001')
+    const maxHandle = Math.max(...handles.map((h) => Number.parseInt(h, 16)))
+    expect(Number.parseInt(handseed, 16)).toBeGreaterThan(maxHandle)
+    const back = readDXF(dxf)
+    expect(back.query('LINE').length).toBe(2)
+    expect(back.query('CIRCLE').length).toBe(1)
+    expect(back.modelspace().entities.map((e) => e.handle)).not.toContain('5000')
+    expect(back.modelspace().entities.map((e) => e.handle)).not.toContain('5001')
+    expect(new Set(back.modelspace().entities.map((e) => e.handle)).size).toBe(3)
+  })
+
   it('tolerates CRLF, comments and blank lines; reports warnings and strict mode', () => {
     const fixture = [
       '999', 'comment line',
@@ -443,6 +515,29 @@ describe('dxf.begin builder', () => {
     expect(doc.header.INSUNITS).toBe(1)
     expectDxfError(() => (createDxfNamespace().begin({ unit: 'mm', version: 'R14' as 'R12' })), DxfErrorCode.UNSUPPORTED_VERSION)
     expectDxfError(() => (createDxfNamespace().begin({ unit: 'mm' }) as ReturnType<typeof import('../../src/dxf/index').beginDrawing>).layer('y', { linetype: 'NOPE' }), DxfErrorCode.BAD_LINETYPE)
+  })
+
+  it('defines or updates linetypes from layer pattern under linetype/layer name', () => {
+    const b = beginDrawing({ unit: 'mm' })
+    // pattern without linetype: linetype name falls back to the layer name
+    b.layer('slot', { pattern: [6, -1, 0, -1] })
+    expect(b.document.layers.get('slot')?.linetype).toBe('SLOT')
+    expect(b.document.linetypes.get('SLOT')?.pattern).toEqual([6, -1, 0, -1])
+    // pattern with linetype on a new linetype
+    b.layer('hidden2', { linetype: 'MYHID', pattern: [3, -1.5], color: 8 })
+    expect(b.document.layers.get('hidden2')?.linetype).toBe('MYHID')
+    expect(b.document.linetypes.get('MYHID')?.pattern).toEqual([3, -1.5])
+    // pattern updates an existing standard linetype instead of being ignored
+    b.layer('hidden3', { linetype: 'HIDDEN', pattern: [2, -0.8] })
+    expect(b.document.layers.get('hidden3')?.linetype).toBe('HIDDEN')
+    expect(b.document.linetypes.get('HIDDEN')?.pattern).toEqual([2, -0.8])
+    // updating an existing layer still applies pattern changes
+    b.layer('slot', { pattern: [4, -2] })
+    expect(b.document.linetypes.get('SLOT')?.pattern).toEqual([4, -2])
+    expect(b.document.layers.get('slot')?.linetype).toBe('SLOT')
+    // invalid pattern values are rejected
+    expectDxfError(() => beginDrawing({ unit: 'mm' }).layer('bad', { pattern: [Number.NaN] }), DxfErrorCode.BAD_ARGS)
+    expectDxfError(() => beginDrawing({ unit: 'mm' }).layer('bad', { pattern: 'x' as unknown as number[] }), DxfErrorCode.BAD_LINETYPE)
   })
 })
 

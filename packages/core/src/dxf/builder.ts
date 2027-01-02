@@ -26,7 +26,7 @@ export interface DxfBeginOptions {
 
 /** Options for {@link DxfBuilder.layer}. */
 export interface DxfBuilderLayerOptions extends DxfLayerOptions {
-  /** When given, defines a linetype with this dash pattern (mm) under `linetype`/layer name. */
+  /** When given, creates or updates the linetype with this dash pattern (mm) under `linetype`/layer name. */
   pattern?: number[]
 }
 
@@ -72,10 +72,18 @@ export class DxfBuilder {
   layer(name: string, opts: DxfBuilderLayerOptions = {}): this {
     let linetype = opts.linetype
     if (opts.pattern !== undefined) {
-      const ltName = (opts.linetype ?? 'CONTINUOUS').toUpperCase()
-      if (!this.document.linetypes.has(ltName)) {
-        this.document.linetypes.add(ltName, { pattern: opts.pattern })
+      if (!Array.isArray(opts.pattern)) {
+        dxfError(DxfErrorCode.BAD_LINETYPE, `layer "${name}" pattern must be a number array`, 'Pass { pattern: [dash, -gap, ...] } in mm.')
       }
+      const ltName = (opts.linetype ?? name).toUpperCase()
+      opts.pattern.forEach((v, i) => {
+        if (typeof v !== 'number' || !Number.isFinite(v)) {
+          dxfError(DxfErrorCode.BAD_ARGS, `layer "${name}" pattern[${i}] must be a finite number (got ${String(v)})`, 'Pass finite dash/gap lengths in mm.')
+        }
+      })
+      const existingLt = this.document.linetypes.get(ltName)
+      if (existingLt) existingLt.pattern = [...opts.pattern]
+      else this.document.linetypes.add(ltName, { pattern: opts.pattern })
       linetype = ltName
     }
     if (this.document.layers.has(name)) {

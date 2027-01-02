@@ -5,7 +5,9 @@
  * handle-free, readable by ezdxf / LibreCAD / AutoCAD. R2000 (AC1015) output
  * is a minimal handle-bearing DXF that adds LWPOLYLINE, SPLINE, lineweight
  * (group 370) and true colour (group 420); R12 output degrades LWPOLYLINE to
- * POLYLINE and samples SPLINEs into POLYLINE vertices.
+ * POLYLINE and samples SPLINEs into POLYLINE vertices. R2000 handles are
+ * regenerated deterministically on every write, so the same document always
+ * serializes to identical bytes regardless of source handles read from a file.
  *
  * @module
  */
@@ -439,9 +441,11 @@ function writeBlocksR2000(d: DxfOut, h: Handles, mspBlockRecord: string, paperBl
   d.pair(0, 'ENDSEC')
 }
 
-function writeEntityR2000(d: DxfOut, e: DxfEntity, h: Handles, owner: string, handle?: string): void {
+function writeEntityR2000(d: DxfOut, e: DxfEntity, h: Handles, owner: string): void {
+  // Handles are always regenerated in deterministic write order; the source
+  // `e.handle` read from a file is informational only and never reused.
   d.pair(0, e.type)
-  d.pair(5, handle ?? h.take())
+  d.pair(5, h.take())
   d.pair(330, owner)
   d.pair(100, 'AcDbEntity')
   writeCommon(d, e)
