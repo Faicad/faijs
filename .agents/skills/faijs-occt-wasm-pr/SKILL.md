@@ -72,38 +72,57 @@
 
 探索行为时可先写临时 vitest 打印结果，确认后删除临时文件，把断言写进正式测试。测试导入方式参照既有测试（动态 import `dist/occt-wasm.js` 与 `ts/src/index.ts`）。
 
-## 五、本地验证、CI 与分支流程
+## 五、本地先编译测试通过，再提交与开 PR
+
+**铁律：任何分支必须先在本地用当前分支源码编译出 wasm 并跑通测试，之后才允许 commit、push、开 PR。CI 只做最终确认，禁止用 CI 暴露编译错误或测试断言错误。**
 
 1. 开发前确认分支基于最新 `upstream/main`；在 faijs 仓库操作前遵循 faijs 自己的 git 规则（pull --rebase、提交/推送约定）。
-2. 推送分支到 fork `origin`；本地若要跑测试，需要最新 wasm 产物（旧产物不含新 raw ABI）。
-3. 让用户审查 diff 时，在 fork 开 OPEN PR（不是只发分支 URL；分支页可能看不出变更，也不要在审查前关闭它）：
-
-   ```powershell
-   $fork = gh repo view --json nameWithOwner -q .nameWithOwner
-   gh pr create -R $fork --base main --head feat/<name> --title "..." --body-file <file>
-   ```
-
-4. CI 会跑：`Lint & Typecheck`、`build-test / WASM Build & Test`、`Browser Smoke Test`、`WASI build + stale-check`、`Crate integration tests (release)`、`osv-scanner`。全部通过才能汇报完成。
-5. 刷新 wasm 与获取构建产物：
-   - `gh api repos/<owner>/<repo>/actions/runs/<runId>/artifacts` 列 artifact（当前 gh 不支持 `run view --json artifacts`）；
-   - 下载 `WASI` 的 `occt-wasm.wasm.br-fresh` 到 `crate/src/occt-wasm.wasm.br`；
-   - 下载 `build-test` 的 `occt-wasm-dist`，取其中的 `occt-wasm.js` / `occt-wasm.wasm` 放进仓库 `dist/` 供本地 vitest 使用；
-   - 提交 wasm 刷新后重新推分支，等 CI 再全绿。
-6. 本地验证命令：
+2. 本地编译环境（首次一次性准备）：
+   - Windows 不能直接运行 CI builder 里的 Linux Emscripten 二进制；在 WSL/Linux 下准备与 CI 相同的工具链和预编译 OCCT 库：
+     - 从 `.github/workflows/build-wasm.yml` 引用的 builder 镜像（`occt-wasm-builder:latest`）提取 Emscripten 工具链和 `workspace/occt/build` 的预编译静态库/头文件；
+     - 按当前仓库 `occt` 子模块 pin 的 commit 准备 OCCT 源码；生成头文件中写死的 builder 绝对 include 路径（如 `/workspace/occt/src/...`）要指向本地 OCCT 源码目录，确保编译能解析到与 CI 相同版本的源码；
+     - 按 `scripts/fetch-rapidjson.sh` 准备 RapidJSON 1.1.0 头文件到 `3rdparty/rapidjson`（包含该脚本的 const-member 补丁）。
+   - 不要求每次重建 OCCT 静态库；复用上述预编译库即可。首次准备完成后应保留本地缓存，避免每次重新下载/解压。
+3. 每个 API 分支的本地编译与测试（必须在提交/推送之前完成）：
+   - 在当前分支源码上重新编译 facade C++（`facade/src/*.cpp` + `facade/generated/kernel.cpp` + `facade/generated/bindings.cpp`，排除 `wasi_exports.cpp`），并链接预编译 OCCT 静态库，生成该分支专属的 `dist/occt-wasm.js` / `dist/occt-wasm.wasm`；不得使用旧 dist、其它分支的 dist 或 CI 下载产物替代本地编译。
+   - 编译/link 参数对齐 `xtask/src/build.rs`：`-fwasm-exceptions -msimd128`、`-sEXPORT_ES6=1`、`-sMODULARIZE=1`、`-sEXPORT_NAME=createOcctWasm`、`--pre-js`/`--post-js`、以及 `wasm-opt` 等。
+   - 用同一套 Emscripten 环境在本地构建 WASI 版本并刷新 `crate/src/occt-wasm.wasm.br`（`cargo xtask build-wasi` 或等价步骤），不要等 CI 产出后才补提交旧 wasm.br。
+4. 本地验证命令（全部通过后才允许提交）：
 
    ```powershell
    cargo xtask codegen
    cargo fmt --all
    cargo clippy --all-targets -- -D warnings
    cd ts
+   npm run build
    npx tsgo --noEmit
+   npx tsgo --noEmit -p ../tsconfig.test.json
    npx vitest run ../test/<name>.test.ts
+   npx vitest run
    cd ..
-   npm run typecheck:tests
+   npm run test:bundler
+   node scripts/check-doc-snippets.mjs
+   cd ts && npx tsgo --noEmit -p ../target/doc-snippets/tsconfig.json && cd ..
    ```
 
-   Windows 下 `npm run typecheck:docs`（`scripts/check-doc-snippets.mjs` 内 `npx` 子进程）可能本地误报；可直接 `npx tsgo --noEmit -p target/doc-snippets/tsconfig.json` 验证，最终以 CI 为准。
-7. 用户审查通过并明确要求"提上游 PR"后执行：
+   - `cd ts && npm run build` 是必需的：`test/raw-access.test.ts` 等测试读 `ts/dist/index.js` 与 `ts/dist/occt-wasm.wasm`；不先构建会出现假失败。
+   - 新 API 测试文件必须通过，完整 `npx vitest run` 也必须通过，范围与 CI `build-test` 对齐。
+   - Windows 下 `npm run typecheck:docs`（`scripts/check-doc-snippets.mjs` 内 `npx` 子进程）可能本地误报；该脚本会先重新生成 `target/doc-snippets/`，随后用上面的 `npx tsgo --noEmit -p ../target/doc-snippets/tsconfig.json` 直接验证。
+   - Windows 下 `test/reembed-wasmbr.test.ts` 依赖 bash 脚本与 symlink（会因路径转换/`EPERM` 失败），`npm run test:bundler` 的 Vite 检查会因 Windows 路径分隔符失败；这两项不是分支代码问题，需在 Linux/WSL 或 CI 上覆盖，但其余测试不得借此跳过。
+   - 任一项失败就在本地修复并重跑，禁止先 push 让 CI 暴露问题。
+5. 本地全部通过后，提交（一个 API 一个 feature commit，代码、测试、文档、`crate/src/occt-wasm.wasm.br` 一起提交；不要提交本地临时 `dist/` 产物）并推送分支到 fork `origin`。
+   - `crate/src/occt-wasm.wasm.br` 必须在本地按当前分支重新构建 WASI wasm 后用与 `xtask` 相同的 Rust `brotli`（quality 11）压缩刷新；只做源码改动而不刷新该文件会导致 CI `WASI build + stale-check` 失败。
+6. 让用户审查 diff 时，在 fork 开 OPEN PR（不是只发分支 URL；分支页可能看不出变更，也不要在审查前关闭它）：
+
+   ```powershell
+   $fork = gh repo view --json nameWithOwner -q .nameWithOwner
+   gh pr create -R $fork --base main --head feat/<name> --title "..." --body-file <file>
+   ```
+
+7. CI 会跑：`Lint & Typecheck`、`build-test / WASM Build & Test`、`Browser Smoke Test`、`WASI build + stale-check`、`Crate integration tests (release)`、`osv-scanner`。全部通过才能汇报完成。
+   - CI 里的 `occt-wasm-dist` 与 `occt-wasm.wasm.br-fresh` 产物可用于交叉核对，但不能反过来替代本地编译和本地 vitest。
+   - 若 CI 失败，先用本地同一套编译/测试命令复现并修复，再重新推送；不要靠 CI 反复试错。
+8. 用户审查通过并明确要求"提上游 PR"后执行：
 
    ```powershell
    $fork = gh repo view --json nameWithOwner -q .nameWithOwner  # 在 occt-wasm 仓库内，origin=fork
@@ -113,13 +132,13 @@
    ```
 
    创建后检查 `gh pr checks <n> -R $upstream` 直到全绿；fork PR 可注明被上游 PR 取代后关闭。
-8. 若 `gh pr edit` 报 token 缺 `read:org`，改用 API 改标题/正文：
+9. 若 `gh pr edit` 报 token 缺 `read:org`，改用 API 改标题/正文：
 
    ```powershell
    gh api --method PATCH repos/<owner>/<repo>/pulls/<n> -f title="..." -F body=@<file>
    ```
 
-9. **上游未发版前，faijs 不准调用新 API。** faijs CI 使用 npm 上已发布的 `occt-wasm`；等上游 merge 并 release 后，按 `.agents/skills/faijs-occt-wasm-upgrade/SKILL.md` 完成全仓版本升级（所有 package.json 声明、lockfile、CDN 元数据、引擎分类台账与覆盖快照），再在 `packages/core/src/api/split.ts` 传 options、补 faijs 测试并跑 faijs CI。
+10. **上游未发版前，faijs 不准调用新 API。** faijs CI 使用 npm 上已发布的 `occt-wasm`；等上游 merge 并 release 后，按 `.agents/skills/faijs-occt-wasm-upgrade/SKILL.md` 完成全仓版本升级（所有 package.json 声明、lockfile、CDN 元数据、引擎分类台账与覆盖快照），再在 `packages/core/src/api/split.ts` 传 options、补 faijs 测试并跑 faijs CI。
 
 ## 六、PR 说明写法
 

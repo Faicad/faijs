@@ -1,0 +1,24 @@
+给我记住。不准阻塞在ci上。交给你的任务完成后，立刻报告。
+
+现在
+查看提交83d5b915a5f2495926674c7716d844bbf074e1f0， 并查看文档C:\my\Faicad\faijs-step\docs\2026-12-31-faijs-surface-partial-and-wire-on-improvements.md，然后一项项完成开发和测试。每完成一个提交一次。最后总体推送。
+
+---
+
+完成了上面的开发任务后，请阅读文档"C:\my\Faicad\faijs\docs\plans\2026-12-31-explain-selection-cost-and-api-split-plan.md"，然后完成这个任务的开发。
+
+---
+
+这些开发任务都完成后，请一步步跑ci，修复所有错误。
+
+---
+
+ci通过后，请阅读npm发版的skill，升级faijs的版本号并发布npm新版本
+
+---
+
+npm新版本发布后，请在faijs的兄弟目录里，找到所有依赖faijs的npm包的项目。对一个项目，先升级faijs的npm版本，然后跑相关测试，通过后提交。然后继续升级下一个项目。每个项目升级前，需要先同步一次代码，保证是在最新的代码上升级。
+
+---
+
+请把本次会话里我说的所有原话保存到一个文本文件中，放在faijs项目里。
