@@ -4,10 +4,11 @@
  * file 指定资产名（用户上传文件名，不含路径、含后缀），经宿主资产解析器按名解析；
  * 格式由 file 后缀白名单自判（不依赖宿主 format 参数），产物经 fromBrep() 构造器创建。
  *
- * cad 面只认 BREP 可承载的源（STEP/BREP）。SVG/DXF 不是模型文件格式，需先经
- * `cad.svgExtrude` / `cad.dxfExtrude` 或 `cad.profile` + `cad.extrude` 拉伸成实体；
- * STL / 3MF 这类三角网格源是网格面的资产面，走 `@faicad/faijs-mesh` 的 `cad_mesh.load`；
- * mesh 完全不支持拓扑，只有 BREP 面支持拓扑——`cad_mesh.load` 不构建任何拓扑。
+ * cad 面只认 BREP 可承载的源（STEP/BREP/WIRE 轮廓）。SVG/DXF 按纯 2D 轮廓层读入为
+ * XY 平面轮廓面（单岛 face / 多岛 face compound），后续用 `cad.extrude` 或
+ * `cad.profile` 统一的拉伸管线；STL / 3MF 这类三角网格源是网格面的资产面，走
+ * `@faicad/faijs-mesh` 的 `cad_mesh.load`；mesh 完全不支持拓扑，只有 BREP 面支持拓扑
+ * ——`cad_mesh.load` 不构建任何拓扑。
  *
  * @platform occt — 本文件 import `occt-kernel/occtKernel`（XCAF / `importBrepToMesh`
  * 平台面）。本 op 无 `kernel` 声明（运行时按引擎能力静态分派，见下方注释）。
@@ -27,6 +28,12 @@ import { OCCT_BREP_ENGINE_ID } from '../../brep/engine/adapters/occt'
 import { getActiveBrepEngineId } from '../../brep/engine/registry'
 import type { BrepHandle } from '../../brep/engine/types'
 import { OpError } from '../../api/internal/result-unwrap'
+import { FaijsError } from '../../api/faijs-error'
+import { buildProfileShapeWithKernel } from '../../api/profile'
+import { readDXF } from '../../dxf/read'
+import { dxfDocumentToContours } from '../../dxf/contours'
+import { extractSvgContours } from '../../geometry2d/svg-to-curves'
+import { loopsToBlueprints } from '../../geometry2d/contours'
 import {
   getActiveExecutionContext, getBackends, getDisplayMeshMode, isHandleLikeDisplayMode, BrepUnsupportedError, getCurrentStmt,
   setPendingDetectedUnit, setPendingImportModel, withExecutionContext,
@@ -46,6 +53,7 @@ import { handleImportResultToData, importModelViaHandlePort } from '../../api/in
  *
  * 静态分派（现行契约：`cad` 只支持 BREP，不支持 mesh，不存在 mesh 模式）：
  * - STEP/BREP 等 BREP 可承载源 → BREP 路径（loadBrep 异常 = 未预期错误，冒泡上报）
+ * - SVG/DXF 矢量二维源 → 纯 2D 轮廓层 → `cad.profile` 同一构面管线，返回 XY 平面轮廓面
  * - STL/3MF 网格源 → 直接报错并指向 `cad_mesh.load`；mesh 不支持拓扑，只有 BREP 支持拓扑
  * - 无 BREP kernel → 调用前抛 BrepUnsupportedError（不静默回退）
  */
@@ -62,9 +70,10 @@ import { handleImportResultToData, importModelViaHandlePort } from '../../api/in
  * @note handle 模式宿主（注入 `HostPorts.kernelHandles`）走静态分支 `assets.resolveModelSource` → `kernelHandles.importModel`，不转发 `import_step`；其 `parts+assembly+unit` 结果与 XCAF 通道收敛到同一统一契约与同一建壳器，叶子 name/color 落 `child.meta.name` / `child.appearance.color`。
  * @param params.file - 资产文件名（用户上传名，不含路径、含后缀，如 'vise.3mf'）；内容按名从宿主资产库取。type:string
  * @param params.unit - **不支持**：STEP/BREP 走 OCCT 链、单位由文件内部声明决定
- *   （读取时折算）；提供 unit 直接报错。网格源的单位折算属 `cad_mesh.load`。type:string
- * @note 格式由 `file` 后缀白名单自判：step/stp/stpz/brep。宿主不再传 `format`。
+ *   （读取时折算）；SVG/DXF 保留图纸/路径坐标，不做单位换算。提供 unit 直接报错。网格源的单位折算属 `cad_mesh.load`。type:string
+ * @note 格式由 `file` 后缀白名单自判：step/stp/stpz/brep/svg/dxf。宿主不再传 `format`。
  * @note 后缀白名单未命中 → 报错（不猜格式）。
+ * @note SVG/DXF 返回 XY 平面上的轮廓面（不自动拉伸、不缩放、不居中）：单岛为 face，多岛为 face 的 compound；继续 `cad.extrude(profile, { length })` 即进入与 `cad.profile` 相同的面化/拉伸/孔洞管线。handle 显示模式宿主暂未提供 SVG/DXF 宿主解析端口，静态报 `E_IMPORT_FORMAT_UNSUPPORTED`（不静默退回 JS 三角化）。
  * @note 本 op 支持实体和非实体几何叶（wire/face/shell/edge/vertex 等）；OCCT 下 nativeFile 与字节 XCAF 两条路径均保留非实体叶，仅完全不含任何几何叶的文件报 `E_LOAD_BREP_ASSEMBLY_NO_GEOMETRY`。
  * @note **保留（不废弃）**：`../3d_editor` 的「文件导入 Feature」，按宿主资产库文件名解析（用户上传名，不含路径），多零件返回 compound 并注册 `ExecutionResult.importModels` 供宿主批量建 part，语句位置/命名属画布语义。平台几何导入用 `cad.import_step({ path })` / `cad.import_brep({ asset })`（不注册 `importModels`）。**变更其 API 形态必须同步更新 `../3d_editor`**。
  * @example
@@ -97,7 +106,7 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
   // 格式自判：file 后缀白名单 → 归一化格式；未命中即报错（不猜格式）。
   const fmt = formatFromFile(file)
   if (!fmt) {
-    throw new OpError('load', 'E_ARGS_FORM', `[extra/load] unsupported file extension in: ${JSON.stringify(file)} — use one of .step/.stp/.stpz/.brep/.stl/.3mf (the extension is the format; there is no format option)`, { hint: '参数形态不符合该 op 约定：按文档传位置参数或完整参数对象，并检查字段名与必填项。' })
+    throw new OpError('load', 'E_ARGS_FORM', `[extra/load] unsupported file extension in: ${JSON.stringify(file)} — use one of .step/.stp/.stpz/.brep/.svg/.dxf/.stl/.3mf (the extension is the format; there is no format option)`, { hint: '参数形态不符合该 op 约定：按文档传位置参数或完整参数对象，并检查字段名与必填项。' })
   }
 
   const { config, kernel: kernels } = getBackends()
@@ -107,7 +116,7 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
       'load',
       'E_ARGS_FORM',
       `[extra/load] ${JSON.stringify(file)}: 三角网格源走网格面——把 cad.load(...) 改成 ` +
-      "cad_mesh.load('scan.stl', { unit: 'mm' })；cad.load 只收 STEP/BREP 这两类 BREP 模型源（二维轮廓请先拉伸为实体）。",
+      "cad_mesh.load('scan.stl', { unit: 'mm' })；cad.load 只收 STEP/BREP 模型源与 SVG/DXF 二维轮廓（轮廓面后续用 cad.extrude 拉伸）。",
     { hint: '参数形态不符合该 op 约定：按文档传位置参数或完整参数对象，并检查字段名与必填项。' })
   }
   if (!kernel) {
@@ -116,6 +125,51 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
       undefined,
       '当前 load 源需要 BREP 内核才能导入：先初始化并注册 BREP 引擎，或改用可读的网格格式加载。',
     )
+  }
+
+  if (fmt === 'svg' || fmt === 'dxf') {
+    const vectorUnit = buildImportOpts(params.unit)?.unit
+    if (vectorUnit) {
+      throw new OpError(
+        'load',
+        'E_ARGS_FORM',
+        `[extra/load] ${JSON.stringify(file)}: unit 参数不支持 ${fmt}（SVG/DXF 保留图纸/路径坐标，不做单位换算；拉伸长度用 cad.extrude 的 mm 长度）`,
+        { hint: '移除 unit 参数；SVG/DXF 轮廓按文件坐标读入，需要归一尺寸时在轮廓/拉伸参数里缩放。' },
+      )
+    }
+    if (isHandleLikeDisplayMode(getDisplayMeshMode())) {
+      throw new OpError(
+        'load',
+        'E_IMPORT_FORMAT_UNSUPPORTED',
+        `[extra/load] ${JSON.stringify(file)}: handle 显示模式暂不支持 SVG/DXF 矢量轮廓导入（宿主未声明专用轮廓解析端口）`,
+        { hint: 'handle 模式下请改用 cad.dxfExtrude / cad.svgExtrude，或切到 arrays/none 显示模式后用 cad.load 读取轮廓面再 cad.extrude。' },
+      )
+    }
+    const buffer = (await assets.resolveByKey(file)).bytes
+    const text = new TextDecoder('utf-8').decode(new Uint8Array(buffer))
+    return inEntryCtx(() => {
+      let blueprints: ReturnType<typeof loopsToBlueprints>
+      try {
+        if (fmt === 'dxf') {
+          const extraction = dxfDocumentToContours(readDXF(text))
+          blueprints = loopsToBlueprints(extraction.loops)
+        } else {
+          blueprints = loopsToBlueprints(extractSvgContours(text).loops)
+        }
+      } catch (e) {
+        if (e instanceof FaijsError) throw e
+        const msg = e instanceof Error ? e.message : String(e)
+        throw new OpError('load', 'E_LOAD_VECTOR_IMPORT_FAILED', `[extra/load] ${JSON.stringify(file)}: ${msg}`, {
+          hint: 'SVG/DXF 读取失败：确认文件是支持的文本格式且包含闭合轮廓路径。',
+        })
+      }
+      if (blueprints.length === 0) {
+        throw new OpError('load', 'E_LOAD_VECTOR_NO_CONTOURS', `[extra/load] ${JSON.stringify(file)}: no closed contours found`, {
+          hint: 'SVG/DXF 没有闭合轮廓：确认路径/实体闭合，再重试 cad.load。',
+        })
+      }
+      return buildProfileShapeWithKernel({ contours: blueprints, plane: 'XY' }, kernel)
+    })
   }
 
   // BREP 路径（直接执行，不包 try-catch！异常 = 未预期错误，冒泡上报）
@@ -312,7 +366,8 @@ const loadCache = new Map<string, { parts: LoadBrepAssemblyPart[]; assembly?: Im
  * 且 mesh 完全不支持拓扑，只有 BREP 面支持拓扑（mesh 的 `faceRanges` 只是显示分组）。
  */
 /** 文件加载白名单（P8 §4.2/§4.3，与 3d_editor config/file-formats 的 CAD 模型扩展名对齐）：
- * 白名单保留 stl/3mf 仅用于给出「改走 cad_mesh.load」的明确报错；BREP 路径支持 step/stp/stpz/brep。
+ * 白名单保留 stl/3mf 仅用于给出「改走 cad_mesh.load」的明确报错；BREP 路径支持 step/stp/stpz/brep；
+ * svg/dxf 是纯 2D 轮廓源，读成 XY 平面轮廓面（cad.profile 同一构面管线），不自动拉伸。
  * iges/igs 刻意不在白名单——occt-wasm 未链接 TKDEIGES（brep-chain CAD_FORMATS 注释），
  * 走 BREP 路径必然失败；报「不支持的扩展名」比报内核错误更清晰。宿主 iges 现状路径保留。
  * 返回归一化格式：stp/stpz → 'step'，其余原样；白名单未命中返回 undefined。
@@ -324,6 +379,8 @@ const LOAD_EXTENSION_WHITELIST: Record<string, string> = {
   stp: 'step',
   stpz: 'step',
   brep: 'brep',
+  svg: 'svg',
+  dxf: 'dxf',
 }
 
 function formatFromFile(file: string): string | undefined {

@@ -833,7 +833,7 @@ const p = cad.load({ file: 'model.step' })
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `file` | `string` |  | — | 资产文件名（用户上传名，不含路径、含后缀，如 'vise.3mf'）；内容按名从宿主资产库取 |
-| `unit` | `string` |  | — | **不支持**：STEP/BREP 走 OCCT 链、单位由文件内部声明决定 （读取时折算）；提供 unit 直接报错。网格源的单位折算属 `cad_mesh.load` |
+| `unit` | `string` |  | — | **不支持**：STEP/BREP 走 OCCT 链、单位由文件内部声明决定 （读取时折算）；SVG/DXF 保留图纸/路径坐标，不做单位换算。提供 unit 直接报错。网格源的单位折算属 `cad_mesh.load` |
 
 **异步**。Shape 加载的几何，永远是 part 的第一条语句，后面可接特征链。单零件返回 Shape，多零件返回 CompoundShape。
 
@@ -843,9 +843,11 @@ const p = cad.load({ file: 'model.step' })
 >
 > handle 模式宿主（注入 `HostPorts.kernelHandles`）走静态分支 `assets.resolveModelSource` → `kernelHandles.importModel`，不转发 `import_step`；其 `parts+assembly+unit` 结果与 XCAF 通道收敛到同一统一契约与同一建壳器，叶子 name/color 落 `child.meta.name` / `child.appearance.color`。
 >
-> 格式由 `file` 后缀白名单自判：step/stp/stpz/brep。宿主不再传 `format`。
+> 格式由 `file` 后缀白名单自判：step/stp/stpz/brep/svg/dxf。宿主不再传 `format`。
 >
 > 后缀白名单未命中 → 报错（不猜格式）。
+>
+> SVG/DXF 返回 XY 平面上的轮廓面（不自动拉伸、不缩放、不居中）：单岛为 face，多岛为 face 的 compound；继续 `cad.extrude(profile, { length })` 即进入与 `cad.profile` 相同的面化/拉伸/孔洞管线。handle 显示模式宿主暂未提供 SVG/DXF 宿主解析端口，静态报 `E_IMPORT_FORMAT_UNSUPPORTED`（不静默退回 JS 三角化）。
 >
 > 本 op 支持实体和非实体几何叶（wire/face/shell/edge/vertex 等）；OCCT 下 nativeFile 与字节 XCAF 两条路径均保留非实体叶，仅完全不含任何几何叶的文件报 `E_LOAD_BREP_ASSEMBLY_NO_GEOMETRY`。
 >

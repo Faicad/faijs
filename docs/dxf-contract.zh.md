@@ -157,4 +157,10 @@ const circles = back.query('CIRCLE')
 - `cad.dxfExtrude` 保留旧参数与旧错误码：`E_DXF_TO_SOLID_BAD_DEPTH`、`E_DXF_TO_SOLID_IMPORT_FAILED`（DXF 读取/语法失败）、`E_DXF_TO_SOLID_NO_CONTOURS`（没有闭合轮廓）、`E_DXF_TO_SOLID_FACE_FAILED` 与 `E_DXF_TO_SOLID_EXTRUDE_FAILED`。自交轮廓保留 `cad.profile` 抛出的 `E_PROFILE_SELF_INTERSECT`（决策 D3）。`targetLongSide` 只对二维轮廓缩放一次；`depth` 不参与缩放。旧版 `layer` 过滤、XY 居中、Z 底部对齐与单实体融合只属于该兼容创建器。
 - `cad.svgExtrude` 保留 `E_SVG_TO_SOLID_NO_PATHS`、`E_SVG_TO_SOLID_NO_CLOSED_SUBPATHS` 与 `E_SVG_TO_SOLID_NO_SOLIDS`。当 SVG 的自然宽度与高度都大于 0 时，二维轮廓按 `targetLongSide` 缩放一次；没有自然尺寸的 SVG 使用缩放 1。旧版 `unifySameDomain` 步骤为兼容 SVG 保留开启。
 - `cad.profile` + `cad.extrude` 仍是公开推荐路径：它们不会隐式缩放、居中或融合多个岛。给定相同的二维轮廓与深度，在计入兼容创建器的居中/融合后处理后，体积、包围盒尺寸与拓扑一致。
-- 旧子路径 `@faicad/faijs/brep/dxf/dxf-import`（及其 `parseDxfEntities` / `dxfEntitiesToWires` / `importDxf*` 导出）已在 v0.60.0 兼容发布后删除。请改用 `readDXF` + `dxfDocumentToContours`。`cad.load` 只接收 STEP/BREP 模型文件；SVG/DXF 输入走拉伸创建器或 profile 管线。
+- 旧子路径 `@faicad/faijs/brep/dxf/dxf-import`（及其 `parseDxfEntities` / `dxfEntitiesToWires` / `importDxf*` 导出）已在 v0.60.0 兼容发布后删除。请改用 `readDXF` + `dxfDocumentToContours`。`cad.load` 接收 STEP/BREP 模型文件以及 `.svg`/`.dxf` 矢量图；SVG/DXF 经纯二维轮廓层与 `buildProfileShape` 读入，返回 XY 平面轮廓（face 或 face compound），可直接进入共享的 `cad.extrude` 管线；它不会自动缩放、居中或拉伸。`handle` 显示模式宿主尚未提供专用 SVG/DXF 解析端口，因此 `cad.load` 对矢量文件静态报 `E_IMPORT_FORMAT_UNSUPPORTED`。
+
+## 10. 迁移说明
+
+- **直接 DXF 解析**：已被删除的 `parseDxfEntities` / `dxfEntitiesToWires` / `importDxfProfiles` 调用改用 `readDXF` → `dxfDocumentToContours` → `loopsToBlueprints` / `blueprintToProfileLoop`（整文件导入可直接走脚本面 `cad.load({ file })` → `cad.extrude`）。
+- **拉伸创建器**：`cad.dxfExtrude` 与 `cad.svgExtrude` 作为已废弃兼容路径保留旧缩放/居中/融合行为；新代码使用 `cad.load({ file: 'part.dxf' })` + `cad.extrude(profile, { length })`（不做隐式缩放）或显式 `cad.profile` + `cad.extrude`。`dxfToSolid` / `svgToSolid` 仍是同一 profile/extrude 核心上的薄适配层。
+- **图层与文字**：实体属性缺省图层为 `0`；非 ASCII 字符串在 R2000 输出编码为 `\U+XXXX` 转义；sheetmetal DXF 输出使用同一套 `DxfDocument` / `writeDXF` 写出器，图层、MTEXT 标注、句柄与 `$HANDSEED` 共享同一实现。

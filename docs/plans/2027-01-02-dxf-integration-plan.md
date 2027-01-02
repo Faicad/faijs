@@ -545,3 +545,7 @@ export function dxfDocumentToContours(doc: DxfDocument, opts?: DxfContourOptions
 - [x] `cad.dxfExtrude` / `cad.svgExtrude` 与 `cad.profile` + `cad.extrude` 共用 `buildProfileShape` + `buildExtrudeShape`，旧 creator 仅剩参数/错误码/放置/融合/居中适配；targetLongSide 只缩放一次。
 - [x] sheetmetal DXF 由 `DxfDocument` + `writeDXF` 输出，手写 R2000 writer 删除，输出结构/图层/标注/句柄/回读测试通过。
 - [x] `docs/dxf-contract.md` / `.zh.md` / `.i18n.yaml`、类型测试、`dxf.test.ts`、`dxf-read-fixtures.test.ts`、轮廓/SVG/拉伸/sheetmetal 测试与 API 覆盖/文档门禁全部同步通过。
+
+## 13. 后续补做（D6 路线 A）
+
+- [x] `cad.load` 恢复 `.svg/.dxf` 后缀路由：`readDXF` + `dxfDocumentToContours` 或 `extractSvgContours` → `loopsToBlueprints` → `buildProfileShapeWithKernel`，返回 XY 平面轮廓（单岛 face / 多岛 face compound，不自动缩放/居中/拉伸），下游统一走 `cad.extrude`；`unit` 参数与空轮廓/解析失败显式报错。`handle` 显示模式仍按 2026-12-26 方案静态报 `E_IMPORT_FORMAT_UNSUPPORTED`（宿主无专用 SVG/DXF 解析端口）。新增回归 `packages/core/test/dxf/dxf-load.test.ts`，`docs/dxf-contract` 双语补充 `.svg/.dxf` 路由与迁移说明。
