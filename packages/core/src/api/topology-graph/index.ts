@@ -164,7 +164,8 @@ export function topologyGraphFromHandle(
   options: TopologyGraphOptions = {},
 ): TopologyGraph {
   if (options === null || typeof options !== 'object') {
-    throw faijsError('E_TOPOLOGY_GRAPH_BAD_OPTIONS', 'options must be an object')
+    throw faijsError('E_TOPOLOGY_GRAPH_BAD_OPTIONS', 'options must be an object', {
+      hint: 'Pass an options object or omit it to use defaults.' })
   }
   const allowed = new Set(['withCurveParams', 'withSurfaceParams', 'withPcurves', 'extents'])
   for (const key of Object.keys(options)) {
@@ -176,13 +177,15 @@ export function topologyGraphFromHandle(
   }
   for (const key of ['withCurveParams', 'withSurfaceParams', 'withPcurves'] as const) {
     if (options[key] !== undefined && typeof options[key] !== 'boolean') {
-      throw faijsError('E_TOPOLOGY_GRAPH_BAD_OPTIONS', `${key} must be a boolean`)
+      throw faijsError('E_TOPOLOGY_GRAPH_BAD_OPTIONS', `${key} must be a boolean`, {
+        hint: 'Set withCurveParams, withSurfaceParams and withPcurves to true or false.' })
     }
   }
   let dir: Vec3 | null = null
   if (options.extents !== undefined) {
     if (options.extents === null || typeof options.extents !== 'object' || Array.isArray(options.extents)) {
-      throw faijsError('E_TOPOLOGY_GRAPH_BAD_OPTIONS', 'extents must be an object with a dir field')
+      throw faijsError('E_TOPOLOGY_GRAPH_BAD_OPTIONS', 'extents must be an object with a dir field', {
+        hint: 'Pass extents as { dir: [x, y, z] }.' })
     }
     dir = normalizeExtentsDir(options.extents.dir)
   }

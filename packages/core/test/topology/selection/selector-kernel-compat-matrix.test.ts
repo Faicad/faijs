@@ -900,7 +900,7 @@ describe('occt.faceN / edgeN / vertexN 命名空间归属与预检', () => {
   it('存在性：cad 命名空间 / 符号表 / CAD_KERNEL_MAP 不含三者，occt 命名空间含三者，TS 具名导出保留', () => {
     const cadNs = createApiNamespace() as Record<string, unknown>
     const occtNs = createOcctNamespace() as Record<string, unknown>
-    expect(OCCT_NAMESPACE_METHOD_NAMES).toHaveLength(146)
+    expect(OCCT_NAMESPACE_METHOD_NAMES).toHaveLength(152)
     for (const name of ['edgeN', 'faceN', 'vertexN']) {
       expect(SYMBOL_TABLE).not.toHaveProperty(name)
       expect(cadNs).not.toHaveProperty(name)

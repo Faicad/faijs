@@ -268,17 +268,21 @@ function planeError(code: string, detail: string): never {
 export function sectionProfile(shape: Shape, options: SectionProfileOptions): SectionProfileResult {
   assertKernelFor('sectionProfile', 'occt')
   if (options === null || typeof options !== 'object' || options.plane === null || typeof options.plane !== 'object') {
-    throw faijsError('E_SECTION_PROFILE_BAD_PLANE', 'options.plane is required')
+    throw faijsError('E_SECTION_PROFILE_BAD_PLANE', 'options.plane is required', {
+      hint: 'Provide options.plane as { point: [x, y, z], normal: [x, y, z] }.' })
   }
   const want = options.want ?? 'faces'
   if (want !== 'faces' && want !== 'curves') {
-    throw faijsError('E_SECTION_PROFILE_BAD_OPTIONS', `want must be 'faces' or 'curves', got ${JSON.stringify(want)}`)
+    throw faijsError('E_SECTION_PROFILE_BAD_OPTIONS', `want must be 'faces' or 'curves', got ${JSON.stringify(want)}`, {
+      hint: 'Set want to \'faces\' (default) or \'curves\'.' })
   }
   if (options.strictClosed !== undefined && typeof options.strictClosed !== 'boolean') {
-    throw faijsError('E_SECTION_PROFILE_BAD_OPTIONS', 'strictClosed must be a boolean')
+    throw faijsError('E_SECTION_PROFILE_BAD_OPTIONS', 'strictClosed must be a boolean', {
+      hint: 'Set strictClosed to true or false.' })
   }
   if (options.withSourceSolid !== undefined && typeof options.withSourceSolid !== 'boolean') {
-    throw faijsError('E_SECTION_PROFILE_BAD_OPTIONS', 'withSourceSolid must be a boolean')
+    throw faijsError('E_SECTION_PROFILE_BAD_OPTIONS', 'withSourceSolid must be a boolean', {
+      hint: 'Set withSourceSolid to true or false.' })
   }
   const rawPoint = options.plane.point
   const rawNormal = options.plane.normal
@@ -400,7 +404,8 @@ export function sectionProfile(shape: Shape, options: SectionProfileOptions): Se
       }
       let range: { first: number; last: number }
       try { range = raw.curveParameters(eh) } catch (err) {
-        throw faijsError('E_SECTION_PROFILE_CURVE_DATA', err instanceof Error ? err.message : String(err))
+        throw faijsError('E_SECTION_PROFILE_CURVE_DATA', err instanceof Error ? err.message : String(err), {
+          hint: 'Ensure the section edge has a valid curve parameter range.' })
       }
       let snap
       try {
@@ -411,13 +416,15 @@ export function sectionProfile(shape: Shape, options: SectionProfileOptions): Se
           const bs: BrepNurbsCurveData = snap.bspline
           if (bs.periodic) {
             throw faijsError('E_SECTION_PROFILE_CURVE_DATA', 'periodic B-spline section edge is not supported by this implementation', {
+              hint: 'Avoid periodic B-spline section edges, or shift/rotate the section plane so section edges are non-periodic.',
               details: { first: range.first, last: range.last },
             })
           }
         }
       } catch (err) {
         if (err instanceof Error && err.message.includes('E_SECTION_PROFILE_CURVE_DATA')) throw err
-        throw faijsError('E_SECTION_PROFILE_CURVE_DATA', err instanceof Error ? err.message : String(err))
+        throw faijsError('E_SECTION_PROFILE_CURVE_DATA', err instanceof Error ? err.message : String(err), {
+          hint: 'Ensure the kernel returns valid curve data for the section edges.' })
       }
       const pFirst = raw.curvePointAtParam(eh, range.first)
       const pLast = raw.curvePointAtParam(eh, range.last)

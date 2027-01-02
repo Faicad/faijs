@@ -48,7 +48,7 @@ export const COMMON_EXCLUSIONS: Readonly<Record<CommonExclusionCategory, readonl
     'approximateEdge', 'approximateFace', 'bandProfiles', 'beginSketch', 'circleArc',
     'ellipseArc', 'ellipseEdge', 'faceFromWire', 'formatBandProfilesSummary', 'helix',
     'profileFromRings', 'segLine', 'sketch', 'sketchOnFace', 'sketchOnPlane',
-    'sliceBandProfiles', 'slotSegments', 'tangentArc', 'wireOn',
+    'nativeToBspline', 'sectionProfile', 'sliceBandProfiles', 'slotSegments', 'tangentArc', 'wireOn',
   ],
   'pmi-annotation': [
     'formatGeneralNote', 'formatThreadHole', 'pmiDatums', 'pmiGeneralNotes',
@@ -67,6 +67,7 @@ export const COMMON_EXCLUSIONS: Readonly<Record<CommonExclusionCategory, readonl
     'setBooleanOperandValidation', 'setUnits',
   ],
   'topology-entity-selection': [
-    'created', 'face', 'select', 'selectionGeometry', 'sharedEdge', 'sharedEdges', 'vertex',
+    'created', 'face', 'select', 'selectionGeometry', 'sharedEdge', 'sharedEdges',
+    'subShapeExtents', 'subShapeVertices', 'topologyGraph', 'vertex',
   ],
 })
