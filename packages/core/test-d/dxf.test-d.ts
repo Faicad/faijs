@@ -7,6 +7,7 @@
  */
 
 import { expectTypeOf } from 'vitest'
+import type { Curve2dObj } from '@faicad/faijs/geometry2d'
 import type { LibNamespace } from '@faicad/faijs'
 import {
   DxfBuilder,
@@ -23,6 +24,8 @@ import {
   STANDARD_LINETYPES,
   beginDrawing,
   createDxfNamespace,
+  dxfDocumentToContours,
+  bulgeToCurve2d,
   dxfError,
   newDXF,
   readDXF,
@@ -53,6 +56,9 @@ import {
   type DxfSpline,
   type DxfText,
   type DxfVersion,
+  type DxfContourOptions,
+  type DxfContourResult,
+  type DxfContourLayerResult,
   type ReadDxfOptions,
 } from '@faicad/faijs/dxf'
 
@@ -157,6 +163,17 @@ expectTypeOf<DxfLayerOptions['linetype']>().toEqualTypeOf<string | undefined>()
 expectTypeOf<DxfLinetypeOptions['description']>().toEqualTypeOf<string | undefined>()
 expectTypeOf<ReadDxfOptions['strict']>().toEqualTypeOf<boolean | undefined>()
 expectTypeOf<DxfQueryFilter['type']>().toEqualTypeOf<DxfEntityType | DxfEntityType[] | undefined>()
+
+// ── 3b. 2D contour extraction ───────────────────────────────────────────────
+
+expectTypeOf(dxfDocumentToContours).parameter(0).toEqualTypeOf<DxfDocument>()
+expectTypeOf(dxfDocumentToContours).parameter(1).toEqualTypeOf<DxfContourOptions | undefined>()
+expectTypeOf(dxfDocumentToContours(doc)).toEqualTypeOf<DxfContourResult>()
+expectTypeOf<DxfContourOptions['include']>().toEqualTypeOf<readonly string[] | undefined>()
+expectTypeOf<DxfContourOptions['project3d']>().toEqualTypeOf<boolean | undefined>()
+expectTypeOf<DxfContourResult['byLayer']>().toEqualTypeOf<DxfContourLayerResult[]>()
+expectTypeOf(bulgeToCurve2d(0, 0, 1, 0, 0)).toEqualTypeOf<Curve2dObj | null>()
+expectTypeOf(bulgeToCurve2d).parameter(4).toEqualTypeOf<number>()
 
 // ── 4. negative assertions ─────────────────────────────────────────────────
 

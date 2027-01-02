@@ -202,6 +202,9 @@
       "@faicad/faijs/api/compound-geom": [
         "./packages/core/src/api/compound-geom.ts"
       ],
+      "@faicad/faijs/api/contour-bridge": [
+        "./packages/core/src/api/contour-bridge.ts"
+      ],
       "@faicad/faijs/api/curve-sketch/index": [
         "./packages/core/src/api/curve-sketch/index.ts"
       ],

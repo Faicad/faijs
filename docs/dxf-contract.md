@@ -139,3 +139,13 @@ const text = doc.toDXF()
 const back = dxf.readDXF(text)
 const circles = back.query('CIRCLE')
 ```
+
+## 8. 2D contour extraction
+
+The kernel-free contour layer turns `DxfDocument` modelspace entities into exact 2D curves and closed loops, and shares loop chaining / nested grouping with the SVG pipeline (`@faicad/faijs/geometry2d`). It never performs self-intersection validation: that stays the single responsibility of `cad.profile` (`buildProfileShape`).
+
+- `dxfDocumentToContours(doc, options?)` maps supported entities to `Curve2dObj`s, chains open curves within `closeTolerance` (default `1e-6`), classifies loops with `classifyNested` (even depth = outer, odd depth = hole, islands inside holes = separate outer groups), and returns `{ loops, groups, byLayer, warnings }`.
+- Supported inputs: `LINE`, `LWPOLYLINE` / `POLYLINE` (including bulges and 2D `elevation`/Z handling), `CIRCLE`, `ARC`, `ELLIPSE`, and `SPLINE`. `SPLINE` with control points uses exact B-spline data; fit-only splines sample the fit polyline and emit `E_DXF_SPLINE_FIT_ONLY`; invalid knots emit `E_DXF_SPLINE_BAD_KNOTS`; unsupported or degenerate entities emit `CONTOUR_DEGENERATE` warnings.
+- By default 3D polylines and non-zero elevation entities are skipped with `E_DXF_3D_POLYLINE`; pass `project3d: true` to project them onto XY. Layer filters: `layer` or `include` / `exclude` (mutually exclusive), matched case-insensitively unless `caseInsensitive: false`.
+- `bulgeToCurve2d(x1, y1, x2, y2, bulge)` converts a DXF bulge segment to an exact arc (`bulge > 0` is counter-clockwise from start to end; `|bulge| > 1` yields a major arc).
+- `chainCurvesToLoops` / `classifyContourLoops` / `loopsToBlueprints` are the shared pure 2D helpers; `blueprintToProfileLoop` and `contourLoopToProfileLoop` (from `@faicad/faijs/api`) adapt them to `cad.profile` `ProfileLoop` data. The main integration path passes `Blueprint`s directly to `buildProfileShape` so exact circles, arcs, ellipses and B-splines are preserved.

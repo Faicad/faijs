@@ -26,14 +26,18 @@ import { getSolidBoundingBox } from '../brep-utils'
 import { parseSvgNaturalSize } from '../../primitives/parse-svg-size'
 import {
   extractSvgPaths,
-  tokenizeSvgPath,
   extractGroupTransform,
   computeBBox,
   computeSignedArea,
 } from '../../primitives/svg/svg-path'
 import { classifyNested } from '../../geometry2d/nesting'
-import type { SvgTransform } from '../../primitives/svg/svg-path'
-import { makeLine2d, makeBezier2d, makeArc2dThreePoints, type Curve2dObj } from '../../geometry2d/curve2d'
+import type { Curve2dObj } from '../../geometry2d/curve2d'
+import { curveEnd, curveStart } from '../../geometry2d/contours'
+import {
+  applyAffineToCurves,
+  parseSvgPathToCurves,
+  svgTransformToCurveAffine,
+} from '../../geometry2d/svg-to-curves'
 import { Blueprint } from '../../geometry2d/blueprint'
 import { assembleWire } from '../../geometry2d/bridge/lift-on-plane'
 import { FaijsError } from '../../api/faijs-error'
@@ -58,92 +62,23 @@ interface ClosedSubpath {
   signedArea: number
   /** 对应的 OCCT wire */
   wire: BrepHandle
+  /** Exact pure-2D curves (Y-up) backing this subpath. */
+  curves: Curve2dObj[]
+  /** Whether the subpath was explicitly/implicitly closed by the parser. */
+  closed: boolean
 }
 
-// ─── SVG 元素提取 / transform / tokenizer ───
-// 与 mesh 链共享同一实现（primitives/svg/svg-path.ts）：
-// extractSvgPaths / parseSvgTransform / extractGroupTransform / tokenizeSvgPath。
-// brep 链保留精确几何语义（Bezier→OCCT 曲线、Arc→三点圆弧），
-// 语法层（元素提取、矩阵解析、tokenizer）不重复实现。
+// ─── SVG path → pure 2D curves → OCCT wires ───
 
-// ─── SVG transform 处理（OCCT 矩阵适配，brep 链特有） ───
-function svgTransformToOcctMatrix(gt: SvgTransform): number[] {
-  // SVG: x' = a*x + c*y + e, y' = b*x + d*y + f
-  // OCCT 点的 Y 已翻转 (y_occt = -y_svg)，所以：
-  // x'_occt = a*x_occt - c*y_occt + e
-  // y'_occt = -b*x_occt + d*y_occt - f
-  // OCCT transform 数组格式: [r00,r01,r02,tx, r10,r11,r12,ty, r20,r21,r22,tz]
-  return [
-    gt[0], -gt[2], 0, gt[4],
-    -gt[1], gt[3], 0, -gt[5],
-    0, 0, 1, 0,
-  ]
-}
-
-/** 对 OCCT 空间点应用 SVG 2D 变换 */
-function applySvgTransformToOcctPoint(p: Pt, gt: SvgTransform): Pt {
-  // p 在 OCCT 空间 (Y-up)，先转回 SVG 空间 (Y-down)
-  const svgX = p.x
-  const svgY = -p.y
-  const tx = gt[0] * svgX + gt[2] * svgY + gt[4]
-  const ty = gt[1] * svgX + gt[3] * svgY + gt[5]
-  return { x: tx, y: -ty, z: 0 }
-}
-
-// ─── SVG path tokenizer ───
-
-// ─── SVG path → OCCT edges ───
-
-/** Y 轴翻转：SVG Y-down → OCCT Y-up */
-function flipY(x: number, y: number): Pt {
-  return { x, y: -y, z: 0 }
-}
-
-/** 将二次贝塞尔转为三次贝塞尔的控制点 */
-function quadToCubic(p0: Pt, cp: Pt, p2: Pt): [Pt, Pt] {
-  return [
-    { x: (2 * cp.x + p0.x) / 3, y: (2 * cp.y + p0.y) / 3, z: 0 },
-    { x: (2 * cp.x + p2.x) / 3, y: (2 * cp.y + p2.y) / 3, z: 0 },
-  ]
-}
-
-/** cursor 状态 */
-interface PathCursor {
-  cx: number; cy: number
-  sx: number; sy: number
-  prevControlX: number; prevControlY: number
-  lastCmd: string
-}
-
-/**
- * SVG arc 参数 → sagitta 中点 → 三点圆弧。
- *
- * 算法与 brepjs createStandardArc（`:296`）一致：
- * 1. 弦中点 = (from + to) / 2
- * 2. 弦长 = dist(from, to)
- * 3. sagitta = r - sqrt(r² - (chord/2)²)
- * 4. 中点 = 弦中点 + sagitta * 法线方向
- */
-function arcMidPoint(
-  fromX: number, fromY: number,
-  toX: number, toY: number,
-  rx: number, ry: number,
-  largeArc: boolean, sweepFlag: boolean,
-): Pt {
-  const r = Math.max(rx, ry)
-  const dx = toX - fromX
-  const dy = toY - fromY
-  const dist = Math.sqrt(dx * dx + dy * dy)
-  const halfChord = dist / 2
-  const sagitta = halfChord < r ? r - Math.sqrt(r * r - halfChord * halfChord) : r
-
-  const sign = (largeArc !== sweepFlag ? 1 : -1) * (sweepFlag ? 1 : -1)
-  const nx = -dy / dist
-  const ny = dx / dist
-  const midX = (fromX + toX) / 2 + sign * sagitta * nx
-  const midY = (fromY + toY) / 2 + sign * sagitta * ny
-
-  return flipY(midX, midY)
+function verticesFromCurves(curves: Curve2dObj[]): Pt[] {
+  if (curves.length === 0) return []
+  const first = curveStart(curves[0]!)
+  const pts: Pt[] = [{ x: first[0], y: first[1], z: 0 }]
+  for (const c of curves) {
+    const e = curveEnd(c)
+    pts.push({ x: e[0], y: e[1], z: 0 })
+  }
+  return pts
 }
 
 /**
@@ -151,6 +86,7 @@ function arcMidPoint(
  *
  * 每个 M...Z 闭合段（或 M...M 隐式闭合段）对应一个 wire。
  * 未闭合的段（无 Z，后接 M 或结束）也会生成 wire（但标记为未闭合）。
+ * 路径语法解析与曲线构造复用纯 2D 层 `parseSvgPathToCurves`（与 DXF 轮廓层同一条链）。
  *
  * @param kernel OCCT 内核
  * @param pathD SVG path `d` 属性字符串
@@ -160,313 +96,38 @@ export function parseSVGPathToWires(
   kernel: BrepEngineApi,
   pathD: string,
 ): ClosedSubpath[] {
-  const tokens = tokenizeSvgPath(pathD)
   const subpaths: ClosedSubpath[] = []
-
-  const cursor: PathCursor = {
-    cx: 0, cy: 0, sx: 0, sy: 0,
-    prevControlX: 0, prevControlY: 0, lastCmd: '',
-  }
-
-  // geometry2d 迁移（2026-10-17）：各 case 只产出 Curve2dObj（flipY 在构造点时
-  // 一次性应用），wire 组装统一经 assembleWire——与 sketch/profile/DXF 同一管线。
-  // 曲线→edge 的内核调用全部收敛到 liftCurve2dToPlane，本文件不再直接调内核。
-  let currentCurves: Curve2dObj[] = []
-  let currentPoints: Pt[] = []
-  let lastPt: Pt | null = null
-  let subpathStart: Pt | null = null
-
-  function flushWire(closed: boolean): void {
-    if (currentCurves.length === 0) {
-      currentPoints = []
-      return
-    }
-    // 如果闭合且终点≠起点，补一条闭合线段（Curve2d 层）
-    if (closed && subpathStart && lastPt &&
-        (Math.abs(subpathStart.x - lastPt.x) > 1e-9 ||
-         Math.abs(subpathStart.y - lastPt.y) > 1e-9)) {
-      currentCurves.push(makeLine2d(lastPt.x, lastPt.y, subpathStart.x, subpathStart.y))
-      currentPoints.push(subpathStart)
-    }
-
+  for (const sp of parseSvgPathToCurves(pathD)) {
+    const curves = sp.curves
+    if (curves.length === 0) continue
+    const points = verticesFromCurves(curves)
+    let areaPts = points
+    if (!sp.closed && points.length >= 2) areaPts = [...points, points[0]!]
     try {
-      const wire = assembleWire(kernel, 'XY', new Blueprint(currentCurves))
-
-      const pts = closed ? currentPoints : [...currentPoints]
-      // 如果未闭合但有点，尝试闭合以计算 bbox/area
-      if (!closed && pts.length >= 2) {
-        pts.push(pts[0])
-      }
-
-      if (pts.length >= 3) {
-        const bbox = computeBBox(pts)
-        const signedArea = computeSignedArea(pts)
-        subpaths.push({ points: currentPoints, bbox, signedArea, wire })
+      const wire = assembleWire(kernel, 'XY', new Blueprint(curves))
+      if (areaPts.length >= 3) {
+        subpaths.push({
+          points,
+          bbox: computeBBox(areaPts),
+          signedArea: computeSignedArea(areaPts),
+          wire,
+          curves,
+          closed: sp.closed,
+        })
       } else {
         subpaths.push({
-          points: currentPoints,
+          points,
           bbox: { minX: 0, minY: 0, maxX: 0, maxY: 0 },
           signedArea: 0,
           wire,
+          curves,
+          closed: sp.closed,
         })
       }
     } catch {
       // Blueprint 组线失败 → 丢弃该子路径（曲线未落成 edge，无需 release）
     }
-
-    currentCurves = []
-    currentPoints = []
   }
-
-  for (const { command, args } of tokens) {
-    const isRelative = command === command.toLowerCase()
-    const cmd = command.toUpperCase()
-
-    switch (cmd) {
-      case 'M': {
-        // 如果有当前曲线，先 flush（隐式闭合不补线）
-        if (currentCurves.length > 0) flushWire(false)
-
-        let i = 0
-        while (i + 1 < args.length) {
-          const x = (isRelative ? cursor.cx : 0) + (args[i] ?? 0)
-          const y = (isRelative ? cursor.cy : 0) + (args[i + 1] ?? 0)
-          if (i === 0) {
-            cursor.sx = x
-            cursor.sy = y
-            lastPt = flipY(x, y)
-            subpathStart = lastPt
-            currentPoints.push(lastPt)
-          } else {
-            // 隐式 L
-            const curr = flipY(x, y)
-            if (lastPt && (Math.abs(curr.x - lastPt.x) > 1e-9 || Math.abs(curr.y - lastPt.y) > 1e-9)) {
-              currentCurves.push(makeLine2d(lastPt.x, lastPt.y, curr.x, curr.y))
-              currentPoints.push(curr)
-            }
-            lastPt = curr
-          }
-          cursor.cx = x
-          cursor.cy = y
-          i += 2
-        }
-        break
-      }
-      case 'L': {
-        let i = 0
-        while (i + 1 < args.length) {
-          const x = (isRelative ? cursor.cx : 0) + (args[i] ?? 0)
-          const y = (isRelative ? cursor.cy : 0) + (args[i + 1] ?? 0)
-          const curr = flipY(x, y)
-          if (lastPt && (Math.abs(curr.x - lastPt.x) > 1e-9 || Math.abs(curr.y - lastPt.y) > 1e-9)) {
-            currentCurves.push(makeLine2d(lastPt.x, lastPt.y, curr.x, curr.y))
-            currentPoints.push(curr)
-          }
-          lastPt = curr
-          cursor.cx = x
-          cursor.cy = y
-          i += 2
-        }
-        break
-      }
-      case 'H': {
-        for (const arg of args) {
-          const x = isRelative ? cursor.cx + arg : arg
-          const curr = flipY(x, cursor.cy)
-          if (lastPt && (Math.abs(curr.x - lastPt.x) > 1e-9 || Math.abs(curr.y - lastPt.y) > 1e-9)) {
-            currentCurves.push(makeLine2d(lastPt.x, lastPt.y, curr.x, curr.y))
-            currentPoints.push(curr)
-          }
-          lastPt = curr
-          cursor.cx = x
-        }
-        break
-      }
-      case 'V': {
-        for (const arg of args) {
-          const y = isRelative ? cursor.cy + arg : arg
-          const curr = flipY(cursor.cx, y)
-          if (lastPt && (Math.abs(curr.x - lastPt.x) > 1e-9 || Math.abs(curr.y - lastPt.y) > 1e-9)) {
-            currentCurves.push(makeLine2d(lastPt.x, lastPt.y, curr.x, curr.y))
-            currentPoints.push(curr)
-          }
-          lastPt = curr
-          cursor.cy = y
-        }
-        break
-      }
-      case 'C': {
-        let i = 0
-        while (i + 5 < args.length) {
-          const ox = isRelative ? cursor.cx : 0
-          const oy = isRelative ? cursor.cy : 0
-          const cp1 = flipY(ox + (args[i] ?? 0), oy + (args[i + 1] ?? 0))
-          const cp2 = flipY(ox + (args[i + 2] ?? 0), oy + (args[i + 3] ?? 0))
-          const endPt = flipY(ox + (args[i + 4] ?? 0), oy + (args[i + 5] ?? 0))
-          if (lastPt) {
-            currentCurves.push(makeBezier2d([
-              [lastPt.x, lastPt.y], [cp1.x, cp1.y], [cp2.x, cp2.y], [endPt.x, endPt.y],
-            ]))
-            currentPoints.push(endPt)
-          }
-          cursor.prevControlX = ox + (args[i + 2] ?? 0)
-          cursor.prevControlY = oy + (args[i + 3] ?? 0)
-          lastPt = endPt
-          cursor.cx = ox + (args[i + 4] ?? 0)
-          cursor.cy = oy + (args[i + 5] ?? 0)
-          i += 6
-        }
-        break
-      }
-      case 'S': {
-        let i = 0
-        while (i + 3 < args.length) {
-          const ox = isRelative ? cursor.cx : 0
-          const oy = isRelative ? cursor.cy : 0
-          const prev = cursor.lastCmd
-          const cp1x = prev === 'C' || prev === 'S' ? 2 * cursor.cx - cursor.prevControlX : cursor.cx
-          const cp1y = prev === 'C' || prev === 'S' ? 2 * cursor.cy - cursor.prevControlY : cursor.cy
-          const cp2 = flipY(ox + (args[i] ?? 0), oy + (args[i + 1] ?? 0))
-          const endPt = flipY(ox + (args[i + 2] ?? 0), oy + (args[i + 3] ?? 0))
-          if (lastPt) {
-            const cp1 = flipY(cp1x, cp1y)
-            currentCurves.push(makeBezier2d([
-              [lastPt.x, lastPt.y], [cp1.x, cp1.y], [cp2.x, cp2.y], [endPt.x, endPt.y],
-            ]))
-            currentPoints.push(endPt)
-          }
-          cursor.prevControlX = ox + (args[i] ?? 0)
-          cursor.prevControlY = oy + (args[i + 1] ?? 0)
-          lastPt = endPt
-          cursor.cx = ox + (args[i + 2] ?? 0)
-          cursor.cy = oy + (args[i + 3] ?? 0)
-          cursor.lastCmd = 'S'
-          i += 4
-        }
-        break
-      }
-      case 'Q': {
-        let i = 0
-        while (i + 3 < args.length) {
-          const ox = isRelative ? cursor.cx : 0
-          const oy = isRelative ? cursor.cy : 0
-          const cp = flipY(ox + (args[i] ?? 0), oy + (args[i + 1] ?? 0))
-          const endPt = flipY(ox + (args[i + 2] ?? 0), oy + (args[i + 3] ?? 0))
-          if (lastPt) {
-            const [c1, c2] = quadToCubic(lastPt, cp, endPt)
-            currentCurves.push(makeBezier2d([
-              [lastPt.x, lastPt.y], [c1.x, c1.y], [c2.x, c2.y], [endPt.x, endPt.y],
-            ]))
-            currentPoints.push(endPt)
-          }
-          cursor.prevControlX = ox + (args[i] ?? 0)
-          cursor.prevControlY = oy + (args[i + 1] ?? 0)
-          lastPt = endPt
-          cursor.cx = ox + (args[i + 2] ?? 0)
-          cursor.cy = oy + (args[i + 3] ?? 0)
-          i += 4
-        }
-        break
-      }
-      case 'T': {
-        let i = 0
-        while (i + 1 < args.length) {
-          const ox = isRelative ? cursor.cx : 0
-          const oy = isRelative ? cursor.cy : 0
-          const prev = cursor.lastCmd
-          const cpx = prev === 'Q' || prev === 'T' ? 2 * cursor.cx - cursor.prevControlX : cursor.cx
-          const cpy = prev === 'Q' || prev === 'T' ? 2 * cursor.cy - cursor.prevControlY : cursor.cy
-          const endPt = flipY(ox + (args[i] ?? 0), oy + (args[i + 1] ?? 0))
-          if (lastPt) {
-            const cp = flipY(cpx, cpy)
-            const [c1, c2] = quadToCubic(lastPt, cp, endPt)
-            currentCurves.push(makeBezier2d([
-              [lastPt.x, lastPt.y], [c1.x, c1.y], [c2.x, c2.y], [endPt.x, endPt.y],
-            ]))
-            currentPoints.push(endPt)
-          }
-          cursor.prevControlX = cpx
-          cursor.prevControlY = cpy
-          lastPt = endPt
-          cursor.cx = ox + (args[i] ?? 0)
-          cursor.cy = oy + (args[i + 1] ?? 0)
-          cursor.lastCmd = 'T'
-          i += 2
-        }
-        break
-      }
-      case 'A': {
-        let i = 0
-        while (i + 6 < args.length) {
-          const rx = Math.abs(args[i] ?? 0)
-          const ry = Math.abs(args[i + 1] ?? 0)
-          const largeArc = (args[i + 3] ?? 0) !== 0
-          const sweepFlag = (args[i + 4] ?? 0) !== 0
-          const x = (isRelative ? cursor.cx : 0) + (args[i + 5] ?? 0)
-          const y = (isRelative ? cursor.cy : 0) + (args[i + 6] ?? 0)
-
-          if (rx === 0 || ry === 0) {
-            // 退化为直线
-            const curr = flipY(x, y)
-            if (lastPt) {
-              currentCurves.push(makeLine2d(lastPt.x, lastPt.y, curr.x, curr.y))
-              currentPoints.push(curr)
-            }
-            lastPt = curr
-          } else {
-            const dx = x - cursor.cx
-            const dy = y - cursor.cy
-            const dist = Math.sqrt(dx * dx + dy * dy)
-            if (dist < 1e-10) {
-              // 完整圆 → 两段半圆（三点弧）
-              const r = Math.max(rx, ry)
-              const sweep = sweepFlag ? 1 : -1
-              const mid1 = flipY(cursor.cx - sweep * r, cursor.cy + sweep * r)
-              const opposite = flipY(cursor.cx, cursor.cy + 2 * sweep * r)
-              const mid2 = flipY(cursor.cx + sweep * r, cursor.cy + sweep * r)
-              if (lastPt) {
-                currentCurves.push(makeArc2dThreePoints(lastPt.x, lastPt.y, mid1.x, mid1.y, opposite.x, opposite.y))
-                currentCurves.push(makeArc2dThreePoints(opposite.x, opposite.y, mid2.x, mid2.y, lastPt.x, lastPt.y))
-                currentPoints.push(opposite, lastPt)
-              }
-            } else {
-              // 标准圆弧 → sagitta 中点（算法与 brepjs createStandardArc 一致）
-              const mid = arcMidPoint(cursor.cx, cursor.cy, x, y, rx, ry, largeArc, sweepFlag)
-              const endPt = flipY(x, y)
-              if (lastPt) {
-                currentCurves.push(makeArc2dThreePoints(lastPt.x, lastPt.y, mid.x, mid.y, endPt.x, endPt.y))
-                currentPoints.push(endPt)
-              }
-              lastPt = endPt
-            }
-          }
-          cursor.cx = x
-          cursor.cy = y
-          i += 7
-        }
-        break
-      }
-      case 'Z': {
-        // 闭合（终点≠起点的闭合线段由 flushWire 统一补——2026-10-17 起 Z 不再
-        // 自行补线，修掉旧实现「Z 补一次 + flushWire 再补一次」的双重闭合）
-        flushWire(true)
-        lastPt = subpathStart
-        cursor.cx = cursor.sx
-        cursor.cy = cursor.sy
-        break
-      }
-    }
-
-    if (cmd !== 'S' && cmd !== 'T') {
-      cursor.lastCmd = cmd
-    }
-  }
-
-  // 处理最后一个未闭合的子路径
-  if (currentCurves.length > 0) {
-    flushWire(false)
-  }
-
   return subpaths
 }
 
@@ -541,20 +202,22 @@ export function svgToSolid(
     throw new FaijsError('E_SVG_TO_SOLID_NO_CLOSED_SUBPATHS', '[svgToSolid] No closed subpaths generated from SVG paths', { hint: 'SVG 路径没有生成闭合子路径：给路径补 Z 闭合，或改用闭合形状。' })
   }
 
-  // 2.5. 应用 <g transform> 变换（如果有）
+  // 2.5. 应用 <g transform> 变换（如果有）：纯 2D 仿射（非均匀缩放圆/弧→精确椭圆）
   const groupTransform = extractGroupTransform(svgString)
   if (groupTransform) {
-    const matrix = svgTransformToOcctMatrix(groupTransform)
+    const affine = svgTransformToCurveAffine(groupTransform)
     for (const sp of allSubpaths) {
-      // 变换 wire — use generalTransform because group transform may have non-uniform scale (e.g. d=-0.1 vs a=0.1)
-      // kernel.transform only supports uniform scale (gp_Trsf), generalTransform supports non-uniform (gp_GTrsf)
-      const newWire = kernel.generalTransform(sp.wire, matrix)
+      const newCurves = applyAffineToCurves(sp.curves, affine)
+      if (newCurves.length === 0) continue
+      const newWire = assembleWire(kernel, 'XY', new Blueprint(newCurves))
       kernel.release(sp.wire)
       sp.wire = newWire
-      // 变换 points（用于 bbox/area 计算）
-      sp.points = sp.points.map(p => applySvgTransformToOcctPoint(p, groupTransform))
-      sp.bbox = computeBBox(sp.points)
-      sp.signedArea = computeSignedArea(sp.points)
+      sp.curves = newCurves
+      const pts = verticesFromCurves(newCurves)
+      sp.points = pts
+      const areaPts = !sp.closed && pts.length >= 2 ? [...pts, pts[0]!] : pts
+      sp.bbox = computeBBox(areaPts)
+      sp.signedArea = computeSignedArea(areaPts)
     }
   }
 

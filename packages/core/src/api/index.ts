@@ -25,6 +25,12 @@ export { splitByPlane, type SplitByPlaneParams } from './split-by-plane'
 export { sectionByPlane, type SectionByPlaneParams } from './section-by-plane'
 export { screw } from './screw'
 export { profile, buildProfileShape, assertProfileParams } from './profile'
+export {
+  curve2dToProfileSegs,
+  curvesToProfileLoop,
+  blueprintToProfileLoop,
+  contourLoopToProfileLoop,
+} from './contour-bridge'
 export type { ProfileLineSeg, ProfileSeg, ProfileLoop, ProfileParams } from './profile'
 export { sketchOnPlane, buildSketchOnPlaneWith } from './sketch-on-plane'
 export { sketchOnFace, buildSketchOnFaceWith } from './sketch-on-face'

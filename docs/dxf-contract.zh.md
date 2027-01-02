@@ -139,3 +139,13 @@ const text = doc.toDXF()
 const back = dxf.readDXF(text)
 const circles = back.query('CIRCLE')
 ```
+
+## 8. 二维轮廓抽取
+
+无内核的轮廓层把 `DxfDocument` 模型空间实体转换为精确二维曲线与闭合环，并与 SVG 管线共享组环 / 嵌套分组逻辑（`@faicad/faijs/geometry2d`）。它不做自交校验：自交校验仍只由 `cad.profile`（`buildProfileShape`）负责。
+
+- `dxfDocumentToContours(doc, options?)` 把受支持实体映射为 `Curve2dObj`，在 `closeTolerance`（默认 `1e-6`）内把开放曲线组环，用 `classifyNested` 分组（偶数深度为外轮廓、奇数深度为孔、孔中岛为独立外轮廓组），返回 `{ loops, groups, byLayer, warnings }`。
+- 支持输入：`LINE`、`LWPOLYLINE` / `POLYLINE`（含 bulge 与二维 `elevation`/Z 处理）、`CIRCLE`、`ARC`、`ELLIPSE` 与 `SPLINE`。带控制点的 `SPLINE` 使用精确 B 样条数据；仅含拟合点的样条按拟合点折线采样并发出 `E_DXF_SPLINE_FIT_ONLY`；坏节点发出 `E_DXF_SPLINE_BAD_KNOTS`；不支持或退化实体发出 `CONTOUR_DEGENERATE` 警告。
+- 默认跳过 3D 折线与非零 elevation 实体并发出 `E_DXF_3D_POLYLINE`；传 `project3d: true` 则投影到 XY。图层过滤支持 `layer` 或互斥的 `include` / `exclude`，默认大小写不敏感，`caseInsensitive: false` 可关闭。
+- `bulgeToCurve2d(x1, y1, x2, y2, bulge)` 把 DXF bulge 段转为精确圆弧（`bulge > 0` 表示起点到终点逆时针，`|bulge| > 1` 为优弧）。
+- `chainCurvesToLoops` / `classifyContourLoops` / `loopsToBlueprints` 是共享的纯二维辅助函数；`blueprintToProfileLoop` 与 `contourLoopToProfileLoop`（来自 `@faicad/faijs/api`）把结果适配为 `cad.profile` 的 `ProfileLoop` 数据。主集成路径把 `Blueprint` 直接交给 `buildProfileShape`，以保留精确圆、圆弧、椭圆与 B 样条。

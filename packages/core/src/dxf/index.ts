@@ -28,6 +28,15 @@ export {
 } from './document'
 export { readDXF } from './read'
 export { writeDXF, sampleSpline, evalSpline, fmtNum } from './write'
+export {
+  dxfDocumentToContours,
+  bulgeToCurve2d,
+} from './contours'
+export type {
+  DxfContourOptions,
+  DxfContourResult,
+  DxfContourLayerResult,
+} from './contours'
 export { DxfBuilder, beginDrawing } from './builder'
 export type { DxfBeginOptions, DxfBuilderLayerOptions } from './builder'
 
