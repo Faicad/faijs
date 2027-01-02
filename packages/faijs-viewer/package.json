@@ -1,6 +1,6 @@
 {
   "name": "@faicad/faijs-viewer",
-  "version": "0.59.0",
+  "version": "0.60.0",
   "faijs": {
     "lib": {
       "role": "host"
@@ -38,8 +38,8 @@
   ],
   "dependencies": {},
   "peerDependencies": {
-    "@faicad/faijs": "^0.59.0",
-    "@faicad/faijs-mesh": "^0.59.0",
+    "@faicad/faijs": "^0.60.0",
+    "@faicad/faijs-mesh": "^0.60.0",
     "occt-wasm": "5.33.0"
   },
   "devDependencies": {
