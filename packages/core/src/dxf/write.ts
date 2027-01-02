@@ -13,7 +13,7 @@
  */
 import { radToDeg, DxfDocument } from './document'
 import { dxfError, DxfErrorCode } from './errors'
-import type { DxfEntity, DxfLayer, DxfLinetype, DxfPoint2, DxfPolyVertex } from './types'
+import type { DxfEllipse, DxfEntity, DxfLayer, DxfLinetype, DxfPoint2, DxfPolyVertex, DxfSpline } from './types'
 
 const EOL = '\n'
 
@@ -68,36 +68,85 @@ function writeCommon(d: DxfOut, e: DxfEntity): void {
   if (e.invisible) d.pair(60, 1)
 }
 
-function writePoint(d: DxfOut, base: number, p: DxfPoint2): void {
+function writePoint(d: DxfOut, base: number, p: DxfPoint2, z = 0): void {
   d.pair(base, p[0])
   d.pair(base + 10, p[1])
-  d.pair(base + 20, 0)
+  d.pair(base + 20, z)
 }
 
-function writePolylineR12(d: DxfOut, e: Extract<DxfEntity, { type: 'POLYLINE' | 'LWPOLYLINE' | 'SPLINE' }>): void {
-  let points: DxfPolyVertex[]
-  let closed = false
-  if (e.type === 'SPLINE') {
-    points = sampleSpline(e)
-  } else {
-    points = e.points
-    closed = e.closed
+function ellipsePointAt(e: DxfEllipse, t: number): DxfPoint2 {
+  const [cx, cy] = e.center
+  const [ax, ay] = e.majorAxis
+  const r = e.ratio
+  return [cx + ax * Math.cos(t) - ay * r * Math.sin(t), cy + ay * Math.cos(t) + ax * r * Math.sin(t)]
+}
+
+function ellipseSweep(e: DxfEllipse): number {
+  const raw = e.endParam - e.startParam
+  return raw > 1e-12 ? raw : raw + Math.PI * 2
+}
+
+function sampleEllipse(e: DxfEllipse): { points: DxfPoint2[]; closed: boolean } {
+  const sweep = ellipseSweep(e)
+  const full = sweep >= Math.PI * 2 - 1e-12
+  const steps = Math.max(2, Math.ceil((Math.abs(sweep) / (Math.PI / 16)) * 2))
+  const points: DxfPoint2[] = []
+  for (let i = 0; i <= steps; i++) {
+    if (full && i === steps) break
+    points.push(ellipsePointAt(e, e.startParam + (sweep * i) / steps))
   }
+  return { points, closed: full }
+}
+
+function writePolylineR12(
+  d: DxfOut,
+  e: DxfEntity,
+  points: DxfPolyVertex[],
+  closed: boolean,
+  elevation = 0,
+  threeD = false,
+): void {
   d.pair(0, 'POLYLINE')
   d.pair(66, 1)
-  d.pair(70, closed ? 1 : 0)
+  d.pair(70, (closed ? 1 : 0) | (threeD ? 8 : 0))
   writeCommon(d, e)
   d.pair(10, 0)
   d.pair(20, 0)
-  d.pair(30, 0)
+  d.pair(30, elevation)
   for (const p of points) {
     d.pair(0, 'VERTEX')
     d.pair(8, e.layer ?? '0')
-    writePoint(d, 10, [p[0], p[1]])
+    const z = p.length >= 4 && p[3] !== undefined ? p[3] : elevation
+    writePoint(d, 10, [p[0], p[1]], z)
     if (p.length >= 3 && p[2] !== undefined && p[2] !== 0) d.pair(42, p[2])
   }
   d.pair(0, 'SEQEND')
   d.pair(8, e.layer ?? '0')
+}
+
+function writeTextR12(
+  d: DxfOut,
+  e: DxfEntity,
+  text: string,
+  position: DxfPoint2,
+  height: number,
+  rotation: number,
+  style: string,
+  halign = 0,
+  valign = 0,
+): void {
+  d.pair(0, 'TEXT')
+  writeCommon(d, e)
+  writePoint(d, 10, position)
+  d.pair(40, height)
+  d.pair(1, escapeDxfString(text))
+  if (rotation !== 0) d.pair(50, radToDeg(rotation))
+  if (style !== 'STANDARD') d.pair(7, style)
+  if (halign !== 0 || valign !== 0) {
+    d.pair(72, halign)
+    d.pair(73, valign)
+    writePoint(d, 11, position)
+  }
 }
 
 function writeEntityR12(d: DxfOut, e: DxfEntity): void {
@@ -122,6 +171,16 @@ function writeEntityR12(d: DxfOut, e: DxfEntity): void {
       d.pair(50, radToDeg(e.startAngle))
       d.pair(51, radToDeg(e.endAngle))
       break
+    case 'ELLIPSE': {
+      const sampled = sampleEllipse(e)
+      writePolylineR12(
+        d,
+        e,
+        sampled.points.map((p) => [p[0], p[1]] as DxfPolyVertex),
+        sampled.closed,
+      )
+      break
+    }
     case 'POINT':
       d.pair(0, 'POINT')
       writeCommon(d, e)
@@ -129,24 +188,39 @@ function writeEntityR12(d: DxfOut, e: DxfEntity): void {
       break
     case 'POLYLINE':
     case 'LWPOLYLINE':
+      writePolylineR12(d, e, e.points, e.closed, e.elevation ?? 0, e.threeD === true)
+      break
     case 'SPLINE':
-      writePolylineR12(d, e)
+      writePolylineR12(
+        d,
+        e,
+        sampleSpline(e).map((p) => [p[0], p[1]] as DxfPolyVertex),
+        e.closed === true,
+      )
       break
     case 'TEXT':
-      d.pair(0, 'TEXT')
-      writeCommon(d, e)
-      writePoint(d, 10, e.position)
-      d.pair(40, e.height)
-      d.pair(1, escapeDxfString(e.text))
-      if (e.rotation !== 0) d.pair(50, radToDeg(e.rotation))
-      if (e.style !== 'STANDARD') d.pair(7, e.style)
-      if (e.halign !== 0 || e.valign !== 0) {
-        d.pair(72, e.halign)
-        d.pair(73, e.valign)
-        writePoint(d, 11, e.position)
-      }
+      writeTextR12(d, e, e.text, e.position, e.height, e.rotation, e.style, e.halign, e.valign)
       break
+    case 'MTEXT': {
+      const lines = e.text.split('\\P')
+      lines.forEach((line, i) => {
+        const pos: DxfPoint2 = [e.position[0], e.position[1] - i * e.height * 1.5]
+        writeTextR12(d, e, line, pos, e.height, e.rotation, e.style)
+      })
+      break
+    }
   }
+}
+
+function validPoint3(v: unknown): v is number[] {
+  return Array.isArray(v) && v.length >= 2 && v.every((n, i) => i >= 3 || (typeof n === 'number' && Number.isFinite(n)))
+}
+
+function writeExtPoint(d: DxfOut, name: string, point: number[]): void {
+  d.pair(9, name)
+  d.pair(10, point[0] ?? 0)
+  d.pair(20, point[1] ?? 0)
+  d.pair(30, point[2] ?? 0)
 }
 
 function writeHeader(d: DxfOut, doc: DxfDocument, handleSeed: number): void {
@@ -165,16 +239,20 @@ function writeHeader(d: DxfOut, doc: DxfDocument, handleSeed: number): void {
   d.pair(9, '$MEASUREMENT')
   d.pair(70, doc.header.MEASUREMENT ?? 1)
   const bounds = doc.bounds()
-  if (bounds) {
-    d.pair(9, '$EXTMIN')
-    d.pair(10, bounds[0])
-    d.pair(20, bounds[1])
-    d.pair(30, 0)
-    d.pair(9, '$EXTMAX')
-    d.pair(10, bounds[2])
-    d.pair(20, bounds[3])
-    d.pair(30, 0)
-  }
+  const headerMin = doc.header.EXTMIN
+  const headerMax = doc.header.EXTMAX
+  const minPoint: number[] | null = validPoint3(headerMin)
+    ? [headerMin[0], headerMin[1], headerMin[2] ?? 0]
+    : bounds
+      ? [bounds[0], bounds[1], 0]
+      : null
+  const maxPoint: number[] | null = validPoint3(headerMax)
+    ? [headerMax[0], headerMax[1], headerMax[2] ?? 0]
+    : bounds
+      ? [bounds[2], bounds[3], 0]
+      : null
+  if (minPoint) writeExtPoint(d, '$EXTMIN', minPoint)
+  if (maxPoint) writeExtPoint(d, '$EXTMAX', maxPoint)
   d.pair(0, 'ENDSEC')
 }
 
@@ -193,7 +271,7 @@ function writeLayerR12(d: DxfOut, layer: DxfLayer): void {
   d.pair(0, 'LAYER')
   d.pair(2, layer.name)
   d.pair(70, layer.flags)
-  d.pair(62, layer.color)
+  d.pair(62, layer.off ? -layer.color : layer.color)
   d.pair(6, layer.linetype)
 }
 
@@ -229,13 +307,28 @@ function writeTablesR12(d: DxfOut, doc: DxfDocument): void {
   d.pair(0, 'ENDSEC')
 }
 
+function hasValidSplineControlData(e: DxfSpline): boolean {
+  return e.controlPoints.length >= 2 && e.knots.length === e.controlPoints.length + e.degree + 1
+}
+
 /**
  * Evaluate a (rational) B-spline at parameter `t` using de Boor's algorithm.
  * @param e - e
  * @param t - t
  * @returns DxfPoint2
  */
-export function evalSpline(e: Extract<DxfEntity, { type: 'SPLINE' }>, t: number): DxfPoint2 {
+export function evalSpline(e: DxfSpline, t: number): DxfPoint2 {
+  if (!hasValidSplineControlData(e)) {
+    if (e.fitPoints && e.fitPoints.length >= 2) {
+      const pts = e.fitPoints
+      const clamped = Math.min(1, Math.max(0, t))
+      const pos = clamped * (pts.length - 1)
+      const i = Math.min(pts.length - 2, Math.floor(pos))
+      const f = pos - i
+      return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f]
+    }
+    dxfError(DxfErrorCode.BAD_ARGS, 'SPLINE has neither valid control points/knots nor fit points', 'Provide controlPoints + consistent knots, or at least two fitPoints.')
+  }
   const p = e.degree
   const n = e.controlPoints.length
   const knots = e.knots
@@ -276,7 +369,11 @@ export function evalSpline(e: Extract<DxfEntity, { type: 'SPLINE' }>, t: number)
  * @param perSpan - perSpan
  * @returns DxfPoint2[]
  */
-export function sampleSpline(e: Extract<DxfEntity, { type: 'SPLINE' }>, perSpan = 12): DxfPoint2[] {
+export function sampleSpline(e: DxfSpline, perSpan = 12): DxfPoint2[] {
+  if (!hasValidSplineControlData(e)) {
+    if (e.fitPoints && e.fitPoints.length >= 2) return e.fitPoints.map((p) => [p[0], p[1]] as DxfPoint2)
+    dxfError(DxfErrorCode.BAD_ARGS, 'SPLINE has neither valid control points/knots nor fit points', 'Provide controlPoints + consistent knots, or at least two fitPoints.')
+  }
   const knots = e.knots
   const p = e.degree
   const n = e.controlPoints.length
@@ -348,7 +445,8 @@ function writeLayerR2000(d: DxfOut, layer: DxfLayer, h: Handles, owner: string):
   d.pair(100, 'AcDbLayerTableRecord')
   d.pair(2, layer.name)
   d.pair(70, layer.flags)
-  d.pair(62, layer.color)
+  d.pair(62, layer.off ? -layer.color : layer.color)
+  d.pair(290, layer.plot ? 1 : 0)
   if (layer.trueColor !== undefined) d.pair(420, layer.trueColor)
   d.pair(6, layer.linetype)
   d.pair(370, layer.lineweight)
@@ -470,27 +568,41 @@ function writeEntityR2000(d: DxfOut, e: DxfEntity, h: Handles, owner: string): v
       d.pair(50, radToDeg(e.startAngle))
       d.pair(51, radToDeg(e.endAngle))
       break
+    case 'ELLIPSE':
+      d.pair(100, 'AcDbEllipse')
+      writePoint(d, 10, e.center)
+      writePoint(d, 11, e.majorAxis)
+      d.pair(210, e.extrusion?.[0] ?? 0)
+      d.pair(220, e.extrusion?.[1] ?? 0)
+      d.pair(230, e.extrusion?.[2] ?? 1)
+      d.pair(40, e.ratio)
+      d.pair(41, e.startParam)
+      d.pair(42, e.endParam)
+      break
     case 'POINT':
       d.pair(100, 'AcDbPoint')
       writePoint(d, 10, e.position)
       break
-    case 'LWPOLYLINE':
+    case 'LWPOLYLINE': {
       d.pair(100, 'AcDbPolyline')
       d.pair(90, e.points.length)
       d.pair(70, e.closed ? 1 : 0)
+      const zFromVerts = e.points.find((p) => p.length >= 4 && p[3] !== undefined)?.[3]
+      const elevation = e.elevation ?? zFromVerts ?? 0
+      if (elevation !== 0 || e.threeD === true) d.pair(38, elevation)
       for (const p of e.points) {
         d.pair(10, p[0])
         d.pair(20, p[1])
         if (p.length >= 3 && p[2] !== undefined && p[2] !== 0) d.pair(42, p[2])
       }
       break
-    case 'POLYLINE':
-      d.pair(100, 'AcDb2dPolyline')
+    }
+    case 'POLYLINE': {
+      const threeD = e.threeD === true
+      d.pair(100, threeD ? 'AcDb3dPolyline' : 'AcDb2dPolyline')
       d.pair(66, 1)
-      d.pair(70, e.closed ? 1 : 0)
-      d.pair(10, 0)
-      d.pair(20, 0)
-      d.pair(30, 0)
+      d.pair(70, (e.closed ? 1 : 0) | (threeD ? 8 : 0))
+      writePoint(d, 10, [0, 0], e.elevation ?? 0)
       for (const p of e.points) {
         d.pair(0, 'VERTEX')
         d.pair(5, h.take())
@@ -498,8 +610,9 @@ function writeEntityR2000(d: DxfOut, e: DxfEntity, h: Handles, owner: string): v
         d.pair(100, 'AcDbEntity')
         d.pair(8, e.layer ?? '0')
         d.pair(100, 'AcDbVertex')
-        d.pair(100, 'AcDb2dVertex')
-        writePoint(d, 10, [p[0], p[1]])
+        d.pair(100, threeD ? 'AcDb3dPolylineVertex' : 'AcDb2dVertex')
+        const z = p.length >= 4 && p[3] !== undefined ? p[3] : e.elevation ?? 0
+        writePoint(d, 10, [p[0], p[1]], z)
         if (p.length >= 3 && p[2] !== undefined && p[2] !== 0) d.pair(42, p[2])
       }
       d.pair(0, 'SEQEND')
@@ -508,22 +621,46 @@ function writeEntityR2000(d: DxfOut, e: DxfEntity, h: Handles, owner: string): v
       d.pair(100, 'AcDbEntity')
       d.pair(8, e.layer ?? '0')
       break
-    case 'SPLINE':
+    }
+    case 'SPLINE': {
       d.pair(100, 'AcDbSpline')
       d.pair(210, 0)
       d.pair(220, 0)
       d.pair(230, 1)
-      d.pair(70, 8)
+      const hasCtrl = hasValidSplineControlData(e)
+      const fit = e.fitPoints && e.fitPoints.length >= 2 ? e.fitPoints : undefined
+      if (!hasCtrl && !fit) {
+        dxfError(DxfErrorCode.BAD_ARGS, 'SPLINE has neither valid control points/knots nor fit points', 'Provide controlPoints + consistent knots, or at least two fitPoints.')
+      }
+      const flags = 8 | (e.closed === true ? 1 : 0)
+      d.pair(70, flags)
       d.pair(71, e.degree)
-      d.pair(72, e.knots.length)
-      d.pair(73, e.controlPoints.length)
-      d.pair(74, 0)
-      d.pair(42, 1e-10)
-      d.pair(43, 1e-10)
-      for (const k of e.knots) d.pair(40, k)
-      if (e.weights) for (const w of e.weights) d.pair(41, w)
-      for (const p of e.controlPoints) writePoint(d, 10, p)
+      if (hasCtrl) {
+        d.pair(72, e.knots.length)
+        d.pair(73, e.controlPoints.length)
+        d.pair(74, fit ? fit.length : 0)
+        d.pair(42, 1e-10)
+        d.pair(43, 1e-10)
+        for (const k of e.knots) d.pair(40, k)
+        if (e.weights) for (const w of e.weights) d.pair(41, w)
+        for (const p of e.controlPoints) writePoint(d, 10, p)
+        if (fit) {
+          d.pair(75, 1)
+          d.pair(44, 1e-10)
+          for (const p of fit) writePoint(d, 11, p)
+        }
+      } else {
+        d.pair(72, 0)
+        d.pair(73, 0)
+        d.pair(74, fit ? fit.length : 0)
+        d.pair(75, 1)
+        d.pair(42, 1e-10)
+        d.pair(43, 1e-10)
+        d.pair(44, 1e-10)
+        for (const p of fit ?? []) writePoint(d, 11, p)
+      }
       break
+    }
     case 'TEXT':
       d.pair(100, 'AcDbText')
       writePoint(d, 10, e.position)
@@ -535,6 +672,16 @@ function writeEntityR2000(d: DxfOut, e: DxfEntity, h: Handles, owner: string): v
       if (e.halign !== 0 || e.valign !== 0) writePoint(d, 11, e.position)
       d.pair(100, 'AcDbText')
       if (e.valign !== 0) d.pair(73, e.valign)
+      break
+    case 'MTEXT':
+      d.pair(100, 'AcDbMText')
+      writePoint(d, 10, e.position)
+      d.pair(40, e.height)
+      d.pair(41, e.width)
+      d.pair(71, e.attachment)
+      if (e.rotation !== 0) d.pair(50, radToDeg(e.rotation))
+      d.pair(1, escapeDxfString(e.text))
+      if (e.style !== 'STANDARD') d.pair(7, e.style)
       break
   }
 }

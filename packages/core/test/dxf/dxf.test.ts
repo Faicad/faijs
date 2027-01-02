@@ -424,7 +424,7 @@ describe('DXF read', () => {
   it('reports syntax and version errors with line numbers', () => {
     expectDxfError(() => readDXF('not-a-dxf'), DxfErrorCode.BAD_SYNTAX)
     expectDxfError(() => readDXF('0\nSECTION\n2\n'), DxfErrorCode.BAD_SYNTAX)
-    const badVer = ['0', 'SECTION', '2', 'HEADER', '9', '$ACADVER', '1', 'AC1021', '0', 'ENDSEC', '0', 'EOF'].join('\n')
+    const badVer = ['0', 'SECTION', '2', 'HEADER', '9', '$ACADVER', '1', 'AC1099', '0', 'ENDSEC', '0', 'EOF'].join('\n')
     expectDxfError(() => readDXF(badVer), DxfErrorCode.UNSUPPORTED_VERSION)
     try {
       readDXF('0\nSECTION\n2\nENTITIES\n0\nLINE\n10\nabc\n20\n0\n0\nENDSEC\n0\nEOF')

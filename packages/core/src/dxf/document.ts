@@ -18,6 +18,8 @@ import {
   type DxfArc,
   type DxfAttribs,
   type DxfCircle,
+  type DxfEllipse,
+  type DxfEllipseOptions,
   type DxfEntity,
   type DxfEntityType,
   type DxfHeader,
@@ -27,12 +29,14 @@ import {
   type DxfLinetype,
   type DxfLinetypeOptions,
   type DxfLwpolyline,
+  type DxfMText,
   type DxfPoint,
   type DxfPoint2,
   type DxfPolyline,
   type DxfPolyVertex,
   type DxfQueryFilter,
   type DxfReadWarning,
+  type DxfSourceAcadRelease,
   type DxfSpline,
   type DxfText,
   type DxfVersion,
@@ -47,6 +51,7 @@ export const STANDARD_LINETYPES: ReadonlyArray<{ name: string; description: stri
   { name: 'DASHED', description: 'Dashed __ __ __ __', pattern: [4.0, -2.0] },
   { name: 'HIDDEN', description: 'Hidden __ __ __ __', pattern: [2.5, -1.2] },
   { name: 'CENTER', description: 'Center ____ _ ____ _', pattern: [8.0, -1.5, 0, -1.5] },
+  { name: 'DOT', description: 'Dot . . . .', pattern: [0, -2.0] },
   { name: 'DASHDOT', description: 'Dash dot __ . __ .', pattern: [4.0, -1.5, 0, -1.5] },
   { name: 'PHANTOM', description: 'Phantom ____ _ _ ____', pattern: [8.0, -1.5, 0, -1.5, 0, -1.5] },
 ]
@@ -74,10 +79,18 @@ function cloneVertices(points: DxfPolyVertex[], what: string): DxfPolyVertex[] {
   return points.map((pt, i) => {
     assertPoint(pt, `${what}[${i}]`)
     const arr = pt as unknown as number[]
+    let bulge: number | undefined
     if (arr.length >= 3 && arr[2] !== undefined) {
       assertFiniteNumber(arr[2], `${what}[${i}][2] (bulge)`)
-      return [pt[0], pt[1], arr[2]] as DxfPolyVertex
+      bulge = arr[2]
     }
+    let z: number | undefined
+    if (arr.length >= 4 && arr[3] !== undefined) {
+      assertFiniteNumber(arr[3], `${what}[${i}][3] (z)`)
+      z = arr[3]
+    }
+    if (z !== undefined) return [pt[0], pt[1], bulge ?? 0, z] as DxfPolyVertex
+    if (bulge !== undefined) return [pt[0], pt[1], bulge] as DxfPolyVertex
     return [pt[0], pt[1]] as DxfPolyVertex
   })
 }
@@ -105,6 +118,9 @@ export class DxfLayerTable {
     assertFiniteNumber(color, 'layer color')
     const lineweight = opts.lineweight ?? -3
     assertFiniteNumber(lineweight, 'layer lineweight')
+    if (opts.off !== undefined && typeof opts.off !== 'boolean') {
+      dxfError(DxfErrorCode.BAD_ARGS, `layer "${name}" off flag must be a boolean`, 'Pass { off: true } to turn a layer off.')
+    }
     const layer: DxfLayer = {
       name,
       color,
@@ -112,6 +128,7 @@ export class DxfLayerTable {
       linetype,
       lineweight,
       plot: opts.plot ?? true,
+      off: opts.off ?? false,
       flags: opts.flags ?? 0,
     }
     this.items.set(name.toLowerCase(), layer)
@@ -324,6 +341,51 @@ export class DxfModelspace {
   }
 
 /**
+ * Add an `ELLIPSE` entity. `majorAxis` is the vector offset from `center`
+ * (DXF group 11/21), not an absolute endpoint.
+ * @param center - ellipse centre `[x, y]`
+ * @param majorAxis - major-axis vector offset from `center`, non-zero
+ * @param ratio - minor/major ratio in `(0, 1]`
+ * @param attribs - common DXF attributes plus `{ startParam?, endParam?, extrusion? }`
+ * @returns DxfEllipse
+ */
+  addEllipse(center: DxfPoint2, majorAxis: DxfPoint2, ratio: number, attribs?: DxfEllipseOptions): DxfEllipse {
+    assertPoint(center, 'ELLIPSE center')
+    assertPoint(majorAxis, 'ELLIPSE majorAxis')
+    if (Math.hypot(majorAxis[0], majorAxis[1]) <= 0) {
+      dxfError(DxfErrorCode.BAD_ARGS, 'ELLIPSE major axis must be non-zero', 'Pass the major-axis vector [dx, dy] from the centre.')
+    }
+    assertFiniteNumber(ratio, 'ELLIPSE ratio')
+    if (!(ratio > 0 && ratio <= 1)) {
+      dxfError(DxfErrorCode.BAD_ARGS, `ELLIPSE ratio must be in (0, 1] (got ${String(ratio)})`, 'Pass minor/major ratio, e.g. 0.5.')
+    }
+    const startParam = attribs?.startParam ?? 0
+    assertFiniteNumber(startParam, 'ELLIPSE startParam')
+    const endParam = attribs?.endParam ?? Math.PI * 2
+    assertFiniteNumber(endParam, 'ELLIPSE endParam')
+    let extrusion: [number, number, number] | undefined
+    if (attribs?.extrusion !== undefined) {
+      const ext = attribs.extrusion
+      if (!Array.isArray(ext) || ext.length !== 3 || ext.some((v) => typeof v !== 'number' || !Number.isFinite(v))) {
+        dxfError(DxfErrorCode.BAD_ARGS, 'ELLIPSE extrusion must be [x, y, z] of finite numbers', 'Pass [0, 0, 1] for the default OCS.')
+      }
+      extrusion = [ext[0], ext[1], ext[2]]
+    }
+    const e: DxfEllipse = {
+      type: 'ELLIPSE',
+      ...this.normalizeAttribs(attribs),
+      center: clonePoint(center),
+      majorAxis: clonePoint(majorAxis),
+      ratio,
+      startParam,
+      endParam,
+      ...(extrusion !== undefined ? { extrusion } : {}),
+    }
+    this.entities.push(e)
+    return e
+  }
+
+/**
  * Add a `POINT` entity.
  * @param position - position
  * @param attribs - attribs
@@ -342,12 +404,15 @@ export class DxfModelspace {
  * @param attribs - attribs
  * @returns DxfPolyline
  */
-  addPolyline(points: DxfPolyVertex[], attribs?: DxfAttribs & { closed?: boolean }): DxfPolyline {
+  addPolyline(points: DxfPolyVertex[], attribs?: DxfAttribs & { closed?: boolean; elevation?: number; threeD?: boolean }): DxfPolyline {
+    if (attribs?.elevation !== undefined) assertFiniteNumber(attribs.elevation, 'POLYLINE elevation')
     const e: DxfPolyline = {
       type: 'POLYLINE',
       ...this.normalizeAttribs(attribs),
       points: cloneVertices(points, 'POLYLINE points'),
       closed: attribs?.closed === true,
+      ...(attribs?.elevation !== undefined ? { elevation: attribs.elevation } : {}),
+      ...(attribs?.threeD === true ? { threeD: true } : {}),
     }
     this.entities.push(e)
     return e
@@ -359,12 +424,15 @@ export class DxfModelspace {
  * @param attribs - attribs
  * @returns DxfLwpolyline
  */
-  addLwPolyline(points: DxfPolyVertex[], attribs?: DxfAttribs & { closed?: boolean }): DxfLwpolyline {
+  addLwPolyline(points: DxfPolyVertex[], attribs?: DxfAttribs & { closed?: boolean; elevation?: number; threeD?: boolean }): DxfLwpolyline {
+    if (attribs?.elevation !== undefined) assertFiniteNumber(attribs.elevation, 'LWPOLYLINE elevation')
     const e: DxfLwpolyline = {
       type: 'LWPOLYLINE',
       ...this.normalizeAttribs(attribs),
       points: cloneVertices(points, 'LWPOLYLINE points'),
       closed: attribs?.closed === true,
+      ...(attribs?.elevation !== undefined ? { elevation: attribs.elevation } : {}),
+      ...(attribs?.threeD === true ? { threeD: true } : {}),
     }
     this.entities.push(e)
     return e
@@ -372,20 +440,79 @@ export class DxfModelspace {
 
   /**
    * Add a `SPLINE` entity. Accepts a control-point array or an options object
-   * `{ controlPoints, degree?, knots?, weights?, fitPoints? }`.
-   * When `knots` is omitted a clamped uniform knot vector is generated.
+   * `{ controlPoints?, fitPoints?, degree?, knots?, weights?, closed? }`.
+   * Control points and fit points are stored independently: a fit-only spline
+   * keeps `controlPoints: []` and is sampled through its fit polygon. When
+   * `controlPoints` is given and `knots` is omitted a clamped uniform knot
+   * vector is generated.
    * @param input - control points array or spline options object
    * @param attribs - common DXF attributes
    * @returns the created spline entity
    */
   addSpline(
-    input: DxfPoint2[] | { controlPoints?: DxfPoint2[]; fitPoints?: DxfPoint2[]; degree?: number; knots?: number[]; weights?: number[] },
+    input:
+      | DxfPoint2[]
+      | { controlPoints?: DxfPoint2[]; fitPoints?: DxfPoint2[]; degree?: number; knots?: number[]; weights?: number[]; closed?: boolean },
     attribs?: DxfAttribs,
   ): DxfSpline {
     const opts = Array.isArray(input) ? { controlPoints: input } : input
-    const ctrlRaw = opts.controlPoints ?? opts.fitPoints
-    if (!Array.isArray(ctrlRaw) || ctrlRaw.length < 2) {
-      dxfError(DxfErrorCode.BAD_ARGS, 'SPLINE needs at least 2 control points', 'Pass control points [[x, y], ...] or { controlPoints }.')
+    const ctrlRaw = opts.controlPoints
+    const fitRaw = opts.fitPoints
+    if (ctrlRaw !== undefined && (!Array.isArray(ctrlRaw))) {
+      dxfError(DxfErrorCode.BAD_ARGS, 'SPLINE controlPoints must be an array of [x, y] points', 'Pass [[x, y], ...] or omit controlPoints.')
+    }
+    if (fitRaw !== undefined && (!Array.isArray(fitRaw))) {
+      dxfError(DxfErrorCode.BAD_ARGS, 'SPLINE fitPoints must be an array of [x, y] points', 'Pass [[x, y], ...] or omit fitPoints.')
+    }
+    const hasCtrl = Array.isArray(ctrlRaw) && ctrlRaw.length >= 2
+    const hasFit = Array.isArray(fitRaw) && fitRaw.length >= 2
+    if (!hasCtrl && !hasFit) {
+      dxfError(
+        DxfErrorCode.BAD_ARGS,
+        'SPLINE needs at least 2 control points or 2 fit points',
+        'Pass control points [[x, y], ...], or { controlPoints } / { fitPoints } with at least two points.',
+      )
+    }
+    if (hasCtrl && ctrlRaw.some((p) => !Array.isArray(p))) {
+      dxfError(DxfErrorCode.BAD_ARGS, 'SPLINE controlPoints must be an array of [x, y] points', 'Pass finite [x, y] pairs.')
+    }
+    if (hasFit && fitRaw.some((p) => !Array.isArray(p))) {
+      dxfError(DxfErrorCode.BAD_ARGS, 'SPLINE fitPoints must be an array of [x, y] points', 'Pass finite [x, y] pairs.')
+    }
+    const fitPoints = hasFit
+      ? fitRaw.map((p, i) => {
+          assertPoint(p, `SPLINE fitPoints[${i}]`)
+          return clonePoint(p)
+        })
+      : undefined
+    if (!hasCtrl) {
+      if (opts.weights !== undefined) {
+        dxfError(DxfErrorCode.BAD_ARGS, 'SPLINE weights require control points', 'Weights apply to control points; omit weights for a fit-only spline.')
+      }
+      const degree = opts.degree ?? 3
+      assertFiniteNumber(degree, 'SPLINE degree')
+      if (!Number.isInteger(degree) || degree < 1) {
+        dxfError(DxfErrorCode.BAD_ARGS, `SPLINE degree must be a positive integer (got ${String(degree)})`, 'Pass degree 3 for a cubic fit spline.')
+      }
+      let knots: number[] = []
+      if (opts.knots !== undefined) {
+        if (!Array.isArray(opts.knots)) {
+          dxfError(DxfErrorCode.BAD_ARGS, 'SPLINE knots must be a number array', 'Omit knots for a fit-only spline.')
+        }
+        opts.knots.forEach((k, i) => assertFiniteNumber(k, `SPLINE knots[${i}]`))
+        knots = [...opts.knots]
+      }
+      const e: DxfSpline = {
+        type: 'SPLINE',
+        ...this.normalizeAttribs(attribs),
+        controlPoints: [],
+        degree,
+        knots,
+        fitPoints: fitPoints as DxfPoint2[],
+        ...(opts.closed === true ? { closed: true } : {}),
+      }
+      this.entities.push(e)
+      return e
     }
     const controlPoints = ctrlRaw.map((p, i) => {
       assertPoint(p, `SPLINE controlPoints[${i}]`)
@@ -422,7 +549,8 @@ export class DxfModelspace {
       degree,
       knots,
       ...(opts.weights !== undefined ? { weights: [...opts.weights] } : {}),
-      ...(opts.fitPoints !== undefined && !Array.isArray(input) ? { fitPoints: opts.fitPoints.map((p, i) => { assertPoint(p, `SPLINE fitPoints[${i}]`); return clonePoint(p) }) } : {}),
+      ...(fitPoints !== undefined ? { fitPoints } : {}),
+      ...(opts.closed === true ? { closed: true } : {}),
     }
     this.entities.push(e)
     return e
@@ -457,6 +585,48 @@ export class DxfModelspace {
       style: attribs?.style ?? 'STANDARD',
       halign: attribs?.halign ?? 0,
       valign: attribs?.valign ?? 0,
+    }
+    this.entities.push(e)
+    return e
+  }
+
+  /**
+   * Add an `MTEXT` entity.
+   * @param text - label content (may contain `\P` line breaks)
+   * @param position - insertion point `[x, y]`
+   * @param attribs - common DXF attributes plus `{ height, width, rotation, attachment, style }`
+   * @returns the created mtext entity
+   */
+  addMText(
+    text: string,
+    position: DxfPoint2,
+    attribs?: DxfAttribs & { height?: number; width?: number; rotation?: number; attachment?: number; style?: string },
+  ): DxfMText {
+    if (typeof text !== 'string') dxfError(DxfErrorCode.BAD_ARGS, 'MTEXT content must be a string', 'Pass the text as the first argument.')
+    assertPoint(position, 'MTEXT position')
+    const height = attribs?.height ?? 3.5
+    assertFiniteNumber(height, 'MTEXT height')
+    if (height <= 0) dxfError(DxfErrorCode.BAD_ARGS, 'MTEXT height must be > 0', 'Pass a positive height in mm.')
+    const width = attribs?.width ?? 0
+    assertFiniteNumber(width, 'MTEXT width')
+    if (width < 0) dxfError(DxfErrorCode.BAD_ARGS, 'MTEXT width must be >= 0', 'Pass 0 for unlimited width.')
+    const rotation = attribs?.rotation ?? 0
+    assertFiniteNumber(rotation, 'MTEXT rotation')
+    const attachment = attribs?.attachment ?? 1
+    assertFiniteNumber(attachment, 'MTEXT attachment')
+    if (!Number.isInteger(attachment) || attachment < 1 || attachment > 9) {
+      dxfError(DxfErrorCode.BAD_ARGS, 'MTEXT attachment must be an integer in [1, 9]', 'Use 1 (top-left) through 9 (bottom-right).')
+    }
+    const e: DxfMText = {
+      type: 'MTEXT',
+      ...this.normalizeAttribs(attribs),
+      text,
+      position: clonePoint(position),
+      height,
+      width,
+      rotation,
+      attachment,
+      style: attribs?.style ?? 'STANDARD',
     }
     this.entities.push(e)
     return e
@@ -553,6 +723,42 @@ function includeBulgeArc(
 }
 
 /**
+ * Expand bounds to include the analytic extrema of an ELLIPSE entity,
+ * including partial ellipses.
+ */
+function includeEllipseBounds(include: (x: number, y: number) => void, e: DxfEllipse): void {
+  const [cx, cy] = e.center
+  const [ax, ay] = e.majorAxis
+  const r = e.ratio
+  const rawSweep = e.endParam - e.startParam
+  const sweep = rawSweep > 1e-12 ? rawSweep : rawSweep + 2 * Math.PI
+  const pointAt = (t: number): [number, number] => [
+    cx + ax * Math.cos(t) - ay * r * Math.sin(t),
+    cy + ay * Math.cos(t) + ax * r * Math.sin(t),
+  ]
+  const includeParam = (t: number): void => {
+    const p = pointAt(t)
+    include(p[0], p[1])
+  }
+  includeParam(e.startParam)
+  includeParam(e.startParam + sweep)
+  const full = sweep >= 2 * Math.PI - 1e-12
+  const inSweep = (t: number): boolean => {
+    if (full) return true
+    const twoPi = 2 * Math.PI
+    const delta = (((t - e.startParam) % twoPi) + twoPi) % twoPi
+    return delta <= sweep + 1e-9
+  }
+  // x'(t) = -ax sin t - ay r cos t = 0  ->  t = atan2(-ay r, ax) + kπ
+  const tx = Math.atan2(-ay * r, ax)
+  // y'(t) = -ay sin t + ax r cos t = 0  ->  t = atan2(ax r, ay) + kπ
+  const ty = Math.atan2(ax * r, ay)
+  for (const t of [tx, tx + Math.PI, ty, ty + Math.PI]) {
+    if (inSweep(t)) includeParam(t)
+  }
+}
+
+/**
  * Parse a tiny query expression: `TYPE`, `*`, `TYPE[layer=="name"]`, `[layer=="name"]`, `[linetype=="name"]`.
  * @param expr - expr
  * @returns DxfQueryFilter
@@ -593,6 +799,8 @@ export class DxfDocument {
   readonly layers: DxfLayerTable
   /** Linetype table. */
   readonly linetypes: DxfLinetypeTable
+  /** Source `$ACADVER` read from a file; equals `dxfversion` for newly created documents. */
+  private _sourceAcadRelease: DxfSourceAcadRelease
   /** Warnings collected while reading (unsupported entities, unknown tables, ...). */
   readonly warnings: DxfReadWarning[] = []
   private msp: DxfModelspace | undefined
@@ -607,6 +815,7 @@ export class DxfDocument {
     } else {
       dxfError(DxfErrorCode.UNSUPPORTED_VERSION, `unsupported DXF version "${String(version)}"`, 'Use "R12" (default) or "R2000".')
     }
+    this._sourceAcadRelease = this.dxfversion
     this.header = { INSUNITS: 4, LTSCALE: 1, MEASUREMENT: 1 }
     this.layers = new DxfLayerTable(this)
     this.linetypes = new DxfLinetypeTable()
@@ -623,6 +832,23 @@ export class DxfDocument {
   modelspace(): DxfModelspace {
     if (!this.msp) this.msp = new DxfModelspace(this)
     return this.msp
+  }
+
+  /**
+   * Source `$ACADVER` read from a file; equals `dxfversion` for newly created documents.
+   * @returns DxfSourceAcadRelease
+   */
+  get sourceAcadRelease(): DxfSourceAcadRelease {
+    return this._sourceAcadRelease
+  }
+
+  /**
+   * Record the source `$ACADVER` when reading a higher DXF release.
+   * @param release - source release tag
+   * @internal
+   */
+  _setSourceAcadRelease(release: DxfSourceAcadRelease): void {
+    this._sourceAcadRelease = release
   }
 
 /**
@@ -691,6 +917,9 @@ export class DxfDocument {
         case 'POINT':
           include(e.position[0], e.position[1])
           break
+        case 'ELLIPSE':
+          includeEllipseBounds(include, e)
+          break
         case 'POLYLINE':
         case 'LWPOLYLINE': {
           const pts = e.points
@@ -706,9 +935,12 @@ export class DxfDocument {
         }
         case 'SPLINE':
           for (const p of e.controlPoints) include(p[0], p[1])
+          if (e.fitPoints) for (const p of e.fitPoints) include(p[0], p[1])
           break
-        case 'TEXT': {
-          const w = 0.7 * e.height * Math.max(1, e.text.length)
+        case 'TEXT':
+        case 'MTEXT': {
+          const lineText = e.type === 'MTEXT' ? e.text.split('\\P').reduce((m, s) => (s.length > m.length ? s : m), '') : e.text
+          const w = 0.7 * e.height * Math.max(1, lineText.length)
           const cos = Math.cos(e.rotation)
           const sin = Math.sin(e.rotation)
           for (const [dx, dy] of [[0, 0], [w, 0], [w, e.height], [0, e.height]] as Array<[number, number]>) {
@@ -734,18 +966,37 @@ export class DxfDocument {
    * Plain JSON snapshot (deterministic order).
    * @returns document snapshot object
    */
-  toJSON(): { schema: 'faijs/dxf-document/1'; dxfversion: string; acadRelease: string; header: Record<string, unknown>; layers: DxfLayer[]; linetypes: DxfLinetype[]; entities: DxfEntity[] } {
+  toJSON(): {
+    schema: 'faijs/dxf-document/1'
+    dxfversion: string
+    acadRelease: string
+    sourceAcadRelease: string
+    header: Record<string, unknown>
+    layers: DxfLayer[]
+    linetypes: DxfLinetype[]
+    entities: DxfEntity[]
+  } {
     return JSON.parse(
       JSON.stringify({
         schema: 'faijs/dxf-document/1',
         dxfversion: this.dxfversion,
         acadRelease: this.acadRelease,
+        sourceAcadRelease: this.sourceAcadRelease,
         header: this.header,
         layers: this.layers.list(),
         linetypes: this.linetypes.list(),
         entities: this.modelspace().entities,
       }),
-    ) as { schema: 'faijs/dxf-document/1'; dxfversion: string; acadRelease: string; header: Record<string, unknown>; layers: DxfLayer[]; linetypes: DxfLinetype[]; entities: DxfEntity[] }
+    ) as {
+      schema: 'faijs/dxf-document/1'
+      dxfversion: string
+      acadRelease: string
+      sourceAcadRelease: string
+      header: Record<string, unknown>
+      layers: DxfLayer[]
+      linetypes: DxfLinetype[]
+      entities: DxfEntity[]
+    }
   }
 }
 

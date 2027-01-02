@@ -12,8 +12,18 @@
 /** Supported DXF output versions. */
 export type DxfVersion = 'R12' | 'R2000'
 
-/** AutoCAD release name for a DXF version. */
+/** AutoCAD release name for a supported DXF output version. */
 export type DxfAcadRelease = 'AC1009' | 'AC1015'
+
+/** DXF `$ACADVER` values accepted on read (high releases are normalized to the R2000 output subset). */
+export type DxfSourceAcadRelease =
+  | 'AC1009'
+  | 'AC1015'
+  | 'AC1018'
+  | 'AC1021'
+  | 'AC1024'
+  | 'AC1027'
+  | 'AC1032'
 
 /** 2D point `[x, y]` in millimetres (z is always 0 in this model). */
 export type DxfPoint2 = [number, number]
@@ -58,11 +68,13 @@ export type DxfEntityType =
   | 'LINE'
   | 'CIRCLE'
   | 'ARC'
+  | 'ELLIPSE'
   | 'POINT'
   | 'LWPOLYLINE'
   | 'POLYLINE'
   | 'SPLINE'
   | 'TEXT'
+  | 'MTEXT'
 
 /** `LINE` entity. */
 export interface DxfLine extends DxfEntityBase {
@@ -89,30 +101,68 @@ export interface DxfArc extends DxfEntityBase {
   endAngle: number
 }
 
+/** `ELLIPSE` entity; parameters are radians in memory (DXF groups 41/42 are also radians). */
+export interface DxfEllipse extends DxfEntityBase {
+  type: 'ELLIPSE'
+  /** Ellipse centre `[x, y]`. */
+  center: DxfPoint2
+  /** Major-axis vector offset from `center` (DXF group 11/21), NOT an absolute endpoint. */
+  majorAxis: DxfPoint2
+  /** Minor-axis length / major-axis length, `0 < ratio <= 1` (DXF group 40). */
+  ratio: number
+  /** Start parameter in radians (DXF group 41). */
+  startParam: number
+  /** End parameter in radians (DXF group 42); full ellipse is `0 .. 2π`. */
+  endParam: number
+  /** Non-default extrusion vector preserved for diagnostics (model geometry stays in XY). */
+  extrusion?: [number, number, number]
+}
+
+/** Options for {@link DxfModelspace.addEllipse}. */
+export interface DxfEllipseOptions extends DxfAttribs {
+  startParam?: number
+  endParam?: number
+  extrusion?: [number, number, number]
+}
+
 /** `POINT` entity. */
 export interface DxfPoint extends DxfEntityBase {
   type: 'POINT'
   position: DxfPoint2
 }
 
-/** Polyline vertex `[x, y, bulge?]`; bulge = tan(sweep/4) for an arc segment. */
-export type DxfPolyVertex = [number, number, number?]
+/**
+ * Polyline vertex `[x, y, bulge?, z?]`.
+ * `bulge = tan(sweep/4)` for an arc segment; the optional fourth entry keeps
+ * the source vertex Z coordinate (POLYLINE group 30 / 3D polyline).
+ */
+export type DxfPolyVertex = [number, number, number?, number?]
 
-/** `POLYLINE` entity (R12-style vertex list; also used for R12 output of LWPOLYLINE). */
-export interface DxfPolyline extends DxfEntityBase {
-  type: 'POLYLINE'
+/** Common polyline metadata. */
+export interface DxfPolylineBase extends DxfEntityBase {
   points: DxfPolyVertex[]
   closed: boolean
+  /** Constant elevation (POLYLINE group 30 / LWPOLYLINE group 38), mm. */
+  elevation?: number
+  /** True for a 3D POLYLINE (group 70 bit 8). */
+  threeD?: boolean
+}
+
+/** `POLYLINE` entity (R12-style vertex list; also used for R12 output of LWPOLYLINE). */
+export interface DxfPolyline extends DxfPolylineBase {
+  type: 'POLYLINE'
 }
 
 /** `LWPOLYLINE` entity (R2000). */
-export interface DxfLwpolyline extends DxfEntityBase {
+export interface DxfLwpolyline extends DxfPolylineBase {
   type: 'LWPOLYLINE'
-  points: DxfPolyVertex[]
-  closed: boolean
 }
 
-/** `SPLINE` entity (2D control points; clamped nodes generated when omitted). */
+/**
+ * `SPLINE` entity. Either `controlPoints` (with `knots`) or `fitPoints` must
+ * be non-empty; a fit-only spline has `controlPoints: []` and is sampled
+ * through its fit polygon, never by treating fit points as control points.
+ */
 export interface DxfSpline extends DxfEntityBase {
   type: 'SPLINE'
   controlPoints: DxfPoint2[]
@@ -120,6 +170,8 @@ export interface DxfSpline extends DxfEntityBase {
   knots: number[]
   weights?: number[]
   fitPoints?: DxfPoint2[]
+  /** Closed spline flag (DXF group 70 bit 0). */
+  closed?: boolean
 }
 
 /** `TEXT` entity. */
@@ -135,16 +187,33 @@ export interface DxfText extends DxfEntityBase {
   valign: number
 }
 
+/** `MTEXT` entity (single string with optional `\P` line breaks). */
+export interface DxfMText extends DxfEntityBase {
+  type: 'MTEXT'
+  text: string
+  position: DxfPoint2
+  height: number
+  /** Reference rectangle width (DXF group 41); 0 means unlimited. */
+  width: number
+  /** Radians in memory; written as degrees. */
+  rotation: number
+  /** Attachment point 1..9 (DXF group 71). */
+  attachment: number
+  style: string
+}
+
 /** Union of every supported entity. */
 export type DxfEntity =
   | DxfLine
   | DxfCircle
   | DxfArc
+  | DxfEllipse
   | DxfPoint
   | DxfPolyline
   | DxfLwpolyline
   | DxfSpline
   | DxfText
+  | DxfMText
 
 /** A layer table entry. */
 export interface DxfLayer {
@@ -155,6 +224,8 @@ export interface DxfLayer {
   /** 1/100 mm; -3 default, -1 BYLAYER. */
   lineweight: number
   plot: boolean
+  /** True when the layer is off (DXF group 62 negative colour). */
+  off: boolean
   /** DXF layer flags (bit 1 = frozen, bit 4 = locked). */
   flags: number
 }
@@ -166,6 +237,7 @@ export interface DxfLayerOptions {
   linetype?: string
   lineweight?: number
   plot?: boolean
+  off?: boolean
   flags?: number
 }
 
@@ -212,6 +284,7 @@ export interface DxfDocumentSnapshot {
   schema: 'faijs/dxf-document/1'
   dxfversion: string
   acadRelease: string
+  sourceAcadRelease: string
   header: DxfHeader
   layers: DxfLayer[]
   linetypes: DxfLinetype[]

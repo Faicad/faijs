@@ -27,70 +27,103 @@
 
 ## 2. 单位与属性
 
-坐标单位为毫米。内存中的角度统一为弧度（`addArc` 起止角、`addText` 旋转角），仅在编解码边界转换为 DXF 的度。
+坐标单位为毫米。内存中的角度统一为弧度（`addArc` 起止角、`addText`/`addMText` 旋转角、椭圆参数），仅在 DXF 使用度的编解码边界转换为度。
 
 `color` 为 ACI 索引（`0` BYBLOCK、`256` BYLAYER）；`trueColor` 为 24 位 RGB 整数；`lineweight` 为 1/100 mm 整数（`50` = 0.50 mm，`-1` BYLAYER，`-2` BYBLOCK，`-3` 默认）。实体默认值为 `layer: '0'`、`linetype: 'BYLAYER'`、`lineweight: -1`、`color: 256`。
 
-`dxf.new()` 创建图层 `0` 与六种标准线型（GB/T 4457.4 / ISO 128 常用图案，单位 mm）：`CONTINUOUS`（`[]`）、`DASHED`（`[4, -2]`）、`HIDDEN`（`[2.5, -1.2]`）、`CENTER`（`[8, -1.5, 0, -1.5]`）、`DASHDOT`（`[4, -1.5, 0, -1.5]`）、`PHANTOM`（`[8, -1.5, 0, -1.5, 0, -1.5]`）。图案正值是实线段，负值是间隙，零是点。`DOT` 等其他线型通过 `doc.linetypes.add` 创建。
+`dxf.new()` 创建图层 `0` 与七种标准线型（GB/T 4457.4 / ISO 128 常用图案，单位 mm）：`CONTINUOUS`（`[]`）、`DASHED`（`[4, -2]`）、`HIDDEN`（`[2.5, -1.2]`）、`CENTER`（`[8, -1.5, 0, -1.5]`）、`DASHDOT`（`[4, -1.5, 0, -1.5]`）、`PHANTOM`（`[8, -1.5, 0, -1.5, 0, -1.5]`）、`DOT`（`[0, -2]`）。图案正值是实线段，负值是间隙，零是点。仍可通过 `doc.linetypes.add` 新增线型；`add` 与 builder `.layer(name, { pattern })` 都会替换已存在的图案。
 
 ## 3. 文档模型
 
 | API | 行为 |
 |---|---|
-| `doc.dxfversion` / `doc.acadRelease` | 只读 `'AC1009'`/`'R12'` 或 `'AC1015'`/`'R2000'` |
-| `doc.header` | 标量头变量；默认 `INSUNITS: 4`、`LTSCALE: 1`、`MEASUREMENT: 1` |
-| `doc.layers` | `add(name, opts?)`、`get(name)`、`has(name)`、`list()`、`remove(name)`；图层 `0` 不可删除；`opts` 为 `{ color?, trueColor?, linetype?, lineweight?, plot?, flags? }` |
+| `doc.dxfversion` / `doc.acadRelease` | 只读输出格式：`'AC1009'`/`'R12'` 或 `'AC1015'`/`'R2000'` |
+| `doc.sourceAcadRelease` | 只读源 `$ACADVER`：读入时为 `AC1009`、`AC1015`、`AC1018`、`AC1021`、`AC1024`、`AC1027` 或 `AC1032`；新建文档等于输出格式 |
+| `doc.header` | 头变量键去掉 `$` 前缀（例如 `doc.header.EXTMIN`）；默认 `INSUNITS: 4`、`LTSCALE: 1`、`MEASUREMENT: 1`；值为数字、字符串或数字数组 |
+| `doc.layers` | `add(name, opts?)`、`get(name)`、`has(name)`、`list()`、`remove(name)`；图层 `0` 不可删除；`opts` 为 `{ color?, trueColor?, linetype?, lineweight?, plot?, off?, flags? }` |
 | `doc.linetypes` | `add(name, { description?, pattern })`、`get(name)`、`has(name)`、`list()` |
 | `doc.modelspace()` | 唯一模型空间布局，按创建顺序保存实体 |
 | `doc.query(filter?)` | 对象过滤 `{ type?, layer?, linetype? }`（`type` 可为数组）或迷你表达式 `TYPE`、`*`、`TYPE[layer=="name"]`、`[linetype=="name"]` |
 | `doc.bounds()` | `[minX, minY, maxX, maxY]`，空模型空间返回 `null` |
-| `doc.toDXF()` | 序列化后的 DXF ASCII 文本 |
-| `doc.toJSON()` | 纯数据快照，`schema: 'faijs/dxf-document/1'` |
+| `doc.toDXF()` | 按文档输出格式序列化后的 DXF ASCII 文本 |
+| `doc.toJSON()` | 纯数据快照，`schema: 'faijs/dxf-document/1'`，含 `sourceAcadRelease` |
 
-模型空间实体工厂：`addLine(start, end, attribs?)`、`addCircle(center, radius, attribs?)`、`addArc(center, radius, startAngle, endAngle, attribs?)`、`addPoint(position, attribs?)`、`addPolyline(points, attribs?)`、`addLwPolyline(points, attribs?)`、`addSpline(input, attribs?)`、`addText(text, position, attribs?)`。折线顶点为 `[x, y]` 或 `[x, y, bulge]`；`attribs.closed` 默认为 `false`。`addSpline` 接受控制点数组或 `{ controlPoints?, fitPoints?, degree?, knots?, weights? }`；省略 `knots` 时生成夹持均匀节点向量。
+模型空间实体工厂：`addLine(start, end, attribs?)`、`addCircle(center, radius, attribs?)`、`addArc(center, radius, startAngle, endAngle, attribs?)`、`addEllipse(center, majorAxis, ratio, opts?)`、`addPoint(position, attribs?)`、`addPolyline(points, attribs?)`、`addLwPolyline(points, attribs?)`、`addSpline(input, attribs?)`、`addText(text, position, attribs?)`、`addMText(text, position, attribs?)`。
 
-`attribs` 接受 `{ layer?, linetype?, lineweight?, color?, trueColor?, lineTypeScale?, invisible? }`；`addText` 额外接受 `{ height?, rotation?, style?, halign?, valign? }`。`layer` 必须已存在于图层表，`linetype` 必须已存在或为 `BYLAYER`/`BYBLOCK`，否则工厂抛出 `E_DXF_BAD_LAYER` / `E_DXF_BAD_LINETYPE`。
+折线顶点为 `[x, y]`、`[x, y, bulge]` 或四项 `[x, y, bulge, z]`（第四项保留顶点 Z 坐标）；`addPolyline`/`addLwPolyline` 的 `attribs` 还接受 `{ closed?, elevation?, threeD? }`。工厂 `closed` 默认为 `false`。`addEllipse` 接收相对圆心的长轴矢量（不是端点）、`(0, 1]` 内的 `ratio` 以及 `{ startParam?, endParam?, extrusion? }`；默认 `0 .. 2π`、无显式拉伸方向。`addSpline` 接受控制点数组或 `{ controlPoints?, fitPoints?, degree?, knots?, weights?, closed? }`；控制点与拟合点独立保存，只有 `fitPoints`（至少 2 个）时 `controlPoints: []`。提供控制点且省略 `knots` 时生成夹持均匀节点向量。
+
+`addText` 额外接受 `{ height?, rotation?, style?, halign?, valign? }`；`addMText` 接受 `{ height?, width?, rotation?, attachment?, style? }`，`width` 为参考矩形宽度（0 表示不限），`attachment` 为 1..9 的整数（默认 1）。MTEXT 文本按原始字符串保存并保留 `\P` 换行标记。
+
+`attribs` 接受 `{ layer?, linetype?, lineweight?, color?, trueColor?, lineTypeScale?, invisible? }`。`layer` 必须已存在于图层表，`linetype` 必须已存在或为 `BYLAYER`/`BYBLOCK`，否则工厂抛出 `E_DXF_BAD_LAYER` / `E_DXF_BAD_LINETYPE`。所有工厂都会校验数值范围，非法输入抛出 `E_DXF_BAD_ARGS`。
 
 实体的 `handle` 记录从文件读入时的源 DXF 句柄；它只是信息字段，写出时从不复用。
 
-`doc.bounds()` 的折线包围盒由顶点加上每一段 bulge 圆弧的解析极值组成，包含闭合折线的收尾段。GOTCHA：DXF 的 bulge 为 `tan(sweep/4)`，正扫掠表示从顶点 `i` 到 `i + 1` 逆时针；从左到右的弦上正 bulge 向弦的下方凸出。`SPLINE` 包围盒取控制点凸包（上界）；`TEXT` 使用近似 `0.7 × 高度 × 长度` 盒。
+`doc.bounds()` 的折线包围盒由顶点加上每一段 bulge 圆弧的解析极值组成，包含闭合折线的收尾段。GOTCHA：DXF 的 bulge 为 `tan(sweep/4)`，正扫掠表示从顶点 `i` 到 `i + 1` 逆时针；从左到右的弦上正 bulge 向弦的下方凸出。`ELLIPSE` 包围盒使用参数方程的精确极值（含部分椭圆，不只是中心加轴端点盒）。`SPLINE` 包围盒取控制点凸包（存在拟合点时同时计入，为上界）。`TEXT` 与 `MTEXT` 使用近似 `0.7 × 高度 × 最长行长度` 并按文字旋转角旋转的盒。
 
 builder 的 `.layer(name, { pattern })` 创建或更新由 `opts.linetype` 命名的线型，省略时使用图层名（大写），随后赋给该图层。已存在线型的 pattern 会被替换而不是忽略。
 
 ## 4. DXF 版本与编解码子集
 
-读取接受 `AC1009`（R12）与 `AC1015`（R2000）；其他 `$ACADVER` 抛出 `E_DXF_UNSUPPORTED_VERSION`。支持的实体为 `LINE`、`CIRCLE`、`ARC`、`POINT`、`POLYLINE`（含 `VERTEX`/`SEQEND`）、`LWPOLYLINE`、`SPLINE`、`TEXT`。
+读取接受 ASCII DXF 且 `$ACADVER` 为 `AC1009`（R12）、`AC1015`（R2000）、`AC1018`（R2004）、`AC1021`（R2007）、`AC1024`（R2010）、`AC1027`（R2013）或 `AC1032`（R2018）。高版本按同一实体子集读取并规范化到 R2000 文档模型（`doc.dxfversion === 'AC1015'`、`doc.acadRelease === 'R2000'`），原版本记录在 `doc.sourceAcadRelease`；写出只输出 R2000 子集（R12 文档输出 R12），不保留高版本专属对象。其他 `$ACADVER` 与二进制 DXF 输入抛出 `E_DXF_UNSUPPORTED_VERSION` / `E_DXF_BAD_SYNTAX`。`CLASSES`、`OBJECTS`、`BASES` 等不支持的段跳过且不导致失败。
+
+支持的实体：`LINE`、`CIRCLE`、`ARC`、`ELLIPSE`、`POINT`、`POLYLINE`（含 `VERTEX`/`SEQEND`）、`LWPOLYLINE`、`SPLINE`、`TEXT`、`MTEXT` 以及 `INSERT`（读入时展开，见下）。`HATCH`、`DIMENSION`、`3DFACE`、`3DSOLID` 等未建模实体跳过并在 `doc.warnings` 中按出现次数记录 `DxfReadWarning`（实体类型、存在的句柄、行号）；`strict: true` 时抛出 `E_DXF_UNSUPPORTED_ENTITY`。
 
 | 方面 | R12 输出（`AC1009`） | R2000 输出（`AC1015`） |
 |---|---|---|
-| 几何 | `LINE`、`CIRCLE`、`ARC`、`POINT`、`POLYLINE`、`TEXT` | 同左，另支持原生 `LWPOLYLINE` 与 `SPLINE` |
-| 降级 | `LWPOLYLINE` 转 `POLYLINE`；`SPLINE` 采样为 `POLYLINE` 顶点 | 支持的实体无降级 |
-| 样式组码 | 不写 `370` 线宽、不写 `420` 真彩 | 写出 `370` 线宽与 `420` 真彩 |
+| 几何 | `LINE`、`CIRCLE`、`ARC`、`POINT`、`POLYLINE`、`TEXT` | 同左，另支持原生 `LWPOLYLINE`、`ELLIPSE`、`SPLINE`、`MTEXT` |
+| 降级 | `LWPOLYLINE` 转 `POLYLINE`；`SPLINE` 采样为 `POLYLINE` 顶点；`ELLIPSE` 采样为 `POLYLINE`（整椭圆闭合、部分椭圆开放）；`MTEXT` 按 `\P` 拆为逐行 `TEXT`，后续行每次下移 `1.5 × height` | 支持的实体无降级 |
+| 样式组码 | 不写 `370` 线宽、不写 `420` 真彩、不写图层 `290` 打印标志 | 写出 `370` 线宽、`420` 真彩与图层 `290` 打印标志 |
 | 句柄 | 无 | 每次写出都从 `0x100` 起按确定性顺序重新生成；`$HANDSEED` 严格大于所有已输出句柄 |
 
 R12 输出字节确定且无句柄。R2000 输出让表、块、实体与对象共用一条单调递增的句柄序列，因此源句柄与新加实体不会撞号。
 
-写头会输出 `$ACADVER`、`$INSUNITS`、`$LTSCALE`、`$MEASUREMENT`，模型空间非空时还会按 `doc.bounds()` 输出 `$EXTMIN`/`$EXTMAX`；R2000 另输出 `$HANDSEED`。读取时每个头变量只保存其首个组码值对（因此 `$EXTMIN`/`$EXTMAX` 读作单个标量）；其余数值与字符串头变量保留在 `doc.header`。
+头变量键去掉 `$` 前缀。读取时点/向量变量（组码 `10/20/30`、`11/21/31` 等）组装为 `[x, y, z]`（z 缺省为 `0`）；其他数值变量单值为标量、存在多个数值时为数组；字符串变量取首个值。写出时 `$EXTMIN` 与 `$EXTMAX` 在 `doc.header.EXTMIN` / `doc.header.EXTMAX` 为有效数字数组（至少 x、y，z 缺省 0）时按原值写出，优先级高于计算包围盒；各自缺失时独立回退到 `doc.bounds()`（z = 0，模型空间为空则省略）。R2000 另输出 `$HANDSEED`。
 
-读取会跳过不支持的实体并在 `doc.warnings` 中按出现次数记录 `DxfReadWarning`（实体类型、存在的句柄、行号）；`strict: true` 时改为抛出 `E_DXF_UNSUPPORTED_ENTITY`。被引用但缺失的图层或线型会自动按默认值补建（已知线型名使用标准图案）并记警告。字节输入经 `TextDecoder` 按 `options.encoding` 解码（默认 `utf-8`）；读取时解码 `\U+XXXX` 转义。TEXT 的对齐组码 `72`/`73` 映射为 `halign`/`valign`，对齐点写为位置。
+图层的 `off` 标志映射为组码 `62` 的符号：读取时负颜色得到 `off: true` 且 `color = abs(value)`，正值得到 `off: false`；写出时 `off: true` 输出 `-color`。R2000 中组码 `290` 映射为 `plot`（`0` = false，缺省或非 0 = true）；R12 没有组码 `290`，因此 `plot` 无法经 R12 往返保留。
+
+折线闭合状态：读取时**缺少**组码 `70` 按 `closed: true` 处理（兼容历史导出器；GOTCHA：这与 DXF 默认开放不同）；显式 `70` 按 bit 0（`1` 闭合、`0` 开放）。R12 与 R2000 写出器对每条折线始终显式写 `70`。顶点 Z（组码 `30`）、POLYLINE 头部 elevation（组码 `30`）、LWPOLYLINE elevation（组码 `38`）与 3D 标志（组码 `70` bit 8，`AcDb3dPolyline`）读写均保留。
+
+`SPLINE` 语义：`fitPoints` 绝不会被复制或当作 `controlPoints`。控制点样条读写控制数据（`72`、`73`、`40`、可选 `41`、`10/20/30`）；若同时存在拟合点，R2000 写出器会在同一实体中额外写拟合数据（`74`、`75`、`11/21/31`），保证两组数据都能往返。fit-only 样条读入为 `controlPoints: []` 并记 `E_DXF_SPLINE_FIT_ONLY` 警告，写出为 `72 = 0`、`73 = 0`、`74 = 拟合点数`、`75 = 1` 及 `11/21/31` 组。fit-only 样条的 `sampleSpline` 直接返回拟合点折线，`evalSpline` 在归一化参数上线性插值；控制点样条走 B 样条求值。读取时节点数不符会生成夹持均匀节点并记 `E_DXF_SPLINE_BAD_KNOTS`；权重长度不符或含非正值会丢弃权重并记 `E_DXF_SPLINE_BAD_WEIGHTS`。`70` bit 0 映射为 `closed`。
+
+`INSERT`/`BLOCKS`：读取器收集块定义，并把顶层 `INSERT` 按源顺序展开为普通模型空间实体；不暴露 `doc.blocks`，写出也不重建 `BLOCKS`/`INSERT`。展开规则：
+
+- 成员几何依次执行：减去块基点、按组码 `41`/`42` 缩放、按组码 `50` 逆时针旋转、按插入点 `10/20` 平移。成员自身的图层/线型/颜色属性保留，不继承 `INSERT` 的图层。
+- 嵌套 `INSERT` 递归展开，带环检测与最大 8 层深度保护（环记 `E_DXF_INSERT_CYCLE`，超深记 `E_DXF_INSERT_DEPTH`）。缺失块记 `E_DXF_INSERT_MISSING_BLOCK`；空块与不支持成员记 `E_DXF_INSERT_UNSUPPORTED_MEMBER` / `E_DXF_UNSUPPORTED_ENTITY`；成功展开记 `E_DXF_INSERT_EXPANDED`。这些展开提示在 `strict` 下不会抛错；不支持实体（含块内不支持成员）仍会抛错。
+- `MINSERT` 阵列数取组码 `70`/`71`（默认 1）、间距取 `44`/`45`；单元偏移 `(列 × 44, 行 × 45)` 随 `INSERT` 旋转但不缩放，重合放置会去重。
+- 支持成员精确变换：`LINE`、`CIRCLE`、`ARC`、`ELLIPSE`、`LWPOLYLINE`、`POLYLINE`、`SPLINE`、`POINT`、`TEXT`、`MTEXT`。非均匀缩放下圆/圆弧精确变为椭圆/椭圆弧。相似变换下折线 bulge 保留（反射使其变号）；非相似变换下带 bulge 的段拆成精确的 `LINE`/`ELLIPSE`/`ARC`。
+- 仅支持默认法向 `(0, 0, 1)`。实体或 `INSERT` 的非默认 OCS 跳过并记 `E_DXF_UNSUPPORTED_OCS`；`ELLIPSE` 的非默认 `extrusion` 保留在模型上并记同一警告，不变换其几何。
+- 未引用块：顶层实体至少含一个 `INSERT` 时，未引用块定义跳过并记 `E_DXF_BLOCK_UNREFERENCED`；没有顶层 `INSERT` 的旧式纯块导出，按旧兼容策略直接展开非布局块成员并记 `E_DXF_BLOCK_UNREFERENCED`。布局块 `*Model_Space` / `*Paper_Space` 忽略且不告警。
+
+读取会跳过不支持的实体并在 `doc.warnings` 中按出现次数记录 `DxfReadWarning`（实体类型、存在的句柄、行号）；`strict: true` 时改为抛出 `E_DXF_UNSUPPORTED_ENTITY`。被引用但缺失的图层或线型会自动按默认值补建（已知线型名使用标准图案）并记警告。字节输入经 `TextDecoder` 按 `options.encoding` 解码（默认 `utf-8`）；读取时解码 `\U+XXXX` 转义。AC1021+ 文件通常为 UTF-8；字符串输入按给定文本直接处理。TEXT 的对齐组码 `72`/`73` 映射为 `halign`/`valign`，对齐点写为位置。
 
 ## 5. 错误与警告模型
 
-错误以 `FaijsError` 实例同步抛出，带机器可读的 `E_DXF_*` 错误码、以错误码为前缀的消息以及可选 hint。脚本运行时在语句边界把抛出的错误转为 `ExecutionResult.failedAt`。不使用 `Result` 返回包装：`readDXF` 直接返回 `DxfDocument`，可恢复的读取发现记录在 `doc.warnings` 的 `DxfReadWarning` 中。
+错误以 `FaijsError` 实例同步抛出，带机器可读的 `E_DXF_*` 错误码、以错误码为前缀的消息以及可选 hint。脚本运行时在语句边界把抛出的错误转为 `ExecutionResult.failedAt`。不使用 `Result` 返回包装：`readDXF` 直接返回 `DxfDocument`，可恢复的读取发现记录在 `doc.warnings` 的 `DxfReadWarning` 中（`code` 为 `DxfErrorCode` 值）。
 
-| 错误码 | 触发条件 |
+| 错误码 | 触发或记录条件 |
 |---|---|
-| `E_DXF_BAD_SYNTAX` | 组码流格式错误、缺少值行、非法数字或结构损坏（消息含行号） |
-| `E_DXF_UNSUPPORTED_VERSION` | `new` 时或读取 `$ACADVER` 时遇到不支持的 DXF 版本 |
-| `E_DXF_UNSUPPORTED_ENTITY` | `strict` 模式下遇到不支持的实体；以及顶点数少于 2 的 `POLYLINE` |
+| `E_DXF_BAD_SYNTAX` | 组码流格式错误、缺少值行、非法数字或结构损坏（消息含行号）；二进制 DXF 输入 |
+| `E_DXF_UNSUPPORTED_VERSION` | 读取未知 `$ACADVER` 或 `new` 时传入不支持的版本 |
+| `E_DXF_UNSUPPORTED_ENTITY` | `strict` 模式下遇到不支持的实体；顶点数少于 2 的 `POLYLINE`；块内不支持的实体（警告含块名，`strict` 下抛错）；没有可用点的 `SPLINE` |
 | `E_DXF_UNSUPPORTED_GROUP` | 自动补建图层/线型与忽略内容时使用的警告码 |
-| `E_DXF_BAD_ARGS` | 非法坐标、半径、degree、knots、weights、pattern 数值或查询表达式 |
+| `E_DXF_UNSUPPORTED_OCS` | 实体或 `INSERT` 使用非默认拉伸方向/OCS 的警告（实体跳过） |
+| `E_DXF_BAD_ARGS` | 非法坐标、半径、椭圆 ratio/长轴、attachment、degree、knots、weights、pattern 数值或查询表达式；写出没有可用数据的样条 |
 | `E_DXF_BAD_LAYER` | 图层名为空/重复/未知，或尝试删除图层 `0` |
 | `E_DXF_BAD_LINETYPE` | 缺少或非法线型定义，或引用了未知线型 |
+| `E_DXF_SPLINE_BAD_KNOTS` | 警告：样条节点向量长度不符，已重新生成夹持均匀节点 |
+| `E_DXF_SPLINE_BAD_WEIGHTS` | 警告：样条权重长度不符或含非正值，已丢弃权重 |
+| `E_DXF_SPLINE_FIT_ONLY` | 警告：读入仅含拟合点的样条（`controlPoints: []`） |
+| `E_DXF_INSERT_EXPANDED` | 警告：某个 `INSERT` 已展开（含块名与放置份数） |
+| `E_DXF_INSERT_MISSING_BLOCK` | 警告：`INSERT` 引用的块未定义 |
+| `E_DXF_INSERT_CYCLE` | 警告：检测到块循环引用并跳过 |
+| `E_DXF_INSERT_DEPTH` | 警告：嵌套块展开超过 8 层 |
+| `E_DXF_INSERT_UNSUPPORTED_MEMBER` | 警告：展开时空块跳过或成员不支持 |
+| `E_DXF_BLOCK_UNREFERENCED` | 警告：未引用块定义被跳过，或按旧兼容模式展开 |
+| `E_DXF_3D_POLYLINE` | 警告：2D 轮廓层跳过 3D 折线 / 非零 elevation，除非显式请求投影 |
 
 ## 6. 已知边界
 
-不在范围内、读取时按 unsupported 报告：`ELLIPSE`、`INSERT`/块展开、`HATCH`、`DIMENSION`、`MTEXT`、`3DFACE`、`3DSOLID`、二进制 DXF 以及 DXF R2007+ 专属特性。`doc.blocks` 不暴露。R12 输出无法携带线宽或真彩，且会降级样条；需要这些能力时使用 R2000 输出。`SPLINE` 的拟合点保留在内存中，但 R2000 写出器不写拟合点；输入样条只有拟合点时，读取器把拟合点当作控制点使用。`POLYLINE`/`LWPOLYLINE` 的闭合状态跟随组码 `70` 的 bit 1；缺少 `70` 组码时读作不闭合。`TEXT` 转义在两种版本中都把非 ASCII 码元映射为 `\U+XXXX`，Node 侧 `gbk` 解码依赖宿主 `TextDecoder` 支持该标签。
+`HATCH`、`DIMENSION`、`3DFACE`、`3DSOLID` 等未建模实体读取时按不支持告警。仅支持默认 OCS 法向 `(0, 0, 1)`；非默认拉伸方向以 `E_DXF_UNSUPPORTED_OCS` 跳过（`ELLIPSE` 仅把 `extrusion` 保留作诊断元数据），不做一般 OCS 变换。二进制 DXF 明确拒绝。`doc.blocks` 不暴露：块在读入时展开，写出只输出普通实体。R12 输出无法携带线宽、真彩或图层 `290` 打印状态，并按上表降级 `LWPOLYLINE`、`SPLINE`、`ELLIPSE` 与 `MTEXT`。`TEXT` 转义在两种版本中都把非 ASCII 码元映射为 `\U+XXXX`，Node 侧 `gbk` 解码依赖宿主 `TextDecoder` 支持该标签。
 
 ## 7. 示例
 
