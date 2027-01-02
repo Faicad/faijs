@@ -27,7 +27,15 @@ import { initOcctWasm } from '../occt-kernel/occtKernel'
 import type { OcctKernel, ShapeHandle } from '../occt-kernel/occtKernel'
 import type { BrepBoundingBox, BrepVec3 } from '../brep/engine/types'
 import { inspectTolerances, type ToleranceReport } from '../measurement/tolerance-report'
+import { faijsError } from '../api/faijs-error'
+import { topologyGraphFromHandle } from '../api/topology-graph/index'
+import { compareTopologyShapeGraphs } from './topology-shape-match'
+import type { TopologyShapeMatchResult } from './topology-shape-match'
 import pkg from '../../package.json' with { type: 'json' }
+
+export type { TopologyShapeMatchResult, TopologyStructureFingerprint } from './topology-shape-match'
+
+type BboxPrecision = 'precise' | 'loose'
 
 
 /** Solid pairing strategy (I-06). */
@@ -80,6 +88,26 @@ export interface CompareOptions {
    * caller really needs identical face/edge/vertex/solid counts.
    */
   strictTopology?: boolean
+  /**
+   * Bounding-box precision mode. Default `'precise'`: exact BRepBndLib extents
+   * (`getBoundingBox(shape, { precise: true, useTriangulation: false })`).
+   * `'loose'` uses the fast conservative `BRepBndLib::Add` box
+   * (`getBoundingBox(shape, { precise: false, useTriangulation: false })`) — faster on
+   * large unmeshed high-degree B-spline models, at the cost of a larger box.
+   */
+  bboxPrecision?: 'precise' | 'loose'
+  /**
+   * Honest topology-structure fingerprint check. Default `'off'`.
+   * `'report'` computes `result.topologyShape` without changing `equivalent` or
+   * `failedChecks`; `'gate'` additionally fails the comparison (`failedChecks`
+   * contains `'topologyShape'`) when `topologyShape.match === false`.
+   *
+   * `match === true` is a strong necessary-condition filter for topology
+   * isomorphism (1-WL color multisets on the face-edge incidence graph), NOT a
+   * mathematical proof of graph isomorphism; `match === false` does prove the
+   * structures differ.
+   */
+  topologyShapeMatch?: 'off' | 'report' | 'gate'
   /**
    * P7/D3: pose comparison mode. Default 'bitwise' (exact placement match).
    * 'canonical-pose' = the two files are two LEGAL solutions of an
@@ -325,7 +353,13 @@ export interface StepCompareResult {
     booleanMode: 'paired' | 'whole' | 'auto'
     pairingStrategy: PairingStrategy
     poseMode: 'bitwise' | 'canonical-pose'
+    /** Present only when `bboxPrecision: 'loose'` was explicitly requested. */
+    bboxPrecision?: 'precise' | 'loose'
+    /** Present only when `topologyShapeMatch` is `'report'` or `'gate'`. */
+    topologyShapeMatch?: 'report' | 'gate'
   }
+  /** Present only when `topologyShapeMatch` is `'report'` or `'gate'`. */
+  topologyShape?: TopologyShapeMatchResult
   bbox: MetricResult<BrepBoundingBox> & { maxDiff: number; bypassedByBoolean?: boolean }
   volume: MetricResult<number> & { diff: number; diffPct: number }
   centerOfMass: MetricResult<BrepVec3> & { maxDiff: number }
@@ -406,6 +440,31 @@ const DEFAULT_OPTIONS: Required<Pick<CompareOptions, 'linearTolerance' | 'volume
   booleanVolumeTolerance: 1e-3,
   booleanSliverFactor: 1e-4,
   strictTopology: false,
+}
+
+/** Single bounding-box call site for compare: precision mode is explicit everywhere. */
+function compareBBox(kernel: OcctKernel, shape: ShapeHandle, bboxPrecision: BboxPrecision): BrepBoundingBox {
+  return kernel.getBoundingBox(shape, { precise: bboxPrecision === 'precise', useTriangulation: false })
+}
+
+/** Validate option enums before any kernel work (invalid values leave zero handles). */
+function validateCompareOptions(options: CompareOptions): void {
+  const bboxPrecision: unknown = options.bboxPrecision
+  if (bboxPrecision !== undefined && bboxPrecision !== 'precise' && bboxPrecision !== 'loose') {
+    throw faijsError(
+      'E_COMPARE_BAD_BBOX_PRECISION',
+      `invalid bboxPrecision ${JSON.stringify(bboxPrecision)} (expected 'precise' | 'loose')`,
+      { hint: "bboxPrecision 只接受 'precise'（默认精确极值）或 'loose'（快速保守框）。" },
+    )
+  }
+  const topologyShapeMatch: unknown = options.topologyShapeMatch
+  if (topologyShapeMatch !== undefined && topologyShapeMatch !== 'off' && topologyShapeMatch !== 'report' && topologyShapeMatch !== 'gate') {
+    throw faijsError(
+      'E_COMPARE_BAD_TOPOLOGY_SHAPE_MATCH',
+      `invalid topologyShapeMatch ${JSON.stringify(topologyShapeMatch)} (expected 'off' | 'report' | 'gate')`,
+      { hint: "topologyShapeMatch 只接受 'off'（默认关闭）、'report'（只报告不改判定）或 'gate'（结构不一致时判定不等价）。" },
+    )
+  }
 }
 
 /**
@@ -630,13 +689,19 @@ function classifySuspectCause(args: {
   return undefined
 }
 
-function residualBboxOf(kernel: OcctKernel, shapeA: ShapeHandle, shapeB: ShapeHandle, tolerance: number): BrepBoundingBox | null {
+function residualBboxOf(
+  kernel: OcctKernel,
+  shapeA: ShapeHandle,
+  shapeB: ShapeHandle,
+  tolerance: number,
+  bboxPrecision: BboxPrecision = 'precise',
+): BrepBoundingBox | null {
   let residual: ShapeHandle | undefined
   try {
     residual = kernel.cut(shapeA, shapeB)
     const v = kernel.getVolume(residual)
     if (!Number.isFinite(v) || v <= tolerance) return null
-    return kernel.getBoundingBox(residual)
+    return compareBBox(kernel, residual, bboxPrecision)
   } catch {
     return null
   } finally {
@@ -917,7 +982,7 @@ function bboxUnion(a: BrepBoundingBox | null, b: BrepBoundingBox | null): BrepBo
   }
 }
 
-function solidMetricsOf(kernel: OcctKernel, solid: ShapeHandle): SolidMetrics {
+function solidMetricsOf(kernel: OcctKernel, solid: ShapeHandle, bboxPrecision: BboxPrecision = 'precise'): SolidMetrics {
   let volume = 0
   let com: BrepVec3 | null = null
   let bbox: BrepBoundingBox | null = null
@@ -927,7 +992,7 @@ function solidMetricsOf(kernel: OcctKernel, solid: ShapeHandle): SolidMetrics {
   const faceHistogram: Record<string, number> = {}
   try { const v = kernel.getVolume(solid); if (Number.isFinite(v)) volume = v } catch { /* keep 0 */ }
   try { com = kernel.getCenterOfMass(solid) } catch { /* keep null */ }
-  try { bbox = kernel.getBoundingBox(solid) } catch { /* keep null */ }
+  try { bbox = compareBBox(kernel, solid, bboxPrecision) } catch { /* keep null */ }
   try {
     const sub = kernel.getSubShapes(solid, 'face')
     faces = sub.length
@@ -1159,9 +1224,10 @@ function pairSolidHandlesByFingerprint(
   metricsA?: SolidMetrics[],
   metricsB?: SolidMetrics[],
   strategy: PairingStrategy = 'fingerprint',
+  bboxPrecision: BboxPrecision = 'precise',
 ): SolidPairing {
-  const ma = metricsA ?? solidsA.map((s) => solidMetricsOf(kernel, s))
-  const mb = metricsB ?? solidsB.map((s) => solidMetricsOf(kernel, s))
+  const ma = metricsA ?? solidsA.map((s) => solidMetricsOf(kernel, s, bboxPrecision))
+  const mb = metricsB ?? solidsB.map((s) => solidMetricsOf(kernel, s, bboxPrecision))
   const costs = new Map<string, number>()
   if (strategy === 'index') {
     const pairs: Array<[number, number]> = []
@@ -1337,6 +1403,7 @@ function residualSideFromHandles(
   tolerance: number,
   captureStep: boolean,
   reason?: string,
+  bboxPrecision: BboxPrecision = 'precise',
 ): ResidualStepSide {
   if (reason !== undefined) {
     for (const h of handles) { try { kernel.release(h) } catch { /* ignore */ } }
@@ -1353,7 +1420,7 @@ function residualSideFromHandles(
     let bbox: BrepBoundingBox | null = null
     let com: BrepVec3 | null = null
     let solids = 0
-    try { bbox = kernel.getBoundingBox(shape) } catch { /* optional */ }
+    try { bbox = compareBBox(kernel, shape, bboxPrecision) } catch { /* optional */ }
     try { com = kernel.getCenterOfMass(shape) } catch { /* optional */ }
     try { solids = countSubShapes(kernel, shape, 'solid') } catch { /* optional */ }
     let step: string | undefined
@@ -1388,6 +1455,7 @@ function computeResidualSteps(
   tolerance: number,
   captureStep: boolean,
   pairingStrategy: PairingStrategy = 'fingerprint',
+  bboxPrecision: BboxPrecision = 'precise',
 ): ResidualStepsReport {
   const solidsA = kernel.getSubShapes(shapeA, 'solid')
   const solidsB = kernel.getSubShapes(shapeB, 'solid')
@@ -1412,8 +1480,8 @@ function computeResidualSteps(
         failedBA = true
       }
     } else {
-      const metricsA = solidsA.map((s) => solidMetricsOf(kernel, s))
-      const metricsB = solidsB.map((s) => solidMetricsOf(kernel, s))
+      const metricsA = solidsA.map((s) => solidMetricsOf(kernel, s, bboxPrecision))
+      const metricsB = solidsB.map((s) => solidMetricsOf(kernel, s, bboxPrecision))
       const pairing = pairSolidHandlesByFingerprint(
         kernel,
         solidsA,
@@ -1421,6 +1489,7 @@ function computeResidualSteps(
         metricsA,
         metricsB,
         pairingStrategy,
+        bboxPrecision,
       )
       for (const [ai, bi] of pairing.pairs) {
         const a = solidsA[ai]!
@@ -1470,6 +1539,7 @@ function computeResidualSteps(
       tolerance,
       captureStep,
       failedAB ? 'paired residual cut unavailable (invalid or implausible A-minus-B result)' : undefined,
+      bboxPrecision,
     )
     const bMinusA = residualSideFromHandles(
       kernel,
@@ -1477,6 +1547,7 @@ function computeResidualSteps(
       tolerance,
       captureStep,
       failedBA ? 'paired residual cut unavailable (invalid or implausible B-minus-A result)' : undefined,
+      bboxPrecision,
     )
     return { aMinusB, bMinusA }
   } finally {
@@ -1578,6 +1649,7 @@ export async function compareStepBuffers(
   options: CompareOptions = {},
 ): Promise<StepCompareResult> {
   const opts = { ...DEFAULT_OPTIONS, ...options }
+  validateCompareOptions(options)
   const kernel = await initKernel()
   const scope = new HandleScope(kernel)
   try {
@@ -1606,11 +1678,14 @@ async function runCompare(
   b: StepSource,
   opts: Required<Pick<CompareOptions, 'linearTolerance' | 'volumeRelativeTolerance' | 'booleanVolumeTolerance' | 'strictTopology'>> & CompareOptions,
 ): Promise<StepCompareResult> {
+
   const labelA = a.label ?? '<bufferA>'
   const labelB = b.label ?? '<bufferB>'
   const details: string[] = []
   const pairingStrategy: PairingStrategy = opts.pairingStrategy ?? 'fingerprint'
   let effectivePairingStrategy: PairingStrategy = pairingStrategy
+  const bboxPrecision: BboxPrecision = opts.bboxPrecision ?? 'precise'
+  const topologyShapeMatchMode = opts.topologyShapeMatch ?? 'off'
 
   opts.onProgress?.('importA')
   const shapeA = scope.track(kernel.importStep(toExactArrayBuffer(a.data)))
@@ -1658,7 +1733,7 @@ async function runCompare(
     const groups = opts.canonicalRigidGroups ?? solidsB.map((_, i) => [i])
     const aligned: ShapeHandle[] = new Array(solidsB.length)
     const usedA = new Set<number>()
-    const bboxWhole = kernel.getBoundingBox(shapeA)
+    const bboxWhole = compareBBox(kernel, shapeA, bboxPrecision)
     const span = Math.max(
       bboxWhole.xmax - bboxWhole.xmin, bboxWhole.ymax - bboxWhole.ymin, bboxWhole.zmax - bboxWhole.zmin,
     ) * 2
@@ -1669,7 +1744,7 @@ async function runCompare(
       // SLIDE instead: for each unused A candidate, scan the slide and keep
       // the (candidate, offset) with the minimal member-bbox diff.
       const aCompound0 = group.length === 1 ? null : kernel.makeCompound(group.map((gi) => solidsB[gi]!))
-      const bboxB0 = kernel.getBoundingBox(aCompound0 ?? solidsB[group[0]!]!)
+      const bboxB0 = compareBBox(kernel, aCompound0 ?? solidsB[group[0]!]!, bboxPrecision)
       if (aCompound0) scope.release(aCompound0)
       let ai = -1
       let bestT = 0
@@ -1679,7 +1754,7 @@ async function runCompare(
         const aIdxs = group.map((gi) => cand0 + gi - group[0]!)
         if (aIdxs[aIdxs.length - 1]! >= solidsA.length) continue
         const aC = aIdxs.length === 1 ? null : kernel.makeCompound(aIdxs.map((i) => solidsA[i]!))
-        const bboxA = kernel.getBoundingBox(aC ?? solidsA[aIdxs[0]!]!)
+        const bboxA = compareBBox(kernel, aC ?? solidsA[aIdxs[0]!]!, bboxPrecision)
         if (aC) scope.release(aC)
         const diffTo = (t: number): number => Math.max(
           Math.abs(bboxA.xmin - (bboxB0.xmin + dir.x * t)), Math.abs(bboxA.xmax - (bboxB0.xmax + dir.x * t)),
@@ -1701,12 +1776,12 @@ async function runCompare(
       }
       const aIdxs = group.map((gi) => ai! + gi - group[0]!)
       const aCompound = aIdxs.length === 1 ? null : kernel.makeCompound(aIdxs.map((i) => solidsA[i]!))
-      const bboxMemberA = kernel.getBoundingBox(aCompound ?? solidsA[aIdxs[0]!]!)
+      const bboxMemberA = compareBBox(kernel, aCompound ?? solidsA[aIdxs[0]!]!, bboxPrecision)
       if (aCompound) scope.release(aCompound)
       const diffAt = (t: number): number => {
         const handles = group.map((gi) => slideBy(solidsB[gi]!, t))
         const moved = handles.length === 1 ? null : kernel.makeCompound(handles)
-        const b = kernel.getBoundingBox(moved ?? handles[0]!)
+        const b = compareBBox(kernel, moved ?? handles[0]!, bboxPrecision)
         if (moved) scope.release(moved)
         for (const h of handles) scope.release(h)
         return Math.max(
@@ -1788,8 +1863,8 @@ async function runCompare(
     // paired and rotated AS A UNIT: one angle about one pivot for all group
     // members, preserving each member's internal rigid relations.
     const groups = opts.canonicalRigidGroups ?? solidsB.map((_, i) => [i])
-    const metricsA = solidsA.map((s) => solidMetricsOf(kernel, s))
-    const metricsB = solidsB.map((s) => solidMetricsOf(kernel, s))
+    const metricsA = solidsA.map((s) => solidMetricsOf(kernel, s, bboxPrecision))
+    const metricsB = solidsB.map((s) => solidMetricsOf(kernel, s, bboxPrecision))
     const groupMatch = matchRigidGroups(kernel, solidsA, solidsB, metricsA, metricsB, groups, pairingStrategy)
     if (groupMatch.fallbackReason) {
       details.push(`canonical-pose: rigid-group pairing fell back to 'com' (${groupMatch.fallbackReason})`)
@@ -1832,7 +1907,7 @@ async function runCompare(
       // corresponding group of A solids (same relative layout).
       const aIdxs = group.map((gi) => ai + gi - group[0])
       const aCompound = aIdxs.length === 1 ? null : kernel.makeCompound(aIdxs.map((i) => solidsA[i]))
-      const bboxMemberA = kernel.getBoundingBox(aCompound ?? solidsA[aIdxs[0]])
+      const bboxMemberA = compareBBox(kernel, aCompound ?? solidsA[aIdxs[0]], bboxPrecision)
       const comMemberA = kernel.getCenterOfMass(aCompound ?? solidsA[aIdxs[0]])
       if (aCompound) scope.release(aCompound)
       const diffAtDeg = (deg: number): number => {
@@ -1847,7 +1922,7 @@ async function runCompare(
         // and are unaffected.
         const rotHandles = group.map((gi) => rotAbout(solidsB[gi], deg, pv))
         const rotCompound = rotHandles.length === 1 ? null : kernel.makeCompound(rotHandles)
-        const b = kernel.getBoundingBox(rotCompound ?? rotHandles[0])
+        const b = compareBBox(kernel, rotCompound ?? rotHandles[0], bboxPrecision)
         const c = kernel.getCenterOfMass(rotCompound ?? rotHandles[0])
         // Boolean cut is the DECISIVE objective: the bbox objective is
         // degenerate for prismatic members (a 1x1x2 box's bbox is nearly
@@ -1940,8 +2015,8 @@ async function runCompare(
   }
 
   // 1. Bounding box
-  const bboxA = kernel.getBoundingBox(shapeA)
-  const bboxB = kernel.getBoundingBox(shapeB)
+  const bboxA = compareBBox(kernel, shapeA, bboxPrecision)
+  const bboxB = compareBBox(kernel, shapeB, bboxPrecision)
   const bboxDiff = bboxMaxDiff(bboxA, bboxB)
   const bboxMatch = bboxDiff <= opts.linearTolerance
   const bboxDiagonal = Math.hypot(
@@ -2101,12 +2176,12 @@ async function runCompare(
       if (bMode !== 'whole' && nSolidsA > 1 && nSolidsA === nSolidsB) {
         const solidsA = scope.trackAll(kernel.getSubShapes(shapeA, 'solid'))
         const solidsB = scope.trackAll(kernel.getSubShapes(shapeB, 'solid'))
-        const metricsA = solidsA.map((s) => solidMetricsOf(kernel, s))
-        const metricsB = solidsB.map((s) => solidMetricsOf(kernel, s))
+        const metricsA = solidsA.map((s) => solidMetricsOf(kernel, s, bboxPrecision))
+        const metricsB = solidsB.map((s) => solidMetricsOf(kernel, s, bboxPrecision))
         const capsA = metricsA.map((m) => m.volume)
         const capsB = metricsB.map((m) => m.volume)
         const pairingRes = pairSolidHandlesByFingerprint(
-          kernel, solidsA, solidsB, metricsA, metricsB, effectivePairingStrategy,
+          kernel, solidsA, solidsB, metricsA, metricsB, effectivePairingStrategy, bboxPrecision,
         )
         const pairedMap = new Map<number, number>()
         for (const [ai, bi] of pairingRes.pairs) pairedMap.set(bi, ai)
@@ -2430,10 +2505,10 @@ async function runCompare(
     // 该诊断字段保持可选，此路径不重复计算（需精确 residualBbox 请用 diagnoseBooleanDirections）。
     const skipResidualBbox = commonFastUsed && !boolMatch
     const residualBboxA = !skipResidualBbox && booleanStatus !== 'unavailable' && volAB > booleanGateTolerance
-      ? residualBboxOf(kernel, shapeA, shapeB, booleanGateTolerance)
+      ? residualBboxOf(kernel, shapeA, shapeB, booleanGateTolerance, bboxPrecision)
       : null
     const residualBboxB = !skipResidualBbox && booleanStatus !== 'unavailable' && volBA > booleanGateTolerance
-      ? residualBboxOf(kernel, shapeB, shapeA, booleanGateTolerance)
+      ? residualBboxOf(kernel, shapeB, shapeA, booleanGateTolerance, bboxPrecision)
       : null
     const causeA = classifySuspectCause({
       status: dirStatus, volume: volAB, capRatio: capRatioA, residualOverArea: roaA,
@@ -2483,7 +2558,7 @@ async function runCompare(
   // Optional residual STEP evidence (buffer layer captures STEP text; Node adapter writes files).
   let residualSteps: ResidualStepsReport | undefined
   if (opts.residualStep === true || typeof opts.residualStepDir === 'string') {
-    residualSteps = computeResidualSteps(kernel, shapeA, shapeB, opts.booleanVolumeTolerance, true, effectivePairingStrategy)
+    residualSteps = computeResidualSteps(kernel, shapeA, shapeB, opts.booleanVolumeTolerance, true, effectivePairingStrategy, bboxPrecision)
   }
 
   // Per-member paired report + residual volumes.
@@ -2493,8 +2568,8 @@ async function runCompare(
     const saAll = kernel.getSubShapes(shapeA, 'solid')
     const sbAll = kernel.getSubShapes(shapeB, 'solid')
     if (saAll.length > 1 || sbAll.length > 1) {
-      const ma = saAll.map((s) => solidMetricsOf(kernel, s))
-      const mb = sbAll.map((s) => solidMetricsOf(kernel, s))
+      const ma = saAll.map((s) => solidMetricsOf(kernel, s, bboxPrecision))
+      const mb = sbAll.map((s) => solidMetricsOf(kernel, s, bboxPrecision))
       const pairing = pairSolidHandlesByFingerprint(
         kernel,
         saAll,
@@ -2502,6 +2577,7 @@ async function runCompare(
         ma,
         mb,
         effectivePairingStrategy,
+        bboxPrecision,
       )
       const entriesByA = new Map<number, SolidPairDetail>()
       for (const [ai, bj] of pairing.pairs) {
@@ -2613,6 +2689,13 @@ async function runCompare(
     for (const s of saAll) { try { kernel.release(s) } catch { /* ignore */ } }
     for (const s of sbAll) { try { kernel.release(s) } catch { /* ignore */ } }
   }
+  let topologyShapeResult: TopologyShapeMatchResult | undefined
+  if (topologyShapeMatchMode === 'report' || topologyShapeMatchMode === 'gate') {
+    const graphOpts = { withCurveParams: false, withSurfaceParams: false, withPcurves: false } as const
+    const graphA = topologyGraphFromHandle(kernel, shapeA, graphOpts)
+    const graphB = topologyGraphFromHandle(kernel, shapeB, graphOpts)
+    topologyShapeResult = compareTopologyShapeGraphs(graphA, graphB, topologyShapeMatchMode)
+  }
   scope.release(shapeA)
   scope.release(shapeB)
 
@@ -2631,11 +2714,12 @@ async function runCompare(
     bboxEquivalent = true
     bboxBypassedByBoolean = true
     details.push(
-      `bbox bypass: precise bbox diff ${bboxDiff.toExponential(3)} mm exceeds ${opts.linearTolerance} mm, ` +
+      `bbox bypass: ${bboxPrecision} bbox diff ${bboxDiff.toExponential(3)} mm exceeds ${opts.linearTolerance} mm, ` +
       'but bidirectional boolean residual is zero within tolerance and volume/COM/topology all match — bbox not blocking',
     )
   }
-  const equivalent = bboxEquivalent && volMatch && comMatch && topoMatch && boolMatch
+  const topologyShapeMatchOk = topologyShapeMatchMode !== 'gate' || topologyShapeResult?.match !== false
+  const equivalent = bboxEquivalent && volMatch && comMatch && topoMatch && boolMatch && topologyShapeMatchOk
   const exactCountsMatch =
     topoA.faces === topoB.faces &&
     topoA.edges === topoB.edges &&
@@ -2647,6 +2731,7 @@ async function runCompare(
   if (!comMatch) failedChecks.push('centerOfMass')
   if (!topoMatch) failedChecks.push('topology')
   if (!boolMatch) failedChecks.push('booleanDiff')
+  if (!topologyShapeMatchOk) failedChecks.push('topologyShape')
   const summaryParts: string[] = [
     `equivalent=${equivalent}`,
     `volume rel diff=${volPct.toExponential(3)}%`,
@@ -2657,6 +2742,9 @@ async function runCompare(
     topoMatch ? 'topology ok' : 'topology mismatch',
     boolMatch ? 'boolean ok' : `boolean diff A-B=${volAB.toExponential(3)} B-A=${volBA.toExponential(3)}`,
   ]
+  if (topologyShapeMatchMode === 'gate' && topologyShapeResult !== undefined) {
+    summaryParts.push(`topologyShape=${topologyShapeResult.match ? 'match' : 'mismatch'}`)
+  }
   if (!exactCountsMatch) {
     summaryParts.push(
       `note: topology counts differ f=${topoA.faces}/${topoB.faces} e=${topoA.edges}/${topoB.edges} v=${topoA.vertices}/${topoB.vertices} s=${topoA.solids}/${topoB.solids}` +
@@ -2687,6 +2775,10 @@ async function runCompare(
       booleanMode: opts.booleanMode ?? 'paired',
       pairingStrategy: effectivePairingStrategy,
       poseMode: opts.poseMode ?? 'bitwise',
+      ...(opts.bboxPrecision === 'loose' ? { bboxPrecision: 'loose' as const } : {}),
+      ...(topologyShapeMatchMode === 'report' || topologyShapeMatchMode === 'gate'
+        ? { topologyShapeMatch: topologyShapeMatchMode }
+        : {}),
     },
     bbox: { a: bboxA, b: bboxB, match: bboxEquivalent, maxDiff: bboxDiff, ...(bboxBypassedByBoolean ? { bypassedByBoolean: true } : {}) },
     volume: { a: volA, b: volB, match: volMatch, diff: volDiff, diffPct: volPct },
@@ -2709,6 +2801,7 @@ async function runCompare(
     ...(solidDetails ? { solidDetails } : {}),
     ...(firstDifference ? { firstDifference } : {}),
     ...(residualSteps ? { residualSteps } : {}),
+    ...(topologyShapeResult ? { topologyShape: topologyShapeResult } : {}),
     ...(auditChannels.length > 0 ? { auditChannels } : {}),
     ...(canonicalTwistAngle !== undefined
       ? { canonicalPose: { twistAngleDeg: canonicalTwistAngle, twistAngleRad: canonicalTwistAngle * Math.PI / 180, alignedBboxDiff: bboxDiff } }

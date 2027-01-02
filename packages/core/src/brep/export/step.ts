@@ -29,7 +29,11 @@ import { FaijsError } from '../../api/faijs-error'
 
 /** STEP 导出条目：一个 part（精确 BREP 形状或三角网格，二选一）或一个装配容器。 */
 export interface StepExportEntry {
-  /** 精确 BREP 形状（solid/shell/face/compound，来自宿主导出缓存）。与 mesh 二选一，solid 优先。 */
+  /**
+   * 精确 BREP 形状（solid/shell/face/compound，来自宿主导出缓存）。与 mesh 二选一，solid 优先。
+   * 当 `exportStepFromSolids` 的 `opts.allowNonSolid === true` 时也可承载纯 wire/edge 非实体句柄
+   * （XCAF 写出为 GEOMETRIC_CURVE_SET，重导入为独立 edge 集合）。
+   */
   solid?: BrepHandle
   /** 三角网格（世界坐标、已按单位缩放），经 reconstructSolidFromMesh 重建为实体。 */
   mesh?: { positions: Float32Array; indices: Uint32Array }
@@ -287,6 +291,9 @@ function writeAssemblyContainer(
  *             written natively by XCAF; entries must already be scaled to it.
  *             `stepFastPath` opts into the direct-kernel writer for one anonymous,
  *             uncolored, untransformed exact solid in millimetres (see below).
+ *             `allowNonSolid` permits wire/edge-only BREP handles and keeps the `wire`
+ *             flattening level; `stepFastPath` only applies while `allowNonSolid` is
+ *             false/omitted.
  * @returns STEP file content as ArrayBuffer
  * @throws if entries is empty, or a mesh entry fails to reconstruct
  */
@@ -294,7 +301,7 @@ export function exportStepFromSolids(
   kernel: BrepEngineApi,
   entries: StepExportEntry[],
   fileMeta?: FileMeta,
-  opts?: { unit?: import('../../units').UnitName; stepFastPath?: boolean },
+  opts?: { unit?: import('../../units').UnitName; stepFastPath?: boolean; allowNonSolid?: boolean },
 ): ArrayBuffer {
   if (entries.length === 0) {
     throw new FaijsError('E_STEP_EXPORT_NO_GEOMETRY', 'No exportable geometry', { hint: '没有可导出的几何：确认输入非空且包含实体/网格/装配叶子。' })
@@ -310,6 +317,7 @@ export function exportStepFromSolids(
   const directUnitOk = opts?.unit === undefined || opts.unit === 'mm'
   if (
     opts?.stepFastPath === true &&
+    opts?.allowNonSolid !== true &&
     onlyEntry !== undefined &&
     onlyEntry.name === undefined &&
     onlyEntry.solid !== undefined &&
@@ -374,7 +382,9 @@ export function exportStepFromSolids(
       //    「一个 shell + 一张游离 face」的混合 compound，命中 shell 后那张
       //    游离 face 拿不到 XCAF label、导出丢面（cq-compat test_sewing__res3）。
       //    故选中某层级后，再补齐**未被任何已选形状覆盖**的更低层级形状。
-      const levels: BrepSubShapeType[] = ['solid', 'shell', 'face', 'edge']
+      const levels: BrepSubShapeType[] = opts?.allowNonSolid === true
+        ? ['solid', 'shell', 'face', 'wire', 'edge']
+        : ['solid', 'shell', 'face', 'edge']
       let subs: BrepHandle[] = []
       let chosenLevel = -1
       for (let li = 0; li < levels.length; li++) {
@@ -448,6 +458,14 @@ export function exportStepFromSolids(
     // application/description）。无 header 字段时不重写。文本层只改声明不碰几何。
     // FAI-1：球面跨周期缝裁剪域修复（拆缝边 + 异常球面重定心；未命中时原样返回）。
     stepText = fixStepSphericalSeam(stepText)
+    if (opts?.allowNonSolid === true) {
+      // OCCT's NEXT_ASSEMBLY_USAGE_OCCURRENCE id counter advances globally per
+      // export, which makes otherwise-identical wireframe STEP exports differ
+      // across calls. Normalize the occurrence ids in write order so
+      // exportStep and exportStepInfo (and repeated exports) stay byte-identical.
+      let occurrence = 0
+      stepText = stepText.replace(/NEXT_ASSEMBLY_USAGE_OCCURRENCE\('[^']*'/g, () => `NEXT_ASSEMBLY_USAGE_OCCURRENCE('${++occurrence}'`)
+    }
     const out = fileMeta && fileMetaHasHeaderFields(fileMeta)
       ? rewriteStepHeader(stepText, fileMeta)
       : stepText

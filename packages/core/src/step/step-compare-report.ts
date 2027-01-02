@@ -27,7 +27,9 @@ export function formatCompareReport(result: StepCompareResult): string {
     lines.push(
       `Options: linearTolerance=${o.linearTolerance} volumeRelativeTolerance=${o.volumeRelativeTolerance} ` +
       `booleanVolumeTolerance=${o.booleanVolumeTolerance} booleanSliverFactor=${o.booleanSliverFactor} ` +
-      `strictTopology=${o.strictTopology} booleanMode=${o.booleanMode} pairingStrategy=${o.pairingStrategy} poseMode=${o.poseMode}`,
+      `strictTopology=${o.strictTopology} booleanMode=${o.booleanMode} pairingStrategy=${o.pairingStrategy} poseMode=${o.poseMode}` +
+      `${o.bboxPrecision !== undefined ? ` bboxPrecision=${o.bboxPrecision}` : ''}` +
+      `${o.topologyShapeMatch !== undefined ? ` topologyShapeMatch=${o.topologyShapeMatch}` : ''}`,
     )
   }
   lines.push(`Overall: ${result.equivalent ? '✓ EQUIVALENT' : '✗ DIFFERENT'}\n`)
@@ -55,6 +57,15 @@ export function formatCompareReport(result: StepCompareResult): string {
     }
     lines.push('')
   }
+  if (result.topologyShape) {
+    const ts = result.topologyShape
+    lines.push(`  Topology shape match (mode=${ts.mode}, algo=${ts.algorithm}): ${ts.match ? 'MATCH' : 'MISMATCH'}`)
+    if (!ts.match) {
+      if (ts.firstMismatch !== undefined) lines.push(`    firstMismatch: ${ts.firstMismatch}`)
+      for (const diff of ts.differences) lines.push(`    - ${diff}`)
+    }
+    lines.push('')
+  }
   if (result.firstDifference) {
     lines.push(`  First difference: ${result.firstDifference.message}`)
     lines.push('')
@@ -79,6 +90,9 @@ export function formatCompareReport(result: StepCompareResult): string {
     if (!result.centerOfMass.match) lines.push('  ✗ Center of mass mismatch')
     if (!result.topology.match) lines.push('  ✗ Topology mismatch')
     if (!result.booleanDiff.match) lines.push('  ✗ Boolean difference non-empty')
+    if (result.topologyShape && result.topologyShape.mode === 'gate' && !result.topologyShape.match) {
+      lines.push('  ✗ Topology shape mismatch')
+    }
     if (result.booleanDiff.status === 'unavailable') {
       lines.push('  ! Boolean difference unavailable (gate skipped, decided by bbox/volume/com/topology)')
     }

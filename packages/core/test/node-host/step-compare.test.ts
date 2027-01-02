@@ -64,4 +64,15 @@ describe('compareStepFiles: core node-host 实现', () => {
     expect(() => printCompareReport(r)).not.toThrow()
     expect(() => JSON.stringify(r, null, 2)).not.toThrow()
   })
+
+  it('forwards bboxPrecision and topologyShapeMatch options', async () => {
+    const r = await compareStepFiles(BOX_BOSS, BOX_BOSS, {
+      bboxPrecision: 'loose',
+      topologyShapeMatch: 'report',
+    })
+    expect(r.equivalent).toBe(true)
+    expect(r.compareOptions?.bboxPrecision).toBe('loose')
+    expect(r.compareOptions?.topologyShapeMatch).toBe('report')
+    expect(r.topologyShape?.match).toBe(true)
+  })
 })

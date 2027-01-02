@@ -118,6 +118,7 @@ export { formatCompareReport } from './step/step-compare-report'
 export type {
   CompareOptions, MetricResult, StepCompareResult, StepSource, TopologyStats,
   BooleanDiffDiagnostics, BooleanDirectionDiagnostics, BooleanDiffGrade,
+  TopologyShapeMatchResult, TopologyStructureFingerprint,
 } from './step/step-compare'
 
 // ── L2 截面线框 diff（buffer 级；同样环境无关，浏览器 worker 可用）──

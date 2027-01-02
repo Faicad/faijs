@@ -4350,10 +4350,11 @@ const { text, bytes } = cad.exportStepInfo(part0)
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `shape` | `Shape|CompoundShape` | ✅ | — | 目标几何（单件 Shape 或装配 compound） |
-| `options` | `object` |  | — | 导出选项（同 `exportStep`：unit / schema） |
+| `options` | `object` |  | — | 导出选项（同 `exportStep`：unit / schema / quiet / allowNonSolid） |
 | `unit` | `UnitName` |  | — | 文件里声明的长度单位，缺省 mm |
 | `schema` | `string` |  | — | STEP schema 版本（`'AP214'` | `'AP242'`） |
 | `quiet` | `boolean` |  | — | 是否静默 OCCT 传输横幅，缺省 true |
+| `allowNonSolid` | `boolean` |  | — | 允许没有 solid/shell/face 的非实体（如线框）导出，缺省 false |
 
 **同步**。导出元信息对象；宿主 skip 时返回 undefined。
 

@@ -34,6 +34,18 @@ describe('compareStepPair: 门禁退出码协议', () => {
     expect(r.result?.equivalent).toBe(true)
   })
 
+  it('透传 bboxPrecision 与 topologyShapeMatch 选项', async () => {
+    const r = await compareStepPair(BOX_BOSS, BOX_BOSS, {
+      bboxPrecision: 'loose',
+      topologyShapeMatch: 'report',
+    })
+    expect(r.exitCode).toBe(0)
+    expect(r.verdict).toBe('MATCH')
+    expect(r.result?.compareOptions?.bboxPrecision).toBe('loose')
+    expect(r.result?.compareOptions?.topologyShapeMatch).toBe('report')
+    expect(r.result?.topologyShape?.match).toBe(true)
+  })
+
   it('不等价 → 1 / DIFFERENT', async () => {
     const r = await compareStepPair(BOX_BOSS, CUBE5)
     expect(r.exitCode).toBe(1)

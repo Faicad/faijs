@@ -1404,11 +1404,13 @@
         "TopologyLayoutInfo",
         "TopologyLayoutStatus",
         "TopologyLocateOptions",
+        "TopologyShapeMatchResult",
         "TopologyShellRecord",
         "TopologySolidRecord",
         "TopologySource",
         "TopologyStats",
         "TopologyStatusValue",
+        "TopologyStructureFingerprint",
         "TopologyVertexRecord",
         "TopologyWireRecord",
         "TrimNurbsInput",
@@ -1772,7 +1774,7 @@
         },
         "CompareOptions": {
           "kind": "type",
-          "sig": "interface {booleanMode?: \"auto\" | \"paired\" | \"whole\" | undefined; booleanPerturbation?: boolean | { maxEpsilonMm?: number; } | undefined; booleanSliverFactor?: number | undefined; booleanVolumeTolerance?: number | undefined; canonicalFreeAxis?: BrepVec3 | undefined; canonicalFreeTranslation?: BrepVec3 | undefined; canonicalMemberPivots?: (BrepVec3 | null)[] | undefined; canonicalPivot?: BrepVec3 | undefined; canonicalRigidGroups?: number[][] | undefined; linearTolerance?: number | undefined; onMetrics?: ((partial: Pick<StepCompareResult, \"bbox\" | \"canonicalPose\" | \"centerOfMass\" | \"details\" | \"equivalent\" | \"fileA\" | \"fileB\" | \"labelA\" | \"labelB\" | \"topology\" | \"volume\">) => void) | undefined; onProgress?: ((phase: string) => void) | undefined; pairingStrategy?: PairingStrategy | undefined; poseMode?: \"bitwise\" | \"canonical-pose\" | undefined; residualStep?: boolean | undefined; residualStepDir?: string | undefined; solidDetails?: boolean | undefined; strictTopology?: boolean | undefined; volumeRelativeTolerance?: number | undefined}"
+          "sig": "interface {bboxPrecision?: \"loose\" | \"precise\" | undefined; booleanMode?: \"auto\" | \"paired\" | \"whole\" | undefined; booleanPerturbation?: boolean | { maxEpsilonMm?: number; } | undefined; booleanSliverFactor?: number | undefined; booleanVolumeTolerance?: number | undefined; canonicalFreeAxis?: BrepVec3 | undefined; canonicalFreeTranslation?: BrepVec3 | undefined; canonicalMemberPivots?: (BrepVec3 | null)[] | undefined; canonicalPivot?: BrepVec3 | undefined; canonicalRigidGroups?: number[][] | undefined; linearTolerance?: number | undefined; onMetrics?: ((partial: Pick<StepCompareResult, \"bbox\" | \"canonicalPose\" | \"centerOfMass\" | \"details\" | \"equivalent\" | \"fileA\" | \"fileB\" | \"labelA\" | \"labelB\" | \"topology\" | \"volume\">) => void) | undefined; onProgress?: ((phase: string) => void) | undefined; pairingStrategy?: PairingStrategy | undefined; poseMode?: \"bitwise\" | \"canonical-pose\" | undefined; residualStep?: boolean | undefined; residualStepDir?: string | undefined; solidDetails?: boolean | undefined; strictTopology?: boolean | undefined; topologyShapeMatch?: \"gate\" | \"off\" | \"report\" | undefined; volumeRelativeTolerance?: number | undefined}"
         },
         "CompoundShape": {
           "kind": "type",
@@ -3316,7 +3318,7 @@
         },
         "StepCompareResult": {
           "kind": "type",
-          "sig": "interface {auditChannels?: string[] | undefined; bbox: MetricResult<BrepBoundingBox> & { maxDiff: number; bypassedByBoolean?: boolean; }; booleanDiff: { aMinusB: { volume: number; nonEmpty: boolean; }; bMinusA: { volume: number; nonEmpty: boolean; }; match: boolean; status?: \"measured\" | \"unavailable\"; method?: \"perturbed\"; perturbation?: { epsilonMm?: number; shift?: { axis: \"x\" | \"y\" | \"z\"; sign: 1 | -1; vector: [number, number, number]; }; surfaceArea?: number; sliverBoundMm3?: number; attempts: BooleanPerturbationAttempt[]; }; degenerateReason?: \"degenerate-tangent\" | \"epsilon-below-kernel-precision\" | \"perturbation-inconsistent\"; diagnostics?: BooleanDiffDiagnostics; }; canonicalPose?: { twistAngleDeg: number; twistAngleRad: number; alignedBboxDiff: number; } | undefined; centerOfMass: MetricResult<BrepVec3> & { maxDiff: number; }; compareOptions?: { linearTolerance: number; volumeRelativeTolerance: number; booleanVolumeTolerance: number; booleanSliverFactor: number; strictTopology: boolean; booleanMode: \"auto\" | \"paired\" | \"whole\"; pairingStrategy: PairingStrategy; poseMode: \"bitwise\" | \"canonical-pose\"; } | undefined; details: string[]; engineVersion?: string | undefined; equivalent: boolean; failedChecks?: string[] | undefined; fileA: string; fileB: string; firstDifference?: FirstSolidDifference | undefined; labelA: string; labelB: string; pairingStrategy?: PairingStrategy | undefined; residualSteps?: ResidualStepsReport | undefined; solidDetails?: SolidPairDetail[] | undefined; summary: string; topology: MetricResult<TopologyStats> & { exactCountsMatch: boolean; }; volume: MetricResult<number> & { diff: number; diffPct: number; }}"
+          "sig": "interface {auditChannels?: string[] | undefined; bbox: MetricResult<BrepBoundingBox> & { maxDiff: number; bypassedByBoolean?: boolean; }; booleanDiff: { aMinusB: { volume: number; nonEmpty: boolean; }; bMinusA: { volume: number; nonEmpty: boolean; }; match: boolean; status?: \"measured\" | \"unavailable\"; method?: \"perturbed\"; perturbation?: { epsilonMm?: number; shift?: { axis: \"x\" | \"y\" | \"z\"; sign: 1 | -1; vector: [number, number, number]; }; surfaceArea?: number; sliverBoundMm3?: number; attempts: BooleanPerturbationAttempt[]; }; degenerateReason?: \"degenerate-tangent\" | \"epsilon-below-kernel-precision\" | \"perturbation-inconsistent\"; diagnostics?: BooleanDiffDiagnostics; }; canonicalPose?: { twistAngleDeg: number; twistAngleRad: number; alignedBboxDiff: number; } | undefined; centerOfMass: MetricResult<BrepVec3> & { maxDiff: number; }; compareOptions?: { linearTolerance: number; volumeRelativeTolerance: number; booleanVolumeTolerance: number; booleanSliverFactor: number; strictTopology: boolean; booleanMode: \"auto\" | \"paired\" | \"whole\"; pairingStrategy: PairingStrategy; poseMode: \"bitwise\" | \"canonical-pose\"; bboxPrecision?: \"loose\" | \"precise\"; topologyShapeMatch?: \"gate\" | \"report\"; } | undefined; details: string[]; engineVersion?: string | undefined; equivalent: boolean; failedChecks?: string[] | undefined; fileA: string; fileB: string; firstDifference?: FirstSolidDifference | undefined; labelA: string; labelB: string; pairingStrategy?: PairingStrategy | undefined; residualSteps?: ResidualStepsReport | undefined; solidDetails?: SolidPairDetail[] | undefined; summary: string; topology: MetricResult<TopologyStats> & { exactCountsMatch: boolean; }; topologyShape?: TopologyShapeMatchResult | undefined; volume: MetricResult<number> & { diff: number; diffPct: number; }}"
         },
         "StepCurveInfo": {
           "kind": "type",
@@ -3598,6 +3600,10 @@
           "kind": "type",
           "sig": "interface {tolerance?: number | undefined}"
         },
+        "TopologyShapeMatchResult": {
+          "kind": "type",
+          "sig": "interface {algorithm: \"brep-incidence-wl-v1\"; differences: string[]; fingerprintA: TopologyStructureFingerprint; fingerprintB: TopologyStructureFingerprint; firstMismatch?: TopologyShapeMismatchKey | undefined; match: boolean; mode: \"gate\" | \"report\"}"
+        },
         "TopologyShellRecord": {
           "kind": "type",
           "sig": "interface {faceIndices: number[]; kind: \"closed\" | \"open\"; shellIndex: number; solidIndex: number | null}"
@@ -3617,6 +3623,10 @@
         "TopologyStatusValue": {
           "kind": "type",
           "sig": "type = \"display-layout-only\" | \"not-built\" | \"ready\" | \"unsupported\""
+        },
+        "TopologyStructureFingerprint": {
+          "kind": "type",
+          "sig": "interface {counts: { solids: number; shells: number; faces: number; edges: number; vertices: number; wires: number; }; edgeCurveHistogram: { [x: string]: number; }; edgeFaceValenceHistogram: { [x: string]: number; }; faceSurfaceHistogram: { [x: string]: number; }; faceWireCountHistogram: { [x: string]: number; }; wlDigest: string}"
         },
         "TopologyVertexRecord": {
           "kind": "type",
@@ -4316,7 +4326,7 @@
         },
         "exportStepFromSolids": {
           "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, entries: StepExportEntry[], fileMeta?: FileMeta | undefined, opts?: { unit?: import(\"../../units\").UnitName; stepFastPath?: boolean; } | undefined) => ArrayBuffer"
+          "sig": "fn: (kernel: BrepEngineApi, entries: StepExportEntry[], fileMeta?: FileMeta | undefined, opts?: { unit?: import(\"../../units\").UnitName; stepFastPath?: boolean; allowNonSolid?: boolean; } | undefined) => ArrayBuffer"
         },
         "exportStepFromSolidsHighLevel": {
           "kind": "value",
@@ -22639,7 +22649,7 @@
         },
         "ExportOptions": {
           "kind": "type",
-          "sig": "interface {fileMeta?: FileMeta | undefined; printConfig?: unknown; quiet?: boolean | undefined; schema?: \"AP214\" | \"AP242\" | undefined; stepFastPath?: boolean | undefined; unit?: UnitName | undefined}"
+          "sig": "interface {allowNonSolid?: boolean | undefined; fileMeta?: FileMeta | undefined; printConfig?: unknown; quiet?: boolean | undefined; schema?: \"AP214\" | \"AP242\" | undefined; stepFastPath?: boolean | undefined; unit?: UnitName | undefined}"
         },
         "UNIT_NAME_TO_3MF": {
           "kind": "value",
@@ -22690,7 +22700,7 @@
         },
         "exportStepFromSolids": {
           "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, entries: StepExportEntry[], fileMeta?: FileMeta | undefined, opts?: { unit?: import(\"../../units\").UnitName; stepFastPath?: boolean; } | undefined) => ArrayBuffer"
+          "sig": "fn: (kernel: BrepEngineApi, entries: StepExportEntry[], fileMeta?: FileMeta | undefined, opts?: { unit?: import(\"../../units\").UnitName; stepFastPath?: boolean; allowNonSolid?: boolean; } | undefined) => ArrayBuffer"
         }
       }
     },
@@ -24058,10 +24068,12 @@
         "TopologyGraph",
         "TopologyGraphOptions",
         "TopologyLocateOptions",
+        "TopologyShapeMatchResult",
         "TopologyShellRecord",
         "TopologySolidRecord",
         "TopologySource",
         "TopologyStats",
+        "TopologyStructureFingerprint",
         "TopologyVertexRecord",
         "TopologyWireRecord",
         "TrimNurbsInput",
@@ -24374,7 +24386,7 @@
         },
         "CompareOptions": {
           "kind": "type",
-          "sig": "interface {booleanMode?: \"auto\" | \"paired\" | \"whole\" | undefined; booleanPerturbation?: boolean | { maxEpsilonMm?: number; } | undefined; booleanSliverFactor?: number | undefined; booleanVolumeTolerance?: number | undefined; canonicalFreeAxis?: BrepVec3 | undefined; canonicalFreeTranslation?: BrepVec3 | undefined; canonicalMemberPivots?: (BrepVec3 | null)[] | undefined; canonicalPivot?: BrepVec3 | undefined; canonicalRigidGroups?: number[][] | undefined; linearTolerance?: number | undefined; onMetrics?: ((partial: Pick<StepCompareResult, \"bbox\" | \"canonicalPose\" | \"centerOfMass\" | \"details\" | \"equivalent\" | \"fileA\" | \"fileB\" | \"labelA\" | \"labelB\" | \"topology\" | \"volume\">) => void) | undefined; onProgress?: ((phase: string) => void) | undefined; pairingStrategy?: PairingStrategy | undefined; poseMode?: \"bitwise\" | \"canonical-pose\" | undefined; residualStep?: boolean | undefined; residualStepDir?: string | undefined; solidDetails?: boolean | undefined; strictTopology?: boolean | undefined; volumeRelativeTolerance?: number | undefined}"
+          "sig": "interface {bboxPrecision?: \"loose\" | \"precise\" | undefined; booleanMode?: \"auto\" | \"paired\" | \"whole\" | undefined; booleanPerturbation?: boolean | { maxEpsilonMm?: number; } | undefined; booleanSliverFactor?: number | undefined; booleanVolumeTolerance?: number | undefined; canonicalFreeAxis?: BrepVec3 | undefined; canonicalFreeTranslation?: BrepVec3 | undefined; canonicalMemberPivots?: (BrepVec3 | null)[] | undefined; canonicalPivot?: BrepVec3 | undefined; canonicalRigidGroups?: number[][] | undefined; linearTolerance?: number | undefined; onMetrics?: ((partial: Pick<StepCompareResult, \"bbox\" | \"canonicalPose\" | \"centerOfMass\" | \"details\" | \"equivalent\" | \"fileA\" | \"fileB\" | \"labelA\" | \"labelB\" | \"topology\" | \"volume\">) => void) | undefined; onProgress?: ((phase: string) => void) | undefined; pairingStrategy?: PairingStrategy | undefined; poseMode?: \"bitwise\" | \"canonical-pose\" | undefined; residualStep?: boolean | undefined; residualStepDir?: string | undefined; solidDetails?: boolean | undefined; strictTopology?: boolean | undefined; topologyShapeMatch?: \"gate\" | \"off\" | \"report\" | undefined; volumeRelativeTolerance?: number | undefined}"
         },
         "CompoundShape": {
           "kind": "type",
@@ -25762,7 +25774,7 @@
         },
         "StepCompareResult": {
           "kind": "type",
-          "sig": "interface {auditChannels?: string[] | undefined; bbox: MetricResult<BrepBoundingBox> & { maxDiff: number; bypassedByBoolean?: boolean; }; booleanDiff: { aMinusB: { volume: number; nonEmpty: boolean; }; bMinusA: { volume: number; nonEmpty: boolean; }; match: boolean; status?: \"measured\" | \"unavailable\"; method?: \"perturbed\"; perturbation?: { epsilonMm?: number; shift?: { axis: \"x\" | \"y\" | \"z\"; sign: 1 | -1; vector: [number, number, number]; }; surfaceArea?: number; sliverBoundMm3?: number; attempts: BooleanPerturbationAttempt[]; }; degenerateReason?: \"degenerate-tangent\" | \"epsilon-below-kernel-precision\" | \"perturbation-inconsistent\"; diagnostics?: BooleanDiffDiagnostics; }; canonicalPose?: { twistAngleDeg: number; twistAngleRad: number; alignedBboxDiff: number; } | undefined; centerOfMass: MetricResult<BrepVec3> & { maxDiff: number; }; compareOptions?: { linearTolerance: number; volumeRelativeTolerance: number; booleanVolumeTolerance: number; booleanSliverFactor: number; strictTopology: boolean; booleanMode: \"auto\" | \"paired\" | \"whole\"; pairingStrategy: PairingStrategy; poseMode: \"bitwise\" | \"canonical-pose\"; } | undefined; details: string[]; engineVersion?: string | undefined; equivalent: boolean; failedChecks?: string[] | undefined; fileA: string; fileB: string; firstDifference?: FirstSolidDifference | undefined; labelA: string; labelB: string; pairingStrategy?: PairingStrategy | undefined; residualSteps?: ResidualStepsReport | undefined; solidDetails?: SolidPairDetail[] | undefined; summary: string; topology: MetricResult<TopologyStats> & { exactCountsMatch: boolean; }; volume: MetricResult<number> & { diff: number; diffPct: number; }}"
+          "sig": "interface {auditChannels?: string[] | undefined; bbox: MetricResult<BrepBoundingBox> & { maxDiff: number; bypassedByBoolean?: boolean; }; booleanDiff: { aMinusB: { volume: number; nonEmpty: boolean; }; bMinusA: { volume: number; nonEmpty: boolean; }; match: boolean; status?: \"measured\" | \"unavailable\"; method?: \"perturbed\"; perturbation?: { epsilonMm?: number; shift?: { axis: \"x\" | \"y\" | \"z\"; sign: 1 | -1; vector: [number, number, number]; }; surfaceArea?: number; sliverBoundMm3?: number; attempts: BooleanPerturbationAttempt[]; }; degenerateReason?: \"degenerate-tangent\" | \"epsilon-below-kernel-precision\" | \"perturbation-inconsistent\"; diagnostics?: BooleanDiffDiagnostics; }; canonicalPose?: { twistAngleDeg: number; twistAngleRad: number; alignedBboxDiff: number; } | undefined; centerOfMass: MetricResult<BrepVec3> & { maxDiff: number; }; compareOptions?: { linearTolerance: number; volumeRelativeTolerance: number; booleanVolumeTolerance: number; booleanSliverFactor: number; strictTopology: boolean; booleanMode: \"auto\" | \"paired\" | \"whole\"; pairingStrategy: PairingStrategy; poseMode: \"bitwise\" | \"canonical-pose\"; bboxPrecision?: \"loose\" | \"precise\"; topologyShapeMatch?: \"gate\" | \"report\"; } | undefined; details: string[]; engineVersion?: string | undefined; equivalent: boolean; failedChecks?: string[] | undefined; fileA: string; fileB: string; firstDifference?: FirstSolidDifference | undefined; labelA: string; labelB: string; pairingStrategy?: PairingStrategy | undefined; residualSteps?: ResidualStepsReport | undefined; solidDetails?: SolidPairDetail[] | undefined; summary: string; topology: MetricResult<TopologyStats> & { exactCountsMatch: boolean; }; topologyShape?: TopologyShapeMatchResult | undefined; volume: MetricResult<number> & { diff: number; diffPct: number; }}"
         },
         "StepCurveInfo": {
           "kind": "type",
@@ -26036,6 +26048,10 @@
           "kind": "type",
           "sig": "interface {tolerance?: number | undefined}"
         },
+        "TopologyShapeMatchResult": {
+          "kind": "type",
+          "sig": "interface {algorithm: \"brep-incidence-wl-v1\"; differences: string[]; fingerprintA: TopologyStructureFingerprint; fingerprintB: TopologyStructureFingerprint; firstMismatch?: TopologyShapeMismatchKey | undefined; match: boolean; mode: \"gate\" | \"report\"}"
+        },
         "TopologyShellRecord": {
           "kind": "type",
           "sig": "interface {faceIndices: number[]; kind: \"closed\" | \"open\"; shellIndex: number; solidIndex: number | null}"
@@ -26051,6 +26067,10 @@
         "TopologyStats": {
           "kind": "type",
           "sig": "interface {edges: number; faces: number; solids: number; vertices: number}"
+        },
+        "TopologyStructureFingerprint": {
+          "kind": "type",
+          "sig": "interface {counts: { solids: number; shells: number; faces: number; edges: number; vertices: number; wires: number; }; edgeCurveHistogram: { [x: string]: number; }; edgeFaceValenceHistogram: { [x: string]: number; }; faceSurfaceHistogram: { [x: string]: number; }; faceWireCountHistogram: { [x: string]: number; }; wlDigest: string}"
         },
         "TopologyVertexRecord": {
           "kind": "type",
@@ -26702,7 +26722,7 @@
         },
         "exportStepFromSolids": {
           "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, entries: StepExportEntry[], fileMeta?: FileMeta | undefined, opts?: { unit?: import(\"../../units\").UnitName; stepFastPath?: boolean; } | undefined) => ArrayBuffer"
+          "sig": "fn: (kernel: BrepEngineApi, entries: StepExportEntry[], fileMeta?: FileMeta | undefined, opts?: { unit?: import(\"../../units\").UnitName; stepFastPath?: boolean; allowNonSolid?: boolean; } | undefined) => ArrayBuffer"
         },
         "exportStepFromSolidsHighLevel": {
           "kind": "value",
@@ -30002,7 +30022,7 @@
         },
         "ExportOptions": {
           "kind": "type",
-          "sig": "interface {fileMeta?: FileMeta | undefined; printConfig?: unknown; quiet?: boolean | undefined; schema?: \"AP214\" | \"AP242\" | undefined; stepFastPath?: boolean | undefined; unit?: UnitName | undefined}"
+          "sig": "interface {allowNonSolid?: boolean | undefined; fileMeta?: FileMeta | undefined; printConfig?: unknown; quiet?: boolean | undefined; schema?: \"AP214\" | \"AP242\" | undefined; stepFastPath?: boolean | undefined; unit?: UnitName | undefined}"
         },
         "UNIT_NAME_TO_3MF": {
           "kind": "value",
@@ -33007,11 +33027,13 @@
         "TopologyLayoutInfo",
         "TopologyLayoutStatus",
         "TopologyLocateOptions",
+        "TopologyShapeMatchResult",
         "TopologyShellRecord",
         "TopologySolidRecord",
         "TopologySource",
         "TopologyStats",
         "TopologyStatusValue",
+        "TopologyStructureFingerprint",
         "TopologyVertexRecord",
         "TopologyWireRecord",
         "TrimNurbsInput",
@@ -33391,7 +33413,7 @@
         },
         "CompareOptions": {
           "kind": "type",
-          "sig": "interface {booleanMode?: \"auto\" | \"paired\" | \"whole\" | undefined; booleanPerturbation?: boolean | { maxEpsilonMm?: number; } | undefined; booleanSliverFactor?: number | undefined; booleanVolumeTolerance?: number | undefined; canonicalFreeAxis?: BrepVec3 | undefined; canonicalFreeTranslation?: BrepVec3 | undefined; canonicalMemberPivots?: (BrepVec3 | null)[] | undefined; canonicalPivot?: BrepVec3 | undefined; canonicalRigidGroups?: number[][] | undefined; linearTolerance?: number | undefined; onMetrics?: ((partial: Pick<StepCompareResult, \"bbox\" | \"canonicalPose\" | \"centerOfMass\" | \"details\" | \"equivalent\" | \"fileA\" | \"fileB\" | \"labelA\" | \"labelB\" | \"topology\" | \"volume\">) => void) | undefined; onProgress?: ((phase: string) => void) | undefined; pairingStrategy?: PairingStrategy | undefined; poseMode?: \"bitwise\" | \"canonical-pose\" | undefined; residualStep?: boolean | undefined; residualStepDir?: string | undefined; solidDetails?: boolean | undefined; strictTopology?: boolean | undefined; volumeRelativeTolerance?: number | undefined}"
+          "sig": "interface {bboxPrecision?: \"loose\" | \"precise\" | undefined; booleanMode?: \"auto\" | \"paired\" | \"whole\" | undefined; booleanPerturbation?: boolean | { maxEpsilonMm?: number; } | undefined; booleanSliverFactor?: number | undefined; booleanVolumeTolerance?: number | undefined; canonicalFreeAxis?: BrepVec3 | undefined; canonicalFreeTranslation?: BrepVec3 | undefined; canonicalMemberPivots?: (BrepVec3 | null)[] | undefined; canonicalPivot?: BrepVec3 | undefined; canonicalRigidGroups?: number[][] | undefined; linearTolerance?: number | undefined; onMetrics?: ((partial: Pick<StepCompareResult, \"bbox\" | \"canonicalPose\" | \"centerOfMass\" | \"details\" | \"equivalent\" | \"fileA\" | \"fileB\" | \"labelA\" | \"labelB\" | \"topology\" | \"volume\">) => void) | undefined; onProgress?: ((phase: string) => void) | undefined; pairingStrategy?: PairingStrategy | undefined; poseMode?: \"bitwise\" | \"canonical-pose\" | undefined; residualStep?: boolean | undefined; residualStepDir?: string | undefined; solidDetails?: boolean | undefined; strictTopology?: boolean | undefined; topologyShapeMatch?: \"gate\" | \"off\" | \"report\" | undefined; volumeRelativeTolerance?: number | undefined}"
         },
         "CompareStepPairResult": {
           "kind": "type",
@@ -34983,7 +35005,7 @@
         },
         "StepCompareResult": {
           "kind": "type",
-          "sig": "interface {auditChannels?: string[] | undefined; bbox: MetricResult<BrepBoundingBox> & { maxDiff: number; bypassedByBoolean?: boolean; }; booleanDiff: { aMinusB: { volume: number; nonEmpty: boolean; }; bMinusA: { volume: number; nonEmpty: boolean; }; match: boolean; status?: \"measured\" | \"unavailable\"; method?: \"perturbed\"; perturbation?: { epsilonMm?: number; shift?: { axis: \"x\" | \"y\" | \"z\"; sign: 1 | -1; vector: [number, number, number]; }; surfaceArea?: number; sliverBoundMm3?: number; attempts: BooleanPerturbationAttempt[]; }; degenerateReason?: \"degenerate-tangent\" | \"epsilon-below-kernel-precision\" | \"perturbation-inconsistent\"; diagnostics?: BooleanDiffDiagnostics; }; canonicalPose?: { twistAngleDeg: number; twistAngleRad: number; alignedBboxDiff: number; } | undefined; centerOfMass: MetricResult<BrepVec3> & { maxDiff: number; }; compareOptions?: { linearTolerance: number; volumeRelativeTolerance: number; booleanVolumeTolerance: number; booleanSliverFactor: number; strictTopology: boolean; booleanMode: \"auto\" | \"paired\" | \"whole\"; pairingStrategy: PairingStrategy; poseMode: \"bitwise\" | \"canonical-pose\"; } | undefined; details: string[]; engineVersion?: string | undefined; equivalent: boolean; failedChecks?: string[] | undefined; fileA: string; fileB: string; firstDifference?: FirstSolidDifference | undefined; labelA: string; labelB: string; pairingStrategy?: PairingStrategy | undefined; residualSteps?: ResidualStepsReport | undefined; solidDetails?: SolidPairDetail[] | undefined; summary: string; topology: MetricResult<TopologyStats> & { exactCountsMatch: boolean; }; volume: MetricResult<number> & { diff: number; diffPct: number; }}"
+          "sig": "interface {auditChannels?: string[] | undefined; bbox: MetricResult<BrepBoundingBox> & { maxDiff: number; bypassedByBoolean?: boolean; }; booleanDiff: { aMinusB: { volume: number; nonEmpty: boolean; }; bMinusA: { volume: number; nonEmpty: boolean; }; match: boolean; status?: \"measured\" | \"unavailable\"; method?: \"perturbed\"; perturbation?: { epsilonMm?: number; shift?: { axis: \"x\" | \"y\" | \"z\"; sign: 1 | -1; vector: [number, number, number]; }; surfaceArea?: number; sliverBoundMm3?: number; attempts: BooleanPerturbationAttempt[]; }; degenerateReason?: \"degenerate-tangent\" | \"epsilon-below-kernel-precision\" | \"perturbation-inconsistent\"; diagnostics?: BooleanDiffDiagnostics; }; canonicalPose?: { twistAngleDeg: number; twistAngleRad: number; alignedBboxDiff: number; } | undefined; centerOfMass: MetricResult<BrepVec3> & { maxDiff: number; }; compareOptions?: { linearTolerance: number; volumeRelativeTolerance: number; booleanVolumeTolerance: number; booleanSliverFactor: number; strictTopology: boolean; booleanMode: \"auto\" | \"paired\" | \"whole\"; pairingStrategy: PairingStrategy; poseMode: \"bitwise\" | \"canonical-pose\"; bboxPrecision?: \"loose\" | \"precise\"; topologyShapeMatch?: \"gate\" | \"report\"; } | undefined; details: string[]; engineVersion?: string | undefined; equivalent: boolean; failedChecks?: string[] | undefined; fileA: string; fileB: string; firstDifference?: FirstSolidDifference | undefined; labelA: string; labelB: string; pairingStrategy?: PairingStrategy | undefined; residualSteps?: ResidualStepsReport | undefined; solidDetails?: SolidPairDetail[] | undefined; summary: string; topology: MetricResult<TopologyStats> & { exactCountsMatch: boolean; }; topologyShape?: TopologyShapeMatchResult | undefined; volume: MetricResult<number> & { diff: number; diffPct: number; }}"
         },
         "StepCompareVerdict": {
           "kind": "type",
@@ -35269,6 +35291,10 @@
           "kind": "type",
           "sig": "interface {tolerance?: number | undefined}"
         },
+        "TopologyShapeMatchResult": {
+          "kind": "type",
+          "sig": "interface {algorithm: \"brep-incidence-wl-v1\"; differences: string[]; fingerprintA: TopologyStructureFingerprint; fingerprintB: TopologyStructureFingerprint; firstMismatch?: TopologyShapeMismatchKey | undefined; match: boolean; mode: \"gate\" | \"report\"}"
+        },
         "TopologyShellRecord": {
           "kind": "type",
           "sig": "interface {faceIndices: number[]; kind: \"closed\" | \"open\"; shellIndex: number; solidIndex: number | null}"
@@ -35288,6 +35314,10 @@
         "TopologyStatusValue": {
           "kind": "type",
           "sig": "type = \"display-layout-only\" | \"not-built\" | \"ready\" | \"unsupported\""
+        },
+        "TopologyStructureFingerprint": {
+          "kind": "type",
+          "sig": "interface {counts: { solids: number; shells: number; faces: number; edges: number; vertices: number; wires: number; }; edgeCurveHistogram: { [x: string]: number; }; edgeFaceValenceHistogram: { [x: string]: number; }; faceSurfaceHistogram: { [x: string]: number; }; faceWireCountHistogram: { [x: string]: number; }; wlDigest: string}"
         },
         "TopologyVertexRecord": {
           "kind": "type",
@@ -36023,7 +36053,7 @@
         },
         "exportStepFromSolids": {
           "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, entries: StepExportEntry[], fileMeta?: FileMeta | undefined, opts?: { unit?: import(\"../../units\").UnitName; stepFastPath?: boolean; } | undefined) => ArrayBuffer"
+          "sig": "fn: (kernel: BrepEngineApi, entries: StepExportEntry[], fileMeta?: FileMeta | undefined, opts?: { unit?: import(\"../../units\").UnitName; stepFastPath?: boolean; allowNonSolid?: boolean; } | undefined) => ArrayBuffer"
         },
         "exportStepFromSolidsHighLevel": {
           "kind": "value",
@@ -36751,7 +36781,7 @@
         },
         "parseArgs": {
           "kind": "value",
-          "sig": "fn: (argv: string[]) => { command: \"check\" | \"compare\" | \"outline\" | \"run\" | \"view\" | null; file?: string; file2?: string; out?: string; assetsDir?: string; fontsDir?: string; projectRoot?: string; view?: string; sheet?: string; part?: string; views?: string; step?: string; system?: string; includeHidden?: boolean; include2D?: boolean; allParts?: boolean; measureFlag?: boolean; measureAllFlag?: boolean; measureSpecRaw?: string; measureSpecMissing?: boolean; strictTopology?: boolean; jsonOut?: string; poseMode?: \"bitwise\" | \"canonical-pose\"; freeAxisText?: string; pivotText?: string; locateTopology?: boolean; booleanPerturbation?: boolean; compoundBoolean?: boolean; quietWarnings?: string[]; verboseOcct?: boolean; expectSolids?: number | \"any\"; engine?: string; strict?: boolean; linearDeflectionRaw?: string; angularDeflectionRaw?: string; verbose?: boolean; }"
+          "sig": "fn: (argv: string[]) => { command: \"check\" | \"compare\" | \"outline\" | \"run\" | \"view\" | null; file?: string; file2?: string; out?: string; assetsDir?: string; fontsDir?: string; projectRoot?: string; view?: string; sheet?: string; part?: string; views?: string; step?: string; system?: string; includeHidden?: boolean; include2D?: boolean; allParts?: boolean; measureFlag?: boolean; measureAllFlag?: boolean; measureSpecRaw?: string; measureSpecMissing?: boolean; strictTopology?: boolean; bboxPrecisionRaw?: string; topologyShapeMatchRaw?: string; jsonOut?: string; poseMode?: \"bitwise\" | \"canonical-pose\"; freeAxisText?: string; pivotText?: string; locateTopology?: boolean; booleanPerturbation?: boolean; compoundBoolean?: boolean; quietWarnings?: string[]; verboseOcct?: boolean; expectSolids?: number | \"any\"; engine?: string; strict?: boolean; linearDeflectionRaw?: string; angularDeflectionRaw?: string; verbose?: boolean; }"
         },
         "parseDrillSpec": {
           "kind": "value",
@@ -40659,7 +40689,9 @@
         "StepWorldMatrix",
         "StepWorldTransformSet",
         "TopologyLocateOptions",
+        "TopologyShapeMatchResult",
         "TopologyStats",
+        "TopologyStructureFingerprint",
         "TrimmedCurveArc",
         "TrimmedCurveEntry",
         "TrimmedCurveLine",
@@ -40676,7 +40708,7 @@
         },
         "CompareOptions": {
           "kind": "type",
-          "sig": "interface {booleanMode?: \"auto\" | \"paired\" | \"whole\" | undefined; booleanPerturbation?: boolean | { maxEpsilonMm?: number; } | undefined; booleanSliverFactor?: number | undefined; booleanVolumeTolerance?: number | undefined; canonicalFreeAxis?: BrepVec3 | undefined; canonicalFreeTranslation?: BrepVec3 | undefined; canonicalMemberPivots?: (BrepVec3 | null)[] | undefined; canonicalPivot?: BrepVec3 | undefined; canonicalRigidGroups?: number[][] | undefined; linearTolerance?: number | undefined; onMetrics?: ((partial: Pick<StepCompareResult, \"bbox\" | \"canonicalPose\" | \"centerOfMass\" | \"details\" | \"equivalent\" | \"fileA\" | \"fileB\" | \"labelA\" | \"labelB\" | \"topology\" | \"volume\">) => void) | undefined; onProgress?: ((phase: string) => void) | undefined; pairingStrategy?: PairingStrategy | undefined; poseMode?: \"bitwise\" | \"canonical-pose\" | undefined; residualStep?: boolean | undefined; residualStepDir?: string | undefined; solidDetails?: boolean | undefined; strictTopology?: boolean | undefined; volumeRelativeTolerance?: number | undefined}"
+          "sig": "interface {bboxPrecision?: \"loose\" | \"precise\" | undefined; booleanMode?: \"auto\" | \"paired\" | \"whole\" | undefined; booleanPerturbation?: boolean | { maxEpsilonMm?: number; } | undefined; booleanSliverFactor?: number | undefined; booleanVolumeTolerance?: number | undefined; canonicalFreeAxis?: BrepVec3 | undefined; canonicalFreeTranslation?: BrepVec3 | undefined; canonicalMemberPivots?: (BrepVec3 | null)[] | undefined; canonicalPivot?: BrepVec3 | undefined; canonicalRigidGroups?: number[][] | undefined; linearTolerance?: number | undefined; onMetrics?: ((partial: Pick<StepCompareResult, \"bbox\" | \"canonicalPose\" | \"centerOfMass\" | \"details\" | \"equivalent\" | \"fileA\" | \"fileB\" | \"labelA\" | \"labelB\" | \"topology\" | \"volume\">) => void) | undefined; onProgress?: ((phase: string) => void) | undefined; pairingStrategy?: PairingStrategy | undefined; poseMode?: \"bitwise\" | \"canonical-pose\" | undefined; residualStep?: boolean | undefined; residualStepDir?: string | undefined; solidDetails?: boolean | undefined; strictTopology?: boolean | undefined; topologyShapeMatch?: \"gate\" | \"off\" | \"report\" | undefined; volumeRelativeTolerance?: number | undefined}"
         },
         "DEFAULT_SECTION_WIREFRAME_OPTIONS": {
           "kind": "value",
@@ -40772,7 +40804,7 @@
         },
         "StepCompareResult": {
           "kind": "type",
-          "sig": "interface {auditChannels?: string[] | undefined; bbox: MetricResult<BrepBoundingBox> & { maxDiff: number; bypassedByBoolean?: boolean; }; booleanDiff: { aMinusB: { volume: number; nonEmpty: boolean; }; bMinusA: { volume: number; nonEmpty: boolean; }; match: boolean; status?: \"measured\" | \"unavailable\"; method?: \"perturbed\"; perturbation?: { epsilonMm?: number; shift?: { axis: \"x\" | \"y\" | \"z\"; sign: 1 | -1; vector: [number, number, number]; }; surfaceArea?: number; sliverBoundMm3?: number; attempts: BooleanPerturbationAttempt[]; }; degenerateReason?: \"degenerate-tangent\" | \"epsilon-below-kernel-precision\" | \"perturbation-inconsistent\"; diagnostics?: BooleanDiffDiagnostics; }; canonicalPose?: { twistAngleDeg: number; twistAngleRad: number; alignedBboxDiff: number; } | undefined; centerOfMass: MetricResult<BrepVec3> & { maxDiff: number; }; compareOptions?: { linearTolerance: number; volumeRelativeTolerance: number; booleanVolumeTolerance: number; booleanSliverFactor: number; strictTopology: boolean; booleanMode: \"auto\" | \"paired\" | \"whole\"; pairingStrategy: PairingStrategy; poseMode: \"bitwise\" | \"canonical-pose\"; } | undefined; details: string[]; engineVersion?: string | undefined; equivalent: boolean; failedChecks?: string[] | undefined; fileA: string; fileB: string; firstDifference?: FirstSolidDifference | undefined; labelA: string; labelB: string; pairingStrategy?: PairingStrategy | undefined; residualSteps?: ResidualStepsReport | undefined; solidDetails?: SolidPairDetail[] | undefined; summary: string; topology: MetricResult<TopologyStats> & { exactCountsMatch: boolean; }; volume: MetricResult<number> & { diff: number; diffPct: number; }}"
+          "sig": "interface {auditChannels?: string[] | undefined; bbox: MetricResult<BrepBoundingBox> & { maxDiff: number; bypassedByBoolean?: boolean; }; booleanDiff: { aMinusB: { volume: number; nonEmpty: boolean; }; bMinusA: { volume: number; nonEmpty: boolean; }; match: boolean; status?: \"measured\" | \"unavailable\"; method?: \"perturbed\"; perturbation?: { epsilonMm?: number; shift?: { axis: \"x\" | \"y\" | \"z\"; sign: 1 | -1; vector: [number, number, number]; }; surfaceArea?: number; sliverBoundMm3?: number; attempts: BooleanPerturbationAttempt[]; }; degenerateReason?: \"degenerate-tangent\" | \"epsilon-below-kernel-precision\" | \"perturbation-inconsistent\"; diagnostics?: BooleanDiffDiagnostics; }; canonicalPose?: { twistAngleDeg: number; twistAngleRad: number; alignedBboxDiff: number; } | undefined; centerOfMass: MetricResult<BrepVec3> & { maxDiff: number; }; compareOptions?: { linearTolerance: number; volumeRelativeTolerance: number; booleanVolumeTolerance: number; booleanSliverFactor: number; strictTopology: boolean; booleanMode: \"auto\" | \"paired\" | \"whole\"; pairingStrategy: PairingStrategy; poseMode: \"bitwise\" | \"canonical-pose\"; bboxPrecision?: \"loose\" | \"precise\"; topologyShapeMatch?: \"gate\" | \"report\"; } | undefined; details: string[]; engineVersion?: string | undefined; equivalent: boolean; failedChecks?: string[] | undefined; fileA: string; fileB: string; firstDifference?: FirstSolidDifference | undefined; labelA: string; labelB: string; pairingStrategy?: PairingStrategy | undefined; residualSteps?: ResidualStepsReport | undefined; solidDetails?: SolidPairDetail[] | undefined; summary: string; topology: MetricResult<TopologyStats> & { exactCountsMatch: boolean; }; topologyShape?: TopologyShapeMatchResult | undefined; volume: MetricResult<number> & { diff: number; diffPct: number; }}"
         },
         "StepCurveInfo": {
           "kind": "type",
@@ -40906,9 +40938,17 @@
           "kind": "type",
           "sig": "interface {tolerance?: number | undefined}"
         },
+        "TopologyShapeMatchResult": {
+          "kind": "type",
+          "sig": "interface {algorithm: \"brep-incidence-wl-v1\"; differences: string[]; fingerprintA: TopologyStructureFingerprint; fingerprintB: TopologyStructureFingerprint; firstMismatch?: TopologyShapeMismatchKey | undefined; match: boolean; mode: \"gate\" | \"report\"}"
+        },
         "TopologyStats": {
           "kind": "type",
           "sig": "interface {edges: number; faces: number; solids: number; vertices: number}"
+        },
+        "TopologyStructureFingerprint": {
+          "kind": "type",
+          "sig": "interface {counts: { solids: number; shells: number; faces: number; edges: number; vertices: number; wires: number; }; edgeCurveHistogram: { [x: string]: number; }; edgeFaceValenceHistogram: { [x: string]: number; }; faceSurfaceHistogram: { [x: string]: number; }; faceWireCountHistogram: { [x: string]: number; }; wlDigest: string}"
         },
         "TrimmedCurveArc": {
           "kind": "type",

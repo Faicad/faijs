@@ -186,6 +186,10 @@ function exportStepInternal(
   // 空壳守卫：句柄存在但内部没有任何 solid/shell/face（例如 `cad.cut(a, a)` 的空结果）
   // 时，OCCT 会写出一个 0 面合法外壳 STEP 而不报错——下游导入才会炸。这里显式拒绝。
   let topologyCount = 0
+  const allowNonSolid = options?.allowNonSolid === true
+  let wireCount = 0
+  let edgeCount = 0
+  let vertexCount = 0
   const solidEntryCounts: Array<{ solid: number; shell: number; face: number }> = []
   for (const entry of entries) {
     if (entry.solid === undefined) continue // mesh 重建条目（非空载荷由 stepEntryOf 保证）
@@ -197,27 +201,45 @@ function exportStepInternal(
     }
     solidEntryCounts.push(count)
     topologyCount += count.solid + count.shell + count.face
+    if (allowNonSolid) {
+      wireCount += api.subShapeCount(entry.solid, 'wire')
+      edgeCount += api.subShapeCount(entry.solid, 'edge')
+      vertexCount += api.subShapeCount(entry.solid, 'vertex')
+    }
   }
   const hasMeshEntry = entries.some((e) => e.solid === undefined)
-  if (topologyCount === 0 && !hasMeshEntry && options?.allowNonSolid !== true) {
+  if (topologyCount === 0 && !hasMeshEntry) {
     const total = solidEntryCounts.reduce(
       (acc, c) => ({ solid: acc.solid + c.solid, shell: acc.shell + c.shell, face: acc.face + c.face }),
       { solid: 0, shell: 0, face: 0 },
     )
-    throw faijsError(
-      'E_EXPORT_STEP_NO_SOLID',
-      `exportStep input has no exportable topology (solidCount=${total.solid}, shellCount=${total.shell}, faceCount=${total.face})`,
-      {
-        hint: 'exportStep 输入是空几何（没有 solid/shell/face，例如 cad.cut(a, a) 的空结果）。检查上游布尔/选择结果，确认至少含一个实体或面再导出。',
-        details: { solidCount: total.solid, shellCount: total.shell, faceCount: total.face, shapeType: 'compound/empty', members },
-      },
-    )
+    if (!allowNonSolid) {
+      throw faijsError(
+        'E_EXPORT_STEP_NO_SOLID',
+        `exportStep input has no exportable topology (solidCount=${total.solid}, shellCount=${total.shell}, faceCount=${total.face})`,
+        {
+          hint: 'exportStep 输入是空几何（没有 solid/shell/face，例如 cad.cut(a, a) 的空结果）。检查上游布尔/选择结果，确认至少含一个实体或面再导出。',
+          details: { solidCount: total.solid, shellCount: total.shell, faceCount: total.face, shapeType: 'compound/empty', members },
+        },
+      )
+    }
+    if (total.solid + total.shell + total.face + wireCount + edgeCount + vertexCount === 0) {
+      throw faijsError(
+        'E_EXPORT_STEP_NO_SOLID',
+        `exportStep input has no exportable topology (solidCount=${total.solid}, shellCount=${total.shell}, faceCount=${total.face}, wireCount=${wireCount}, edgeCount=${edgeCount}, vertexCount=${vertexCount})`,
+        {
+          hint: 'exportStep 输入不含任何可导出拓扑（没有 solid/shell/face，也没有 wire/edge/vertex）；allowNonSolid 只能放行纯线框，不能导出真空几何。',
+          details: { solidCount: total.solid, shellCount: total.shell, faceCount: total.face, wireCount, edgeCount, vertexCount, shapeType: 'compound/empty', members },
+        },
+      )
+    }
   }
   const buffer = exportModelSync(entries, 'step', {
     ...(options?.unit === undefined ? {} : { unit: options.unit }),
     ...(options?.schema === undefined ? {} : { schema: options.schema }),
     quiet: options?.quiet ?? true,
     ...(options?.stepFastPath === true ? { stepFastPath: true } : {}),
+    ...(allowNonSolid ? { allowNonSolid: true } : {}),
   })
   const text = new TextDecoder().decode(new Uint8Array(buffer))
   if (text.length === 0) {
@@ -288,10 +310,11 @@ export function exportStep(shape: Shape | CompoundShape, options?: ExportStepOpt
  *       `'skip'` 时返回 `undefined`。仅 `'node'` 宿主开放。
  * @returns 导出元信息对象；宿主 skip 时返回 undefined。
  * @param shape - 目标几何（单件 Shape 或装配 compound）。type:Shape|CompoundShape required:true
- * @param options - 导出选项（同 `exportStep`：unit / schema）。type:object required:false
+ * @param options - 导出选项（同 `exportStep`：unit / schema / quiet / allowNonSolid）。type:object required:false
  * @param options.unit - 文件里声明的长度单位，缺省 mm。type:UnitName required:false
  * @param options.schema - STEP schema 版本（`'AP214'` | `'AP242'`）。type:string required:false
  * @param options.quiet - 是否静默 OCCT 传输横幅，缺省 true。type:boolean required:false
+ * @param options.allowNonSolid - 允许没有 solid/shell/face 的非实体（如线框）导出，缺省 false。type:boolean
  * @example
  * const { text, bytes } = cad.exportStepInfo(part0)
  */

@@ -75,7 +75,7 @@ export type { OcctKernel, ShapeHandle, WasmTessellatedMesh, Mesh, MeshDeflection
 // 文件路径适配（compareStepFiles）只在 /node，浏览器不导出。
 export { compareStepBuffers, E_OCCT_NOT_INITIALIZED } from './step/step-compare'
 export { formatCompareReport } from './step/step-compare-report'
-export type { CompareOptions, MetricResult, StepCompareResult, StepSource, TopologyStats } from './step/step-compare'
+export type { CompareOptions, MetricResult, StepCompareResult, StepSource, TopologyStats, TopologyShapeMatchResult, TopologyStructureFingerprint } from './step/step-compare'
 
 // L2 截面线框 diff（buffer 级）：与 L1 同入口，浏览器 worker 内完成。
 export { diffStepSections } from './step/section-wireframe-diff'

@@ -95,6 +95,31 @@ describe('faijs-cli compare: 退出码与选项透传', () => {
     expect(c.err).toContain('--free-axis')
   })
 
+  it('--bbox-precision loose echoes bboxPrecision=loose in report options', async () => {
+    const c = await runCli(['compare', BOX_BOSS, BOX_BOSS, '--bbox-precision', 'loose'])
+    expect(c.code).toBe(0)
+    expect(c.out).toContain('bboxPrecision=loose')
+  }, 120000)
+
+  it('--bbox-precision invalid value → 退出码 1 + 原因', async () => {
+    const c = await runCli(['compare', BOX_BOSS, BOX_BOSS, '--bbox-precision', 'coarse'])
+    expect(c.code).toBe(1)
+    expect(c.err).toContain('--bbox-precision')
+  })
+
+  it('--topology-shape-match report prints topology shape section', async () => {
+    const c = await runCli(['compare', BOX_BOSS, BOX_BOSS, '--topology-shape-match', 'report'])
+    expect(c.code).toBe(0)
+    expect(c.out).toContain('Topology shape match (mode=report, algo=brep-incidence-wl-v1): MATCH')
+    expect(c.out).toContain('topologyShapeMatch=report')
+  }, 120000)
+
+  it('--topology-shape-match invalid value → 退出码 1 + 原因', async () => {
+    const c = await runCli(['compare', BOX_BOSS, BOX_BOSS, '--topology-shape-match', 'strict'])
+    expect(c.code).toBe(1)
+    expect(c.err).toContain('--topology-shape-match')
+  })
+
   it('--json <path> 写出结果文件', async () => {
     const dir = join(fileURLToPath(new URL('.', import.meta.url)), 'tmp-cli-compare-json')
     const { mkdirSync, readFileSync, existsSync, rmSync } = await import('node:fs')

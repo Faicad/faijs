@@ -1797,6 +1797,10 @@ export function parseArgs(argv: string[]): {
   /** True when the last `--measure-spec` occurrence had no value. */
   measureSpecMissing?: boolean
   strictTopology?: boolean
+  /** "--bbox-precision <precise|loose>" raw value (validated in cliMain). */
+  bboxPrecisionRaw?: string
+  /** "--topology-shape-match <off|report|gate>" raw value (validated in cliMain). */
+  topologyShapeMatchRaw?: string
   jsonOut?: string
   /** canonical-pose 位姿对齐模式（compare）；缺省 bitwise。 */
   poseMode?: 'bitwise' | 'canonical-pose'
@@ -1852,6 +1856,8 @@ export function parseArgs(argv: string[]): {
   let measureSpecRaw: string | undefined
   let measureSpecMissing: boolean | undefined
   let strictTopology: boolean | undefined
+  let bboxPrecisionRaw: string | undefined
+  let topologyShapeMatchRaw: string | undefined
   let jsonOut: string | undefined
   let poseMode: 'bitwise' | 'canonical-pose' | undefined
   let freeAxisText: string | undefined
@@ -1876,6 +1882,10 @@ export function parseArgs(argv: string[]): {
       jsonOut = args[++i]
     } else if (arg === '--strict-topology') {
       strictTopology = true
+    } else if (arg === '--bbox-precision') {
+      bboxPrecisionRaw = args[++i]
+    } else if (arg === '--topology-shape-match') {
+      topologyShapeMatchRaw = args[++i]
     } else if (arg === '--compound-boolean') {
       compoundBoolean = true
     } else if (arg === '--pose-mode') {
@@ -1958,7 +1968,7 @@ export function parseArgs(argv: string[]): {
   return {
     command, file, file2, out, assetsDir, fontsDir, projectRoot, view, sheet, part, views, step, system,
     includeHidden, include2D, allParts, measureFlag, measureAllFlag, measureSpecRaw, measureSpecMissing,
-    strictTopology, jsonOut, poseMode, freeAxisText, pivotText, locateTopology, booleanPerturbation, compoundBoolean,
+    strictTopology, bboxPrecisionRaw, topologyShapeMatchRaw, jsonOut, poseMode, freeAxisText, pivotText, locateTopology, booleanPerturbation, compoundBoolean,
     quietWarnings, verboseOcct, expectSolids, engine, strict,
     linearDeflectionRaw, angularDeflectionRaw, verbose,
   }
@@ -1990,7 +2000,7 @@ export async function cliMain(
   const {
     command, file, file2, out, assetsDir, fontsDir, projectRoot, view, sheet, part, views, step, system,
     includeHidden, include2D, allParts, measureFlag, measureAllFlag, measureSpecRaw, measureSpecMissing,
-    strictTopology, jsonOut, poseMode, freeAxisText, pivotText, locateTopology, booleanPerturbation, compoundBoolean,
+    strictTopology, bboxPrecisionRaw, topologyShapeMatchRaw, jsonOut, poseMode, freeAxisText, pivotText, locateTopology, booleanPerturbation, compoundBoolean,
     quietWarnings, verboseOcct, expectSolids, engine, strict,
     linearDeflectionRaw, angularDeflectionRaw, verbose,
   } = parseArgs(argv)
@@ -2003,6 +2013,8 @@ export async function cliMain(
     process.stderr.write('  outline <file> --out <json> Execute and write visible outline polylines (viewPolylines)\n')
     process.stderr.write('  compare <a.step> <b.step> Compare STEP geometry equivalence\n')
     process.stderr.write('  --strict-topology         (compare) require face/edge/vertex/solid counts to match\n')
+    process.stderr.write('  --bbox-precision <precise|loose>  (compare) bounding-box precision mode (default precise)\n')
+    process.stderr.write('  --topology-shape-match <off|report|gate>  (compare) topology structure fingerprint check (default off)\n')
     process.stderr.write('  --engine <id>             (check) target engine for static preflight (occt/smlib)\n')
     process.stderr.write('  --strict                  (check) block on partial/unknown engine findings\n')
     process.stderr.write('  --pose-mode <bitwise|canonical-pose>  (compare) align pose before comparing (default bitwise)\n')
@@ -2334,6 +2346,16 @@ export async function cliMain(
   }
 
   if (command === 'compare') {
+    if (bboxPrecisionRaw !== undefined && bboxPrecisionRaw !== 'precise' && bboxPrecisionRaw !== 'loose') {
+      process.stderr.write(`Error: --bbox-precision expects "precise" or "loose", got "${bboxPrecisionRaw}"\n`)
+      return 1
+    }
+    if (topologyShapeMatchRaw !== undefined && topologyShapeMatchRaw !== 'off' && topologyShapeMatchRaw !== 'report' && topologyShapeMatchRaw !== 'gate') {
+      process.stderr.write(`Error: --topology-shape-match expects "off", "report" or "gate", got "${topologyShapeMatchRaw}"\n`)
+      return 1
+    }
+    const bboxPrecision = bboxPrecisionRaw as 'precise' | 'loose' | undefined
+    const topologyShapeMatch = topologyShapeMatchRaw as 'off' | 'report' | 'gate' | undefined
     // canonical-pose 选项：向量文本先校验再传，避免把坏参数带进内核。
     const freeAxis = parseVec3(freeAxisText)
     if (freeAxisText && !freeAxis) {
@@ -2360,6 +2382,8 @@ export async function cliMain(
         ...(pivot ? { canonicalPivot: pivot } : {}),
         ...(booleanPerturbation === false ? { booleanPerturbation: false } : {}),
         ...(compoundBoolean ? { booleanMode: 'whole' as const } : {}),
+        ...(bboxPrecision !== undefined ? { bboxPrecision } : {}),
+        ...(topologyShapeMatch !== undefined ? { topologyShapeMatch } : {}),
       })
       printCompareReport(result)
       // L3 差异定位（opt-in）：只解释"多出来的元素在哪"，不改变退出码语义。

@@ -43,6 +43,7 @@ import type { PbrAppearance } from '@faicad/faijs/api/appearance'
 import { stepPlacements, type StepPlacement } from '@faicad/faijs/api/step-placements'
 import type { ExportOptions } from '@faicad/faijs/export'
 import type { ExportStepOptions } from '@faicad/faijs/api/export-step'
+import type { CompareOptions, StepCompareResult, TopologyShapeMatchResult, TopologyStructureFingerprint } from '@faicad/faijs/step'
 
 // ── 1. createRuntime 与 HostPorts 端口契约 ───────────────────────────────────
 
@@ -302,10 +303,30 @@ void badScriptExportFastPath
 
 // ── export non-solid option contract ────────────────────────────────────────
 expectTypeOf<ExportStepOptions['allowNonSolid']>().toEqualTypeOf<boolean | undefined>()
+expectTypeOf<ExportOptions['allowNonSolid']>().toEqualTypeOf<boolean | undefined>()
 const validScriptExportNonSolid: ExportStepOptions = { allowNonSolid: true }
+const validExportNonSolid: ExportOptions = { allowNonSolid: true }
 // @ts-expect-error allowNonSolid must be a boolean
 const badScriptExportNonSolid: ExportStepOptions = { allowNonSolid: 'yes' }
+// @ts-expect-error allowNonSolid must be a boolean
+const badExportNonSolid: ExportOptions = { allowNonSolid: 'yes' }
 void validScriptExportNonSolid
+void validExportNonSolid
 void badScriptExportNonSolid
+void badExportNonSolid
+
+// ── step compare P2 options contract ────────────────────────────────────────
+expectTypeOf<CompareOptions['bboxPrecision']>().toEqualTypeOf<'precise' | 'loose' | undefined>()
+expectTypeOf<CompareOptions['topologyShapeMatch']>().toEqualTypeOf<'off' | 'report' | 'gate' | undefined>()
+expectTypeOf<StepCompareResult['topologyShape']>().toEqualTypeOf<TopologyShapeMatchResult | undefined>()
+expectTypeOf<TopologyShapeMatchResult['fingerprintA']>().toEqualTypeOf<TopologyStructureFingerprint>()
+const validCompareP2: CompareOptions = { bboxPrecision: 'loose', topologyShapeMatch: 'gate' }
+// @ts-expect-error bboxPrecision only accepts 'precise' | 'loose'
+const badCompareBboxPrecision: CompareOptions = { bboxPrecision: 'fast' }
+// @ts-expect-error topologyShapeMatch only accepts 'off' | 'report' | 'gate'
+const badCompareTopologyShapeMatch: CompareOptions = { topologyShapeMatch: 'strict' }
+void validCompareP2
+void badCompareBboxPrecision
+void badCompareTopologyShapeMatch
 // @ts-expect-error stepPlacements no longer exposes member measurement summaries
 void placement.bbox

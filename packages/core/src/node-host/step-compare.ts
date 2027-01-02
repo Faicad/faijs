@@ -18,6 +18,8 @@ export type {
   FirstSolidDifference,
   ResidualStepSide,
   ResidualStepsReport,
+  TopologyShapeMatchResult,
+  TopologyStructureFingerprint,
 } from '../step/step-compare'
 export { formatCompareReport } from '../step/step-compare-report'
 export { compareStepFiles, printCompareReport } from './step-compare-files'

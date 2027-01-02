@@ -109,6 +109,11 @@ export interface ExportOptions {
    * 导出速度的调用方（如转换器临时验证导出）显式开启。非 STEP 格式忽略本选项。
    */
   stepFastPath?: boolean
+  /**
+   * 允许导出没有 solid/shell/face 的非实体拓扑（纯 wire/edge 等）：默认 false。
+   * 仅当为 true 时透传给 `exportStepFromSolids`（保留 wire 展平层级并禁用 stepFastPath）。
+   */
+  allowNonSolid?: boolean
 }
 
 const LEGACY_OCCT_LOG = /Statistics on Transfer|Transfer Mode\s*=|Transferring Shape|\*{10,}/
@@ -503,7 +508,7 @@ export function exportModelSync(
     // 层级映射（步骤 7 / P3）：ExportEntry 树 → StepExportEntry 树（映射器见
     // makeStepEntryMapper——同步/异步分支共用，单一真源）。
     const stepEntries: StepExportEntry[] = entries.map(makeStepEntryMapper(kernel, scale, ownedHandles))
-    const buffer = runWithQuietOcct(opts?.quiet !== false, () => exportStepFromSolids(kernel, stepEntries, undefined, { unit, ...(opts?.stepFastPath === true ? { stepFastPath: true } : {}) }))
+    const buffer = runWithQuietOcct(opts?.quiet !== false, () => exportStepFromSolids(kernel, stepEntries, undefined, { unit, ...(opts?.stepFastPath === true ? { stepFastPath: true } : {}), ...(opts?.allowNonSolid === true ? { allowNonSolid: true } : {}) }))
     for (const h of ownedHandles) {
       try { kernel.release(h) } catch { /* already released */ }
     }
@@ -604,7 +609,7 @@ export async function exportModel(
       const ownedHandles: BrepHandle[] = []
       // 同步分支同一映射器（单一真源）。
       const stepEntries: StepExportEntry[] = entries.map(makeStepEntryMapper(kernel, scale, ownedHandles))
-      const buffer = runWithQuietOcct(opts?.quiet !== false, () => exportStepFromSolids(kernel, stepEntries, undefined, { unit, ...(opts?.stepFastPath === true ? { stepFastPath: true } : {}) }))
+      const buffer = runWithQuietOcct(opts?.quiet !== false, () => exportStepFromSolids(kernel, stepEntries, undefined, { unit, ...(opts?.stepFastPath === true ? { stepFastPath: true } : {}), ...(opts?.allowNonSolid === true ? { allowNonSolid: true } : {}) }))
       for (const h of ownedHandles) {
         try { kernel.release(h) } catch { /* already released */ }
       }
