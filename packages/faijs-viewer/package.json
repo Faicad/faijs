@@ -40,13 +40,13 @@
   "peerDependencies": {
     "@faicad/faijs": "^0.59.0",
     "@faicad/faijs-mesh": "^0.59.0",
-    "occt-wasm": "5.29.0"
+    "occt-wasm": "5.33.0"
   },
   "devDependencies": {
     "@faicad/faijs": "file:../core",
     "@faicad/faijs-mesh": "file:../mesh",
     "@faicad/faijs-gears": "file:../faijs-gears",
-    "occt-wasm": "^5.29.0",
+    "occt-wasm": "^5.33.0",
     "typescript": "*",
     "vitest": "*"
   },

@@ -1,13 +1,13 @@
 {
-  "generatedAt": "2026-12-18",
+  "generatedAt": "2027-01-02",
   "source": {
-    "occtWasm": "occt-wasm 5.29.0 dist/index.d.ts",
+    "occtWasm": "occt-wasm 5.33.0 dist/index.d.ts",
     "smlibWasm": "@faicad/smlib-wasm dist/index.d.ts"
   },
-  "note": "初判台账（P0 对拍前）；common/exempt 归属需经过双引擎对拍确认。已对齐 occt-wasm 5.29.0 的 241 个方法。",
+  "note": "初判台账（P0 对拍前）；common/exempt 归属需经过双引擎对拍确认。已对齐 occt-wasm 5.33.0 的 247 个方法。",
   "counts": {
     "common": 90,
-    "occt-only": 126,
+    "occt-only": 132,
     "exempt-candidate": 15,
     "occt-only-opaque": 2,
     "not-exposed": 8
@@ -442,6 +442,10 @@
       "category": "occt-only"
     },
     {
+      "name": "closestPoints",
+      "category": "occt-only"
+    },
+    {
       "name": "composeTransform",
       "category": "occt-only"
     },
@@ -467,6 +471,10 @@
     },
     {
       "name": "curveKnotSetMultiplicity",
+      "category": "occt-only"
+    },
+    {
+      "name": "curveOnSurfaceData",
       "category": "occt-only"
     },
     {
@@ -574,11 +582,19 @@
       "category": "occt-only"
     },
     {
+      "name": "interpolateUVCurveOnSurface",
+      "category": "occt-only"
+    },
+    {
       "name": "intersectionCells",
       "category": "occt-only"
     },
     {
       "name": "intersectWithHistory",
+      "category": "occt-only"
+    },
+    {
+      "name": "isDegenerate",
       "category": "occt-only"
     },
     {
@@ -754,6 +770,10 @@
       "category": "occt-only"
     },
     {
+      "name": "shapeTolerance",
+      "category": "occt-only"
+    },
+    {
       "name": "sharedEdges",
       "category": "occt-only"
     },
@@ -875,6 +895,10 @@
     },
     {
       "name": "unifySameDomainWithin",
+      "category": "occt-only"
+    },
+    {
+      "name": "wireEdgesOnFace",
       "category": "occt-only"
     },
     {

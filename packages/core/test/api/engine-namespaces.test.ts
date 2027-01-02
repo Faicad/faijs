@@ -77,8 +77,8 @@ describe('engine-unique namespaces', () => {
     expect(occt.releaseAll).toBeUndefined()
     expect(occt.checkpoint).toBeUndefined()
     expect(occt.getRawKernel).toBeUndefined()
-    // 143 个 occt-wasm 原生独有方法 + 3 个 faijs Shape 级序号查询（edgeN/faceN/vertexN）
-    expect(OCCT_NAMESPACE_METHOD_NAMES.length).toBe(146)
+    // 149 个 occt-wasm 原生独有方法 + 3 个 faijs Shape 级序号查询（edgeN/faceN/vertexN）
+    expect(OCCT_NAMESPACE_METHOD_NAMES.length).toBe(152)
     for (const name of ['edgeN', 'faceN', 'vertexN']) {
       expect(typeof occt[name as 'edgeN']).toBe('function')
       expect(OCCT_NAMESPACE_METHOD_NAMES).toContain(name)
@@ -103,10 +103,15 @@ describe('engine-unique namespaces', () => {
   })
 
   it('exposes OCCT methods added after the previous engine version (no silent drop)', () => {
-    // occt-wasm 5.29.0 added classifyPoint; a method missing from the
-    // classification ledger must never disappear from the namespace silently
-    // (the generator refuses to run in that case).
-    for (const name of ['makeHyperbolaArc', 'makeParabolaArc', 'offsetFaces', 'stretch', 'castRays', 'classifyPoint']) {
+    // occt-wasm 5.29.0 added classifyPoint; 5.33.0 added closestPoints and the
+    // five topology/curve primitives; a method missing from the classification
+    // ledger must never disappear from the namespace silently (the generator
+    // refuses to run in that case).
+    for (const name of [
+      'makeHyperbolaArc', 'makeParabolaArc', 'offsetFaces', 'stretch', 'castRays', 'classifyPoint',
+      'closestPoints', 'curveOnSurfaceData', 'interpolateUVCurveOnSurface', 'wireEdgesOnFace',
+      'shapeTolerance', 'isDegenerate',
+    ]) {
       expect(OCCT_NAMESPACE_METHOD_NAMES).toContain(name)
     }
     expect(OCCT_NAMESPACE_METHOD_NAMES).toContain('fillet')

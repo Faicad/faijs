@@ -33,6 +33,7 @@ export const OCCT_NAMESPACE_METHODS: readonly EngineMethodSpec[] = [
   { name: 'chamferWithHistory', returns: 'none' },
   { name: 'circularPattern', returns: 'shape' },
   { name: 'classifyPoint', returns: 'none' },
+  { name: 'closestPoints', returns: 'none' },
   { name: 'composeTransform', returns: 'none' },
   { name: 'createXCAFDocument', returns: 'none' },
   { name: 'curveData', returns: 'none' },
@@ -41,6 +42,7 @@ export const OCCT_NAMESPACE_METHODS: readonly EngineMethodSpec[] = [
   { name: 'curveKnotInsert', returns: 'shape' },
   { name: 'curveKnotRemove', returns: 'shape' },
   { name: 'curveKnotSetMultiplicity', returns: 'shape' },
+  { name: 'curveOnSurfaceData', returns: 'none' },
   { name: 'curveSplit', returns: 'none' },
   { name: 'cutWithHistory', returns: 'none' },
   { name: 'defeature', returns: 'shape' },
@@ -71,8 +73,10 @@ export const OCCT_NAMESPACE_METHODS: readonly EngineMethodSpec[] = [
   { name: 'healFace', returns: 'shape' },
   { name: 'healWire', returns: 'shape' },
   { name: 'importXCAFFromSTEP', returns: 'none' },
+  { name: 'interpolateUVCurveOnSurface', returns: 'shape' },
   { name: 'intersectionCells', returns: 'shape' },
   { name: 'intersectWithHistory', returns: 'none' },
+  { name: 'isDegenerate', returns: 'none' },
   { name: 'isNull', returns: 'none' },
   { name: 'isValid', returns: 'none' },
   { name: 'liftCurve2dToPlane', returns: 'shape' },
@@ -119,6 +123,7 @@ export const OCCT_NAMESPACE_METHODS: readonly EngineMethodSpec[] = [
   { name: 'sew', returns: 'shape' },
   { name: 'sewAndSolidify', returns: 'shape' },
   { name: 'shapeOrientation', returns: 'none' },
+  { name: 'shapeTolerance', returns: 'none' },
   { name: 'sharedEdges', returns: 'shape[]' },
   { name: 'shell', returns: 'shape' },
   { name: 'shellWithHistory', returns: 'none' },
@@ -157,6 +162,7 @@ export const OCCT_NAMESPACE_METHODS: readonly EngineMethodSpec[] = [
   { name: 'unifySameDomain', returns: 'shape' },
   { name: 'unifySameDomainWithHistory', returns: 'none' },
   { name: 'unifySameDomainWithin', returns: 'shape' },
+  { name: 'wireEdgesOnFace', returns: 'shape[]' },
 ]
 
 /** smlib-unique methods reachable as `smlib.<name>(...)`. */

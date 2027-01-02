@@ -37,7 +37,7 @@
   "dependencies": {},
   "peerDependencies": {
     "@faicad/faijs": "^0.50.0",
-    "occt-wasm": "^5.29.0"
+    "occt-wasm": "^5.33.0"
   },
   "devDependencies": {
     "@faicad/faijs": "file:../core",

@@ -4,7 +4,7 @@
       "role": "host"
     },
     "peers": {
-      "occt-wasm": "^5.29.0"
+      "occt-wasm": "^5.33.0"
     }
   },
   "@faicad/faijs-all": {
