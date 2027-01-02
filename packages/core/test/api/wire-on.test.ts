@@ -4,12 +4,12 @@
  * M4 edgeOn / wireOn / faceOn skeleton + P1 precision spike measurements.
  */
 
-import { beforeAll, describe, expect, it } from 'vitest'
-import { configureBackends, CONTRACT_VERSION, type Backends } from '../../src/runtime-state'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { configureBackends, CONTRACT_VERSION, type Backends, takeRuntimeNoticeBatch } from '../../src/runtime-state'
 import { initOcctWasm, getOcctKernel } from '../../src/occt-kernel/occtKernel'
 import { createOcctPrimitives } from '../../src/occt-kernel/occt-primitives'
 import { getBrepApi } from '../../src/brep/handle-bridge'
-import { brepOf, fromBrepCurve, fromBrepFace } from '../../src/shape'
+import { brepOf, fromBrep, fromBrepCurve, fromBrepFace } from '../../src/shape'
 import type { Shape } from '../../src/shape/types'
 import type { BrepHandle, BrepVec3 } from '../../src/brep/engine/types'
 import { solidToShape } from '../../src/brep/brep-ops'
@@ -454,5 +454,162 @@ describe('edgeOn closed branches + M5 precision acceptance', () => {
     }
     times.sort((a, b) => a - b)
     expect(times[2]!).toBeLessThan(1000)
+  })
+})
+describe('P2 wire-on: native pcurve / UV point input / compound / unmeasuredCount', () => {
+  it('native pcurve path builds edges attached to the host face and stays on surface (<1e-6)', async () => {
+    const api = cad()
+    const raw = getOcctKernel()
+    const sphere = sphereFace(10)
+    const sphereHost = wrapFace(sphere)
+    const cyl = cylinderFace(5, 10)
+    const cylHost = wrapFace(cyl)
+    const arc = (await api.circleArc([0.5, 0.8, 0], [0.7, 0.8, 0], 0.2, 0, Math.PI)) as Shape
+    for (const [hostH, host] of [[sphere, sphereHost], [cyl, cylHost]] as const) {
+      const out = (await api.edgeOn(host, arc, { samples: 8, tol: 1e-5 })) as Shape
+      const outH = brepOf(out) as BrepHandle
+      // Native pcurve is attached to the built edge for the host face.
+      const pc = raw.curveOnSurfaceData(outH as never, hostH as never) as { kind?: string }
+      expect(typeof pc.kind).toBe('string')
+      for (const p of sampleEdge(outH, 200)) {
+        expect(distToFace(hostH, p)).toBeLessThan(1e-6)
+      }
+    }
+  })
+
+  it('edgeOn accepts a UV point list: planar 3-point polyline and periodic cylinder circle', async () => {
+    const api = cad()
+    const raw = getOcctKernel()
+    const planar = (await api.profile({ contours: [squareContour(10)] })) as Shape
+    const out = (await api.edgeOn(planar, [[0, 0], [2, 0], [2, 2]])) as Shape
+    const outH = brepOf(out) as BrepHandle
+    expect(String(getBrepApi().shapeType(outH)).toLowerCase()).toBe('edge')
+    const pr = raw.curveParameters(outH as never)
+    const p0 = raw.curvePointAtParam(outH as never, pr.first)
+    const p1 = raw.curvePointAtParam(outH as never, pr.last)
+    expect(p0.x).toBeCloseTo(0, 6)
+    expect(p0.y).toBeCloseTo(0, 6)
+    expect(p1.x).toBeCloseTo(2, 6)
+    expect(p1.y).toBeCloseTo(2, 6)
+
+    const cyl = cylinderFace(5, 10)
+    const host = wrapFace(cyl)
+    const ring: [number, number][] = []
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2
+      ring.push([1.5 + 0.5 * Math.cos(a), 3 + 0.5 * Math.sin(a)])
+    }
+    const closed = (await api.edgeOn(host, ring, { periodic: true })) as Shape
+    const closedH = brepOf(closed) as BrepHandle
+    const samples = sampleEdge(closedH, 120)
+    for (const p of samples) expect(distToFace(cyl, p)).toBeLessThan(1e-6)
+    expect(dist3(samples[0]!, samples[samples.length - 1]!)).toBeLessThan(1e-6)
+  })
+
+  it('edgeOn UV point list validation: malformed points and option types raise their own codes', async () => {
+    const api = cad()
+    const host = (await api.profile({ contours: [squareContour(10)] })) as Shape
+    const bad = /E_EDGEON_BAD_UV_POINTS/
+    await expect(api.edgeOn(host, [[0, 0], [1, 0], [0, 0]], { periodic: true })).rejects.toThrow(bad)
+    await expect(api.edgeOn(host, [[0, 0], [1, 1]], { periodic: true })).rejects.toThrow(bad)
+    await expect(api.edgeOn(host, [[0, 0]])).rejects.toThrow(bad)
+    await expect(api.edgeOn(host, [[0, 0], [1, 0], [1, 1], [0, 1]], { periodic: true, samples: 4, tol: 1e-5 })).resolves.toBeDefined()
+    await expect(api.edgeOn(host, [[0, 0, 0], [1, 0, 0]])).rejects.toThrow(bad)
+    await expect(api.edgeOn(host, [[0, 0], [0, 0], [1, 1]])).rejects.toThrow(bad)
+    await expect(api.edgeOn(host, [[0, 0], [1, 0], [0, 0]], { periodic: true })).rejects.toThrow(bad)
+    // GOTCHA: public op non-finite args are rejected by define-op findNonFinite gate first.
+    await expect(api.edgeOn(host, [[0, 0], [NaN, 1]])).rejects.toThrow(/E_ARGS_NOT_FINITE/)
+    await expect(api.edgeOn(host, [[0, 0], [1, 0]], { periodic: 'yes' })).rejects.toThrow(/E_WIREON_BAD_PERIODIC/)
+    await expect(api.edgeOn(host, [[0, 0], [1, 0]], { adaptive: true })).rejects.toThrow(/E_WIREON_BAD_ADAPTIVE/)
+    await expect(api.edgeOn(host, [[0, 0], [1, 0]], { adaptive: 'yes' })).rejects.toThrow(/E_WIREON_BAD_ADAPTIVE/)
+    await expect(api.edgeOn(host, [[0, 0], [1, 0]], { samples: 0 })).rejects.toThrow(/E_WIREON_BAD_SAMPLES/)
+    await expect(api.edgeOn(host, [[0, 0], [1, 0]], { tol: -1 })).rejects.toThrow(/E_WIREON_BAD_TOL/)
+    await expect(api.edgeOn(host, [[0, 0], [1, 0]], { strictTolerance: 'yes' })).rejects.toThrow(/E_WIREON_BAD_STRICT_TOLERANCE/)
+    await expect(api.edgeOn(host, [[0, 0], [1, 0]], { maxSamples: 0 })).rejects.toThrow(/E_WIREON_BAD_SAMPLES/)
+    await expect(api.edgeOn(host, [[0, 0], [1, 0]], { maxSamples: 1.5 })).rejects.toThrow(/E_WIREON_BAD_SAMPLES/)
+    await expect(api.edgeOn(host, [[0, 0], [1, 0]], { adaptive: true, maxSamples: 2 })).rejects.toThrow(/E_WIREON_BAD_SAMPLES/)
+    // Non-UV Shape input still validates option types.
+    const edge = (await api.edge([0, 0, 0], [2, 0, 0])) as Shape
+    await expect(api.edgeOn(host, edge, { periodic: 'yes' })).rejects.toThrow(/E_WIREON_BAD_PERIODIC/)
+    await expect(api.edgeOn(host, edge, { maxSamples: 2, samples: 4 })).resolves.toBeDefined()
+  })
+
+  it('faceOn unfolds pure face compounds (including nested) and rejects mixed solid/face compounds', async () => {
+    const api = cad()
+    const kernel = getBrepApi()
+    const raw = getOcctKernel()
+    const sphere = sphereFace(10)
+    const host = wrapFace(sphere)
+    const f1 = (await api.profile({ contours: [squareContour(0.08, 0.55, 0.75)] })) as Shape
+    const f2 = (await api.profile({ contours: [squareContour(0.08, 0.75, 0.75)] })) as Shape
+    const h1 = brepOf(f1) as BrepHandle
+    const h2 = brepOf(f2) as BrepHandle
+    const innerH = kernel.makeCompound([h1, h2])
+    const outerH = kernel.makeCompound([innerH])
+    const nested = fromBrep(solidToShape(kernel, outerH), { solid: outerH }) as Shape
+    const out = (await api.faceOn(host, nested, { samples: 12, tol: 1e-5 })) as Shape
+    const outH = brepOf(out) as BrepHandle
+    expect(String(kernel.shapeType(outH)).toLowerCase()).toBe('compound')
+    expect(kernel.getSubShapes(outH, 'face').length).toBe(2)
+    for (const e of kernel.getSubShapes(outH, 'edge')) {
+      for (const p of sampleEdge(e, 8)) expect(distToFace(sphere, p)).toBeLessThan(1e-6)
+    }
+
+    const box = (await api.box(10, 10, 10)) as Shape
+    const mixedH = kernel.makeCompound([h1, brepOf(box) as BrepHandle])
+    const mixed = fromBrep(solidToShape(kernel, mixedH), { solid: mixedH }) as Shape
+    const before = raw.shapeCount
+    await expect(api.faceOn(host, mixed, { samples: 4, tol: 1e-5 })).rejects.toThrow(/E_FACEON_INPUT_NOT_FACE/)
+    expect(raw.shapeCount).toBe(before)
+
+    // faceOn forwards the full shared option set to its wire fixing stage.
+    const planeHost = (await api.profile({ contours: [squareContour(10)] })) as Shape
+    const planeFace = (await api.profile({ contours: [squareContour(2, 5, 5)] })) as Shape
+    const adapted = (await api.faceOn(planeHost, planeFace, {
+      samples: 4,
+      tol: 1e-3,
+      strictTolerance: true,
+      periodic: false,
+      adaptive: true,
+      maxSamples: 512,
+    })) as Shape
+    expect(brepOf(adapted)).toBeDefined()
+  })
+
+  it('unmeasuredCount: projectPointOnEdge failures flip toleranceExceeded and are reported', async () => {
+    const api = cad()
+    const raw = getOcctKernel()
+    const host = (await api.profile({ contours: [squareContour(10)] })) as Shape
+    const edge = (await api.edge([0, 0, 0], [2, 0, 0])) as Shape
+    const spy = vi.spyOn(raw, 'projectPointOnEdge').mockImplementation(() => {
+      throw new Error('forced projection failure')
+    })
+    try {
+      let caught: unknown
+      try {
+        await api.edgeOn(host, edge, { samples: 4, tol: 10, strictTolerance: true })
+      } catch (e) {
+        caught = e
+      }
+      expect(caught).toBeDefined()
+      const msg = caught instanceof Error ? caught.message : String(caught)
+      expect(msg).toMatch(/E_WIREON_TOLERANCE_EXCEEDED/)
+      expect(msg).toMatch(/sample point\(s\) failed projection/)
+      const details = (caught as { details?: { unmeasuredCount?: number; toleranceExceeded?: boolean } }).details
+      expect(details?.unmeasuredCount).toBeGreaterThan(0)
+
+      // GOTCHA: old empty catch treated unmeasured samples as zero error (toleranceExceeded=false).
+      takeRuntimeNoticeBatch()
+      await api.edgeOn(host, edge, { samples: 4, tol: 10 })
+      const batch = takeRuntimeNoticeBatch()
+      const entry = batch.entries.find((e) => e.code === 'W_WIREON_TOLERANCE_EXCEEDED')
+      expect(entry).toBeDefined()
+      const wireOnDetails = (entry?.details as { wireOn?: { unmeasuredCount?: number; max3dDeviation?: number } } | undefined)?.wireOn
+      expect(wireOnDetails?.unmeasuredCount).toBeGreaterThan(0)
+      expect(wireOnDetails?.max3dDeviation).toBeLessThanOrEqual(10)
+    } finally {
+      spy.mockRestore()
+      takeRuntimeNoticeBatch()
+    }
   })
 })

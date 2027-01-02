@@ -62,6 +62,12 @@ export interface FaceOnSurfaceOptions {
   tol?: number
   /** P-curve attachment mode: `'native'` (default) keeps input edges + `fixWireOnFace`; `'project'` re-projects edges via host UV. */
   pcurveMode?: FaceOnSurfacePcurveMode
+  /**
+   * When `true`, re-project the input 3D wire edges onto the host UV domain with
+   * adaptive interval refinement (does not rely on input native p-curves).
+   * Default `false`. Mutually exclusive with an explicit `pcurveMode: 'native'`.
+   */
+  adaptivePcurve?: boolean
 }
 
 function safeAreaOf(api: ReturnType<typeof getBrepApi>, h: BrepHandle): number {
@@ -141,6 +147,141 @@ function projectWireOnHost(
   return api.makeWire(built)
 }
 
+const MAX_ADAPTIVE_INTERVALS = 16384
+
+function dist3(a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): number {
+  return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
+}
+
+function releaseOwned(owned: Set<BrepHandle>, h: BrepHandle): void {
+  if (owned.delete(h)) {
+    try { getBrepApi().release(h) } catch { /* ignore */ }
+  }
+}
+
+function hostUPeriod(api: ReturnType<typeof getBrepApi>, hostFace: BrepHandle): number | undefined {
+  try {
+    const t = String(api.surfaceType(hostFace)).toLowerCase()
+    if (t === 'cylinder' || t === 'sphere' || t === 'cone' || t === 'torus') return 2 * Math.PI
+  } catch { /* fall through */ }
+  return undefined
+}
+
+/**
+ * 自适应 UV 重投影：逐边把 3D 采样点经宿主 UV 重投影后插值成 3D 曲线（`interpolatePoints`），
+ * 按 `projectPointOnEdge` 后验误差二分细分直至每叶误差 <= 0.5*tol（上限 16384 叶）。
+ * 最终候选在入 wire 前用避开细分测试点与节点的独立相对位置（0.13/0.37/0.89）复核，
+ * 超过 tol 抛内部 `E_FACEONSURFACE_ADAPTIVE_EXCEEDED`（由 prepareWire 统一包装）。
+ */
+function projectWireOnHostAdaptive(
+  api: ReturnType<typeof getBrepApi>,
+  raw: ReturnType<typeof getOcctKernel>,
+  hostFace: BrepHandle,
+  wire: BrepHandle,
+  tol: number,
+): BrepHandle {
+  const owned = new Set<BrepHandle>()
+  try {
+    const edges = api.getSubShapes(wire, 'edge')
+    for (const e of edges) owned.add(e)
+    const periodU = hostUPeriod(api, hostFace)
+    const built: BrepHandle[] = []
+    for (let ei = 0; ei < edges.length; ei++) {
+      const eh = edges[ei]!
+      const { first, last } = raw.curveParameters(eh as never)
+      const closed = Boolean(raw.curveIsClosed(eh as never))
+      let leaves: Array<[number, number]> = []
+      const initCount = 64
+      for (let k = 0; k < initCount; k++) {
+        const a = first + ((last - first) * k) / initCount
+        const b = k === initCount - 1 ? last : first + ((last - first) * (k + 1)) / initCount
+        leaves.push([a, b])
+      }
+      let prevU: number | undefined
+      const idealAt = (t: number): { x: number; y: number; z: number } => {
+        const p = raw.curvePointAtParam(eh as never, t)
+        const uv = raw.uvFromPoint(hostFace as never, p as never) as { u: number; v: number }
+        let u = uv.u
+        if (periodU !== undefined && prevU !== undefined) {
+          let du = u - prevU
+          while (du > periodU / 2) { u -= periodU; du = u - prevU }
+          while (du < -periodU / 2) { u += periodU; du = u - prevU }
+        }
+        if (periodU !== undefined) prevU = u
+        const q = api.pointOnSurface(hostFace, u, uv.v)
+        return { x: q.x, y: q.y, z: q.z }
+      }
+      const errAt = (cand: BrepHandle, t: number): number => {
+        try {
+          const ideal = idealAt(t)
+          const prj = raw.projectPointOnEdge(cand as never, ideal as never) as { point: { x: number; y: number; z: number } }
+          const d = dist3(prj.point, ideal)
+          return Number.isFinite(d) ? d : Infinity
+        } catch {
+          return Infinity
+        }
+      }
+      let cand: BrepHandle | undefined
+      for (;;) {
+        const ts = closed ? leaves.map(([a]) => a) : [...leaves.map(([a]) => a), last]
+        const qList = ts.map((t) => idealAt(t))
+        const next = raw.interpolatePoints(qList as never) as unknown as BrepHandle
+        owned.add(next)
+        const marked: number[] = []
+        for (let i = 0; i < leaves.length; i++) {
+          const [ta, tb] = leaves[i]!
+          let errMax = 0
+          for (const r of [0.25, 0.5, 0.75]) {
+            const d = errAt(next, ta + (tb - ta) * r)
+            if (d > errMax) errMax = d
+          }
+          if (!(errMax <= 0.5 * tol)) marked.push(i)
+        }
+        const oldCand = cand
+        cand = next
+        if (oldCand !== undefined) releaseOwned(owned, oldCand)
+        if (marked.length === 0) break
+        if (leaves.length + marked.length > MAX_ADAPTIVE_INTERVALS) break
+        const markedSet = new Set(marked)
+        const nextLeaves: Array<[number, number]> = []
+        for (let i = 0; i < leaves.length; i++) {
+          const [a, b] = leaves[i]!
+          if (markedSet.has(i)) {
+            const mid = a + (b - a) / 2
+            nextLeaves.push([a, mid], [mid, b])
+          } else {
+            nextLeaves.push([a, b])
+          }
+        }
+        leaves = nextLeaves
+      }
+      const finalCand = cand!
+      let maxDeviation = 0
+      for (const r of [0.13, 0.37, 0.89]) {
+        const d = errAt(finalCand, first + (last - first) * r)
+        if (d > maxDeviation) maxDeviation = d
+      }
+      if (maxDeviation > tol) {
+        throw faijsError(
+          'E_FACEONSURFACE_ADAPTIVE_EXCEEDED',
+          `E_FACEONSURFACE_ADAPTIVE_EXCEEDED: adaptive projection of edge[${ei}] exceeds tol (maxDeviation=${maxDeviation.toExponential(3)}, tol=${tol.toExponential(3)})`,
+          {
+            hint: '增大 options.tol 或检查输入 3D wire 是否真实落在宿主面上。',
+            details: { edgeIndex: ei, maxDeviation, tol },
+          },
+        )
+      }
+      built.push(finalCand)
+    }
+    const w = api.makeWire(built)
+    owned.add(w)
+    owned.delete(w)
+    return w
+  } finally {
+    for (const h of [...owned]) releaseOwned(owned, h)
+  }
+}
+
 function resolveFaceOnSurfaceHost(hostFace: Shape): BrepHandle {
   const api = getBrepApi()
   const h = handleOf(hostFace, 'faceOnSurface', 'host face')
@@ -154,13 +295,14 @@ function resolveFaceOnSurfaceHost(hostFace: Shape): BrepHandle {
 }
 
 function normalizeFaceOnSurfaceOptions(options: unknown): {
-  holes: Shape[]; orientation: FaceOnSurfaceOrientation; tol: number; pcurveMode: FaceOnSurfacePcurveMode
+  holes: Shape[]; orientation: FaceOnSurfaceOrientation; tol: number; pcurveMode: FaceOnSurfacePcurveMode; adaptivePcurve: boolean
 } {
   const out = {
     holes: [] as Shape[],
     orientation: 'auto' as FaceOnSurfaceOrientation,
     tol: 1e-6,
     pcurveMode: 'native' as FaceOnSurfacePcurveMode,
+    adaptivePcurve: false,
   }
   if (options === undefined || options === null) return out
   if (typeof options !== 'object' || Array.isArray(options)) {
@@ -168,8 +310,8 @@ function normalizeFaceOnSurfaceOptions(options: unknown): {
   }
   const rec = options as Record<string, unknown>
   for (const k of Object.keys(rec)) {
-    if (k !== 'holes' && k !== 'orientation' && k !== 'tol' && k !== 'pcurveMode') {
-      throw faijsError('E_FACEONSURFACE_BAD_OPTIONS', `faceOnSurface: unknown option "${k}"`, { hint: 'faceOnSurface 只支持 holes / orientation / tol / pcurveMode。' })
+    if (k !== 'holes' && k !== 'orientation' && k !== 'tol' && k !== 'pcurveMode' && k !== 'adaptivePcurve') {
+      throw faijsError('E_FACEONSURFACE_BAD_OPTIONS', `faceOnSurface: unknown option "${k}"`, { hint: 'faceOnSurface 只支持 holes / orientation / tol / pcurveMode / adaptivePcurve。' })
     }
   }
   if (rec.holes !== undefined) {
@@ -195,6 +337,15 @@ function normalizeFaceOnSurfaceOptions(options: unknown): {
       throw faijsError('E_FACEONSURFACE_BAD_OPTIONS', `faceOnSurface: options.pcurveMode must be 'native' | 'project', got ${JSON.stringify(rec.pcurveMode)}`, { hint: "pcurveMode 只能是 'native' 或 'project'。" })
     }
     out.pcurveMode = rec.pcurveMode
+  }
+  if (rec.adaptivePcurve !== undefined) {
+    if (typeof rec.adaptivePcurve !== 'boolean') {
+      throw faijsError('E_FACEONSURFACE_BAD_OPTIONS', `faceOnSurface: options.adaptivePcurve must be a boolean, got ${JSON.stringify(rec.adaptivePcurve)}`, { hint: 'adaptivePcurve 必须是布尔值。' })
+    }
+    out.adaptivePcurve = rec.adaptivePcurve
+  }
+  if (rec.adaptivePcurve === true && rec.pcurveMode === 'native') {
+    throw faijsError('E_FACEONSURFACE_BAD_OPTIONS', "faceOnSurface: options.adaptivePcurve:true cannot be combined with explicit pcurveMode:'native'", { hint: "adaptivePcurve:true 与 pcurveMode:'native' 互斥：去掉 pcurveMode，或改用 pcurveMode:'project'。" })
   }
   return out
 }
@@ -251,6 +402,24 @@ function faceOnSurfaceBrep(hostFace: Shape, wire: Shape, options?: FaceOnSurface
   assertClosedBrepWire(api, wh, 'faceOnSurface', 'boundary wire')
 
   const prepareWire = (w: BrepHandle, which: string): BrepHandle => {
+    if (opts.adaptivePcurve === true) {
+      try {
+        const builtW = projectWireOnHostAdaptive(api, raw, fh, w, opts.tol)
+        let fixedW: BrepHandle
+        try {
+          fixedW = fixWireOnFaceBrep(builtW, fh)
+        } catch (err) {
+          try { api.release(builtW) } catch { /* ignore */ }
+          throw err
+        }
+        if (fixedW !== builtW) {
+          try { api.release(builtW) } catch { /* ignore */ }
+        }
+        return fixedW
+      } catch (err) {
+        throw faceOnSurfaceBuildFailed(api, fh, w, adaptiveFailReason(err), opts.holes.length)
+      }
+    }
     if (opts.pcurveMode === 'project') {
       try {
         return fixWireOnFaceBrep(projectWireOnHost(api, raw, fh, w), fh)
@@ -269,7 +438,7 @@ function faceOnSurfaceBrep(hostFace: Shape, wire: Shape, options?: FaceOnSurface
   }
 
   // wire 必须真实落在宿主面上（否则 ShapeFix 会把悬空环硬投影成一张变形小面，面积异常）。
-  const fitTol = Math.max(opts.tol, 1e-4)
+  const fitTol = opts.adaptivePcurve ? opts.tol : Math.max(opts.tol, 1e-4)
   const outerFit = wireFitMetrics(api, fh, wh)
   if (outerFit.maxFitDistance > fitTol) {
     throw faceOnSurfaceBuildFailed(
@@ -343,6 +512,14 @@ function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
 
+function adaptiveFailReason(err: unknown): string {
+  const details = (err as { details?: { maxDeviation?: number; tol?: number } } | null | undefined)?.details
+  if (details && typeof details.maxDeviation === 'number' && typeof details.tol === 'number') {
+    return `${errMsg(err)} (maxDeviation=${details.maxDeviation.toExponential(3)}, tol=${details.tol.toExponential(3)})`
+  }
+  return errMsg(err)
+}
+
 function safeValid(api: ReturnType<typeof getBrepApi>, h: BrepHandle): boolean | string {
   try { return api.isValid(h) } catch (e) { return `error:${errMsg(e)}` }
 }
@@ -412,6 +589,7 @@ function orientFaceAgainstHost(
  * @param options.orientation - 结果方向：'forward' 保持 / 'reversed' 翻转 / 'auto'（默认）按面内点法向校验。type:FaceOnSurfaceOrientation required:false
  * @param options.tol - 贴面修复容差（长度 mm，默认 1e-6）。type:number required:false
  * @param options.pcurveMode - 'native'（默认，原边 + fixWireOnFace）或 'project'（按宿主 UV 重投影重建边）。type:FaceOnSurfacePcurveMode required:false
+ * @param options.adaptivePcurve - true 时对输入 3D wire 采用宿主 UV 重投影 + 自适应加密插值（不依赖输入原生 pcurve；与显式 pcurveMode:'native' 互斥）。type:boolean required:false
  * @example
  * const f = cad.faceOnSurface(cylFace, boundaryWire)
  * @example
@@ -424,7 +602,7 @@ export const faceOnSurface = defineOp({
   },
   kernel: 'occt',
   argNames: ['hostFace', 'wire', 'options'],
-  argKeys: ['holes', 'orientation', 'tol', 'pcurveMode'],
+  argKeys: ['holes', 'orientation', 'tol', 'pcurveMode', 'adaptivePcurve'],
   paramDims: { tol: 'length' },
 })
 

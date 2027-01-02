@@ -475,6 +475,9 @@
       "@faicad/faijs/api/modeling-methods": [
         "./packages/core/src/api/modeling-methods.ts"
       ],
+      "@faicad/faijs/api/nurbs/unperiodize": [
+        "./packages/core/src/api/nurbs/unperiodize.ts"
+      ],
       "@faicad/faijs/api/nurbs-surface": [
         "./packages/core/src/api/nurbs-surface.ts"
       ],

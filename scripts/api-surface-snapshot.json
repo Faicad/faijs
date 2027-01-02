@@ -260,6 +260,7 @@
       "./api/modeling-attach",
       "./api/modeling-methods",
       "./api/nurbs-surface",
+      "./api/nurbs/unperiodize",
       "./api/offset2d",
       "./api/pattern",
       "./api/pattern-object",
@@ -344,7 +345,7 @@
     ]
   },
   "missingSources": [],
-  "subpathCount": 335,
+  "subpathCount": 336,
   "subpaths": {
     ".": {
       "valueExports": [
@@ -1024,6 +1025,7 @@
         "EdgeId",
         "EdgeNaming",
         "EdgeOnOptions",
+        "EdgeOnPrecision",
         "EdgePcurve",
         "EdgeRef",
         "EdgeRow",
@@ -1058,6 +1060,9 @@
         "FaceMateConstraint",
         "FaceMateFace",
         "FaceNaming",
+        "FaceOnSurfaceOptions",
+        "FaceOnSurfaceOrientation",
+        "FaceOnSurfacePcurveMode",
         "FaceParams",
         "FacePcurves",
         "FaceRef",
@@ -1414,6 +1419,7 @@
         "TrimmedCurvesResult",
         "UiMetadata",
         "UnitName",
+        "UvPoint",
         "Vec3",
         "VertexAdjacency",
         "VertexHint",
@@ -1950,7 +1956,11 @@
         },
         "EdgeOnOptions": {
           "kind": "type",
-          "sig": "interface {samples?: number | undefined; strictTolerance?: boolean | undefined; tol?: number | undefined}"
+          "sig": "interface {adaptive?: boolean | undefined; maxSamples?: number | undefined; periodic?: boolean | undefined; samples?: number | undefined; strictTolerance?: boolean | undefined; tol?: number | undefined}"
+        },
+        "EdgeOnPrecision": {
+          "kind": "type",
+          "sig": "interface {edgeIndex: number; effectiveSamples: number; max3dDeviation: number; maxUvDeviation: number; targetTol: number; toleranceExceeded: boolean; unmeasuredCount: number}"
         },
         "EdgePcurve": {
           "kind": "type",
@@ -2095,6 +2105,18 @@
         "FaceNaming": {
           "kind": "type",
           "sig": "interface {hint: FaceHint}"
+        },
+        "FaceOnSurfaceOptions": {
+          "kind": "type",
+          "sig": "interface {adaptivePcurve?: boolean | undefined; holes?: Shape[] | undefined; orientation?: FaceOnSurfaceOrientation | undefined; pcurveMode?: FaceOnSurfacePcurveMode | undefined; tol?: number | undefined}"
+        },
+        "FaceOnSurfaceOrientation": {
+          "kind": "type",
+          "sig": "type = \"auto\" | \"forward\" | \"reversed\""
+        },
+        "FaceOnSurfacePcurveMode": {
+          "kind": "type",
+          "sig": "type = \"native\" | \"project\""
         },
         "FaceParams": {
           "kind": "type",
@@ -3636,6 +3658,10 @@
           "kind": "type",
           "sig": "type = \"cm\" | \"degree\" | \"foot\" | \"gram\" | \"inch\" | \"kilogram\" | \"m\" | \"micron\" | \"mm\" | \"radian\" | \"second\" | \"yard\""
         },
+        "UvPoint": {
+          "kind": "type",
+          "sig": "type = readonly [number, number]"
+        },
         "Vec3": {
           "kind": "type",
           "sig": "type = [number, number, number]"
@@ -4198,7 +4224,7 @@
         },
         "edgeOn": {
           "kind": "value",
-          "sig": "val: ((hostFace: Shape, edges: Shape | Shape[], opts?: EdgeOnOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
+          "sig": "val: ((hostFace: Shape, edges: Shape | Shape[] | readonly UvPoint[], opts?: EdgeOnOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
         "edgeRowToHint": {
           "kind": "value",
@@ -4362,7 +4388,7 @@
         },
         "faceOn": {
           "kind": "value",
-          "sig": "val: ((host: Shape, faces: Shape | Shape[], opts?: EdgeOnOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
+          "sig": "val: ((hostFace: Shape, faces: Shape | Shape[], options?: EdgeOnOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
         "faceOnSurface": {
           "kind": "value",
@@ -6115,6 +6141,7 @@
         "EdgeDetail",
         "EdgeDetailOptions",
         "EdgeOnOptions",
+        "EdgeOnPrecision",
         "EdgePcurve",
         "EdgeRef",
         "EdgeSamples",
@@ -6133,6 +6160,9 @@
         "FaceDetailOptions",
         "FaceMateConstraint",
         "FaceMateFace",
+        "FaceOnSurfaceOptions",
+        "FaceOnSurfaceOrientation",
+        "FaceOnSurfacePcurveMode",
         "FaceParams",
         "FacePcurves",
         "FaceRef",
@@ -6290,6 +6320,7 @@
         "TopologyWireRecord",
         "TrimNurbsInput",
         "TrimNurbsResult",
+        "UvPoint",
         "Vec3"
       ],
       "signatures": {
@@ -6495,7 +6526,11 @@
         },
         "EdgeOnOptions": {
           "kind": "type",
-          "sig": "interface {samples?: number | undefined; strictTolerance?: boolean | undefined; tol?: number | undefined}"
+          "sig": "interface {adaptive?: boolean | undefined; maxSamples?: number | undefined; periodic?: boolean | undefined; samples?: number | undefined; strictTolerance?: boolean | undefined; tol?: number | undefined}"
+        },
+        "EdgeOnPrecision": {
+          "kind": "type",
+          "sig": "interface {edgeIndex: number; effectiveSamples: number; max3dDeviation: number; maxUvDeviation: number; targetTol: number; toleranceExceeded: boolean; unmeasuredCount: number}"
         },
         "EdgePcurve": {
           "kind": "type",
@@ -6572,6 +6607,18 @@
         "FaceMateFace": {
           "kind": "type",
           "sig": "type = TopoEntityRef | Selection | { selector: AssemblyTopoSelector; } | { surfaceType?: string; center: AssemblyVec3; normal: AssemblyVec3; }"
+        },
+        "FaceOnSurfaceOptions": {
+          "kind": "type",
+          "sig": "interface {adaptivePcurve?: boolean | undefined; holes?: Shape[] | undefined; orientation?: FaceOnSurfaceOrientation | undefined; pcurveMode?: FaceOnSurfacePcurveMode | undefined; tol?: number | undefined}"
+        },
+        "FaceOnSurfaceOrientation": {
+          "kind": "type",
+          "sig": "type = \"auto\" | \"forward\" | \"reversed\""
+        },
+        "FaceOnSurfacePcurveMode": {
+          "kind": "type",
+          "sig": "type = \"native\" | \"project\""
         },
         "FaceParams": {
           "kind": "type",
@@ -7229,6 +7276,10 @@
           "kind": "type",
           "sig": "interface {degree: number; knots: number[]; multiplicities: number[]; periodic: false; poles: number[][]; rational: boolean; weights: number[]}"
         },
+        "UvPoint": {
+          "kind": "type",
+          "sig": "type = readonly [number, number]"
+        },
         "Vec3": {
           "kind": "type",
           "sig": "type = readonly [number, number, number]"
@@ -7495,7 +7546,7 @@
         },
         "edgeOn": {
           "kind": "value",
-          "sig": "val: ((hostFace: Shape, edges: Shape | Shape[], opts?: EdgeOnOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
+          "sig": "val: ((hostFace: Shape, edges: Shape | Shape[] | readonly UvPoint[], opts?: EdgeOnOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
         "edges": {
           "kind": "value",
@@ -7603,7 +7654,7 @@
         },
         "faceOn": {
           "kind": "value",
-          "sig": "val: ((host: Shape, faces: Shape | Shape[], opts?: EdgeOnOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
+          "sig": "val: ((hostFace: Shape, faces: Shape | Shape[], options?: EdgeOnOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
         "faceOnSurface": {
           "kind": "value",
@@ -13748,6 +13799,7 @@
         "EdgeDetail",
         "EdgeDetailOptions",
         "EdgeOnOptions",
+        "EdgeOnPrecision",
         "EdgePcurve",
         "EdgeRef",
         "EdgeSamples",
@@ -13766,6 +13818,9 @@
         "FaceDetailOptions",
         "FaceMateConstraint",
         "FaceMateFace",
+        "FaceOnSurfaceOptions",
+        "FaceOnSurfaceOrientation",
+        "FaceOnSurfacePcurveMode",
         "FaceParams",
         "FacePcurves",
         "FaceRef",
@@ -13923,6 +13978,7 @@
         "TopologyWireRecord",
         "TrimNurbsInput",
         "TrimNurbsResult",
+        "UvPoint",
         "Vec3"
       ],
       "signatures": {
@@ -14128,7 +14184,11 @@
         },
         "EdgeOnOptions": {
           "kind": "type",
-          "sig": "interface {samples?: number | undefined; strictTolerance?: boolean | undefined; tol?: number | undefined}"
+          "sig": "interface {adaptive?: boolean | undefined; maxSamples?: number | undefined; periodic?: boolean | undefined; samples?: number | undefined; strictTolerance?: boolean | undefined; tol?: number | undefined}"
+        },
+        "EdgeOnPrecision": {
+          "kind": "type",
+          "sig": "interface {edgeIndex: number; effectiveSamples: number; max3dDeviation: number; maxUvDeviation: number; targetTol: number; toleranceExceeded: boolean; unmeasuredCount: number}"
         },
         "EdgePcurve": {
           "kind": "type",
@@ -14205,6 +14265,18 @@
         "FaceMateFace": {
           "kind": "type",
           "sig": "type = TopoEntityRef | Selection | { selector: AssemblyTopoSelector; } | { surfaceType?: string; center: AssemblyVec3; normal: AssemblyVec3; }"
+        },
+        "FaceOnSurfaceOptions": {
+          "kind": "type",
+          "sig": "interface {adaptivePcurve?: boolean | undefined; holes?: Shape[] | undefined; orientation?: FaceOnSurfaceOrientation | undefined; pcurveMode?: FaceOnSurfacePcurveMode | undefined; tol?: number | undefined}"
+        },
+        "FaceOnSurfaceOrientation": {
+          "kind": "type",
+          "sig": "type = \"auto\" | \"forward\" | \"reversed\""
+        },
+        "FaceOnSurfacePcurveMode": {
+          "kind": "type",
+          "sig": "type = \"native\" | \"project\""
         },
         "FaceParams": {
           "kind": "type",
@@ -14862,6 +14934,10 @@
           "kind": "type",
           "sig": "interface {degree: number; knots: number[]; multiplicities: number[]; periodic: false; poles: number[][]; rational: boolean; weights: number[]}"
         },
+        "UvPoint": {
+          "kind": "type",
+          "sig": "type = readonly [number, number]"
+        },
         "Vec3": {
           "kind": "type",
           "sig": "type = readonly [number, number, number]"
@@ -15128,7 +15204,7 @@
         },
         "edgeOn": {
           "kind": "value",
-          "sig": "val: ((hostFace: Shape, edges: Shape | Shape[], opts?: EdgeOnOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
+          "sig": "val: ((hostFace: Shape, edges: Shape | Shape[] | readonly UvPoint[], opts?: EdgeOnOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
         "edges": {
           "kind": "value",
@@ -15236,7 +15312,7 @@
         },
         "faceOn": {
           "kind": "value",
-          "sig": "val: ((host: Shape, faces: Shape | Shape[], opts?: EdgeOnOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
+          "sig": "val: ((hostFace: Shape, faces: Shape | Shape[], options?: EdgeOnOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
         "faceOnSurface": {
           "kind": "value",
@@ -17810,6 +17886,29 @@
         }
       }
     },
+    "./api/nurbs/unperiodize": {
+      "valueExports": [
+        "unperiodize1D",
+        "unperiodizeSurfaceOptions"
+      ],
+      "typeExports": [
+        "Unperiodize1DResult"
+      ],
+      "signatures": {
+        "Unperiodize1DResult": {
+          "kind": "type",
+          "sig": "interface {knots: number[]; mults: number[]; values: T[]}"
+        },
+        "unperiodize1D": {
+          "kind": "value",
+          "sig": "fn: <T>(degree: number, knots: readonly number[], mults: readonly number[], values: readonly T[]) => Unperiodize1DResult<T>"
+        },
+        "unperiodizeSurfaceOptions": {
+          "kind": "value",
+          "sig": "fn: (input: NurbsSurfaceOptions) => NurbsSurfaceOptions"
+        }
+      }
+    },
     "./api/offset2d": {
       "valueExports": [
         "offset2d"
@@ -20304,7 +20403,7 @@
       "signatures": {
         "FaceOnSurfaceOptions": {
           "kind": "type",
-          "sig": "interface {holes?: Shape[] | undefined; orientation?: FaceOnSurfaceOrientation | undefined; pcurveMode?: FaceOnSurfacePcurveMode | undefined; tol?: number | undefined}"
+          "sig": "interface {adaptivePcurve?: boolean | undefined; holes?: Shape[] | undefined; orientation?: FaceOnSurfaceOrientation | undefined; pcurveMode?: FaceOnSurfacePcurveMode | undefined; tol?: number | undefined}"
         },
         "FaceOnSurfaceOrientation": {
           "kind": "type",
@@ -21889,24 +21988,29 @@
       ],
       "typeExports": [
         "EdgeOnOptions",
-        "EdgeOnPrecision"
+        "EdgeOnPrecision",
+        "UvPoint"
       ],
       "signatures": {
         "EdgeOnOptions": {
           "kind": "type",
-          "sig": "interface {samples?: number | undefined; strictTolerance?: boolean | undefined; tol?: number | undefined}"
+          "sig": "interface {adaptive?: boolean | undefined; maxSamples?: number | undefined; periodic?: boolean | undefined; samples?: number | undefined; strictTolerance?: boolean | undefined; tol?: number | undefined}"
         },
         "EdgeOnPrecision": {
           "kind": "type",
-          "sig": "interface {edgeIndex: number; effectiveSamples: number; max3dDeviation: number; maxUvDeviation: number; targetTol: number; toleranceExceeded: boolean}"
+          "sig": "interface {edgeIndex: number; effectiveSamples: number; max3dDeviation: number; maxUvDeviation: number; targetTol: number; toleranceExceeded: boolean; unmeasuredCount: number}"
+        },
+        "UvPoint": {
+          "kind": "type",
+          "sig": "type = readonly [number, number]"
         },
         "edgeOn": {
           "kind": "value",
-          "sig": "val: ((hostFace: Shape, edges: Shape | Shape[], opts?: EdgeOnOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
+          "sig": "val: ((hostFace: Shape, edges: Shape | Shape[] | readonly UvPoint[], opts?: EdgeOnOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
         "faceOn": {
           "kind": "value",
-          "sig": "val: ((host: Shape, faces: Shape | Shape[], opts?: EdgeOnOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
+          "sig": "val: ((hostFace: Shape, faces: Shape | Shape[], options?: EdgeOnOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
         "wireOn": {
           "kind": "value",
@@ -23598,6 +23702,7 @@
         "EdgeId",
         "EdgeNaming",
         "EdgeOnOptions",
+        "EdgeOnPrecision",
         "EdgePcurve",
         "EdgeRef",
         "EdgeRow",
@@ -23634,6 +23739,9 @@
         "FaceMateConstraint",
         "FaceMateFace",
         "FaceNaming",
+        "FaceOnSurfaceOptions",
+        "FaceOnSurfaceOrientation",
+        "FaceOnSurfacePcurveMode",
         "FaceParams",
         "FacePcurves",
         "FaceRef",
@@ -23963,6 +24071,7 @@
         "TrimmedCurveLine",
         "TrimmedCurvesResult",
         "UiMetadata",
+        "UvPoint",
         "Vec3",
         "VertexAdjacency",
         "VertexHint",
@@ -24405,7 +24514,11 @@
         },
         "EdgeOnOptions": {
           "kind": "type",
-          "sig": "interface {samples?: number | undefined; strictTolerance?: boolean | undefined; tol?: number | undefined}"
+          "sig": "interface {adaptive?: boolean | undefined; maxSamples?: number | undefined; periodic?: boolean | undefined; samples?: number | undefined; strictTolerance?: boolean | undefined; tol?: number | undefined}"
+        },
+        "EdgeOnPrecision": {
+          "kind": "type",
+          "sig": "interface {edgeIndex: number; effectiveSamples: number; max3dDeviation: number; maxUvDeviation: number; targetTol: number; toleranceExceeded: boolean; unmeasuredCount: number}"
         },
         "EdgePcurve": {
           "kind": "type",
@@ -24554,6 +24667,18 @@
         "FaceNaming": {
           "kind": "type",
           "sig": "interface {hint: FaceHint}"
+        },
+        "FaceOnSurfaceOptions": {
+          "kind": "type",
+          "sig": "interface {adaptivePcurve?: boolean | undefined; holes?: Shape[] | undefined; orientation?: FaceOnSurfaceOrientation | undefined; pcurveMode?: FaceOnSurfacePcurveMode | undefined; tol?: number | undefined}"
+        },
+        "FaceOnSurfaceOrientation": {
+          "kind": "type",
+          "sig": "type = \"auto\" | \"forward\" | \"reversed\""
+        },
+        "FaceOnSurfacePcurveMode": {
+          "kind": "type",
+          "sig": "type = \"native\" | \"project\""
         },
         "FaceParams": {
           "kind": "type",
@@ -25963,6 +26088,10 @@
           "kind": "type",
           "sig": "interface {argSources: ArgSource[]; blocks: BlockEntry[]; dimWarnings?: ParseError[] | undefined; functions: FunctionEntry[]; imports: ImportEntry[]; keep: KeepDeclaration[]; lines: StatementSummary[]; meta?: ScriptMetaIR | undefined; names: string[]; params: ParamEntry[]; scriptUnits?: Partial<Record<ScriptUnitDim, UnitName>> | undefined; terminalShapes?: TerminalShape[] | undefined; unitWraps?: UnitWrapRange[] | undefined}"
         },
+        "UvPoint": {
+          "kind": "type",
+          "sig": "type = readonly [number, number]"
+        },
         "Vec3": {
           "kind": "type",
           "sig": "type = [number, number, number]"
@@ -26481,7 +26610,7 @@
         },
         "edgeOn": {
           "kind": "value",
-          "sig": "val: ((hostFace: Shape, edges: Shape | Shape[], opts?: EdgeOnOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
+          "sig": "val: ((hostFace: Shape, edges: Shape | Shape[] | readonly UvPoint[], opts?: EdgeOnOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
         "edgeRowToHint": {
           "kind": "value",
@@ -26645,7 +26774,7 @@
         },
         "faceOn": {
           "kind": "value",
-          "sig": "val: ((host: Shape, faces: Shape | Shape[], opts?: EdgeOnOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
+          "sig": "val: ((hostFace: Shape, faces: Shape | Shape[], options?: EdgeOnOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
         "faceOnSurface": {
           "kind": "value",
@@ -32490,6 +32619,7 @@
         "EdgeId",
         "EdgeNaming",
         "EdgeOnOptions",
+        "EdgeOnPrecision",
         "EdgePcurve",
         "EdgeRef",
         "EdgeRow",
@@ -32526,6 +32656,9 @@
         "FaceMateConstraint",
         "FaceMateFace",
         "FaceNaming",
+        "FaceOnSurfaceOptions",
+        "FaceOnSurfaceOrientation",
+        "FaceOnSurfacePcurveMode",
         "FaceParams",
         "FacePcurves",
         "FaceRef",
@@ -32889,6 +33022,7 @@
         "TrimmedCurvesResult",
         "UiMetadata",
         "UnitName",
+        "UvPoint",
         "Vec3",
         "VertexAdjacency",
         "VertexHint",
@@ -33449,7 +33583,11 @@
         },
         "EdgeOnOptions": {
           "kind": "type",
-          "sig": "interface {samples?: number | undefined; strictTolerance?: boolean | undefined; tol?: number | undefined}"
+          "sig": "interface {adaptive?: boolean | undefined; maxSamples?: number | undefined; periodic?: boolean | undefined; samples?: number | undefined; strictTolerance?: boolean | undefined; tol?: number | undefined}"
+        },
+        "EdgeOnPrecision": {
+          "kind": "type",
+          "sig": "interface {edgeIndex: number; effectiveSamples: number; max3dDeviation: number; maxUvDeviation: number; targetTol: number; toleranceExceeded: boolean; unmeasuredCount: number}"
         },
         "EdgePcurve": {
           "kind": "type",
@@ -33602,6 +33740,18 @@
         "FaceNaming": {
           "kind": "type",
           "sig": "interface {hint: FaceHint}"
+        },
+        "FaceOnSurfaceOptions": {
+          "kind": "type",
+          "sig": "interface {adaptivePcurve?: boolean | undefined; holes?: Shape[] | undefined; orientation?: FaceOnSurfaceOrientation | undefined; pcurveMode?: FaceOnSurfacePcurveMode | undefined; tol?: number | undefined}"
+        },
+        "FaceOnSurfaceOrientation": {
+          "kind": "type",
+          "sig": "type = \"auto\" | \"forward\" | \"reversed\""
+        },
+        "FaceOnSurfacePcurveMode": {
+          "kind": "type",
+          "sig": "type = \"native\" | \"project\""
         },
         "FaceParams": {
           "kind": "type",
@@ -35179,6 +35329,10 @@
           "kind": "type",
           "sig": "type = \"cm\" | \"degree\" | \"foot\" | \"gram\" | \"inch\" | \"kilogram\" | \"m\" | \"micron\" | \"mm\" | \"radian\" | \"second\" | \"yard\""
         },
+        "UvPoint": {
+          "kind": "type",
+          "sig": "type = readonly [number, number]"
+        },
         "Vec3": {
           "kind": "type",
           "sig": "type = [number, number, number]"
@@ -35773,7 +35927,7 @@
         },
         "edgeOn": {
           "kind": "value",
-          "sig": "val: ((hostFace: Shape, edges: Shape | Shape[], opts?: EdgeOnOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
+          "sig": "val: ((hostFace: Shape, edges: Shape | Shape[] | readonly UvPoint[], opts?: EdgeOnOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
         "edgeRowToHint": {
           "kind": "value",
@@ -35941,7 +36095,7 @@
         },
         "faceOn": {
           "kind": "value",
-          "sig": "val: ((host: Shape, faces: Shape | Shape[], opts?: EdgeOnOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
+          "sig": "val: ((hostFace: Shape, faces: Shape | Shape[], options?: EdgeOnOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
         "faceOnSurface": {
           "kind": "value",

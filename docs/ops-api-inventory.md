@@ -464,24 +464,31 @@ const e = cad.edge([0,0,0], [10,0,0])
 
 ### 3.13 `edgeOn` ✅
 
-Map one or more edges onto a host face surface by interpreting each curve point's (x, y) as surface (u, v).
+Map one or more edges onto a host face surface: curve `(x, y)` is read as host `(u, v)` and interpolated natively in the host UV domain into a pcurve edge. Also accepts a UV point list `[[u, v], ...]` as direct input (interpolated on the host surface without reading a 3D edge). `adaptive: true` subdivides the parameter intervals using posterior `projectPointOnEdge` deviation.
 
 ```js
 const e = await cad.edgeOn(hostFace, cad.edge([0,0,0],[0,10,0]))
 ```
 
+```js
+const p = await cad.edgeOn(hostFace, [[0.2,1],[0.8,1],[0.8,3]], { periodic: false })
+```
+
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `hostFace` | `Shape` | ✅ | — | 宿主面（承载曲面） |
-| `edges` | `Shape|Shape[]` | ✅ | — | 输入边或边数组（其 XY 坐标作为宿主 UV） |
-| `options` | `EdgeOnOptions` |  | — | 采样与精度选项（tol 为 3D 模型空间最大允许偏差） |
-| `tol` | `number` |  | 1e-6 | 3D 模型空间最大允许偏差（长度量纲 mm，非 UV；实测 3D 偏差超限时发 W_WIREON_TOLERANCE_EXCEEDED，strictTolerance=true 时抛 E_WIREON_TOLERANCE_EXCEEDED） |
-| `samples` | `number` |  | 20 | 每条边的采样区间数（effectiveSamples） |
+| `edges` | `Shape|Shape[]|UvPoint[]` | ✅ | — | 输入边或边数组（或 UV 点列 `[[u,v],...]`） |
+| `options` | `EdgeOnOptions` |  | — | 采样、容差、周期与自适应选项 |
+| `tol` | `number` |  | 1e-6 | 3D 模型空间最大允许偏差（长度量纲 mm，非 UV）；超限发 W_WIREON_TOLERANCE_EXCEEDED 或抛 E_WIREON_TOLERANCE_EXCEEDED |
+| `samples` | `number` |  | 20 | 每条边的采样区间数（adaptive 时初始根区间数） |
 | `strictTolerance` | `boolean` |  | false | true 时超差直接抛 E_WIREON_TOLERANCE_EXCEEDED |
+| `periodic` | `boolean` |  | false | 仅 UV 点列输入生效：true 按周期闭合插值（至少 3 点且首尾不重复） |
+| `adaptive` | `boolean` |  | false | true 启用 UV pcurve 自适应二分细分（仅 Shape 输入） |
+| `maxSamples` | `number` |  | Math.max(4096, samples*256) | 自适应叶子区间上限（adaptive:true 时至少 3） |
 
 **异步**。Shape 生成的边（单边直接返回，多条边返回 Compound）。
 
-> 平台 op：仅 occt 引擎。宿主必须是唯一面；输入边坐标按 UV 解释，不做空间投影。
+> 平台 op：仅 occt 引擎（occt-wasm 原生 interpolateUVCurveOnSurface / projectPointOnEdge）。 宿主必须是唯一面；Shape 输入按 (x,y) 读作宿主 UV；UV 点列入参直接作宿主 UV。 地图塌缩/退化抛 E_EDGE_ON_DEGENERATE；超容差 strictTolerance=true 抛 E_WIREON_TOLERANCE_EXCEEDED， 否则发 W_WIREON_TOLERANCE_EXCEEDED 诊断。
 
 ### 3.14 `ellipseArc` ✅
 
@@ -565,7 +572,7 @@ const box = cad.extrude(face, 5)
 
 ### 3.18 `faceOn` ✅
 
-Build faces on a host surface from planar face inputs by reinterpreting their boundary XY coordinates as host UV coordinates. 与 `cad.faceOnSurface` / `cad.nonPlanarFace` 的区别：本 op 的输入是**平面 Face**（其边界 XY 被当作宿主 UV 映射到曲面），天然支持内孔（平面 face 的多个 wire）；若手上是真实落在 曲面上的 3D 空间环，用 `cad.faceOnSurface(hostFace, wire, { holes })`；`cad.nonPlanarFace` 只由空间 wire 求自由填充面、不指定宿主曲面。 反例：把空间圆环直接传给 `cad.faceOn(host, circle3d)` 期待贴到球面 —— `faceOn` 只收 Face 且把 X/Y 当 UV；空间环请用 `cad.faceOnSurface(hostFace, wire)`。 方向：内部按面带符号的面积质心处法向对齐宿主（失败发 `W_FACEON_ORIENT_UNVERIFIED` 诊断，不静默）。
+Build faces on a host surface from planar face inputs by reinterpreting their boundary XY coordinates as host UV coordinates. 与 `cad.faceOnSurface` / `cad.nonPlanarFace` 的区别：本 op 的输入是**平面 Face**（其边界 XY 被当作宿主 UV 映射到曲面），天然支持内孔（平面 face 的多个 wire）；若手上是真实落在 曲面上的 3D 空间环，用 `cad.faceOnSurface(hostFace, wire, { holes })`；`cad.nonPlanarFace` 只由空间 wire 求自由填充面、不指定宿主曲面。也接受由 Face 组成的 compound（逐面展开）。 反例：把空间圆环直接传给 `cad.faceOn(host, circle3d)` 期待贴到球面 —— `faceOn` 只收 Face 且把 X/Y 当 UV；空间环请用 `cad.faceOnSurface(hostFace, wire)`。 方向：内部按面带符号的面积质心处法向对齐宿主（失败发 `W_FACEON_ORIENT_UNVERIFIED` 诊断，不静默）。
 
 ```js
 const f = await cad.faceOn(curvedHost, planarFace)
@@ -573,16 +580,19 @@ const f = await cad.faceOn(curvedHost, planarFace)
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
-| `host` | `Shape` | ✅ | — | 宿主面（承载曲面） |
+| `hostFace` | `Shape` | ✅ | — | 宿主面（承载曲面） |
 | `faces` | `Shape|Shape[]` | ✅ | — | 输入面或面数组（其边界 XY 作为宿主 UV） |
-| `options` | `EdgeOnOptions` |  | — | 采样与精度选项（tol 为 3D 模型空间最大允许偏差） |
+| `options` | `EdgeOnOptions` |  | — | 采样、容差、周期与自适应选项 |
 | `tol` | `number` |  | 1e-6 | 3D 模型空间最大允许偏差（长度量纲 mm）；超限发 W_WIREON_TOLERANCE_EXCEEDED 或抛 E_WIREON_TOLERANCE_EXCEEDED |
-| `samples` | `number` |  | 20 | 每条边的采样区间数 |
+| `samples` | `number` |  | 20 | 每条边的采样区间数（adaptive 时初始根区间数） |
 | `strictTolerance` | `boolean` |  | false | true 时超差直接抛错 |
+| `periodic` | `boolean` |  | false | 仅 edgeOn UV 点列生效，本 op 忽略 |
+| `adaptive` | `boolean` |  | false | true 启用 UV pcurve 自适应二分细分 |
+| `maxSamples` | `number` |  | Math.max(4096, samples*256) | 自适应叶子区间上限（adaptive:true 时至少 3） |
 
 **异步**。Shape 生成的面（单面直接返回，多面返回 Compound）。
 
-> 平台 op：仅 occt 引擎。宿主必须是唯一面；输入必须是 Face。
+> 平台 op：仅 occt 引擎。宿主必须是唯一面；输入必须是 Face 或仅含 Face 的 compound。
 
 ### 3.19 `faceOnSurface` ✅
 
@@ -605,6 +615,7 @@ const holed = cad.faceOnSurface(sphereFace, outerWire, { holes: [innerWire], ori
 | `orientation` | `FaceOnSurfaceOrientation` |  | ）按面内点法向校验。type:FaceOnSurfaceOrientation required:false | 结果方向：'forward' 保持 / 'reversed' 翻转 / 'auto'（ |
 | `tol` | `number` |  | 1e-6）。type:number required:false | 贴面修复容差（长度 mm， |
 | `pcurveMode` | `FaceOnSurfacePcurveMode` |  | ，原边 + fixWireOnFace）或 'project'（按宿主 UV 重投影重建边）。type:FaceOnSurfacePcurveMode required:false | 'native'（ |
+| `adaptivePcurve` | `boolean` |  | — | true 时对输入 3D wire 采用宿主 UV 重投影 + 自适应加密插值（不依赖输入原生 pcurve；与显式 pcurveMode:'native' 互斥） |
 
 **同步**。Shape 新建的面。
 
@@ -1031,7 +1042,7 @@ const s = cad.screw({ system: 'metric', specIdx: 6, thread: 'coarse', length: 20
 
 ### 3.39 `segmentBSplineSurface` ✅
 
-将一张精确 NURBS 面按其原始参数矩形 `[u0,u1] × [v0,v1]` 裁剪成同次数的精确子 NURBS 面。 纯数学 Böhm 节点插入（U/V 分别把边界参数插至重数 `degree+1` 后截取控制点/节点/权值）， 保持 `degreeU/degreeV` 与有理权重不变；结果参数域保持母曲面的原始 UV 数值（不重新归一化）， 即子面在 `(u,v)` 处的求值与原面一致。输入与 `cad.faceDetails().params.bspline` / `cad.nurbsSurface` 同构（`poles[i][j]`，i 沿 U，j 沿 V）；越界或 `last <= first` 抛 `E_SURFACE_SEGMENT_RANGE`（details 带 `axis,first,last,domainMin,domainMax`）。当前不支持 周期面（`periodicU/V=true` 抛 `E_SURFACE_SEGMENT_UNSUPPORTED_PERIODIC`）。
+将一张精确 NURBS 面按其原始参数矩形 `[u0,u1] × [v0,v1]` 裁剪成同次数的精确子 NURBS 面。 纯数学 Böhm 节点插入（U/V 分别把边界参数插至重数 `degree+1` 后截取控制点/节点/权值）， 保持 `degreeU/degreeV` 与有理权重不变；结果参数域保持母曲面的原始 UV 数值（不重新归一化）， 即子面在 `(u,v)` 处的求值与原面一致。输入与 `cad.faceDetails().params.bspline` / `cad.nurbsSurface` 同构（`poles[i][j]`，i 沿 U，j 沿 V）；越界或 `last <= first` 抛 `E_SURFACE_SEGMENT_RANGE`（details 带 `axis,first,last,domainMin,domainMax`）。 周期面（`periodicU/V=true`）支持：先纯 TS 移植 OCCT `Unperiodize` 展开为非周期（非 clamped） B-spline 再分段，合法域即原周期面的 UV 参数域 `[knotsU[0],knotsU[last]]×[knotsV[0],knotsV[last]]`； 结构非法抛 `E_SURFACE_SEGMENT_BAD_DEGREE`/`E_SURFACE_SEGMENT_BAD_POLES`/`E_SURFACE_SEGMENT_BAD_KNOTS`/ `E_SURFACE_SEGMENT_BAD_WEIGHTS`。
 
 ```js
 const big = { degreeU: 1, degreeV: 1, poles: [[[0,0,0],[0,10,0]],[[10,0,0],[10,10,0]]], knotsU: [0,1], knotsV: [0,1], multiplicitiesU: [2,2], multiplicitiesV: [2,2] }
@@ -1353,7 +1364,7 @@ const spine = cad.wireFromEdges([cad.circleArc([0,-10,0],[1,0,0],10,DEGREE(0),DE
 
 ### 3.54 `wireOn` ✅
 
-Map one or more wires onto a host face surface (each wire edge mapped by UV).
+Map one or more wires (or edges) onto a host face surface: each edge is mapped by reading its `(x, y)` as host `(u, v)` into a native pcurve edge, then healed by ShapeFix into a valid wire on the host.
 
 ```js
 const w = await cad.wireOn(hostFace, boundaryWire)
@@ -1363,14 +1374,17 @@ const w = await cad.wireOn(hostFace, boundaryWire)
 |---|---|---|---|---|
 | `hostFace` | `Shape` | ✅ | — | 宿主面（承载曲面） |
 | `wires` | `Shape|Shape[]` | ✅ | — | 输入 wire 或 wire 数组 |
-| `options` | `EdgeOnOptions` |  | — | 采样与精度选项（tol 为 3D 模型空间最大允许偏差） |
+| `options` | `EdgeOnOptions` |  | — | 采样、容差、周期与自适应选项 |
 | `tol` | `number` |  | 1e-6 | 3D 模型空间最大允许偏差（长度量纲 mm）；超限发 W_WIREON_TOLERANCE_EXCEEDED 或抛 E_WIREON_TOLERANCE_EXCEEDED |
-| `samples` | `number` |  | 20 | 每条边的采样区间数 |
+| `samples` | `number` |  | 20 | 每条边的采样区间数（adaptive 时初始根区间数） |
 | `strictTolerance` | `boolean` |  | false | true 时超差直接抛错 |
+| `periodic` | `boolean` |  | false | 仅 edgeOn UV 点列生效，本 op 忽略 |
+| `adaptive` | `boolean` |  | false | true 启用 UV pcurve 自适应二分细分 |
+| `maxSamples` | `number` |  | Math.max(4096, samples*256) | 自适应叶子区间上限（adaptive:true 时至少 3） |
 
 **异步**。Shape 生成的 wire（单 wire 直接返回，多 wire 返回 Compound）。
 
-> 平台 op：仅 occt 引擎。宿主必须是唯一面；输入 wire 的边坐标按 UV 解释。
+> 平台 op：仅 occt 引擎。宿主必须是唯一面；输入 wire/边按 (x,y) 读作宿主 UV。 与 edgeOn 共享采样、容差、adaptive 选项；超差按 strictTolerance 抛错或告警。
 
 ---
 

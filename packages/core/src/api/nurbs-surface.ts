@@ -19,6 +19,7 @@ import { fromBrepFace } from '../shape'
 import { defineOp } from '../sdk'
 import { getOcctKernel } from '../occt-kernel/occtKernel'
 import { FaijsError, faijsError } from './faijs-error'
+import { unperiodizeSurfaceOptions } from './nurbs/unperiodize'
 
 /** `cad.nurbsSurface` 参数（与 `cad.faceDetails().params.bspline` 同构）。 */
 export interface NurbsSurfaceOptions {
@@ -499,7 +500,10 @@ function toDistinct(expanded: readonly number[]): { knots: number[]; mults: numb
 }
 
 function segmentBSplineSurfaceBrep(bspline: NurbsSurfaceOptions, u0: number, u1: number, v0: number, v1: number): Shape {
-  const data = normalizeSurfaceData(bspline)
+  // 周期输入先纯 TS 展开为非周期（不要求 clamped）B-spline，再走既有非周期分段路径；
+  // 展开后自然参数域恒等于原周期域 [knots[0], knots[last]]。
+  const input = bspline?.periodicU === true || bspline?.periodicV === true ? unperiodizeSurfaceOptions(bspline) : bspline
+  const data = normalizeSurfaceData(input)
   const seg = segmentSurfaceData(data, u0, u1, v0, v1)
   const opts = surfaceDataToOptions(seg)
   return nurbsSurfaceBrep(opts)
@@ -512,8 +516,11 @@ function segmentBSplineSurfaceBrep(bspline: NurbsSurfaceOptions, u0: number, u1:
  * 保持 `degreeU/degreeV` 与有理权重不变；结果参数域保持母曲面的原始 UV 数值（不重新归一化），
  * 即子面在 `(u,v)` 处的求值与原面一致。输入与 `cad.faceDetails().params.bspline` /
  * `cad.nurbsSurface` 同构（`poles[i][j]`，i 沿 U，j 沿 V）；越界或 `last <= first` 抛
- * `E_SURFACE_SEGMENT_RANGE`（details 带 `axis,first,last,domainMin,domainMax`）。当前不支持
- * 周期面（`periodicU/V=true` 抛 `E_SURFACE_SEGMENT_UNSUPPORTED_PERIODIC`）。
+ * `E_SURFACE_SEGMENT_RANGE`（details 带 `axis,first,last,domainMin,domainMax`）。
+ * 周期面（`periodicU/V=true`）支持：先纯 TS 移植 OCCT `Unperiodize` 展开为非周期（非 clamped）
+ * B-spline 再分段，合法域即原周期面的 UV 参数域 `[knotsU[0],knotsU[last]]×[knotsV[0],knotsV[last]]`；
+ * 结构非法抛 `E_SURFACE_SEGMENT_BAD_DEGREE`/`E_SURFACE_SEGMENT_BAD_POLES`/`E_SURFACE_SEGMENT_BAD_KNOTS`/
+ * `E_SURFACE_SEGMENT_BAD_WEIGHTS`。
  *
  * @group 创建
  * @inputs 0
