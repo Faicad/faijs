@@ -17,6 +17,7 @@ import { fromBrep } from '../../src/shape'
 import type { BrepHandle } from '../../src/brep/engine/types'
 import type { Shape } from '../../src/shape/types'
 import { pcurves, nativeToBspline, type EdgePcurve } from '../../src/api/measure-query'
+import { curveDataTo2D } from '../../src/api/measure-query/native-pcurves'
 import { trimNurbsCurve } from '../../src/api/measure-query/native-to-bspline'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
 
@@ -145,6 +146,44 @@ describe('WP1 native pcurves', () => {
         }
       }
     }
+  })
+
+  it('GOTCHA: periodic BSpline pcurve with degree poles (014.step face 758/766) decodes instead of E_PCURVES_BAD_2D_DATA', () => {
+    // Regression: library/014.step has periodic plane-face pcurves with degree=13/nPoles=13
+    // (knots [first,last], multiplicities [13,13]) and degree=12/nPoles=12.
+    const last = 4.71238898038469
+    const poles: number[] = []
+    for (let i = 0; i < 13; i++) poles.push(i * 0.01, i * 0.005, 0)
+    const d2 = {
+      kind: 'bspline' as const,
+      first: 0,
+      last,
+      bspline: {
+        degree: 13,
+        rational: false,
+        periodic: true,
+        knots: [0, last],
+        multiplicities: [13, 13],
+        poles,
+        weights: Array.from({ length: 13 }, () => 1),
+      },
+    }
+    const p = curveDataTo2D(d2)
+    expect(p.kind).toBe('bspline')
+    expect(p.degree).toBe(13)
+    expect(p.poles).toHaveLength(13)
+    expect(p.periodic).toBe(true)
+    expect(p.exact).toBe(true)
+    expect(p.domainAligned).toBe(true)
+    // Non-periodic curves still require at least degree + 1 poles.
+    const bad = {
+      ...d2,
+      bspline: { ...d2.bspline, degree: 2, periodic: false, knots: [0, 1, 2], multiplicities: [2, 1, 2], poles: [0, 0, 0, 1, 1, 0], weights: [1, 1] },
+    }
+    expect(() => curveDataTo2D(bad as never)).toThrow(/E_PCURVES_BAD_2D_DATA/)
+    // Periodic curves still require at least `degree` poles.
+    const badPeriodic = { ...d2, bspline: { ...d2.bspline, degree: 13, poles: poles.slice(0, 12 * 3), weights: Array.from({ length: 12 }, () => 1) } }
+    expect(() => curveDataTo2D(badPeriodic as never)).toThrow(/E_PCURVES_BAD_2D_DATA/)
   })
 
   it('invalid source throws E_PCURVES_BAD_SOURCE and keeps kernel shapeCount', () => {

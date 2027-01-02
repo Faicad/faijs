@@ -68,7 +68,11 @@ function decodeBsplineFields(
   if (!Array.isArray(b.poles)) bad2d('bspline.poles must be an array')
   if (b.poles.length % 3 !== 0) bad2d(`bspline.poles flat length must be a multiple of 3, got ${b.poles.length}`)
   const nPoles = b.poles.length / 3
-  if (nPoles < degree + 1) bad2d(`bspline has ${nPoles} poles, fewer than degree+1=${degree + 1}`)
+  const periodic = Boolean(b.periodic)
+  // OCCT periodic B-splines may store only `degree` poles (closing pole is implicit);
+  // non-periodic clamped B-splines require at least `degree + 1` poles.
+  const minPoles = periodic ? degree : degree + 1
+  if (nPoles < minPoles) bad2d(`bspline has ${nPoles} poles, fewer than ${periodic ? 'degree' : 'degree+1'}=${minPoles}`)
   const knots = b.knots.map((k, i) => num(k, `bspline.knots[${i}]`))
   const multiplicities = b.multiplicities.map((m, i) => num(m, `bspline.multiplicities[${i}]`))
   const poles: Array<[number, number]> = []
@@ -103,7 +107,7 @@ function decodeBsplineFields(
   base.poles = poles
   base.weights = weights
   base.rational = rational
-  base.periodic = Boolean(b.periodic)
+  base.periodic = periodic
   base.domainAligned = domainAligned
   base.exact = kind === 'bspline' || kind === 'bezier'
   return base
