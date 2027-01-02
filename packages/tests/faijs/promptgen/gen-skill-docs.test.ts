@@ -23,7 +23,7 @@ import { spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-import { collectSkillDocData, generateApiReference } from '../../../../scripts/gen-skill-docs'
+import { collectSkillDocData, generateApiReference, stripInternalRefs } from '../../../../scripts/gen-skill-docs'
 import { createApiNamespace } from '../../../../packages/core/src/api/api-namespace'
 
 describe('generateApiReference', () => {
@@ -134,8 +134,16 @@ describe('generateApiReference', () => {
       // 负向保护：清洗器不得误伤合法内容
       expect(doc).toContain('ASTM D2911')
       expect(doc).toContain('R2000')
-      expect(doc).toContain('R12')
     }
+    const probe = stripInternalRefs('DXF R12 / R13 / R2000, ASTM D2911, D8 R2, §4.1, Phase 3, 2026-10-01')
+    expect(probe).toContain('R12')
+    expect(probe).toContain('R13')
+    expect(probe).toContain('R2000')
+    expect(probe).toContain('ASTM D2911')
+    expect(probe).not.toContain('D8 R2')
+    expect(probe).not.toContain('§4.1')
+    expect(probe).not.toContain('Phase 3')
+    expect(probe).not.toContain('2026-10-01')
   })
 
   it('U14/D9：AI 参考只展示描述性螺纹键（thread/spec），隐藏旧三键与旧规格对', () => {

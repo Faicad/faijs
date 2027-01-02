@@ -22,7 +22,6 @@ import type { FileMeta } from '../../api/meta'
 import type { PmiSet } from '../../api/pmi/types'
 import { writePmiToXCAF, upgradeStepSchemaForPmi, supportsXcafPmi } from './step-pmi'
 import { rewriteStepHeader, fileMetaHasHeaderFields } from './step-meta-header'
-import { fixStepSphericalSeam } from '../../step/fix-spherical-seam'
 import { transformToMatrix12, type NodeTransform } from './transform12'
 import { composeMatrix12 } from './stl'
 import { FaijsError } from '../../api/faijs-error'
@@ -331,7 +330,7 @@ export function exportStepFromSolids(
   ) {
     const text = kernel.exportStep(onlyEntry.solid)
     if (typeof text === 'string' && text.length > 0) {
-      return new TextEncoder().encode(fixStepSphericalSeam(text)).buffer
+      return new TextEncoder().encode(text).buffer
     }
   }
 
@@ -456,8 +455,6 @@ export function exportStepFromSolids(
     stepText = upgradeStepSchemaForPmi(stepText, mergedPmi)
     // 文件级 meta → P21 header 重写（title/creationDate/createor/author/org/
     // application/description）。无 header 字段时不重写。文本层只改声明不碰几何。
-    // FAI-1：球面跨周期缝裁剪域修复（拆缝边 + 异常球面重定心；未命中时原样返回）。
-    stepText = fixStepSphericalSeam(stepText)
     if (opts?.allowNonSolid === true) {
       // OCCT's NEXT_ASSEMBLY_USAGE_OCCURRENCE id counter advances globally per
       // export, which makes otherwise-identical wireframe STEP exports differ

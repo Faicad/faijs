@@ -24,7 +24,7 @@ import { requireKernel, type WarehouseKernel } from '../src/kernel'
 import { setupWarehouseKernel } from '../src/test-setup'
 import { BEARING_TABLES, isolateFastenerType, type BearingClassName } from '../src/params'
 import { buildBearing } from '../src/bearing'
-import { compareCase, classifyKnownArtifact, formatCompareLine } from './support/compare'
+import { compareCase, classifyKnownArtifact, formatCompareLine, toleranceOverridesFor } from './support/compare'
 import {
   loadManifest,
   ourStepPath,
@@ -150,12 +150,11 @@ describe('W6 轴承几何：STEP 等价性（compareAssemblyFiles）', () => {
   )
 })
 
-describe('W6 容差 override 的反向守卫（§7.3.1 第 4 步：用旧容差跑必须 FAIL）', () => {
-  // dgb 两例的 override 依据 = A 侧 STEP 写出器对球-环裁剪交线的损坏（见 compare.ts）。
+describe('W6 容差 override 的反向守卫（§7.3.1 第 4 步：override 失效即删除）', () => {
   const dgbCases = ['bearing-dgb-m6-19-6', 'bearing-dgb-m8-22-7']
 
   it.each(dgbCases.map((id) => [id] as const))(
-    '%s：沿用全局默认 1e-6 时必须 DIFFERENT（证明 override 是承力的）',
+    '%s：全局默认 1e-6/1e-3 下必须 EQUIVALENT（OCCT 5.33 读回已修复 A 侧 STEP，dgb override 已撤销）',
     async (id) => {
       expect(exportOurStep(caseById(id))).toBe(true)
       const r = await compareCase(
@@ -167,32 +166,21 @@ describe('W6 容差 override 的反向守卫（§7.3.1 第 4 步：用旧容差�
         },
         { volumeRelativeTolerance: 1e-6, linearTolerance: 1e-3 },
       )
-      expect(
-        r.equivalent,
-        `若此处已等价，说明 override 已失效或 A 侧 STEP 已修复（重新标定）：${formatCompareLine(r)}`,
-      ).toBe(false)
+      expect(r.equivalent, formatCompareLine(r)).toBe(true)
     },
   )
 
   it.each(dgbCases.map((id) => [id] as const))(
-    '%s：标定后的逐类容差下必须 EQUIVALENT（B ≈ A live，重导入损坏被容差吸收）',
-    async (id) => {
-      expect(exportOurStep(caseById(id))).toBe(true)
-      const r = await compareCase({
-        id,
-        referenceStep: stepPath(id),
-        ourStep: ourStepPath(id),
-        refVolume: caseById(id).volume_mesh ?? caseById(id).volume,
-      })
-      expect(r.equivalent, formatCompareLine(r)).toBe(true)
+    '%s：未命中逐类容差 override',
+    (id) => {
+      expect(toleranceOverridesFor(id)).toEqual({})
     },
   )
 
   it('bearing-taper-m17-40-13.25：全局默认 1e-6/1e-3 下必须 EQUIVALENT（锥轴承不需要 override）', async () => {
     // 2026-09-14 标定时该例 vol 相对差 2.086e-4 / com 1.383e-2 mm，需 log 门禁 1e-3/6e-2；
     // 2026-12-18 复算（occt-wasm 5.28.0）残差降到 vol 6.130e-7 %、com 7.551e-8 mm、
-    // bbox 1e-7 → override 已撤销（同一批的 dgb 深沟球 override 仍承力，因为那是 A 侧
-    // STEP 文件本身损坏，与内核版本无关）。
+    // bbox 1e-7 → override 已撤销。
     const id = 'bearing-taper-m17-40-13.25'
     expect(exportOurStep(caseById(id))).toBe(true)
     const r = await compareCase(

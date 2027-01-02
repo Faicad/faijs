@@ -1168,7 +1168,7 @@ const r1 = cad.sphere(10, { pnt: [0, 0, 10], segments: 64 })
 
 **同步**。Shape 球体几何，可作为后续 op 的输入。
 
-> **球冠 / 球扇区推荐构造法**：`cad.sphere` 只构造完整全球；需要局部球冠、球扇区或凹球腔回转刀时， 推荐用 `cad.revolve` 旋转半圆弧母线（轮廓平面含旋转轴，`angle` 为弧度，例如 `angle: Math.PI / 2` 或 `angle: DEGREE(90)`）生成，几何精确且 STEP 导出最稳。直接在完整球面上做大跨度/跨缝布尔裁剪 可能触发 FAI-1 的 STEP 往返裁剪域问题（导出再导入后球面域可能从 3/4 变成互补 1/4），详见 faijs-step 仓的 `2026-12-31-faijs-surface-partial-and-wire-on-improvements.md`。
+> **球冠 / 球扇区推荐构造法**：`cad.sphere` 只构造完整全球；需要局部球冠、球扇区或凹球腔回转刀时， 推荐用 `cad.revolve` 旋转半圆弧母线（轮廓平面含旋转轴，`angle` 为弧度，例如 `angle: Math.PI / 2` 或 `angle: DEGREE(90)`）生成，几何精确且 STEP 导出最稳。
 
 ### 3.45 `svgExtrude` ⚠️ 🚫
 
