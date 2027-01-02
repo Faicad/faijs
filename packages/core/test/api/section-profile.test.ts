@@ -17,6 +17,7 @@ import { fromBrep } from '../../src/shape'
 import type { BrepHandle } from '../../src/brep/engine/types'
 import type { Shape } from '../../src/shape/types'
 import { sectionProfile, type SectionProfilePlaneInput } from '../../src/api/section-profile'
+import { mapOcctCurveData } from '../../src/occt-kernel/occt-primitives'
 
 let box: Shape
 let cylinder: Shape
@@ -63,6 +64,23 @@ function adopt(h: BrepHandle): Shape {
 }
 
 describe('K-03 sectionProfile', () => {
+  it('maps raw OCCT line curve data to the neutral snapshot', () => {
+    const snap = mapOcctCurveData({
+      kind: 'line',
+      point: { x: 1, y: 2, z: 3 },
+      direction: { x: 1, y: 0, z: 0 },
+      first: 0,
+      last: 5,
+    } as never)
+    expect(snap).toEqual({
+      kind: 'line',
+      point: { x: 1, y: 2, z: 3 },
+      direction: { x: 1, y: 0, z: 0 },
+      first: 0,
+      last: 5,
+    })
+  })
+
   it('box mid-plane: rectangular island, exact Green area 100, source faces and solid', () => {
     const r = sectionProfile(box, { plane: { point: [0, 0, 5], normal: [0, 0, 1] } })
     expect(r.schemaVersion).toBe(1)
@@ -137,7 +155,7 @@ describe('K-03 sectionProfile', () => {
     expect(r.islands).toHaveLength(1)
     // Trapezoid widths: bottom 0..10 (z from 0..10 extruded? axis z): plane x=2 gives y span 8, z span 10.
     expect(r.islands[0]!.area).toBeCloseTo(80, 3)
-    let coincidentReported = false
+    let coincidentReported: boolean
     try {
       const c = sectionProfile(box, { plane: { point: [0, 0, 0], normal: [0, 0, 1] } })
       coincidentReported = c.diagnostics.codes.includes('SECTION_COINCIDENT_FACE')

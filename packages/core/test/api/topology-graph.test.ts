@@ -13,10 +13,10 @@ import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { getBrepApi } from '../../src/brep/handle-bridge'
 import { solidToShape } from '../../src/brep/brep-ops'
 import { configureBackends, CONTRACT_VERSION, type Backends } from '../../src/runtime-state'
-import { fromBrep } from '../../src/shape'
+import { fromBrep, brepOf } from '../../src/shape'
 import type { BrepHandle } from '../../src/brep/engine/types'
 import type { Shape } from '../../src/shape/types'
-import { topologyGraph } from '../../src/api/topology-graph'
+import { topologyGraph, topologyGraphFromHandle } from '../../src/api/topology-graph'
 import { subShapeExtents } from '../../src/api/subshape-extents'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
 
@@ -54,6 +54,16 @@ function adopt(h: BrepHandle): Shape {
 }
 
 describe('K-01 topologyGraph', () => {
+  it('builds the same graph through the raw kernel handle entry point', () => {
+    const g = topologyGraphFromHandle(getOcctKernel(), brepOf(box) as never, {
+      withCurveParams: true,
+      withSurfaceParams: true,
+      withPcurves: false,
+      extents: { dir: [0, 0, 1] },
+    })
+    expect(g.counts).toEqual({ solids: 1, shells: 1, faces: 6, wires: 6, edges: 12, vertices: 8 })
+  })
+
   it('box: counts, wire order, closed shell, edge adjacency and no stepId field', () => {
     const g = topologyGraph(box)
     expect(g.schemaVersion).toBe(1)
