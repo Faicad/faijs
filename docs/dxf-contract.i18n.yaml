@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   npm run verify-translation-pairing --write docs/dxf-contract.md
-dxf-contract.md: 287b3ade01a6bab82a3774ace0f1842464f198de
-dxf-contract.zh.md: 6a2a21b2c9d211127952d13879ae012d36b9289c
+dxf-contract.md: e071de73f3b215876dd9e346c8d671f681858dd5
+dxf-contract.zh.md: 9995ecaabe3e08f25abfbdef2f521d8fdb518bf5

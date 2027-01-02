@@ -12,7 +12,6 @@
     "./brep/brep-chain",
     "./brep/brep-ops",
     "./brep/brep-utils",
-    "./brep/dxf/dxf-import",
     "./brep/engine/adapters/occt",
     "./brep/engine/adapters/smlib",
     "./brep/engine/primitives",
@@ -345,7 +344,7 @@
     ]
   },
   "missingSources": [],
-  "subpathCount": 336,
+  "subpathCount": 335,
   "subpaths": {
     ".": {
       "valueExports": [
@@ -22270,49 +22269,6 @@
         "isCompoundHandle": {
           "kind": "value",
           "sig": "fn: (kernel: BrepEngineApi, shape: BrepHandle) => boolean"
-        }
-      }
-    },
-    "./brep/dxf/dxf-import": {
-      "valueExports": [
-        "dxfEntitiesToWires",
-        "importDxf",
-        "importDxfLayers",
-        "importDxfProfiles",
-        "parseDxfEntities"
-      ],
-      "typeExports": [
-        "DxfImportLayersOptions",
-        "DxfPolylineEntity"
-      ],
-      "signatures": {
-        "DxfImportLayersOptions": {
-          "kind": "type",
-          "sig": "interface {caseInsensitive?: boolean | undefined; exclude?: readonly string[] | undefined; include?: readonly string[] | undefined}"
-        },
-        "DxfPolylineEntity": {
-          "kind": "type",
-          "sig": "interface {closed: boolean; layer: string; vertices: DxfPolylineVertex[]}"
-        },
-        "dxfEntitiesToWires": {
-          "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, parsed: DxfParsed) => Result<BrepHandle[], BrepError>"
-        },
-        "importDxf": {
-          "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, text: string, layer?: string | undefined) => Result<BrepHandle[], BrepError>"
-        },
-        "importDxfLayers": {
-          "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, text: string, opts?: DxfImportLayersOptions | undefined) => Result<{ layer: string; wires: BrepHandle[]; }[], BrepError>"
-        },
-        "importDxfProfiles": {
-          "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, text: string, layer?: string | undefined) => Result<{ outer: BrepHandle; holes: BrepHandle[]; }[], BrepError>"
-        },
-        "parseDxfEntities": {
-          "kind": "value",
-          "sig": "fn: (text: string) => DxfParsed"
         }
       }
     },

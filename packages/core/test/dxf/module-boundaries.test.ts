@@ -3,11 +3,11 @@
  *
  * Static module-boundary guard for the pure 2D contour stack: DXF document
  * model, geometry2d contour layer, and SVG syntax layer must never import BREP
- * or kernel modules. The compatibility dxf-import shell is also kept out of the
- * production dxfExtrude path.
+ * or kernel modules. The legacy dxf-import parser is retired and must not
+ * reappear in production modules.
  */
 import { describe, it, expect } from 'vitest'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -54,17 +54,13 @@ describe('pure 2D contour module boundaries', () => {
     }
   })
 
-  it('dxfExtrude production path does not import the deprecated dxf-import shell', () => {
-    const source = readFileSync(join(SRC, 'extra', 'ops', 'dxf-extrude.ts'), 'utf8')
-    expect(importsPath(source, [/dxf-import/])).toEqual([])
-    const toSolid = readFileSync(join(SRC, 'brep', 'dxf', 'dxf-to-solid.ts'), 'utf8')
-    expect(importsPath(toSolid, [/dxf-import/])).toEqual([])
-    // parseDxfEntities lives only in the compatibility shell.
-    expect(readFileSync(join(SRC, 'brep', 'dxf', 'dxf-import.ts'), 'utf8')).toContain('parseDxfEntities')
-    const all = tsFiles(join(SRC, 'dxf'))
-      .concat(tsFiles(join(SRC, 'api')), tsFiles(join(SRC, 'geometry2d')), tsFiles(join(SRC, 'extra')))
+  it('legacy dxf-import shell is retired and its parser is not imported anywhere', () => {
+    expect(existsSync(join(SRC, 'brep', 'dxf', 'dxf-import.ts'))).toBe(false)
+    const all = tsFiles(SRC)
     for (const file of all) {
-      expect(readFileSync(file, 'utf8'), `parseDxfEntities outside compatibility shell: ${file}`).not.toContain('parseDxfEntities')
+      const source = readFileSync(file, 'utf8')
+      expect(importsPath(source, [/dxf-import/]), `stale dxf-import import in ${file}`).toEqual([])
+      expect(source, `parseDxfEntities resurrected in ${file}`).not.toContain('parseDxfEntities')
     }
   })
 })

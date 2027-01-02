@@ -838,9 +838,6 @@
       "@faicad/faijs/brep/svg/svg-to-solid": [
         "./packages/core/src/brep/svg/svg-to-solid.ts"
       ],
-      "@faicad/faijs/brep/dxf/dxf-import": [
-        "./packages/core/src/brep/dxf/dxf-import.ts"
-      ],
       "@faicad/faijs/brep/text/fontRegistry": [
         "./packages/core/src/brep/text/fontRegistry.ts"
       ],
